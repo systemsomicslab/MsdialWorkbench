@@ -652,6 +652,61 @@ public sealed class ConfigParserTests
     }
 
     [TestMethod]
+    public void ReadMassRecalibration_IsOffUnlessTheMethodFileSaysTrueWithAPositiveWindowAndANonNegativeMinimum()
+    {
+        using var directory = new TemporaryDirectory();
+        var none = directory.CreateFile("none.txt", "Acquisition type: SWATH\n");
+        var on = directory.CreateFile("on.txt", "Mass recalibration: True\nMass recalibration search window (ppm): 60\nMass recalibration minimum correction (ppm): 0\n");
+        var unusable = directory.CreateFile("unusable.txt", "Mass recalibration: yes\nMass recalibration search window (ppm): 0\nMass recalibration minimum correction (ppm): -1\n");
+
+        Assert.IsFalse(ConfigParser.ReadMassRecalibration(none, out var noneValue));
+        Assert.IsNull(noneValue);
+        Assert.AreEqual(100d, ConfigParser.ReadMassRecalibrationSearchWindow(none, out var noWindow));
+        Assert.IsNull(noWindow);
+        Assert.AreEqual(1.5d, ConfigParser.ReadMassRecalibrationMinimumCorrection(none, out var noMinimum));
+        Assert.IsNull(noMinimum);
+
+        Assert.IsTrue(ConfigParser.ReadMassRecalibration(on, out var onValue));
+        Assert.IsNull(onValue);
+        Assert.AreEqual(60d, ConfigParser.ReadMassRecalibrationSearchWindow(on, out _));
+        Assert.AreEqual(0d, ConfigParser.ReadMassRecalibrationMinimumCorrection(on, out var zero), "zero applies any significant model");
+        Assert.IsNull(zero);
+
+        Assert.IsFalse(ConfigParser.ReadMassRecalibration(unusable, out var unusableValue));
+        Assert.AreEqual("yes", unusableValue);
+        Assert.AreEqual(100d, ConfigParser.ReadMassRecalibrationSearchWindow(unusable, out var unusableWindow));
+        Assert.AreEqual("0", unusableWindow);
+        Assert.AreEqual(1.5d, ConfigParser.ReadMassRecalibrationMinimumCorrection(unusable, out var unusableMinimum));
+        Assert.AreEqual("-1", unusableMinimum);
+        ConfigParser.ReadForLcmsParameter(unusable);
+        CollectionAssert.AreEquivalent(
+            new[] { "Mass recalibration: yes", "Mass recalibration search window (ppm): 0", "Mass recalibration minimum correction (ppm): -1" },
+            RecordedKeys(unusable, "unusable"));
+    }
+
+    /// <summary>
+    /// The GUI records the recalibration in the project's parameter; the section of its parameter text is method-file
+    /// lines, which reproduce the settings in the Console.
+    /// </summary>
+    [TestMethod]
+    public void MassRecalibration_TheParameterTextLinesReadBackAsTheSameSettings()
+    {
+        var written = new MsdialLcmsParameter();
+        written.MassRecalibrationParam = new MassRecalibrationParameter { IsEnabled = true, SearchPpm = 60d, MinimumCorrectionPpm = 2.5d };
+        var section = written.ParametersAsText().SkipWhile(line => line != "# Mass recalibration").Skip(1).TakeWhile(line => line.StartsWith("Mass recalibration")).ToList();
+        Assert.AreEqual(3, section.Count);
+        Assert.IsFalse(new MsdialLcImMsParameter().ParametersAsText().Contains("# Mass recalibration"), "LC-IM-MS does not recalibrate");
+
+        using var directory = new TemporaryDirectory();
+        var methodFile = directory.CreateFile("method.txt", string.Join("\n", section) + "\n");
+
+        Assert.IsTrue(ConfigParser.ReadMassRecalibration(methodFile, out var unusable));
+        Assert.IsNull(unusable);
+        Assert.AreEqual(60d, ConfigParser.ReadMassRecalibrationSearchWindow(methodFile, out _));
+        Assert.AreEqual(2.5d, ConfigParser.ReadMassRecalibrationMinimumCorrection(methodFile, out _));
+    }
+
+    [TestMethod]
     public void ReadForLcms_WritesWhatHappenedToEveryKeyBesideTheMethodFile()
     {
         // The Console said all of this on stdout and nowhere else. Stdout reaches a log the caller

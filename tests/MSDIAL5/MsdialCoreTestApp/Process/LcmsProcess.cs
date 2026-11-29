@@ -122,6 +122,30 @@ public sealed class LcmsProcess
             Console.Error.WriteLine($"'Annotation mass accuracy search window (ppm): {unusableSearchWindow}' is not a positive number; the run is refused rather than run with another window.");
             return -1;
         }
+        var massRecalibration = ConfigParser.ReadMassRecalibration(methodFile, out var unusableRecalibrationValue);
+        if (unusableRecalibrationValue is not null) {
+            // Either reading would run another analysis than the one asked for: one whose m/z are recalibrated, or not.
+            Console.Error.WriteLine($"'Mass recalibration: {unusableRecalibrationValue}' is neither True nor False; the run is refused rather than run with or without recalibration on a guess.");
+            return -1;
+        }
+        var recalibrationSearchPpm = ConfigParser.ReadMassRecalibrationSearchWindow(methodFile, out var unusableRecalibrationWindow);
+        if (massRecalibration && unusableRecalibrationWindow is not null) {
+            Console.Error.WriteLine($"'Mass recalibration search window (ppm): {unusableRecalibrationWindow}' is not a positive number; the run is refused rather than run with another window.");
+            return -1;
+        }
+        var recalibrationMinimumPpm = ConfigParser.ReadMassRecalibrationMinimumCorrection(methodFile, out var unusableRecalibrationMinimum);
+        if (massRecalibration && unusableRecalibrationMinimum is not null) {
+            Console.Error.WriteLine($"'Mass recalibration minimum correction (ppm): {unusableRecalibrationMinimum}' is not a number of ppm, zero or more; the run is refused rather than run with another minimum.");
+            return -1;
+        }
+        // Recorded in the project's parameter, as the GUI records its own, so a saved project says how it was run and
+        // its parameter text reads back as these keys.
+        param.MassRecalibrationParam = new MassRecalibrationParameter
+        {
+            IsEnabled = massRecalibration,
+            SearchPpm = recalibrationSearchPpm,
+            MinimumCorrectionPpm = recalibrationMinimumPpm,
+        };
         var previews = new[] {
             (automaticRtCorrectionPreviewOnly, "Automatic RT correction preview only"),
             (ms2MassAccuracyPreviewOnly, "MS2 mass accuracy preview only"),
@@ -264,8 +288,18 @@ public sealed class LcmsProcess
         container.DataBases = dbStorage;
         container.DataBases.SetDataBaseMapper(container.DataBaseMapper);
 
+        // Built from the run's own MSP and LBM annotators, as the GUI builds it from the project's.
+        var recalibrationProcess = MassRecalibrationProcess.FromParameter(param.MassRecalibrationParam, dbStorage, param.TargetOmics, out var recalibrationRefusal);
+        if (recalibrationRefusal is not null) {
+            Console.Error.WriteLine(recalibrationRefusal);
+            return -1;
+        }
+        if (recalibrationProcess is not null) {
+            Console.WriteLine($"Mass recalibration: {recalibrationProcess.Describe()}");
+        }
+
         Console.WriteLine("Start processing..");
-        return ExecuteAsync(container, outputFolder, isProjectSaved, isAlignmentLightMode, exportDetailedAlignmentProvenance, exportAnnotationCandidates, automaticRtCorrectionInputs).Result;
+        return ExecuteAsync(container, outputFolder, isProjectSaved, isAlignmentLightMode, exportDetailedAlignmentProvenance, exportAnnotationCandidates, automaticRtCorrectionInputs, recalibrationProcess).Result;
     }
 
     /// <summary>
@@ -675,6 +709,31 @@ public sealed class LcmsProcess
         return 0;
     }
 
+    // Removes an earlier run's recalibration audit (its models and calibrants) from the output folder; false, with the
+    // reason, when one of them cannot be removed, in which case the run is refused before anything is processed.
+    private static bool RemoveEarlierRecalibrationAudit(string outputFolder) {
+        try {
+            var removed = MassRecalibrationAudit.RemoveEarlier(outputFolder);
+            if (removed > 0) {
+                Console.WriteLine($"Removed {removed} mass recalibration file(s) of an earlier run from {Path.Combine(outputFolder, MassRecalibrationAudit.FolderName)}.");
+            }
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+            Console.Error.WriteLine($"The mass recalibration files of an earlier run in {Path.Combine(outputFolder, MassRecalibrationAudit.FolderName)} cannot be replaced: {ex.Message} Close them and run again.");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Writes what the recalibration found for each file (<see cref="MassRecalibrationAudit"/>) to the output folder, and
+    /// says how many files were recalibrated.
+    /// </summary>
+    private static void WriteRecalibrationAudit(string outputFolder, IReadOnlyList<AnalysisFileBean> files, MassRecalibrationProcess recalibration) {
+        var modelsPath = MassRecalibrationAudit.Write(outputFolder, recalibration);
+        Console.WriteLine($"Mass recalibration: {MassRecalibrationAudit.Summarize(files, recalibration)}; the models and their reasons are in {modelsPath}.");
+    }
+
     // Removes an earlier run's automatic RT correction audit from the output folder; false, with
     // the file named, when one is open elsewhere (an audit under review in a spreadsheet), in
     // which case nothing is removed.
@@ -725,15 +784,22 @@ public sealed class LcmsProcess
         bool isAlignmentLightMode,
         bool exportDetailedAlignmentProvenance,
         bool exportAnnotationCandidates,
-        AutomaticRtCorrectionInputs automaticRtCorrectionInputs) {
+        AutomaticRtCorrectionInputs automaticRtCorrectionInputs,
+        MassRecalibrationProcess? recalibrationProcess) {
         var projectDataStorage = new ProjectDataStorage(new ProjectParameter(DateTime.Now, outputFolder, Path.ChangeExtension(storage.Parameter.ProjectParam.ProjectFileName, ".mdproject")));
         projectDataStorage.AddStorage(storage);
+
+        // An earlier run's recalibration audit must not stay in this run's output folder looking like this run's,
+        // whether this run recalibrates or not.
+        if (!RemoveEarlierRecalibrationAudit(outputFolder)) {
+            return -1;
+        }
 
         var files = storage.AnalysisFiles;
         var evaluator = FacadeMatchResultEvaluator.FromDataBases(storage.DataBases);
         var annotationProcess = GeneratedLipidLibrary.CreateAnnotationProcess(storage.DataBases, storage.DataBaseMapper, evaluator);
         var providerFactory = new StandardDataProviderFactory(5, false);
-        var process = new FileProcess(providerFactory, storage, annotationProcess, evaluator);
+        var process = new FileProcess(providerFactory, storage, annotationProcess, evaluator, recalibrationProcess);
         // Math.Max(1, ...) as the GUI does (LcmsMethodModel.cs and its four siblings all use
         // Math.Max(1, UsableNumThreads / 2)). Without it "number of threads: 1" -- a value
         // ConfigParser accepts -- gives 1/2 = 0 workers, ProcessRunner builds an empty Task array,
@@ -744,6 +810,9 @@ public sealed class LcmsProcess
         // run that never happened.
         var runner = new ProcessRunner(process, Math.Max(1, storage.Parameter.NumThreads / 2));
         await runner.RunAllAsync(files, ProcessOption.All, Enumerable.Repeat(default(IProgress<int>?), files.Count), null, default).ConfigureAwait(false);
+        if (recalibrationProcess is not null) {
+            WriteRecalibrationAudit(outputFolder, files, recalibrationProcess);
+        }
 
         var peak_accessor = new LcmsAnalysisMetadataAccessor(storage.DataBaseMapper, storage.Parameter, ExportspectraType.deconvoluted);
         var peakExporterFactory = new AnalysisCSVExporterFactory("\t");
