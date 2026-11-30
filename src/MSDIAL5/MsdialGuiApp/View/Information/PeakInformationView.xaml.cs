@@ -1,17 +1,8 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+using CompMs.App.Msdial.ViewModel.Information;
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Documents;
-using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using System.Windows.Navigation;
-using System.Windows.Shapes;
 
 namespace CompMs.App.Msdial.View.Information
 {
@@ -20,22 +11,29 @@ namespace CompMs.App.Msdial.View.Information
     /// </summary>
     public partial class PeakInformationView : UserControl
     {
-        public static readonly DependencyProperty SelectedPeakProperty = DependencyProperty.Register(
-            nameof(SelectedPeak), typeof(object), typeof(PeakInformationView),
-            new PropertyMetadata(null, OnSelectedPeakChanged));
-
-        public object? SelectedPeak {
-            get => GetValue(SelectedPeakProperty);
-            set => SetValue(SelectedPeakProperty, value);
-        }
-
         public PeakInformationView() {
             InitializeComponent();
-            SetBinding(SelectedPeakProperty, new Binding("SelectedPeak.Value"));
+            DataContextChanged += OnDataContextChanged;
         }
 
-        private static void OnSelectedPeakChanged(DependencyObject sender, DependencyPropertyChangedEventArgs e) {
-            ((PeakInformationView)sender).DetailsScrollViewer.ScrollToVerticalOffset(0);
+        private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e) {
+            if (e.OldValue is PeakInformationViewModel previous) {
+                PropertyChangedEventManager.RemoveHandler(previous.SelectedPeak, OnSelectedPeakChanged, nameof(previous.SelectedPeak.Value));
+            }
+            if (e.NewValue is PeakInformationViewModel current) {
+                PropertyChangedEventManager.AddHandler(current.SelectedPeak, OnSelectedPeakChanged, nameof(current.SelectedPeak.Value));
+            }
+            DetailsScrollViewer.ScrollToTop();
+        }
+
+        private void OnSelectedPeakChanged(object? sender, PropertyChangedEventArgs e) {
+            if (!Dispatcher.CheckAccess()) {
+                Dispatcher.InvokeAsync(() => OnSelectedPeakChanged(sender, e));
+                return;
+            }
+            if (DataContext is PeakInformationViewModel current && ReferenceEquals(sender, current.SelectedPeak)) {
+                DetailsScrollViewer.ScrollToTop();
+            }
         }
     }
 }
