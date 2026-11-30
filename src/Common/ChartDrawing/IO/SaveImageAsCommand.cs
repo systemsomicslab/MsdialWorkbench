@@ -2,6 +2,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 
@@ -42,11 +43,13 @@ namespace CompMs.Graphics.IO
         public async void Execute(object parameter) {
             if (parameter is FrameworkElement element) {
                 if (TryGetPathAndEncoder(Format, out var path, out var encoder)) {
-                    using (await Formatter.Format(parameter))
-                    using (var fs = File.Open(path, FileMode.Create)) {
-                        var converted = Converter.Convert(element);
-                        encoder.Save(converted, fs);
+                    Task<byte[]> encoding;
+                    using (await Formatter.Format(parameter)) {
+                        // Captures the element here; rendering continues after the formatter is undone.
+                        encoding = encoder.EncodeAsync(Converter.Convert(element));
                     }
+                    var bytes = await encoding;
+                    File.WriteAllBytes(path, bytes);
                 }
             }
         }
