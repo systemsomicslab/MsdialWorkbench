@@ -125,7 +125,10 @@ namespace CompMs.App.Msdial.View.Core
             broker.ToObservable<ProjectPropertySettingViewModel>()
                 .Subscribe(ShowChildSettingDialog<ProjectPropertySettingView>("Project property setting", height: 600, width: 560, cancelUnlessFinished: true));
             broker.ToObservable<ICompoundSearchViewModel>()
-                .Subscribe(ShowChildDialog<CompoundSearchWindow>);
+                .Subscribe(viewmodel => {
+                    try { ShowChildDialog<CompoundSearchWindow>(viewmodel); }
+                    finally { (viewmodel as IDisposable)?.Dispose(); }
+                });
             broker.ToObservable<ExportMrmprobsViewModel>()
                 .Subscribe(ShowChildSettingDialog<ExportMrmprobsView>("MRMPROBS reference library export", height: 560, width: 560, finishCommandContent: "Export"));
             broker.ToObservable<AccumulatedMs1SpectrumViewModel>()
@@ -152,6 +155,8 @@ namespace CompMs.App.Msdial.View.Core
                 .Subscribe(ShowChildContent<FseaResultView>("FSEA Result Viewer", height: 600, width: 1000));
             broker.ToObservable<NotameViewModel>()
                 .Subscribe(ShowChildSettingDialog<NotameView>("Notame preprocessing", height: 500, width: 450, finishCommandContent: "Run"));
+            broker.ToObservable<Ms2SpectrumListViewModel>()
+                .Subscribe(ShowChildContent<Ms2SpectrumListView>(needDispose: true));
             broker.ToObservable<SpectraSimilarityMapViewModel>()
                 .Subscribe(ShowChildContent<SpectraSimilarityMapView>("Aligned peaks spectra similarity", height: 400, width: 600));
             broker.ToObservable<SpectraGroupingViewModel>()
@@ -444,7 +449,11 @@ namespace CompMs.App.Msdial.View.Core
                 Text = "Checking for updates.."
             };
             window.Show();
-            VersionUpdateNotificationService.CheckForUpdates();
+            VersionUpdateNotificationService.CheckForUpdates(latestVersion => {
+                window.Close();
+                Mouse.OverrideCursor = null;
+                return UpdateNotificationWindow.Ask(this, latestVersion);
+            });
             window.Close();
 
             Mouse.OverrideCursor = null;

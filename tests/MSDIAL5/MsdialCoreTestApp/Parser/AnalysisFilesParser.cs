@@ -4,6 +4,7 @@ using CompMs.MsdialCore.Utility;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 
 namespace CompMs.App.MsdialConsole.Parser
@@ -35,6 +36,19 @@ namespace CompMs.App.MsdialConsole.Parser
         /// a person answers N.
         /// </remarks>
         internal static List<AnalysisFileBean>? ReadInput(string input, TextReader answers, TextWriter output, bool inputRedirected, bool outputRedirected) {
+            return ReadInput(input, answers, output, inputRedirected, outputRedirected, null);
+        }
+
+        /// <summary>
+        /// As <see cref="ReadInput(string)"/>, and adds to <paramref name="orderProblems"/> each
+        /// analysis CSV row whose analytical_order or batch_order could not be read and was
+        /// replaced (see <see cref="ReadCsvContents(string, List{string})"/>).
+        /// </summary>
+        public static List<AnalysisFileBean>? ReadInput(string input, List<string>? orderProblems) {
+            return ReadInput(input, Console.In, Console.Out, Console.IsInputRedirected, Console.IsOutputRedirected, orderProblems);
+        }
+
+        internal static List<AnalysisFileBean>? ReadInput(string input, TextReader answers, TextWriter output, bool inputRedirected, bool outputRedirected, List<string>? orderProblems) {
 
             var analysisFiles = new List<AnalysisFileBean>();
 
@@ -46,7 +60,7 @@ namespace CompMs.App.MsdialConsole.Parser
             else if (isCsv(input))
             {
                 Debug.WriteLine(String.Format("{0} is CSV", input));
-                analysisFiles = AnalysisFilesParser.ReadCsvContents(input);
+                analysisFiles = AnalysisFilesParser.ReadCsvContents(input, orderProblems);
             }
             else {
                 Debug.WriteLine(String.Format("{0} is file", input));
@@ -110,21 +124,53 @@ namespace CompMs.App.MsdialConsole.Parser
             }
         }
 
-        public static List<AnalysisFileBean> ReadCsvContents(string filepath)
+        /// <summary>
+        /// The stamp a run's per-file intermediates (.dcl, .pai, .rtc) and its alignment result are
+        /// named with: the minute the run read its files, as yyyyMMddHHmm.
+        /// </summary>
+        /// <remarks>
+        /// The stamp used to be the year, month, day, hour and minute run together without zero
+        /// padding, so different minutes gave one stamp: 2026-11-01 01:15, 2026-11-01 11:05 and
+        /// 2026-11-11 01:05 were all "2026111115". A later run then found an earlier run's .rtc
+        /// under its own name and read its legacy-corrected RTs. Zero padded, two runs share a
+        /// stamp only within one minute. It is the GUI's stamp (DatasetFileSettingModel), and
+        /// still twelve digits starting "20", which MS-DIAL Interactive's run_finalisation reads.
+        /// </remarks>
+        public static string RunStamp(DateTime time) {
+            return time.ToString("yyyyMMddHHmm", CultureInfo.InvariantCulture);
+        }
+
+        public static List<AnalysisFileBean> ReadCsvContents(string filepath) {
+            return ReadCsvContents(filepath, null);
+        }
+
+        /// <summary>
+        /// Reads the analysis files an analysis CSV lists.
+        /// </summary>
+        /// <remarks>
+        /// An analytical_order that is not a whole number from 1 up (2.5, 0, an empty cell) is
+        /// replaced by the row position, as a missing column is, and a batch_order that is not a
+        /// whole number by 1. Both used to happen without a word, and the automatic RT
+        /// correction interpolates a Blank's model from its neighbours by these numbers: a Blank
+        /// given 2.5 to sit between orders 2 and 3, fourth in the list, became order 4 and copied
+        /// the file after it. Each replacement is now said on the console and added to
+        /// <paramref name="orderProblems"/>, so that LcmsProcess can refuse a run that would
+        /// interpolate Blanks on it. A whole number written as a real number ("3.0") is read.
+        /// </remarks>
+        public static List<AnalysisFileBean> ReadCsvContents(string filepath, List<string>? orderProblems)
         {
-            var csvData = new List<string[]>();
+            var csvData = new List<(int LineNumber, string?[] Fields)>();
             // read csv file
             using (var sr = new StreamReader(filepath, System.Text.Encoding.ASCII))
             {
                 string[] searchHeaderNames = { "file_path", "file_name", "file_type", "class_id", "acquisition_type", "batch_order", "analytical_order", "factor" };
                 var headerOrder = new List<int>();
-                while (!sr.EndOfStream)
+                var lineNumber = 0;
+                while (sr.ReadLine() is string header)
                 {
-                    var header = sr.ReadLine();
-                    //if (header == null)
-                    //    break;
+                    lineNumber++;
                     // find first line that doesn't start with '#'
-                    if (header.StartsWith('#'.ToString()))
+                    if (header.StartsWith("#"))
                         continue;
 
                     Debug.WriteLine("Header: {0}", header, "");
@@ -147,30 +193,28 @@ namespace CompMs.App.MsdialConsole.Parser
                         headerOrder.Add(index);
                     }
 
+                    if (headerOrder[0] < 0) {
+                        throw new InvalidDataException($"Analysis CSV '{filepath}', line {lineNumber}: missing required 'file_path' column.");
+                    }
                     break;
                 }
-                while (!sr.EndOfStream)
+                while (sr.ReadLine() is string line)
                 {
-                    var line = sr.ReadLine();
-                    //if (line == null)
-                    //    break;
+                    lineNumber++;
                     // skip lines that start with '#'
-                    if (line.StartsWith('#'.ToString()))
+                    if (line.StartsWith("#"))
                         continue;
 
                     var fields = line.Split(',');
-                    var data = new List<string>();
+                    var data = new string?[searchHeaderNames.Length];
                     for (var i = 0; i < searchHeaderNames.Length; i++)
                     {
                         var index = headerOrder[i];
-                        if (index < 0)
-                            data.Add(null);
-                        else if (index >= fields.Length)
-                            data.Add(null);
-                        else
-                            data.Add(fields[index]);
+                        if (index >= 0 && index < fields.Length) {
+                            data[i] = fields[index];
+                        }
                     }
-                    csvData.Add(data.ToArray());
+                    csvData.Add((lineNumber, data));
                     Debug.WriteLine("File line: ->{0}<- converted to: ->{1}<-", line, string.Join("<=>", data));
                 }
             }
@@ -179,14 +223,17 @@ namespace CompMs.App.MsdialConsole.Parser
             var analysisFiles = new List<AnalysisFileBean>();
             int counter = 0;
             var dt = DateTime.Now;
-            var dtString = dt.Year.ToString() + dt.Month.ToString() + dt.Day.ToString() + dt.Hour.ToString() + dt.Minute.ToString();
+            var dtString = RunStamp(dt);
 
-            foreach (var line in csvData)
+            foreach (var (lineNumber, line) in csvData)
             {
                 // 0          , 1          , 2          , 3         , 4                   5      , 6                 , 7
                 // "file_path", "file_name", "file_type", "class_id", "acquisition_type", "batch", "analytical_order", "factor"
-                //var afFilepath = Path.GetFullPath(Path.Combine(line[0], Path.GetDirectoryName(Path.GetFullPath(filepath))));
-                var afFilepath = Path.GetFullPath(line[0]);
+                var inputPath = line[0];
+                if (inputPath is null || string.IsNullOrWhiteSpace(inputPath)) {
+                    throw new InvalidDataException($"Analysis CSV '{filepath}', line {lineNumber}: 'file_path' is required.");
+                }
+                var afFilepath = Path.GetFullPath(inputPath);
                 Debug.WriteLine("afFilepath: {0}", afFilepath, "");
                 if (!System.IO.File.Exists(afFilepath) && !System.IO.Directory.Exists(afFilepath))
                 {
@@ -208,21 +255,29 @@ namespace CompMs.App.MsdialConsole.Parser
                     afAcqType = AcquisitionType.DDA;
 
                 int afBatch;
-                var afBatchRes = int.TryParse(line[5], out afBatch);
-                if (!afBatchRes)
+                if (line[5] is not string batchOrder) {
                     afBatch = 1;
+                }
+                else if (!TryReadWholeNumber(batchOrder, out afBatch)) {
+                    afBatch = 1;
+                    Replaced($"batch_order '{line[5]}' of {afFilename} is not a whole number; batch 1 is used instead");
+                }
 
                 int afAnalyticalOrder;
-                var afAnalyticalOrderRes = int.TryParse(line[6], out afAnalyticalOrder);
-                if (!afAnalyticalOrderRes)
+                if (line[6] is not string analyticalOrder) {
                     afAnalyticalOrder = counter + 1;
+                }
+                else if (!TryReadWholeNumber(analyticalOrder, out afAnalyticalOrder) || afAnalyticalOrder < 1) {
+                    afAnalyticalOrder = counter + 1;
+                    Replaced($"analytical_order '{line[6]}' of {afFilename} is not a whole number from 1 to {int.MaxValue}; its row position {counter + 1} is used instead");
+                }
 
                 double afInjectVolume;
                 var afInjectVolumeRes = double.TryParse(line[7], out afInjectVolume);
                 if (!afInjectVolumeRes)
                     afInjectVolume = 1.0;
 
-                var fileDir = System.IO.Path.GetDirectoryName(afFilepath);
+                var fileDir = System.IO.Path.GetDirectoryName(afFilepath) ?? throw new InvalidDataException($"Analysis file has no parent directory: {afFilepath}");
                 analysisFiles.Add(new AnalysisFileBean()
                 {
                     AnalysisFileId = counter,
@@ -245,6 +300,27 @@ namespace CompMs.App.MsdialConsole.Parser
             }
 
             return analysisFiles;
+
+            void Replaced(string problem) {
+                Console.WriteLine($"Warning: {problem}.");
+                orderProblems?.Add(problem);
+            }
+        }
+
+        // A whole number, also written as a real number ("3.0"), in the invariant culture.
+        private static bool TryReadWholeNumber(string text, out int value) {
+            var trimmed = text.Trim();
+            if (int.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out value)) {
+                return true;
+            }
+            if (double.TryParse(trimmed, NumberStyles.Float, CultureInfo.InvariantCulture, out var real)
+                && Math.Abs(real - Math.Round(real)) < 1e-9
+                && real >= int.MinValue && real <= int.MaxValue) {
+                value = (int)Math.Round(real);
+                return true;
+            }
+            value = 0;
+            return false;
         }
 
         public static bool isExistMultipleFormats(List<AnalysisFileBean> files) {
@@ -271,12 +347,15 @@ namespace CompMs.App.MsdialConsole.Parser
             var analysisFiles = new List<AnalysisFileBean>();
             int counter = 0;
             var dt = DateTime.Now;
-            var dtString = dt.Year.ToString() + dt.Month.ToString() + dt.Day.ToString() + dt.Hour.ToString() + dt.Minute.ToString();
+            var dtString = RunStamp(dt);
 
             foreach (var filepath in filePaths)
             {
                 var filename = System.IO.Path.GetFileNameWithoutExtension(filepath);
                 var fileDir = System.IO.Path.GetDirectoryName(filepath);
+                if (string.IsNullOrEmpty(fileDir)) {
+                    fileDir = Directory.GetCurrentDirectory();
+                }
                 analysisFiles.Add(new AnalysisFileBean()
                 {
                     AnalysisFileId = counter,

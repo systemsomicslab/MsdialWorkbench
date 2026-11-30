@@ -8,13 +8,17 @@ using CompMs.Common.Parser;
 using CompMs.Common.Utility;
 using CompMs.MsdialCore.DataObj;
 using CompMs.MsdialCore.Parameter;
+using CompMs.MsdialCore.Parser;
 using CompMs.MsdialCore.Utility;
 using CompMs.MsdialGcMsApi.Parameter;
+using CompMs.MsdialIntegrate.Parser;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
 
 namespace CompMs.App.MsdialConsole.Process
 {
@@ -43,10 +47,21 @@ namespace CompMs.App.MsdialConsole.Process
     public static class CommonProcess {
 
         public static bool SetProjectProperty(ParameterBase param, string input, out List<AnalysisFileBean> analysisFiles, out AlignmentFileBean alignmentFile) {
+            return SetProjectProperty(param, input, out analysisFiles, out alignmentFile, out _);
+        }
+
+        /// <summary>
+        /// As the overload without <paramref name="orderProblems"/>, which lists the analysis CSV
+        /// rows whose analytical_order or batch_order could not be read and were replaced
+        /// (AnalysisFilesParser.ReadCsvContents); each was also said on the console.
+        /// </summary>
+        public static bool SetProjectProperty(ParameterBase param, string input, out List<AnalysisFileBean> analysisFiles, out AlignmentFileBean alignmentFile, out IReadOnlyList<string> orderProblems) {
 
             Console.WriteLine("Loading analysis files..");
+            var problems = new List<string>();
+            orderProblems = problems;
             // Null when the person at the console declined the mixed formats: reported as no files.
-            analysisFiles = AnalysisFilesParser.ReadInput(input) ?? new List<AnalysisFileBean>();
+            analysisFiles = AnalysisFilesParser.ReadInput(input, problems) ?? new List<AnalysisFileBean>();
             if (analysisFiles.IsEmptyOrNull()) {
                 alignmentFile = new AlignmentFileBean();
                 Console.WriteLine(CommonProcess.NoFileError());
@@ -66,7 +81,7 @@ namespace CompMs.App.MsdialConsole.Process
 
             var dt = DateTime.Now;
             var projectFileName = $"Project-{dt:yyMMddhhmm}.mddata";
-            var inputfolder = Directory.Exists(input) ? input : Path.GetDirectoryName(input);
+            var inputfolder = Directory.Exists(input) ? input : Path.GetDirectoryName(Path.GetFullPath(input))!;
             param.ProjectFolderPath = inputfolder;
             param.ProjectFileName = projectFileName;
 
@@ -295,6 +310,22 @@ namespace CompMs.App.MsdialConsole.Process
                 }
             }
             param.LipidQueryContainer.LbmQueries = LbmQueryParcer.GetLbmQueries(iniLipidPath, false);
+        }
+
+        /// <summary>
+        /// Writes the project file with each of its datasets.
+        /// </summary>
+        /// <returns>False when a dataset could not be saved; the error output names it.</returns>
+        public static async Task<bool> SaveProjectAsync(ProjectDataStorage project) {
+            using var stream = File.Open(project.ProjectParameter.FilePath, FileMode.Create);
+            using IStreamManager streamManager = new ZipStreamManager(stream, ZipArchiveMode.Create);
+            var saved = true;
+            await project.Save(streamManager, new MsdialIntegrateSerializer(), file => new DirectoryTreeStreamManager(file), parameter => {
+                Console.Error.WriteLine($"Save {parameter.ProjectFileName} failed");
+                saved = false;
+            }).ConfigureAwait(false);
+            streamManager.Complete();
+            return saved;
         }
 
         public static string NoFileError() {

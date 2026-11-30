@@ -539,6 +539,29 @@ namespace CompMs.MsdialCore.Parameter
         }
         private LipidRtCheckParameter _lipidRtCheckParam = new LipidRtCheckParameter();
 
+        /// <summary>
+        /// Whether, and how, each file's MS1 and MS2 m/z are recalibrated before its peaks are picked for good. LC-MS only
+        /// in this version.
+        /// </summary>
+        /// <remarks>
+        /// Key 19 is the next free key of this class (MsdialDimsParameter uses 20, the other modes 150 and up). A project
+        /// written before it has no element here and reads as off, through the same null-safe getter as
+        /// <see cref="LipidRtCheckParam"/>.
+        /// </remarks>
+        [Key(19)]
+        public MassRecalibrationParameter MassRecalibrationParam {
+            get {
+                var parameter = _massRecalibrationParam;
+                if (parameter is null) {
+                    System.Threading.Interlocked.CompareExchange(ref _massRecalibrationParam, new MassRecalibrationParameter(), null);
+                    parameter = _massRecalibrationParam;
+                }
+                return parameter;
+            }
+            set => _massRecalibrationParam = value;
+        }
+        private MassRecalibrationParameter _massRecalibrationParam = new MassRecalibrationParameter();
+
         public virtual List<string> ParametersAsText() {
             var pStrings = new List<string>();
             pStrings.Add("# Project information");
@@ -1233,7 +1256,9 @@ namespace CompMs.MsdialCore.Parameter
             return false;
         }
 
-        public bool IsInMassRange(double mz) => Math.Abs(mz - MassRangeBegin) > 1e-6 && Math.Abs(MassRangeEnd - mz) > 1e-6;
+        // Inclusive at both ends, as MS-DIAL 4 checked a library quant mass (MassRangeBegin <= mass <= MassRangeEnd). The
+        // earlier form, |mz - begin| > 1e-6 && |end - mz| > 1e-6, accepted every value except the two bounds themselves.
+        public bool IsInMassRange(double mz) => mz >= MassRangeBegin - 1e-6 && mz <= MassRangeEnd + 1e-6;
     }
 
     [MessagePackObject]
@@ -1476,6 +1501,32 @@ namespace CompMs.MsdialCore.Parameter
         public float RelativeAmplitudeCutoff { get; set; } = 0;
         [Key(10)]
         public bool ExecuteChromDeconvolution { get; set; } = true;
+
+        /// <summary>
+        /// Drop each MS/MS spectrum's weakest ions after deconvolution until its spectral entropy is at most
+        /// <see cref="MsmsMaxSpectralEntropy"/> (<see cref="MSDec.MsmsEntropyCleanup"/>). LC-MS only, DDA and DIA. Off
+        /// by default; a project written before this key has none and reads it as off.
+        /// </summary>
+        [Key(11)]
+        public bool IsDoMsmsEntropyCleanup { get; set; } = false;
+
+        /// <summary>
+        /// The ceiling of the MS/MS entropy cleanup, natural logarithm. A project written before this key reads 0,
+        /// which no valid ceiling is, so 0 stands for the default.
+        /// </summary>
+        [Key(12)]
+        public double MsmsMaxSpectralEntropy {
+            get => _msmsMaxSpectralEntropy == 0d ? MSDec.MsmsEntropyCleanup.DefaultMaxEntropy : _msmsMaxSpectralEntropy;
+            set => _msmsMaxSpectralEntropy = value;
+        }
+        private double _msmsMaxSpectralEntropy = MSDec.MsmsEntropyCleanup.DefaultMaxEntropy;
+
+        /// <summary>
+        /// The MS/MS entropy cleanup never drops an ion at or above this percentage of the base peak; 0 (the
+        /// default) turns this floor off.
+        /// </summary>
+        [Key(13)]
+        public double MsmsEntropyCleanupProtectedPercentOfBasePeak { get; set; } = 0d;
     }
 
     [MessagePackObject]
@@ -1609,6 +1660,18 @@ namespace CompMs.MsdialCore.Parameter
         public string ExportFolderPath { get; set; } = string.Empty;
         [Key(12)]
         public double MnAbsoluteAbundanceCutOff { get; set; } = 0.0;
+        /// <summary>
+        /// ModifiedCosine only: peaks within this many Da of the precursor are removed from both
+        /// spectra before scoring (inclusive). 0 keeps them.
+        /// </summary>
+        [Key(13)]
+        public double MnPrecursorWindow { get; set; } = 17d;
+        /// <summary>
+        /// ModifiedCosine only: the power intensities are raised to before the base peak is scaled
+        /// to 100. 1 keeps them linear (the matchms default); MS-DIAL's other MN kernels use 0.5.
+        /// </summary>
+        [Key(14)]
+        public double MnIntensityPower { get; set; } = 1d;
     }
 
     [MessagePackObject]

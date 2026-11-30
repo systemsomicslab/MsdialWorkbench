@@ -1,0 +1,7 @@
+root = true
+
+# Code style for C# files. Existing files keep their style; the PR check
+# (.github/workflows/dotnet_pr.yml, "Check new files' code style") applies these to files a pull request adds.
+[*.cs]
+# Projects on C# 10 or later; the check skips projects pinned to an older LangVersion.
+csharp_style_namespace_declarations = file_scoped:suggestion

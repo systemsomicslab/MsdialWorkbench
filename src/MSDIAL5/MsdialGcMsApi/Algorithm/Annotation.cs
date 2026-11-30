@@ -17,14 +17,21 @@ namespace CompMs.MsdialGcMsApi.Algorithm
     public class Annotation {
         private readonly MsdialGcmsParameter _parameter;
         private readonly CalculateMatchScore _calculateMatchScore;
+        private readonly int _numThreads;
 
-        public Annotation(CalculateMatchScore calculateMatchScore, MsdialGcmsParameter parameter) {
+        /// <param name="numThreads">
+        /// The degree of parallelism of this file's annotation, at least 1; see
+        /// FileProcess.AnnotationThreadsPerFile. Each peak's matches are written to its own index, so
+        /// the results do not depend on it.
+        /// </param>
+        public Annotation(CalculateMatchScore calculateMatchScore, MsdialGcmsParameter parameter, int numThreads) {
             _calculateMatchScore = calculateMatchScore;
             _parameter = parameter;
+            _numThreads = numThreads;
         }
 
-        public Annotation(DataBaseItem<MoleculeDataBase> mspDB, MsdialGcmsParameter parameter)
-            : this(new CalculateMatchScore(mspDB, parameter.MspSearchParam, parameter.RetentionType, parameter.RiCompoundType), parameter) {
+        public Annotation(DataBaseItem<MoleculeDataBase> mspDB, MsdialGcmsParameter parameter, int numThreads)
+            : this(new CalculateMatchScore(mspDB, parameter.MspSearchParam, parameter.RetentionType, parameter.RiCompoundType), parameter, numThreads) {
 
         }
 
@@ -43,7 +50,7 @@ namespace CompMs.MsdialGcMsApi.Algorithm
             if (_calculateMatchScore != null && !_calculateMatchScore.LibraryIsEmpty) {
                 var containers = new MsScanMatchResultContainer[ms1DecResults.Count];
                 var counter = 0;
-                Parallel.For(0, ms1DecResults.Count, index => {
+                Parallel.For(0, ms1DecResults.Count, new ParallelOptions { MaxDegreeOfParallelism = _numThreads }, index => {
                     var results = containers[index] = new MsScanMatchResultContainer();
                     // Materialised, unlike every other site: CalculateMatches is a yield-return
                     // iterator over the retention window of the EI library, so the population size
@@ -84,10 +91,10 @@ namespace CompMs.MsdialGcMsApi.Algorithm
 
                             var reference = _calculateMatchScore.Reference(container.Representative);
                             if (used.Contains(reference)) {
-                                features[i] = new AnnotatedMSDecResult(ms1DecResults[i], container, reference.AsPutative(), _parameter.IsReplaceQuantmassByUserDefinedValue && reference.QuantMass != 0 ? reference.QuantMass : ms1DecResults[i].ModelPeakMz);
+                                features[i] = new AnnotatedMSDecResult(ms1DecResults[i], container, reference.AsPutative(), QuantMassOf(reference, ms1DecResults[i]));
                             }
                             else {
-                                features[i] = new AnnotatedMSDecResult(ms1DecResults[i], container, reference, _parameter.IsReplaceQuantmassByUserDefinedValue && reference.QuantMass != 0 ? reference.QuantMass : ms1DecResults[i].ModelPeakMz);
+                                features[i] = new AnnotatedMSDecResult(ms1DecResults[i], container, reference, QuantMassOf(reference, ms1DecResults[i]));
                                 used.Add(reference);
                             }
                         }
@@ -100,7 +107,8 @@ namespace CompMs.MsdialGcMsApi.Algorithm
                     for (int i = 0; i < ms1DecResults.Count; i++) {
                         var results = containers[i];
                         if (results.Representative is MsScanMatchResult topHit && !topHit.IsUnknown) {
-                            features[i] = new AnnotatedMSDecResult(ms1DecResults[i], results, _calculateMatchScore.Reference(topHit));
+                            var reference = _calculateMatchScore.Reference(topHit);
+                            features[i] = new AnnotatedMSDecResult(ms1DecResults[i], results, reference, QuantMassOf(reference, ms1DecResults[i]));
 
                             MsScanMatchResult[] msScanMatchResults = containers[i].MatchResults.OrderByDescending(r => r.TotalScore).ToArray();
                             ms1DecResults[i].MspIDs.AddRange(msScanMatchResults.Select(r => r.LibraryID));
@@ -118,6 +126,17 @@ namespace CompMs.MsdialGcMsApi.Algorithm
             }
 
             return ms1DecResults.Select(r => new AnnotatedMSDecResult(r, new MsScanMatchResultContainer())).ToArray();
+        }
+
+        /// <summary>
+        /// The m/z this file's annotated peak is quantified at: the library QUANTMASS only when
+        /// "Replace quant mass by user defined value" is on and the reference defines a positive one,
+        /// the deconvoluted model peak m/z otherwise. One rule for both the top-hit and the
+        /// every-hit path. The MSP parser stores -1 for a QUANTMASS it cannot read (for example a
+        /// line run into the next field), which is not an m/z.
+        /// </summary>
+        private double QuantMassOf(MoleculeMsReference reference, MSDecResult result) {
+            return _parameter.IsReplaceQuantmassByUserDefinedValue && reference.QuantMass > 0 ? reference.QuantMass : result.ModelPeakMz;
         }
     }
 
