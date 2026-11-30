@@ -137,8 +137,10 @@ namespace CompMs.App.Msdial.ViewModel.PeakCuration
 
             var rtList = new List<double>();
             foreach (var p in Properties) {
-                if (p.Accessory is null) {
-                    return;
+                // A sample left out of the subset (Include off) is not touched, even when an earlier
+                // integration left a range on it; a sample without a range has nothing to write.
+                if (!p.Include || p.Accessory is null) {
+                    continue;
                 }
                 if (!p.RtAxis.CanWrite) {
                     // Where this aligned peak lies on the measured axis is not known, so a range chosen
