@@ -1,11 +1,9 @@
 using System;
 using System.IO;
-using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using System.Windows.Threading;
 
 namespace CompMs.Graphics.IO;
 
@@ -39,7 +37,7 @@ internal sealed class RasterImage
         var width = Math.Max(1, (int)Math.Ceiling(element.ActualWidth * dpiX / 96d));
         var height = Math.Max(1, (int)Math.Ceiling(element.ActualHeight * dpiY / 96d));
         if (VisualDrawingCapture.TryCapture(element) is Drawing drawing) {
-            return RunOnStaThread(() => {
+            return StaThread.Run(() => {
                 var visual = new DrawingVisual();
                 using (var context = visual.RenderOpen()) {
                     context.DrawDrawing(drawing);
@@ -48,7 +46,7 @@ internal sealed class RasterImage
             });
         }
         var image = Render(element, width, height, dpiX, dpiY);
-        return RunOnStaThread(() => finish(image));
+        return StaThread.Run(() => finish(image));
     }
 
     /// <summary>Renders on the calling thread.</summary>
@@ -136,24 +134,5 @@ internal sealed class RasterImage
             encoder.Save(memory);
             return memory.ToArray();
         }
-    }
-
-    private static Task<T> RunOnStaThread<T>(Func<T> func) {
-        var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var thread = new Thread(() => {
-            try {
-                completion.SetResult(func());
-            }
-            catch (Exception ex) {
-                completion.SetException(ex);
-            }
-            finally {
-                Dispatcher.CurrentDispatcher.InvokeShutdown();
-            }
-        });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.IsBackground = true;
-        thread.Start();
-        return completion.Task;
     }
 }

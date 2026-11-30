@@ -30,6 +30,26 @@ internal static class VisualDrawingCapture
         }
     }
 
+    /// <summary>
+    /// Returns a frozen copy of <paramref name="drawing"/> with its current values,
+    /// replacing visual brushes as <see cref="TryCapture"/> does, or null when it cannot be frozen.
+    /// Must be called on the drawing's thread.
+    /// </summary>
+    public static Drawing? TryFreezeCopy(Drawing drawing) {
+        try {
+            var copy = drawing.CloneCurrentValue();
+            ReplaceVisualBrushes(copy);
+            if (!copy.CanFreeze) {
+                return null;
+            }
+            copy.Freeze();
+            return copy;
+        }
+        catch (NotSupportedException) {
+            return null;
+        }
+    }
+
     private static DrawingGroup Walk(Visual visual) {
         if (visual is UIElement element && element.Visibility != Visibility.Visible) {
             return new DrawingGroup();

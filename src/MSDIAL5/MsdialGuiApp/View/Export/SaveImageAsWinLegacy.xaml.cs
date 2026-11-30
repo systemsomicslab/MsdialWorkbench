@@ -53,7 +53,7 @@ namespace CompMs.App.Msdial.View.Export
             this.Close();
         }
 
-        private void Finish_Click(object sender, RoutedEventArgs e) {
+        private async void Finish_Click(object sender, RoutedEventArgs e) {
             if (this.TextBox_ExportFilePath.Text == string.Empty) {
                 MessageBox.Show("Select an export file path.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
@@ -72,21 +72,16 @@ namespace CompMs.App.Msdial.View.Export
             this.saveImageFormat = System.IO.Path.GetExtension(this.TextBox_ExportFilePath.Text);
             this.saveImageFilePath = this.TextBox_ExportFilePath.Text;
 
-            if (this.saveImageFormat.Equals(".emf")) {
-                if (this.target is FrameworkElement element) {
-                    var encoder = new EmfEncoder();
-                    using (var fs = File.Open(this.saveImageFilePath, FileMode.Create)) {
-                        encoder.Save(element, fs);
-                    }
-                }
-            }
-            else {
-                if (this.target is FrameworkElement element) {
-                    var encoder = new PngEncoder(this.horizontalDpi, this.verticalDpi);
-                    using (var fs = File.Open(this.saveImageFilePath, FileMode.Create)) {
-                        encoder.Save(element, fs);
-                    }
-                }
+            if (this.target is FrameworkElement element) {
+                IElementEncoder encoder = this.saveImageFormat.Equals(".emf")
+                    ? new EmfEncoder()
+                    : new PngEncoder(this.horizontalDpi, this.verticalDpi);
+                var path = this.saveImageFilePath;
+                // Captures the element now; encoding continues in the background after the dialog closes.
+                var encoding = encoder.EncodeAsync(element);
+                this.Close();
+                File.WriteAllBytes(path, await encoding);
+                return;
             }
             this.Close();
         }
