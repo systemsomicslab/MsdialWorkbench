@@ -7,7 +7,10 @@ namespace CompMs.Graphics.IO;
 
 internal static class StaThread
 {
-    /// <summary>Runs <paramref name="func"/> on a new background STA thread (WPF rendering needs one).</summary>
+    /// <summary>
+    /// Runs <paramref name="func"/> on a new background STA thread (WPF rendering needs one).
+    /// The thread runs below normal priority so that the UI thread stays responsive while all cores are busy.
+    /// </summary>
     public static Task<T> Run<T>(Func<T> func) {
         var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() => {
@@ -23,6 +26,7 @@ internal static class StaThread
         });
         thread.SetApartmentState(ApartmentState.STA);
         thread.IsBackground = true;
+        thread.Priority = ThreadPriority.BelowNormal;
         thread.Start();
         return completion.Task;
     }

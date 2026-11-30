@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
@@ -37,16 +38,51 @@ internal sealed class RasterImage
         var width = Math.Max(1, (int)Math.Ceiling(element.ActualWidth * dpiX / 96d));
         var height = Math.Max(1, (int)Math.Ceiling(element.ActualHeight * dpiY / 96d));
         if (VisualDrawingCapture.TryCapture(element) is Drawing drawing) {
-            return StaThread.Run(() => {
-                var visual = new DrawingVisual();
-                using (var context = visual.RenderOpen()) {
-                    context.DrawDrawing(drawing);
-                }
-                return finish(Render(visual, width, height, dpiX, dpiY));
-            });
+            return RenderInBandsAsync(drawing, width, height, dpiX, dpiY, finish);
         }
         var image = Render(element, width, height, dpiX, dpiY);
         return StaThread.Run(() => finish(image));
+    }
+
+    // RenderTargetBitmap rasterizes in software on one thread, and its time grows with the pixel count.
+    // Splitting the image into horizontal bands rendered on separate threads uses the other cores.
+    // Each band is rendered with a few extra rows above and below and then cropped,
+    // so anti-aliased edges at the seams come out as in a single render.
+    private const int MinBandHeight = 64;
+    private const int MaxBands = 16;
+    private const int BandMargin = 2;
+
+    private static async Task<T> RenderInBandsAsync<T>(Drawing drawing, int width, int height, double dpiX, double dpiY, Func<RasterImage, T> finish) {
+        var count = Math.Max(1, Math.Min(Math.Min(Environment.ProcessorCount, MaxBands), height / MinBandHeight));
+        var bandHeight = (height + count - 1) / count;
+        var pixels = new byte[width * height * 4];
+        var bands = new List<Task<bool>>();
+        for (int top = 0; top < height; top += bandHeight) {
+            var y = top;
+            var rows = Math.Min(bandHeight, height - y);
+            bands.Add(StaThread.Run(() => {
+                RenderBand(drawing, width, height, y, rows, dpiX, dpiY, pixels);
+                return true;
+            }));
+        }
+        await Task.WhenAll(bands).ConfigureAwait(false);
+        return await StaThread.Run(() => finish(new RasterImage(width, height, dpiX, dpiY, pixels))).ConfigureAwait(false);
+    }
+
+    // Renders rows [y, y + rows) of the image into the matching rows of pixels.
+    private static void RenderBand(Drawing drawing, int width, int height, int y, int rows, double dpiX, double dpiY, byte[] pixels) {
+        var top = Math.Max(0, y - BandMargin);
+        var bottom = Math.Min(height, y + rows + BandMargin);
+        var visual = new DrawingVisual();
+        using (var context = visual.RenderOpen()) {
+            if (top > 0) {
+                context.PushTransform(new TranslateTransform(0d, -top * 96d / dpiY));
+            }
+            context.DrawDrawing(drawing);
+        }
+        var bitmap = new RenderTargetBitmap(width, bottom - top, dpiX, dpiY, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        bitmap.CopyPixels(new Int32Rect(0, y - top, width, rows), pixels, width * 4, y * width * 4);
     }
 
     /// <summary>Renders on the calling thread.</summary>
