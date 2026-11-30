@@ -20,8 +20,22 @@ namespace CompMs.App.Msdial.View.Information
     /// </summary>
     public partial class PeakInformationView : UserControl
     {
+        public static readonly DependencyProperty SelectedPeakProperty = DependencyProperty.Register(
+            nameof(SelectedPeak), typeof(object), typeof(PeakInformationView),
+            new PropertyMetadata(null, OnSelectedPeakChanged));
+
+        public object? SelectedPeak {
+            get => GetValue(SelectedPeakProperty);
+            set => SetValue(SelectedPeakProperty, value);
+        }
+
         public PeakInformationView() {
             InitializeComponent();
+            SetBinding(SelectedPeakProperty, new Binding("SelectedPeak.Value"));
+        }
+
+        private static void OnSelectedPeakChanged(DependencyObject sender, DependencyPropertyChangedEventArgs e) {
+            ((PeakInformationView)sender).DetailsScrollViewer.ScrollToVerticalOffset(0);
         }
     }
 }
