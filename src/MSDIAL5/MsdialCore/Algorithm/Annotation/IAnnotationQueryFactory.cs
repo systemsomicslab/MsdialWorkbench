@@ -1,5 +1,4 @@
-﻿using Accord.Collections;
-using CompMs.Common.Components;
+﻿using CompMs.Common.Components;
 using CompMs.Common.DataObj;
 using CompMs.Common.DataObj.Property;
 using CompMs.Common.DataObj.Result;
@@ -42,6 +41,9 @@ namespace CompMs.MsdialCore.Algorithm.Annotation
         }
 
         public string AnnotatorId { get; }
+
+        /// <summary>The annotator its queries search, for a caller that searches it otherwise, as the mass recalibration does.</summary>
+        public IMatchResultFinder<AnnotationQuery, MsScanMatchResult> Annotator => _annotator;
 
         int IAnnotationQueryFactory<MsScanMatchResult>.Priority => _annotator.Priority;
 

@@ -13,6 +13,7 @@ using CompMs.Graphics.UI.ProgressBar;
 using CompMs.MsdialCore.Algorithm;
 using CompMs.MsdialCore.Algorithm.Annotation;
 using CompMs.MsdialCore.Algorithm.Annotation.LipidRt;
+using CompMs.MsdialCore.Algorithm.MassCalibration;
 using CompMs.MsdialCore.DataObj;
 using CompMs.MsdialCore.Export;
 using CompMs.MsdialCore.MSDec;
@@ -26,6 +27,7 @@ using Reactive.Bindings.Notifiers;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Reactive.Linq;
 using System.Threading;
@@ -39,7 +41,7 @@ namespace CompMs.App.Msdial.Model.Lcms
         private static readonly ChromatogramSerializer<ChromatogramSpotInfo> CHROMATOGRAM_SPOT_SERIALIZER;
 
         static LcmsMethodModel() {
-            CHROMATOGRAM_SPOT_SERIALIZER = ChromatogramSerializerFactory.CreateSpotSerializer("CSS1", ChromXType.RT)!;
+            CHROMATOGRAM_SPOT_SERIALIZER = ChromatogramSerializerFactory.CreateSpotSerializer("CSS1", ChromXType.RT);
         }
 
         private readonly IDataProviderFactory<AnalysisFileBean> _providerFactory;
@@ -151,7 +153,7 @@ namespace CompMs.App.Msdial.Model.Lcms
                 ExportIndividually = true,
             };
 
-            var currentAlignmentFile = this.ObserveProperty(m => (IAlignmentModel)m.AlignmentModel).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
+            var currentAlignmentFile = this.ObserveProperty(m => (IAlignmentModel?)m.AlignmentModel).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
 
             var notameExportModel = new AlignmentExportGroupModel(
                 "Peaks",
@@ -266,6 +268,7 @@ namespace CompMs.App.Msdial.Model.Lcms
             var starttimestamp = DateTime.Now.ToString("yyyyMMddHHmm");
             var stopwatch = Stopwatch.StartNew();
             var lipidRtRuns = new List<(string Unit, LipidRtUnitRun? Run)>();
+            string? recalibrationNotice = null;
 
             // Run Identification
             if (processOption.HasFlag(ProcessOption.Identification)) {
@@ -280,12 +283,29 @@ namespace CompMs.App.Msdial.Model.Lcms
                 else {
                     annotationProcess = BuildAnnotationProcess();
                 }
-                var processor = new MsdialLcMsApi.Process.FileProcess(_providerFactory, _storage, annotationProcess, _matchResultEvaluator);
+                MassRecalibrationProcess? recalibration = null;
+                if (processOption.HasFlag(ProcessOption.PeakSpotting)) {
+                    recalibration = MassRecalibrationProcess.FromParameter(parameter.MassRecalibrationParam, _storage.DataBases, parameter.TargetOmics, out var refusal);
+                    if (refusal is not null) {
+                        _broker.Publish(new ShortMessageRequest($"{refusal} Change the Identification or the Mass recalibration step, or turn mass recalibration off, and run again. Nothing was processed."));
+                        return;
+                    }
+                    // Picking the peaks again clears each file's recalibration, so an earlier run's audit would no longer
+                    // describe the files; it goes whether or not this run recalibrates, as the Console's does. A refused
+                    // run leaves the files as they were, and so their audit too.
+                    if (!TryRemoveEarlierRecalibrationAudit(parameter.ProjectFolderPath)) {
+                        return;
+                    }
+                }
+                var processor = new MsdialLcMsApi.Process.FileProcess(_providerFactory, _storage, annotationProcess, _matchResultEvaluator, recalibration);
                 var runner = new ProcessRunner(processor, Math.Max(1, _storage.Parameter.ProcessBaseParam.UsableNumThreads / 2));
                 if (!ProcessFiles(_storage.AnalysisFiles, runner, processOption)) {
                     return;
                 }
                 lipidRtRuns.AddRange(processor.LipidRtFailures.Select(failure => (failure.File, (LipidRtUnitRun?)failure.Run)));
+                if (recalibration is not null) {
+                    recalibrationNotice = WriteRecalibrationAudit(parameter.ProjectFolderPath, recalibration);
+                }
             }
 
             // Run second process
@@ -308,8 +328,36 @@ namespace CompMs.App.Msdial.Model.Lcms
             if (LipidRtCheckDescription.ProcessingFailures(lipidRtRuns) is string lipidRtNotice) {
                 _broker.Publish(new ShortMessageRequest(lipidRtNotice));
             }
+            if (recalibrationNotice is not null) {
+                _broker.Publish(new ShortMessageRequest(recalibrationNotice));
+            }
 
             await LoadAnalysisFileAsync(AnalysisFileModelCollection.AnalysisFiles.FirstOrDefault(), token).ConfigureAwait(false);
+        }
+
+        // False, having told the person, when an earlier run's recalibration audit in the project folder cannot be
+        // removed (open in a spreadsheet, say); nothing is processed then.
+        private bool TryRemoveEarlierRecalibrationAudit(string projectFolder) {
+            try {
+                MassRecalibrationAudit.RemoveEarlier(projectFolder);
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+                _broker.Publish(new ShortMessageRequest($"The mass recalibration files of an earlier run in {Path.Combine(projectFolder, MassRecalibrationAudit.FolderName)} cannot be replaced: {ex.Message} Close them and run again. Nothing was processed."));
+                return false;
+            }
+        }
+
+        // Writes what the recalibration found for each file to the project folder, and returns what to tell the person.
+        private string WriteRecalibrationAudit(string projectFolder, MassRecalibrationProcess recalibration) {
+            var summary = MassRecalibrationAudit.Summarize(_storage.AnalysisFiles, recalibration);
+            try {
+                var modelsPath = MassRecalibrationAudit.Write(projectFolder, recalibration);
+                return $"Mass recalibration: {summary}. The models and the reason for each decision are in {modelsPath}.";
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+                return $"Mass recalibration: {summary}. Its record could not be written to {Path.Combine(projectFolder, MassRecalibrationAudit.FolderName)}: {ex.Message}";
+            }
         }
 
         private IAnnotationProcess BuildAnnotationProcess() {
@@ -363,18 +411,53 @@ namespace CompMs.App.Msdial.Model.Lcms
         /// <param name="lipidRtRuns">Receives what the lipid RT check did on the alignment (hook B), when not null.</param>
         private bool ProcessAlignment(IMsdialDataStorage<MsdialLcmsParameter> storage, List<(string Unit, LipidRtUnitRun? Run)>? lipidRtRuns) {
             (string Unit, LipidRtUnitRun? Run)? lipidRtRun = null;
+            // The automatic alignment RT correction is made here as the Console makes it, by the same
+            // library code: its settings and anchor library are checked before anything is read, and a
+            // run that cannot apply it stops rather than aligning without it.
+            var rtCorrectionReporter = new CollectingAutomaticRtCorrectionReporter();
+            AutomaticRtCorrectionInputs? rtCorrectionInputs = null;
+            if (storage.Parameter.AlignmentBaseParam.AutomaticRtCorrection.Execute) {
+                if (AutomaticAlignmentRtCorrectionWorkflow.ExclusiveWithLegacyRtCorrection(storage.Parameter) is string exclusive) {
+                    PublishRtCorrectionMessage(exclusive, MessageSeverity.Error);
+                    return false;
+                }
+                rtCorrectionInputs = AutomaticAlignmentRtCorrectionWorkflow.PrepareInputs(storage.Parameter, rtCorrectionReporter);
+                if (rtCorrectionInputs is null) {
+                    PublishRtCorrectionMessage(string.Join(Environment.NewLine, rtCorrectionReporter.Lines.Select(line => line.Line)), MessageSeverity.Error);
+                    return false;
+                }
+            }
+            var rtCorrectionFailed = false;
             var request = new ProgressBarRequest("Process alignment..", isIndeterminate: false,
                 async vm =>
                 {
+                    var alignmentFileModel = AlignmentFiles.Files.Last();
+                    AlignmentRetentionTimeCorrectionCollection? rtCorrection = null;
+                    if (rtCorrectionInputs is not null) {
+                        vm.Label = "Automatic alignment RT correction..";
+                        var rtCorrectionResult = await Task.Run(() => AutomaticAlignmentRtCorrectionWorkflow.RunForAlignment(
+                            storage.AnalysisFiles, storage.Parameter, rtCorrectionInputs, alignmentFileModel.AlignmentFileBean, _providerFactory, rtCorrectionReporter)).ConfigureAwait(false);
+                        if (rtCorrectionResult is null) {
+                            rtCorrectionFailed = true;
+                            return;
+                        }
+                        rtCorrection = rtCorrectionResult.Correction;
+                        vm.Label = "Process alignment..";
+                    }
+                    else {
+                        // A map an earlier alignment left under this name must not describe this one.
+                        AutomaticAlignmentRtCorrectionWorkflow.RemoveMap(alignmentFileModel.AlignmentFileBean);
+                    }
+
                     var factory = new LcmsAlignmentProcessFactory(storage, _matchResultEvaluator)
                     {
-                        Progress = new Progress<int>(v => vm.CurrentValue = v)
+                        Progress = new Progress<int>(v => vm.CurrentValue = v),
+                        AlignmentRtCorrection = rtCorrection,
                     };
 
                     var aligner = factory.CreatePeakAligner();
                     aligner.ProviderFactory = _providerFactory; // TODO: I'll remove this later.
 
-                    var alignmentFileModel = AlignmentFiles.Files.Last();
                     var result = await Task.Run(() => alignmentFileModel.RunAlignment(aligner, CHROMATOGRAM_SPOT_SERIALIZER)).ConfigureAwait(false);
                     lipidRtRun = (alignmentFileModel.FileName, aligner.LipidRtRun);
 
@@ -399,7 +482,28 @@ namespace CompMs.App.Msdial.Model.Lcms
             if (lipidRtRun.HasValue) {
                 lipidRtRuns?.Add(lipidRtRun.Value);
             }
+            if (rtCorrectionFailed) {
+                PublishRtCorrectionMessage(
+                    "The alignment was not made: the automatic alignment RT correction failed." + Environment.NewLine + Environment.NewLine
+                    + string.Join(Environment.NewLine, rtCorrectionReporter.Lines.Select(line => line.Line)),
+                    MessageSeverity.Error);
+                return false;
+            }
+            if (rtCorrectionInputs is not null && (request.Result ?? false)) {
+                PublishRtCorrectionMessage(
+                    string.Join(Environment.NewLine, rtCorrectionReporter.Lines.Select(line => line.Line)),
+                    rtCorrectionReporter.HasWarnings ? MessageSeverity.Warning : MessageSeverity.Information);
+            }
             return request.Result ?? false;
+        }
+
+        private void PublishRtCorrectionMessage(string content, MessageSeverity severity) {
+            _broker.Publish(new MessageRequest
+            {
+                Caption = "Automatic alignment RT correction",
+                Content = content,
+                Severity = severity,
+            });
         }
 
         public AnalysisResultExportModel ExportAnalysis() {
