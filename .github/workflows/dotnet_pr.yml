@@ -28,6 +28,9 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The merge commit and its first parent (the base), so the style check can list the files this pull request adds.
+          fetch-depth: 2
       - uses: actions/setup-dotnet@v6
         with:
             dotnet-version: 8.0.x
@@ -55,3 +58,6 @@ jobs:
       - name: Test LC-MS integration
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: dotnet test tests/MSDIAL5/MsdialCoreTestAppTests --no-build --verbosity normal --configuration "Debug vendor unsupported" --filter "TestCategory=Integration"
+      - name: Check new files' code style
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: ./.github/scripts/Test-NewFileStyle.ps1
