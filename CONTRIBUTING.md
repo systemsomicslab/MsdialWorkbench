@@ -61,6 +61,13 @@ window, a built executable nor external data needs no category. Timing measureme
 `benchmark/`, not in a test. A new category that should be left out by default goes into the filter
 in `Directory.Build.props` and into this table.
 
+## Code style
+
+The code style lives in the root `.editorconfig`. A pull request's C# files that it adds must follow it;
+files it only changes keep their existing style. The PR check runs
+[`.github/scripts/Test-NewFileStyle.ps1`](.github/scripts/Test-NewFileStyle.ps1); run it locally after a
+restore, with `-Base origin/master`. When it fails, it prints the command that fixes the file.
+
 ## Did you find a bug?
 
 Feel free to create a GitHub issue on https://github.com/systemsomicslab/MsdialWorkbench/issues .
