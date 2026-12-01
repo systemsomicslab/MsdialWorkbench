@@ -120,15 +120,7 @@ namespace CompMs.MsdialCore.DataObj
             storage.Parameter.IsotopeTextDBFilePath = ReplaceFolderPath(storage.Parameter.IsotopeTextDBFilePath, previousFolder, projectFolder);
 
             foreach (var info in storage.Parameter.RefSpecMatchBaseParam.FileIdRiInfoDictionary.Values) {
-                try {
-                    var newpath = ReplaceFolderPath(info.DictionaryFilePath, previousFolder, projectFolder);
-                    if (File.Exists(newpath) || !File.Exists(info.DictionaryFilePath)) {
-                        info.DictionaryFilePath = newpath;
-                    }
-                }
-                catch (ArgumentException) {
-                    // Do nothing
-                }
+                info.DictionaryFilePath = RelocateRiDictionaryPath(info.DictionaryFilePath, previousFolder, projectFolder);
             }
 
             foreach (var file in storage.AnalysisFiles) {
@@ -136,7 +128,7 @@ namespace CompMs.MsdialCore.DataObj
                 file.DeconvolutionFilePath = ReplaceFolderPath(file.DeconvolutionFilePath, previousFolder, projectFolder);
                 file.PeakAreaBeanInformationFilePath = ReplaceFolderPath(file.PeakAreaBeanInformationFilePath, previousFolder, projectFolder);
                 file.ProteinAssembledResultFilePath = ReplaceFolderPath(file.ProteinAssembledResultFilePath, previousFolder, projectFolder);
-                file.RiDictionaryFilePath = ReplaceFolderPath(file.RiDictionaryFilePath, previousFolder, projectFolder);
+                file.RiDictionaryFilePath = RelocateRiDictionaryPath(file.RiDictionaryFilePath, previousFolder, projectFolder);
                 file.DeconvolutionFilePathList = file.DeconvolutionFilePathList.Select(decfile => ReplaceFolderPath(decfile, previousFolder, projectFolder)).ToList();
                 file.RetentionTimeCorrectionBean.RetentionTimeCorrectionResultFilePath = ReplaceFolderPath(file.RetentionTimeCorrectionBean.RetentionTimeCorrectionResultFilePath, previousFolder, projectFolder);
             }
@@ -170,6 +162,27 @@ namespace CompMs.MsdialCore.DataObj
                 return path;
             var besideProject = Path.Combine(newFolder, FileNameOnAnyPlatform(path));
             return File.Exists(besideProject) ? besideProject : path;
+        }
+
+        /// <summary>
+        /// Moves the path of an RI dictionary as <see cref="ReplaceFolderPath"/> does, but when the folder the dataset is
+        /// opened from has no such file and the folder it was saved in still has it, the saved folder's file is kept.
+        /// The dataset itself is read from the saved folder in the same case (ProjectDataStorage.LoadDataStorage), and an
+        /// RI dictionary is only read, never written, so the original file can be used as it is. The project carries the
+        /// dictionary's contents, but they are read again from this path when the identification settings are applied.
+        /// </summary>
+        internal static string RelocateRiDictionaryPath(string path, string oldFolder, string newFolder) {
+            try {
+                var moved = ReplaceFolderPath(path, oldFolder, newFolder);
+                if (string.IsNullOrEmpty(moved) || File.Exists(moved))
+                    return moved;
+                var original = IsRootedOnAnyPlatform(path) || string.IsNullOrEmpty(oldFolder) ? path : Path.Combine(oldFolder, path);
+                return File.Exists(original) ? original : moved;
+            }
+            catch (ArgumentException) {
+                // A stored path that cannot be combined with the folders on this platform is left as it is.
+                return path;
+            }
         }
 
         private static bool IsInFolder(string path, string folder) {
