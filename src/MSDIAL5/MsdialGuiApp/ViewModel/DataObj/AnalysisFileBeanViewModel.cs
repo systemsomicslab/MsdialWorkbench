@@ -52,6 +52,12 @@ namespace CompMs.App.Msdial.ViewModel.DataObj
         [RegularExpression("[0-9]*\\.?[0-9]+")]
         public ReactiveProperty<string> ResponseVariable { get; }
 
+        // Sort the current edit, including before Commit; invalid or incomplete input sorts as null.
+        public int? AnalyticalOrderSortValue => int.TryParse(AnalysisFileAnalyticalOrder.Value, out var value) ? value : (int?)null;
+        public int? BatchSortValue => int.TryParse(AnalysisBatch.Value, out var value) ? value : (int?)null;
+        public double? DilutionFactorSortValue => double.TryParse(DilutionFactor.Value, out var value) ? value : (double?)null;
+        public double? ResponseVariableSortValue => double.TryParse(ResponseVariable.Value, out var value) ? value : (double?)null;
+
         [Required(ErrorMessage = "AcquisitionType is required.")]
         public ReactiveProperty<AcquisitionType> AcquisitionType { get; }
 
