@@ -11,10 +11,12 @@ on:
   pull_request:
     paths-ignore:
       - .gitignore
+      - AGENTS.md
       - CODE_OF_CONDUCT.md
       - LGPL.txt
       - README.md
       - THIRD-PARTY-LICENSE-README.md
+      - 'docs/agents/*.md'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
