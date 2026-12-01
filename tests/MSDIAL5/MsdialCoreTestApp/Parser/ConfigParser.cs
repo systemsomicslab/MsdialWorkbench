@@ -590,6 +590,10 @@ namespace CompMs.App.MsdialConsole.Parser
         private const string GcmsMs1AlignmentToleranceKey = "MS1 tolerance for alignment";
         private const string GcmsMs1AlignmentFactorKey = "MS1 factor for alignment";
 
+        // Read for every method type, but only the LC-MS and GC-MS peak joiners consult it.
+        private const string RefMatchedPeaksOnlyAlignmentKey = "Use reference matched peaks only for alignment";
+        private const string RefMatchedPeaksOnlyAlignmentNotRead = "only LC-MS and GC-MS alignment reads it; this alignment joins every peak";
+
         public static MsdialGcmsParameter ReadForGcms(string filepath)
         {
             var param = new MsdialGcmsParameter();
@@ -1753,6 +1757,7 @@ namespace CompMs.App.MsdialConsole.Parser
                 }
             }
             ApplyGeneratedLipidLbmDefaults(param, keys);
+            keys.Override(RefMatchedPeaksOnlyAlignmentKey, RefMatchedPeaksOnlyAlignmentNotRead);
             keys.Report(filepath);
             ResolveFilePaths(param, filepath);
             return param;
@@ -1772,6 +1777,7 @@ namespace CompMs.App.MsdialConsole.Parser
                     }
                 }
             }
+            keys.Override(RefMatchedPeaksOnlyAlignmentKey, RefMatchedPeaksOnlyAlignmentNotRead);
             keys.Report(filepath);
             ResolveFilePaths(param, filepath);
             return param;
@@ -1791,6 +1797,7 @@ namespace CompMs.App.MsdialConsole.Parser
                     }
                 }
             }
+            keys.Override(RefMatchedPeaksOnlyAlignmentKey, RefMatchedPeaksOnlyAlignmentNotRead);
             keys.Report(filepath);
             ResolveFilePaths(param, filepath);
             return param;
@@ -2377,6 +2384,7 @@ namespace CompMs.App.MsdialConsole.Parser
                 case "ms1 tolerance for alignment": return Number(valueLower, v => param.Ms1AlignmentTolerance = (float)v);
                 case "ms1 factor for alignment": return Number(valueLower, v => param.Ms1AlignmentFactor = (float)v);
                 case "force insert peaks in gap filling": return TrueOrFalse(valueLower, v => param.IsForceInsertForGapFilling = v);
+                case "use reference matched peaks only for alignment": return TrueOrFalse(valueLower, v => param.AlignmentBaseParam.UseRefMatchedPeaksOnly = v);
                 case "together with alignment": return TrueOrFalse(valueLower, v => param.TogetherWithAlignment = v);
 
                 //Filtering

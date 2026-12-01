@@ -286,6 +286,15 @@
                               Height="24"/>
                 </ui:LabeledContent>
 
+                <ui:LabeledContent PrependLabel="Do alignment for ref.matched peaks only:">
+                    <CheckBox IsChecked="{Binding Path=UseRefMatchedPeaksOnly.Value}"
+                              IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
+                              HorizontalAlignment="Left"
+                              ToolTip="Only peaks matched to a reference spectrum start an aligned spot. Other peaks still join those spots, but a feature matched in no sample gets no spot."
+                              VerticalContentAlignment="Center"
+                              Height="24"/>
+                </ui:LabeledContent>
+
                 <ui:LabeledContent PrependLabel="Choose base peak's m/z for rep. quant mass">
                     <CheckBox IsChecked="{Binding Path=IsRepresentativeQuantMassBasedOnBasePeakMz.Value}"
                               IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
