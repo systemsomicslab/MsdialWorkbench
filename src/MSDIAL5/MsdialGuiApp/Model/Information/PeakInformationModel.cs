@@ -16,6 +16,7 @@ namespace CompMs.App.Msdial.Model.Information
 {
     internal interface IPeakInformationModel : INotifyPropertyChanged
     {
+        IObservable<object?> SelectedPeak { get; }
         string? Annotation { get; }
         string? AdductIonName { get; }
         string? Formula { get; }
@@ -36,6 +37,7 @@ namespace CompMs.App.Msdial.Model.Information
     internal sealed class PeakInformationAnalysisModel : DisposableModelBase, IPeakInformationModel
     {
         public PeakInformationAnalysisModel(IObservable<ChromatogramPeakFeatureModel?> model) {
+            SelectedPeak = model;
             model.Select(m =>
             {
                 return new CompositeDisposable
@@ -69,6 +71,8 @@ namespace CompMs.App.Msdial.Model.Information
                 .Subscribe(ps => PeakAmounts = ps)
                 .AddTo(Disposables);
         }
+
+        public IObservable<object?> SelectedPeak { get; }
 
         public string? Annotation {
             get => string.IsNullOrEmpty(_annotation) ? "Unknown" : _annotation;
@@ -150,6 +154,7 @@ namespace CompMs.App.Msdial.Model.Information
     internal sealed class PeakInformationAlignmentModel : DisposableModelBase, IPeakInformationModel
     {
         public PeakInformationAlignmentModel(IObservable<AlignmentSpotPropertyModel?> model) {
+            SelectedPeak = model;
             model.Select(m => {
                 if (m is null) {
                     // No spot, no verdict: the other fields keep their last values as before, but a verdict must not be
@@ -189,6 +194,8 @@ namespace CompMs.App.Msdial.Model.Information
                 .Subscribe(ps => PeakAmounts = ps)
                 .AddTo(Disposables);
         }
+
+        public IObservable<object?> SelectedPeak { get; }
 
         public string? Annotation {
             get => string.IsNullOrEmpty(_annotation) ? "Unknown" : _annotation;
@@ -269,6 +276,7 @@ namespace CompMs.App.Msdial.Model.Information
 
     internal sealed class PeakInformationMs1BasedModel : DisposableModelBase, IPeakInformationModel {
         public PeakInformationMs1BasedModel(IObservable<Ms1BasedSpectrumFeature?> source) {
+            SelectedPeak = source;
             source.DefaultIfNull(m => m.Molecule.ObserveProperty(m_ => m_.Name), Observable.Return(string.Empty)).Switch().Subscribe(m => Annotation = m).AddTo(Disposables);
             source.DefaultIfNull(m => m.Molecule.ObserveProperty(m_ => m_.Formula), Observable.Return(string.Empty)).Switch().Subscribe(m => Formula = m).AddTo(Disposables);
             source.DefaultIfNull(m => m.Molecule.ObserveProperty(m_ => m_.Ontology), Observable.Return(string.Empty)).Switch().Subscribe(m => Ontology = m).AddTo(Disposables);
@@ -289,6 +297,8 @@ namespace CompMs.App.Msdial.Model.Information
                 .Subscribe(ps => PeakAmounts = ps)
                 .AddTo(Disposables);
         }
+
+        public IObservable<object?> SelectedPeak { get; }
 
         public string Annotation {
             get => string.IsNullOrEmpty(_annotation) ? "Unknown" : _annotation;
