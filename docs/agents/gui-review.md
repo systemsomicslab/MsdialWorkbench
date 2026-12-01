@@ -4,3 +4,7 @@
 2. Select the important affected and new operations and verify them in the actual GUI when possible. For automated tests, check how much of the actual user interaction they exercise.
 3. Report separately what was established by code inspection, automated tests, and actual GUI interaction, and identify what remains unverified.
 4. Distinguish reproduced defects, concerns inferred from code, and matters requiring a product or specification decision.
+
+When reviewing a new public property on a WPF view or control, identify its intended caller or
+binding outside that view, such as a parent view's XAML binding. For behavior specific to the view,
+check whether an existing notification is sufficient.
