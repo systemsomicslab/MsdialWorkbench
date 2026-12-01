@@ -11,3 +11,7 @@ The canonical triage roles map directly to `needs-triage`, `needs-info`, `ready-
 ### Domain docs
 
 This repo uses a multi-context layout with `CONTEXT-MAP.md` at the root pointing to per-context `CONTEXT.md` files. See `docs/agents/domain.md`.
+
+### GUI review
+
+When reviewing or validating GUI changes, see `docs/agents/gui-review.md`.
