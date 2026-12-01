@@ -31,3 +31,15 @@ On the six-sample WIFF demo alignment with 3,930 spots, using a local net48 Debu
 | Plot, navigator, MS2, peak panel and spot table | 75 | 395 | 367 | 385 |
 
 `Ref. matched` left no spots visible and `MS2 acquired` left 1,926. The peak selection median rose from about 18 ms with the EIC and details visible to 132 ms in the spot table scenario in the `Ref. matched` run. The table had 17 realized rows with row virtualization enabled. The similarity map retained 60 additional lifetime entries after ten selections.
+
+Add `-ProbeTable` to keep the same plot, details panel and table in each scenario. The probe sets the selection to spots roughly 490 rows apart. It first measures the table as shipped, then disables automatic scrolling to the selected row, then restores scrolling and removes the bar chart column.
+
+| Table configuration | Selection during Ref. matched run | Ref. matched off | Selection during MS2 acquired run | MS2 acquired on |
+| --- | ---: | ---: | ---: | ---: |
+| As shipped | 152 ms | 383 ms | 136 ms | 359 ms |
+| Automatic scrolling disabled | 25 ms | 398 ms | 24 ms | 361 ms |
+| BarChart column removed | 76 ms | 305 ms | 104 ms | 326 ms |
+
+Selection is measured before enabling either filter. The selection figures characterize jumps across the table. Clicking an already visible row may have a different cost. Disabling automatic scrolling saves most of the time for these jumps, while filtering the view still takes a similar amount of time. Removing the bar chart column reduces some of that filter cost.
+
+In the `Ref. matched` probe, the column removal unloaded 17 bar charts, and all 17 data collections still had active loader subscriptions after unload. The chart disposes its view model on unload, and the view model releases its axes but does not dispose the collection created by the table's binding converter. The probe counts subscriptions and does not measure their memory footprint.

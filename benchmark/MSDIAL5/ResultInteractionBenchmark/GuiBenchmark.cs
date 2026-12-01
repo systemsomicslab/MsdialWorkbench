@@ -18,6 +18,7 @@ using CompMs.App.Msdial.View.Chart;
 using CompMs.App.Msdial.View.Information;
 using CompMs.App.Msdial.View.Lcms;
 using CompMs.App.Msdial.View.Search;
+using CompMs.Graphics.Behavior;
 using CompMs.Graphics.Chart;
 using CompMs.MsdialCore.Algorithm.Annotation;
 using CompMs.MsdialCore.DataObj;
@@ -31,7 +32,7 @@ internal static class GuiBenchmark {
     private static readonly Assembly AppAssembly = typeof(PeakFilterModel).Assembly;
     private static readonly Size SurfaceSize = new Size(1250, 850);
 
-    public static void Run(string alignmentPath, string datasetPath, string filterName, bool checkSelectionRetention) {
+    public static void Run(string alignmentPath, string datasetPath, string filterName, bool checkSelectionRetention, bool probeTable) {
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.Resources["MainThemeColor"] = Brushes.LightBlue;
         app.Resources["SubThemeColor"] = Brushes.DarkGreen;
@@ -93,13 +94,17 @@ internal static class GuiBenchmark {
         });
         host.RootVisual = root;
         var render = new RenderTargetBitmap((int)SurfaceSize.Width, (int)SurfaceSize.Height, 96, 96, PixelFormats.Pbgra32);
-        RunScenario("navigator", root, render, checkbox, target, spots, view);
+        if (!probeTable) {
+            RunScenario("navigator", root, render, checkbox, target, spots, view);
+        }
         var plot = new AlignmentPeakPlotView { DataContext = Get(vm, "PlotViewModel") };
         Add(root, plot, 1, 0);
-        RunScenario("navigator + plot", root, render, checkbox, target, spots, view);
-        var scatter = (ScatterControlSlim)plot.FindName("alignmentScatter");
-        if (scatter.SelectedItem != target.Value || !scatter.SelectedPoint.HasValue) {
-            throw new InvalidOperationException("The plot did not receive the selection.");
+        if (!probeTable) {
+            RunScenario("navigator + plot", root, render, checkbox, target, spots, view);
+            var scatter = (ScatterControlSlim)plot.FindName("alignmentScatter");
+            if (scatter.SelectedItem != target.Value || !scatter.SelectedPoint.HasValue) {
+                throw new InvalidOperationException("The plot did not receive the selection.");
+            }
         }
 
         var eic = new AlignmentEicView { DataContext = Get(vm, "AlignmentEicViewModel") };
@@ -108,7 +113,9 @@ internal static class GuiBenchmark {
         Add(root, eic, 1, 1);
         Add(root, spectra, 2, 0);
         Add(root, information, 2, 1);
-        RunScenario("navigator + plot + EIC + MS2 + peak panel", root, render, checkbox, target, spots, view);
+        if (!probeTable) {
+            RunScenario("navigator + plot + EIC + MS2 + peak panel", root, render, checkbox, target, spots, view);
+        }
 
         var table = new LcmsAlignmentSpotTableView { DataContext = Get(vm, "AlignmentSpotTableViewModel") };
         Add(root, table, 0, 1);
@@ -117,7 +124,18 @@ internal static class GuiBenchmark {
         var grid = (DataGrid)table.FindName("PeakSpotView");
         RunScenario("navigator + plot + MS2 + peak panel + spot table", root, render, checkbox, target, spots, view, grid);
         Console.WriteLine($"  Grid realized rows: {CountRows(grid)}, row virtualization: {grid.EnableRowVirtualization}");
-        grid.Columns.Remove(grid.Columns.Single(column => Equals(column.Header, "BarChart")));
+        if (probeTable) {
+            DataGridScrollToSelectionBehavior.SetEnable(grid, false);
+            RunScenario("same spot table without scroll to selection", root, render, checkbox, target, spots, view, grid);
+            DataGridScrollToSelectionBehavior.SetEnable(grid, true);
+        }
+        var barChartColumn = grid.Columns.Single(column => Equals(column.Header, "BarChart"));
+        if (probeTable) {
+            ProbeBarChartLifetime(root, render, grid, barChartColumn);
+        }
+        else {
+            grid.Columns.Remove(barChartColumn);
+        }
         RunScenario("same spot table without BarChart column", root, render, checkbox, target, spots, view, grid);
         root.Children.Clear();
         // Let selection work started by the final measurement finish before disposing the model.
@@ -129,6 +147,32 @@ internal static class GuiBenchmark {
         if (element is DataGridRow) return 1;
         return Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(element))
             .Sum(i => CountRows(VisualTreeHelper.GetChild(element, i)));
+    }
+
+    private static void ProbeBarChartLifetime(Grid root, RenderTargetBitmap render, DataGrid grid, DataGridColumn column) {
+        var subscription = typeof(SpotBarItemCollection).GetField("_unsubscriber", BindingFlags.Instance | BindingFlags.NonPublic);
+        var removedCollections = new System.Collections.Generic.List<SpotBarItemCollection>();
+        foreach (var chart in FindBarCharts(grid)) {
+            if (chart.DataContext is object context && context.GetType().GetProperty("Collection")?.GetValue(context) is SpotBarItemCollection items) {
+                chart.Unloaded += (_, _) => removedCollections.Add(items);
+            }
+        }
+        grid.Columns.Remove(column);
+        Draw(root, render);
+        Settle();
+        var active = removedCollections.Count(items => subscription.GetValue(items) is not null);
+        Console.WriteLine($"  Bar charts unloaded: {removedCollections.Count}; collections still subscribed: {active}");
+    }
+
+    private static System.Collections.Generic.IEnumerable<SmallClassBarChart> FindBarCharts(DependencyObject element) {
+        if (element is SmallClassBarChart chart) {
+            yield return chart;
+        }
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++) {
+            foreach (var descendant in FindBarCharts(VisualTreeHelper.GetChild(element, i))) {
+                yield return descendant;
+            }
+        }
     }
 
     private static void MeasureSimilarityRetention(object similarity, ReactivePropertySlim<AlignmentSpotPropertyModel> target,

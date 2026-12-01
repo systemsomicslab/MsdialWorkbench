@@ -14,8 +14,8 @@ using CompMs.MsdialCore.DataObj;
 internal static class Program {
     [STAThread]
     private static void Main(string[] args) {
-        if (args.Length == 4 && (args[0] == "--gui" || args[0] == "--check-selection-retention")) {
-            GuiBenchmark.Run(args[1], args[2], args[3], checkSelectionRetention: args[0] == "--check-selection-retention");
+        if (args.Length == 4 && (args[0] == "--gui" || args[0] == "--check-selection-retention" || args[0] == "--probe-table")) {
+            GuiBenchmark.Run(args[1], args[2], args[3], checkSelectionRetention: args[0] == "--check-selection-retention", probeTable: args[0] == "--probe-table");
             return;
         }
         if (args.Length != 1) throw new ArgumentException("Pass an alignment .arf2 file.");

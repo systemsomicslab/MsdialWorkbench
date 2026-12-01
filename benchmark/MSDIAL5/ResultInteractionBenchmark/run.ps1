@@ -3,10 +3,12 @@ param(
     [Parameter(Mandatory=$true)][string]$AlignmentFile,
     [string]$DatasetFile,
     [ValidateSet('RefMatched','Ms2Acquired')][string]$Filter = 'RefMatched',
-    [switch]$CheckSelectionRetention
+    [switch]$CheckSelectionRetention,
+    [switch]$ProbeTable
 )
 $ErrorActionPreference = 'Stop'
-if ($CheckSelectionRetention -and -not $DatasetFile) { throw '-CheckSelectionRetention requires -DatasetFile.' }
+if (($CheckSelectionRetention -or $ProbeTable) -and -not $DatasetFile) { throw 'The selected mode requires -DatasetFile.' }
+if ($CheckSelectionRetention -and $ProbeTable) { throw 'Choose one diagnostic mode.' }
 $out = Join-Path $PSScriptRoot 'bin'
 $appBinPath = (Resolve-Path -LiteralPath $AppBin).Path
 $dataPath = (Resolve-Path -LiteralPath $AlignmentFile).Path
@@ -28,7 +30,7 @@ $exe = Join-Path $out 'ResultInteractionBenchmark.exe'
 & dotnet $compiler /nologo /nostdlib /langversion:latest /target:exe /platform:x64 /optimize+ "/out:$exe" "@$response" (Join-Path $PSScriptRoot 'Program.cs') (Join-Path $PSScriptRoot 'GuiBenchmark.cs')
 if ($LASTEXITCODE -ne 0) { throw "Compilation failed: $LASTEXITCODE" }
 if ($DatasetFile) {
-    $mode = if ($CheckSelectionRetention) { '--check-selection-retention' } else { '--gui' }
+    $mode = if ($CheckSelectionRetention) { '--check-selection-retention' } elseif ($ProbeTable) { '--probe-table' } else { '--gui' }
     & $exe $mode $dataPath (Resolve-Path -LiteralPath $DatasetFile).Path $Filter
 } else {
     & $exe $dataPath
