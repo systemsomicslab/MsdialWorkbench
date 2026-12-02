@@ -304,7 +304,7 @@
                               Height="24"/>
                 </ui:LabeledContent>
 
-                <ui:LabeledContent PrependLabel="Join window (× tolerance):"
+                <ui:LabeledContent PrependLabel="Join window (× RT/RI tolerance):"
                                    IsEnabled="{Binding JoinSpotsSplitByRetentionDrift.Value}">
                     <TextBox Style="{StaticResource ResourceKey=ToolTipErrorStyle}"
                              Text="{Binding SplitSpotJoinWindow.Value}"
