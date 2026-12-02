@@ -19,11 +19,13 @@ namespace CompMs.App.Msdial.Model.Core
     {
         private readonly IMessageBroker _broker;
         private readonly Properties.Settings _settings;
+        private readonly string? _startupProjectPath;
 
-        public MainWindowModel(IMessageBroker broker) {
+        public MainWindowModel(IMessageBroker broker, string? startupProjectPath) {
             projectSetting = new ProjectSettingModel(SetNewProject, broker);
             nowSaving = new BusyNotifier();
             _broker = broker;
+            _startupProjectPath = startupProjectPath;
             nowLoading = new BusyNotifier();
 
             _settings = Properties.Settings.Default;
@@ -141,6 +143,10 @@ namespace CompMs.App.Msdial.Model.Core
         }
         private IProjectModel? currentProject;
 
+        public Task InitializeAsync() => _startupProjectPath is null
+            ? Task.CompletedTask
+            : LoadProjectPathAsync(_startupProjectPath, reportMissing: true);
+
         public ProjectSettingModel ProjectSetting {
             get => projectSetting;
             private set => SetProperty(ref projectSetting, value);
@@ -242,7 +248,7 @@ namespace CompMs.App.Msdial.Model.Core
 
         public Task LoadProjectAsync(ProjectCrumb projectCrumb) => LoadProjectPathAsync(projectCrumb.FilePath);
 
-        public async Task LoadProjectPathAsync(string? projectPath, bool reportMissing = false) {
+        private async Task LoadProjectPathAsync(string? projectPath, bool reportMissing = false) {
             if (nowLoading.IsBusy) {
                 return;
             }

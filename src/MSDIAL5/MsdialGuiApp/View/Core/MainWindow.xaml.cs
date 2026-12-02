@@ -56,16 +56,14 @@ namespace CompMs.App.Msdial.View.Core
             InitializeComponent();
 
             var peakSpotTableService = new DialogService<AlignmentSpotTable, PeakSpotTableViewModelBase>(this);
-            var viewModel = new MainWindowVM(peakSpotTableService);
+            var viewModel = new MainWindowVM(peakSpotTableService, startupProjectPath);
             DataContext = viewModel;
 
-            if (startupProjectPath is string projectPath) {
-                async void OpenStartupProject(object sender, RoutedEventArgs args) {
-                    Loaded -= OpenStartupProject;
-                    await viewModel.Model.LoadProjectPathAsync(projectPath, reportMissing: true);
-                }
-                Loaded += OpenStartupProject;
+            async void InitializeModel(object sender, RoutedEventArgs args) {
+                Loaded -= InitializeModel;
+                await viewModel.Model.InitializeAsync();
             }
+            Loaded += InitializeModel;
 
             var broker = MessageBroker.Default;
 
