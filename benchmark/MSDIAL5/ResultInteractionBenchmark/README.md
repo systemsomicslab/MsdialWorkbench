@@ -43,3 +43,16 @@ Add `-ProbeTable` to keep the same plot, details panel and table in each scenari
 Selection is measured before enabling either filter. The selection figures characterize jumps across the table. Clicking an already visible row may have a different cost. Disabling automatic scrolling saves most of the time for these jumps, while filtering the view still takes a similar amount of time. Removing the bar chart column reduces some of that filter cost.
 
 In the `Ref. matched` probe, the column removal unloaded 17 bar charts, and all 17 data collections still had active loader subscriptions after unload. The chart disposes its view model on unload, and the view model releases its axes but does not dispose the collection created by the table's binding converter. The probe counts subscriptions and does not measure their memory footprint.
+
+The table scenarios report WPF's row load and unload events and collection view resets for each operation. A row load can reuse a container, so these counts describe row turnover and do not count new control allocations.
+
+### Timing breakdown from the investigation
+
+These are historical measurements from temporary instrumentation on the same dataset, with the first iteration omitted. The committed benchmark measures the complete operations and row events. The breakdown below uses overlapping timing intervals.
+
+| Operation | Dispatcher and layout | Work observed |
+| --- | ---: | --- |
+| Select a distant spot | 140 ms | 18 row loads and 17 unloads. The immediate `ScrollIntoView` call took 6 ms and the warm EIC file read took 1 ms. |
+| Turn off `Ref. matched` | 336 ms | One view reset and 17 row loads. WPF measured rows 37 times, taking 113 ms. |
+
+When turning off `Ref. matched`, the small bar chart controls took 23 ms to initialize and 14 ms to compile horizontal property accessors. Bar aggregation and drawing commands each took under 1 ms. The scatter plot spent 32 ms preparing points, 11 ms building its spatial index and 13 ms generating draw commands. Moving the small bar chart's single converter into local resources reduced chart initialization by about 11 ms in a separate comparison.

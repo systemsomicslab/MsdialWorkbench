@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
@@ -216,24 +217,26 @@ internal static class GuiBenchmark {
         ICollectionView view, DataGrid table = null) {
         Draw(root, render);
         Console.WriteLine(name);
+        using var activity = table is null ? null : new TableActivity(table, view);
         for (var i = 0; i < 7; i++) {
             var spot = spots[(i + 1) * (spots.Length - 1) / 8];
             Measure("select", () => {
                 if (table is null) target.Value = spot;
                 else table.SetCurrentValue(DataGrid.SelectedItemProperty, spot);
-            }, root, render);
+            }, root, render, activity);
             if (target.Value != spot) throw new InvalidOperationException("The selected spot did not reach the model.");
-            Measure("filter on", () => checkbox.SetCurrentValue(CheckBox.IsCheckedProperty, true), root, render);
+            Measure("filter on", () => checkbox.SetCurrentValue(CheckBox.IsCheckedProperty, true), root, render, activity);
             var filtered = view.Cast<object>().Count();
             if (filtered >= spots.Length) throw new InvalidOperationException("The filter did not reduce the view.");
-            Measure("filter off", () => checkbox.SetCurrentValue(CheckBox.IsCheckedProperty, false), root, render);
+            Measure("filter off", () => checkbox.SetCurrentValue(CheckBox.IsCheckedProperty, false), root, render, activity);
             if (view.Cast<object>().Count() != spots.Length) throw new InvalidOperationException("The filter did not restore the view.");
             if (i == 0) Console.WriteLine("  Filtered spots: " + filtered);
         }
     }
 
-    private static void Measure(string operation, Action change, Grid root, RenderTargetBitmap render) {
+    private static void Measure(string operation, Action change, Grid root, RenderTargetBitmap render, TableActivity activity) {
         Settle();
+        activity?.Reset();
         var watch = Stopwatch.StartNew();
         change();
         Program.Pump();
@@ -241,6 +244,41 @@ internal static class GuiBenchmark {
         var dispatcher = watch.Elapsed.TotalMilliseconds;
         Draw(root, render);
         Console.WriteLine($"  {operation}: dispatcher + layout {dispatcher:F2} ms, including bitmap {watch.Elapsed.TotalMilliseconds:F2} ms");
+        activity?.Report();
+    }
+
+    private sealed class TableActivity : IDisposable {
+        private readonly DataGrid _table;
+        private readonly ICollectionView _view;
+        private int _rowsLoaded, _rowsUnloaded, _viewResets;
+
+        public TableActivity(DataGrid table, ICollectionView view) {
+            _table = table;
+            _view = view;
+            _table.LoadingRow += OnLoadingRow;
+            _table.UnloadingRow += OnUnloadingRow;
+            _view.CollectionChanged += OnCollectionChanged;
+        }
+
+        public void Reset() => (_rowsLoaded, _rowsUnloaded, _viewResets) = (0, 0, 0);
+
+        public void Report() =>
+            Console.WriteLine($"    Table activity: {_rowsLoaded} row loads, {_rowsUnloaded} row unloads, {_viewResets} view resets");
+
+        private void OnLoadingRow(object sender, DataGridRowEventArgs e) => _rowsLoaded++;
+        private void OnUnloadingRow(object sender, DataGridRowEventArgs e) => _rowsUnloaded++;
+
+        private void OnCollectionChanged(object sender, NotifyCollectionChangedEventArgs e) {
+            if (e.Action == NotifyCollectionChangedAction.Reset) {
+                _viewResets++;
+            }
+        }
+
+        public void Dispose() {
+            _table.LoadingRow -= OnLoadingRow;
+            _table.UnloadingRow -= OnUnloadingRow;
+            _view.CollectionChanged -= OnCollectionChanged;
+        }
     }
 
     private static void Settle() {
