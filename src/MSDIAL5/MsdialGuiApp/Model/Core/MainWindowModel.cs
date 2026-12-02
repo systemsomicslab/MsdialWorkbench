@@ -240,16 +240,21 @@ namespace CompMs.App.Msdial.Model.Core
             }
         }
 
-        public async Task LoadProjectAsync(ProjectCrumb projectCrumb) {
+        public Task LoadProjectAsync(ProjectCrumb projectCrumb) => LoadProjectPathAsync(projectCrumb.FilePath);
+
+        public async Task LoadProjectPathAsync(string? projectPath, bool reportMissing = false) {
             if (nowLoading.IsBusy) {
                 return;
             }
             using (nowLoading.ProcessStart()) {
                 try {
-                    if (projectCrumb.FilePath is null || !File.Exists(projectCrumb.FilePath)) {
+                    if (string.IsNullOrEmpty(projectPath) || !File.Exists(projectPath)) {
+                        if (reportMissing) {
+                            MessageBox.Show($"Project file not found:\n{projectPath}", "Failed to load project", MessageBoxButton.OK, MessageBoxImage.Error);
+                        }
                         return;
                     }
-                    var loadedProject = await ProjectModel.LoadAsync(projectCrumb.FilePath, _broker);
+                    var loadedProject = await ProjectModel.LoadAsync(projectPath, _broker);
                     if (loadedProject is null) {
                         _broker.Publish(new ShortMessageRequest("Project loading has failed."));
                         return;
