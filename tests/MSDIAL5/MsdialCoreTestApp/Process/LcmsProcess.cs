@@ -122,30 +122,32 @@ public sealed class LcmsProcess
             Console.Error.WriteLine($"'Annotation mass accuracy search window (ppm): {unusableSearchWindow}' is not a positive number; the run is refused rather than run with another window.");
             return -1;
         }
-        var massRecalibration = ConfigParser.ReadMassRecalibration(methodFile, out var unusableRecalibrationValue);
-        if (unusableRecalibrationValue is not null) {
-            // Either reading would run another analysis than the one asked for: one whose m/z are recalibrated, or not.
-            Console.Error.WriteLine($"'Mass recalibration: {unusableRecalibrationValue}' is neither True nor False; the run is refused rather than run with or without recalibration on a guess.");
-            return -1;
+        if (!BinaryAnalysisParameterFile.HasExtension(methodFile)) {
+            var massRecalibration = ConfigParser.ReadMassRecalibration(methodFile, out var unusableRecalibrationValue);
+            if (unusableRecalibrationValue is not null) {
+                // Either reading would run another analysis than the one asked for: one whose m/z are recalibrated, or not.
+                Console.Error.WriteLine($"'Mass recalibration: {unusableRecalibrationValue}' is neither True nor False; the run is refused rather than run with or without recalibration on a guess.");
+                return -1;
+            }
+            var recalibrationSearchPpm = ConfigParser.ReadMassRecalibrationSearchWindow(methodFile, out var unusableRecalibrationWindow);
+            if (massRecalibration && unusableRecalibrationWindow is not null) {
+                Console.Error.WriteLine($"'Mass recalibration search window (ppm): {unusableRecalibrationWindow}' is not a positive number; the run is refused rather than run with another window.");
+                return -1;
+            }
+            var recalibrationMinimumPpm = ConfigParser.ReadMassRecalibrationMinimumCorrection(methodFile, out var unusableRecalibrationMinimum);
+            if (massRecalibration && unusableRecalibrationMinimum is not null) {
+                Console.Error.WriteLine($"'Mass recalibration minimum correction (ppm): {unusableRecalibrationMinimum}' is not a number of ppm, zero or more; the run is refused rather than run with another minimum.");
+                return -1;
+            }
+            // Recorded in the project's parameter, as the GUI records its own, so a saved project says how it was run and
+            // its parameter text reads back as these keys.
+            param.MassRecalibrationParam = new MassRecalibrationParameter
+            {
+                IsEnabled = massRecalibration,
+                SearchPpm = recalibrationSearchPpm,
+                MinimumCorrectionPpm = recalibrationMinimumPpm,
+            };
         }
-        var recalibrationSearchPpm = ConfigParser.ReadMassRecalibrationSearchWindow(methodFile, out var unusableRecalibrationWindow);
-        if (massRecalibration && unusableRecalibrationWindow is not null) {
-            Console.Error.WriteLine($"'Mass recalibration search window (ppm): {unusableRecalibrationWindow}' is not a positive number; the run is refused rather than run with another window.");
-            return -1;
-        }
-        var recalibrationMinimumPpm = ConfigParser.ReadMassRecalibrationMinimumCorrection(methodFile, out var unusableRecalibrationMinimum);
-        if (massRecalibration && unusableRecalibrationMinimum is not null) {
-            Console.Error.WriteLine($"'Mass recalibration minimum correction (ppm): {unusableRecalibrationMinimum}' is not a number of ppm, zero or more; the run is refused rather than run with another minimum.");
-            return -1;
-        }
-        // Recorded in the project's parameter, as the GUI records its own, so a saved project says how it was run and
-        // its parameter text reads back as these keys.
-        param.MassRecalibrationParam = new MassRecalibrationParameter
-        {
-            IsEnabled = massRecalibration,
-            SearchPpm = recalibrationSearchPpm,
-            MinimumCorrectionPpm = recalibrationMinimumPpm,
-        };
         var previews = new[] {
             (automaticRtCorrectionPreviewOnly, "Automatic RT correction preview only"),
             (ms2MassAccuracyPreviewOnly, "MS2 mass accuracy preview only"),

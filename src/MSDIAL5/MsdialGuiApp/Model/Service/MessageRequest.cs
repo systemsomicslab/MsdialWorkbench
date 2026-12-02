@@ -20,6 +20,8 @@
 
         public string Content { get; set; } = string.Empty;
 
+        public string? Details { get; set; }
+
         public MessageSeverity Severity { get; set; } = MessageSeverity.Error;
 
         /// <summary>

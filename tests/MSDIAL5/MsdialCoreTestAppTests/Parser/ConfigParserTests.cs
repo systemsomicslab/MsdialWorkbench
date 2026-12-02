@@ -418,7 +418,7 @@ public sealed class ConfigParserTests
             () => parameter.TogetherWithAlignment);
     }
 
-    private static void AssertReadsBothDirections(Func<string, ConfigParser.MethodKeyOutcome> read, Func<bool> current)
+    private static void AssertReadsBothDirections(Func<string, CompMs.MsdialIntegrate.Parser.MethodParameterReader.MethodKeyOutcome> read, Func<bool> current)
     {
         Assert.IsTrue(read("True").IsApplied);
         Assert.IsTrue(current(), "True takes effect");

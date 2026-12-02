@@ -32,7 +32,7 @@ public static class MainProcess
         };
         var methodOpt = new Option<FileInfo>("--method", "-m")
         {
-            Description = "Method file holding processing properties",
+            Description = "Text method file or binary parameter file (.mdparameter) for this processing mode",
             Required = true,
         };
         var projectOpt = new Option<bool>("--project", "-p") {
@@ -90,7 +90,7 @@ public static class MainProcess
         };
         var methodOpt = new Option<FileInfo>("--method", "-m")
         {
-            Description = "Method file holding processing properties",
+            Description = "Text method file or binary parameter file (.mdparameter) for this processing mode",
             Required = true,
         };
         var projectOpt = new Option<bool>("--project", "-p") {
@@ -155,7 +155,7 @@ public static class MainProcess
         };
         var methodOpt = new Option<FileInfo>("--method", "-m")
         {
-            Description = "Method file holding processing properties",
+            Description = "Text method file or binary parameter file (.mdparameter) for this processing mode",
             Required = true,
         };
         var projectOpt = new Option<bool>("--project", "-p") {
@@ -219,7 +219,7 @@ public static class MainProcess
         };
         var methodOpt = new Option<FileInfo>("--method", "-m")
         {
-            Description = "Method file holding processing properties",
+            Description = "Text method file or binary parameter file (.mdparameter) for this processing mode",
             Required = true,
         };
         var projectOpt = new Option<bool>("--project", "-p") {
@@ -283,7 +283,7 @@ public static class MainProcess
         };
         var methodOpt = new Option<FileInfo>("--method", "-m")
         {
-            Description = "Method file holding processing properties",
+            Description = "Text method file or binary parameter file (.mdparameter) for this processing mode",
             Required = true,
         };
         var projectOpt = new Option<bool>("--project", "-p") {

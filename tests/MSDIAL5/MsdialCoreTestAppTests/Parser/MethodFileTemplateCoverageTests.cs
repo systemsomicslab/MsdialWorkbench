@@ -19,7 +19,7 @@ namespace MsdialCoreTestAppTests.Parser;
 /// were readable but missing from `template lcms`, and an EAD run started from the template kept the
 /// CID cut-offs for the LBM library until a run on real data showed it.
 ///
-/// The keys are the case labels of ConfigParser.cs, read from the source, so a new label is seen
+/// The keys are the case labels of the shared and console readers, read from the source, so a new label is seen
 /// without anyone listing it. A label that is not offered needs an entry in <see cref="NotOffered"/>
 /// saying why; an entry whose label is offered, or no longer read, fails too, so the list stays true.
 /// </remarks>
@@ -215,19 +215,22 @@ public sealed class MethodFileTemplateCoverageTests
 
     private static HashSet<string> ReaderKeys()
     {
-        var source = File.ReadAllText(ConfigParserSource());
+        var sources = new[] {
+            Path.Combine("tests", "MSDIAL5", "MsdialCoreTestApp", "Parser", "ConfigParser.cs"),
+            Path.Combine("src", "MSDIAL5", "MsdialIntegrate", "Parser", "MethodParameterReader.cs"),
+        };
         return new HashSet<string>(
-            Regex.Matches(source, "case \"([^\"]+)\":").Cast<Match>().Select(match => match.Groups[1].Value),
+            sources.SelectMany(relative => Regex.Matches(ReadSource(relative), "case \"([^\"]+)\":")
+                .Cast<Match>().Select(match => match.Groups[1].Value)),
             StringComparer.Ordinal);
     }
 
-    private static string ConfigParserSource()
+    private static string ReadSource(string relative)
     {
-        var relative = Path.Combine("tests", "MSDIAL5", "MsdialCoreTestApp", "Parser", "ConfigParser.cs");
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent) {
             var candidate = Path.Combine(directory.FullName, relative);
             if (File.Exists(candidate)) {
-                return candidate;
+                return File.ReadAllText(candidate);
             }
         }
         throw new FileNotFoundException($"{relative} was not found above {AppContext.BaseDirectory}.");

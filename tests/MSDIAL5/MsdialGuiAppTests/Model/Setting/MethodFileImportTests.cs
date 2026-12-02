@@ -1,0 +1,81 @@
+using CompMs.App.Msdial.Model.DataObj;
+using CompMs.App.Msdial.Model.Service;
+using CompMs.Common.Enum;
+using CompMs.MsdialCore.DataObj;
+using CompMs.MsdialLcMsApi.DataObj;
+using CompMs.MsdialLcmsApi.Parameter;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Reactive.Bindings.Notifiers;
+using System;
+using System.Collections.Generic;
+using System.IO;
+
+namespace CompMs.App.Msdial.Model.Setting.Tests;
+
+[TestClass]
+public class MethodFileImportTests
+{
+    [TestMethod]
+    public void TextImportUpdatesOnlyUsableExplicitSettingsAndReportsTheRest() {
+        var broker = new MessageBroker();
+        var model = CreateModel(broker);
+        var peak = ((PeakDetectionSettingModel)model.PeakDetectionSettingModel!).PeakPickSettingModel;
+        peak.MinimumAmplitude = 333;
+        peak.SmoothingLevel = 4;
+        MessageRequest? message = null;
+        using var subscription = broker.Subscribe<MessageRequest>(request => message = request);
+
+        WithTextFile(new[] {
+            "Machine category: LCMS",
+            "Minimum peak height: 600.0",
+            "Minimum peak height: invalid",
+            "Automatic RT correction preview only: True",
+        }, model.LoadParameterFile);
+
+        Assert.AreEqual(600d, peak.MinimumAmplitude);
+        Assert.AreEqual(4, peak.SmoothingLevel);
+        Assert.IsNotNull(message);
+        Assert.AreEqual(MessageSeverity.Warning, message.Severity);
+        StringAssert.Contains(message.Details, "Minimum peak height (line 3)");
+        StringAssert.Contains(message.Details, "Automatic RT correction preview only");
+    }
+
+    [TestMethod]
+    public void AMethodFileForAnotherModeDoesNotPartlyChangeTheScreen() {
+        var broker = new MessageBroker();
+        var model = CreateModel(broker);
+        var peak = ((PeakDetectionSettingModel)model.PeakDetectionSettingModel!).PeakPickSettingModel;
+        peak.MinimumAmplitude = 333;
+        MessageRequest? message = null;
+        using var subscription = broker.Subscribe<MessageRequest>(request => message = request);
+
+        WithTextFile(new[] { "Minimum peak height: 600", "Machine category: GCMS" }, model.LoadParameterFile);
+
+        Assert.AreEqual(333d, peak.MinimumAmplitude);
+        Assert.IsNotNull(message);
+        Assert.AreEqual(MessageSeverity.Error, message.Severity);
+        StringAssert.Contains(message.Content, "GCMS");
+    }
+
+    private static MethodSettingModel CreateModel(IMessageBroker broker) {
+        var files = new List<AnalysisFileBean> { new AnalysisFileBean { AnalysisFileId = 0, AnalysisFileName = "sample" } };
+        var parameter = new MsdialLcmsParameter();
+        var storage = new MsdialLcmsDataStorage { AnalysisFiles = files, MsdialLcmsParameter = parameter };
+        return new MethodSettingModel(ProcessOption.All,
+            new AnalysisFileBeanModelCollection(files),
+            new AlignmentFileBeanModelCollection(new List<AlignmentFileBean>(), files),
+            storage, (_, _, _) => System.Threading.Tasks.Task.CompletedTask,
+            new FilePropertiesModel(parameter.ProjectParam), new StudyContextModel(parameter.ProjectParam), broker);
+    }
+
+    private static void WithTextFile(string[] lines, Action<string> use) {
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".txt");
+        try {
+            File.WriteAllLines(path, lines);
+            use(path);
+        }
+        finally {
+            File.Delete(path);
+        }
+    }
+}

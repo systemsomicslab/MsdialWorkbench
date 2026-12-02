@@ -5,6 +5,8 @@ using CompMs.Common.Enum;
 using CompMs.CommonMVVM;
 using CompMs.MsdialCore.DataObj;
 using CompMs.MsdialCore.Parameter;
+using CompMs.MsdialIntegrate.Parser;
+using MessagePack;
 using Reactive.Bindings.Notifiers;
 using System;
 using System.IO;
@@ -117,27 +119,46 @@ namespace CompMs.App.Msdial.Model.Setting
         }
 
         public void LoadParameter() {
-            var request = new OpenFileRequest(
-                file =>
-                {
-                    using (var stream = File.Open(file, FileMode.Open)) {
-                        var parameter = Storage.LoadParameter(stream);
-                        DataCollectionSettingModel?.LoadParameter(parameter);
-                        PeakDetectionSettingModel?.LoadParameter(parameter.PeakPickBaseParam);
-                        DeconvolutionSettingModel?.LoadParameter(parameter.ChromDecBaseParam);
-                        IdentifySettingModel?.LoadParameter(parameter);
-                        AdductIonSettingModel?.LoadParameter(parameter);
-                        AlignmentParameterSettingModel?.LoadParameter(parameter);
-                        MassRecalibrationSettingModel?.LoadParameter(parameter);
-                        // MobilitySettingModel?.LoadParameter();
-                        // IsotopeTrackSettingModel?.LoadParameter();
-                    }
-                })
+            var request = new OpenFileRequest(LoadParameterFile)
             {
                 Title = "Load parameter file",
-                Filter = "Msdial parameter file(*.mdparameter)|*.mdparameter",
+                Filter = "MS-DIAL parameter files (*.mdparameter, *.txt)|*.mdparameter;*.txt|Binary parameter files (*.mdparameter)|*.mdparameter|Text method files (*.txt)|*.txt|All files (*.*)|*.*",
             };
-            _broker.Publish(request);           
+            _broker.Publish(request);
+        }
+
+        internal void LoadParameterFile(string file) {
+            try {
+                if (BinaryAnalysisParameterFile.HasExtension(file)) {
+                    using var stream = File.OpenRead(file);
+                    var parameter = BinaryAnalysisParameterFile.RequireMode(Storage.LoadParameter(stream), Storage.Parameter.MachineCategory);
+                    DataCollectionSettingModel?.LoadParameter(parameter);
+                    PeakDetectionSettingModel?.LoadParameter(parameter.PeakPickBaseParam);
+                    DeconvolutionSettingModel?.LoadParameter(parameter.ChromDecBaseParam);
+                    IdentifySettingModel?.LoadParameter(parameter);
+                    AdductIonSettingModel?.LoadParameter(parameter);
+                    AlignmentParameterSettingModel?.LoadParameter(parameter);
+                    MassRecalibrationSettingModel?.LoadParameter(parameter);
+                    return;
+                }
+
+                var skipped = MethodFileImport.Apply(file, this);
+                if (skipped.Count > 0) {
+                    _broker.Publish(new MessageRequest {
+                        Caption = "Method file import",
+                        Content = "Some settings were not applied.",
+                        Details = string.Join(Environment.NewLine, skipped),
+                        Severity = MessageSeverity.Warning,
+                    });
+                }
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException || ex is MessagePackSerializationException) {
+                _broker.Publish(new MessageRequest {
+                    Caption = "Could not load parameter file",
+                    Content = ex.Message,
+                    Severity = MessageSeverity.Error,
+                });
+            }
         }
     }
 }

@@ -39,6 +39,7 @@ using System.ComponentModel;
 using System.Linq;
 using System.Reactive.Linq;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Controls.Ribbon;
 using System.Windows.Input;
 
@@ -389,6 +390,29 @@ namespace CompMs.App.Msdial.View.Core
 
         private void ShowMessage(MessageRequest request) {
             Dispatcher.Invoke(() => {
+                if (request.Details is { } details && !request.AsksYesNo) {
+                    var content = new DockPanel { Margin = new Thickness(16) };
+                    var summary = new TextBlock { Text = request.Content, Margin = new Thickness(0, 0, 0, 8), TextWrapping = TextWrapping.Wrap };
+                    DockPanel.SetDock(summary, Dock.Top);
+                    content.Children.Add(summary);
+                    var close = new Button {
+                        Content = "OK", IsDefault = true, IsCancel = true, MinWidth = 80,
+                        HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0),
+                    };
+                    DockPanel.SetDock(close, Dock.Bottom);
+                    content.Children.Add(close);
+                    content.Children.Add(new TextBox {
+                        Text = details, IsReadOnly = true, TextWrapping = TextWrapping.Wrap,
+                        VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                    });
+                    var dialog = new System.Windows.Window {
+                        Title = request.Caption, Owner = this, Content = content, Width = 640, Height = 420,
+                        WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false,
+                    };
+                    close.Click += (_, _) => dialog.DialogResult = true;
+                    request.Result = dialog.ShowDialog();
+                    return;
+                }
                 // The wait cursor is left to the operations that set it: the message box draws its own arrow,
                 // and an operation that finishes while the box is open clears the cursor itself.
                 var result = MessageBox.Show(request.Content, request.Caption, MessageRequestBox.ButtonsOf(request), MessageRequestBox.IconOf(request));
