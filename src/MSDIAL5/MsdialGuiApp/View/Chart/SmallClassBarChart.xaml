@@ -12,7 +12,7 @@
             BorderThickness="1,0,0,1">
         <Grid>
             <Grid.Resources>
-                <ResourceDictionary Source="pack://application:,,,/Msdial;component/View/MainWindowStyle.xaml"/>
+                <BooleanToVisibilityConverter x:Key="BooleanToVisibility"/>
             </Grid.Resources>
             <bar:BarControl ItemsSource="{Binding Collection}"
                             HorizontalAxis="{Binding HorizontalAxis}"
