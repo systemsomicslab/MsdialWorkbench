@@ -46,7 +46,7 @@ namespace CompMs.App.Msdial.Model.Search
             var pred = CreateFilter(peakFilterModel, evaluator, TagSearchQueryBuilder);
             AttachFilterCore(pred.Invoke, view);
             if ((status & FilterEnableStatus.Amplitude) != FilterEnableStatus.None) {
-                AttachFilter(AmplitudeFilterModel, (Ms1BasedSpectrumFeature f) => f?.QuantifiedChromatogramPeak.PeakShape.AmplitudeScoreValue ?? 0d, view);
+                AttachAmplitudeFilter(f => f?.QuantifiedChromatogramPeak.PeakShape.AmplitudeScoreValue ?? 0d, view);
             }
             foreach (var valueFilterManager in ValueFilterManagers) {
                 valueFilterManager.TryAttachFilter(this, view, status);
@@ -76,6 +76,16 @@ namespace CompMs.App.Msdial.Model.Search
                         filterModel.Minimum = view.SourceCollection.Cast<Ms1BasedSpectrumFeature>().DefaultIfEmpty().Min(convert);
                         filterModel.Maximum = view.SourceCollection.Cast<Ms1BasedSpectrumFeature>().DefaultIfEmpty().Max(convert);
                     }).AddTo(_viewToDisposables[view]);
+            }
+        }
+
+        // The amplitude score is already on the 0-1 scale of the navigator's slider, so the amplitude filter keeps that
+        // range instead of taking the peaks' lowest and highest, as PeakSpotFiltering does for its amplitude filter.
+        private void AttachAmplitudeFilter(Func<Ms1BasedSpectrumFeature, double> convert, ICollectionView view) {
+            bool predicate(Ms1BasedSpectrumFeature filterable) => AmplitudeFilterModel.Contains(convert(filterable));
+            AttachFilterCore(predicate, view, AmplitudeFilterModel.ObserveProperty(m => m.IsEnabled, isPushCurrentValueAtFirst: false), AmplitudeFilterModel.IsEnabled);
+            if (!_viewToDisposables.ContainsKey(view)) {
+                _viewToDisposables[view] = new CompositeDisposable();
             }
         }
 
