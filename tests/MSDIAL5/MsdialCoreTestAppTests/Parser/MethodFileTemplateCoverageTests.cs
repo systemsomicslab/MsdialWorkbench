@@ -219,10 +219,20 @@ public sealed class MethodFileTemplateCoverageTests
             Path.Combine("tests", "MSDIAL5", "MsdialCoreTestApp", "Parser", "ConfigParser.cs"),
             Path.Combine("src", "MSDIAL5", "MsdialIntegrate", "Parser", "MethodParameterReader.cs"),
         };
-        return new HashSet<string>(
-            sources.SelectMany(relative => Regex.Matches(ReadSource(relative), "case \"([^\"]+)\":")
-                .Cast<Match>().Select(match => match.Groups[1].Value)),
-            StringComparer.Ordinal);
+        var keySource = ReadSource(Path.Combine("src", "MSDIAL5", "MsdialIntegrate", "Parser", "MethodParameterKeys.cs"));
+        var keys = Regex.Matches(keySource, "const string ([A-Za-z0-9]+) = \"([^\"]+)\";")
+            .Cast<Match>().ToDictionary(match => match.Groups[1].Value, match => match.Groups[2].Value);
+        var result = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var relative in sources) {
+            var source = ReadSource(relative);
+            foreach (Match match in Regex.Matches(source, "case \"([^\"]+)\":")) {
+                result.Add(match.Groups[1].Value);
+            }
+            foreach (Match match in Regex.Matches(source, "case MethodParameterKeys\\.([A-Za-z0-9]+):")) {
+                result.Add(keys[match.Groups[1].Value]);
+            }
+        }
+        return result;
     }
 
     private static string ReadSource(string relative)

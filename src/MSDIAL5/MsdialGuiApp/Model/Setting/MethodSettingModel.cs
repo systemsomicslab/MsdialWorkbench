@@ -1,4 +1,4 @@
-﻿using CompMs.App.Msdial.Model.Core;
+using CompMs.App.Msdial.Model.Core;
 using CompMs.App.Msdial.Model.DataObj;
 using CompMs.App.Msdial.Model.Service;
 using CompMs.Common.Enum;
@@ -10,6 +10,7 @@ using MessagePack;
 using Reactive.Bindings.Notifiers;
 using System;
 using System.IO;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -139,6 +140,46 @@ namespace CompMs.App.Msdial.Model.Setting
                     AdductIonSettingModel?.LoadParameter(parameter);
                     AlignmentParameterSettingModel?.LoadParameter(parameter);
                     MassRecalibrationSettingModel?.LoadParameter(parameter);
+                    var binarySkipped = new List<string>();
+                    if (MobilitySettingModel is { IsReadOnly: false } mobility) {
+                        if (parameter is CompMs.MsdialImmsCore.Parameter.MsdialImmsParameter imms) {
+                            mobility.IonMobilityType = imms.IonMobilityType;
+                            if (imms.FileID2CcsCoefficients?.Count > 0 || imms.IsAllCalibrantDataImported) {
+                                binarySkipped.Add("CCS calibration coefficients: the current dataset's calibration is retained because saved file IDs may refer to different samples.");
+                            }
+                        }
+                        else if (parameter is CompMs.MsdialLcImMsApi.Parameter.MsdialLcImMsParameter lcimms) {
+                            mobility.IonMobilityType = lcimms.IonMobilityType;
+                            if (lcimms.FileID2CcsCoefficients?.Count > 0 || lcimms.IsAllCalibrantDataImported) {
+                                binarySkipped.Add("CCS calibration coefficients: the current dataset's calibration is retained because saved file IDs may refer to different samples.");
+                            }
+                        }
+                    }
+                    if (IsotopeTrackSettingModel is not null) {
+                        binarySkipped.Add("Isotope tracking settings and reference files: the current dataset's settings are retained because saved file IDs may refer to different samples.");
+                    }
+                    if (IdentifySettingModel is IdentifySettingModel) {
+                        binarySkipped.Add("Annotation libraries and annotator settings: these are stored in the source project, not in this parameter file.");
+                    }
+                    binarySkipped.Add("Alignment reference file and alignment execution selection: the current dataset's selections are retained.");
+                    binarySkipped.Add("Project properties, library paths, isotope tracking and other settings outside the analysis settings screen are not imported.");
+                    if (IsReadOnlyPeakPickParameter) {
+                        binarySkipped.Add("Peak detection and deconvolution: these settings are read-only for the current operation.");
+                    }
+                    if (IsReadOnlyAlignmentParameter) {
+                        binarySkipped.Add("Alignment: these settings are read-only for the current operation.");
+                    }
+                    if (IsReadOnlyAnnotationParameter) {
+                        binarySkipped.Add("Annotation and adduct settings: these settings are read-only for the current operation.");
+                    }
+                    if (binarySkipped.Count > 0) {
+                        _broker.Publish(new MessageRequest {
+                            Caption = "Parameter file import",
+                            Content = "Some settings were not applied.",
+                            Details = string.Join(Environment.NewLine, binarySkipped),
+                            Severity = MessageSeverity.Warning,
+                        });
+                    }
                     return;
                 }
 

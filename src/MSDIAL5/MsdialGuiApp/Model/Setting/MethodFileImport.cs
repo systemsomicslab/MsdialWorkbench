@@ -46,81 +46,81 @@ internal static class MethodFileImport
             _ => null,
         };
         if (peak is not null) {
-            Register("retention time begin", () => peak.RetentionTimeBegin = parameter.RetentionTimeBegin);
-            Register("retention time end", () => peak.RetentionTimeEnd = parameter.RetentionTimeEnd);
-            Register("ms1 mass range begin", () => peak.MassRangeBegin = parameter.MassRangeBegin);
-            Register("ms1 mass range end", () => peak.MassRangeEnd = parameter.MassRangeEnd);
+            Register(MethodParameterKeys.RetentionTimeBegin, () => peak.RetentionTimeBegin = parameter.RetentionTimeBegin);
+            Register(MethodParameterKeys.RetentionTimeEnd, () => peak.RetentionTimeEnd = parameter.RetentionTimeEnd);
+            Register(MethodParameterKeys.Ms1MassRangeBegin, () => peak.MassRangeBegin = parameter.MassRangeBegin);
+            Register(MethodParameterKeys.Ms1MassRangeEnd, () => peak.MassRangeEnd = parameter.MassRangeEnd);
             if (parameter is not MsdialGcmsParameter) {
-                Register("ms2 mass range begin", () => peak.Ms2MassRangeBegin = parameter.Ms2MassRangeBegin);
-                Register("ms2 mass range end", () => peak.Ms2MassRangeEnd = parameter.Ms2MassRangeEnd);
+                Register(MethodParameterKeys.Ms2MassRangeBegin, () => peak.Ms2MassRangeBegin = parameter.Ms2MassRangeBegin);
+                Register(MethodParameterKeys.Ms2MassRangeEnd, () => peak.Ms2MassRangeEnd = parameter.Ms2MassRangeEnd);
             }
-            Register("smoothing method", () => peak.SmoothingMethod = parameter.SmoothingMethod);
-            Register("smoothing level", () => peak.SmoothingLevel = parameter.SmoothingLevel);
-            Register("minimum peak width", () => peak.MinimumDatapoints = parameter.MinimumDatapoints);
-            Register("minimum peak height", () => peak.MinimumAmplitude = parameter.MinimumAmplitude);
-            Register("mass slice width", () => peak.MassSliceWidth = parameter.MassSliceWidth);
-            Register("ms1 tolerance for centroid", () => peak.CentroidMs1Tolerance = parameter.CentroidMs1Tolerance);
-            Register("ms2 tolerance for centroid", () => peak.CentroidMs2Tolerance = parameter.CentroidMs2Tolerance);
-            Register("max charge number", () => peak.MaxChargeNumber = parameter.MaxChargeNumber);
+            Register(MethodParameterKeys.SmoothingMethod, () => peak.SmoothingMethod = parameter.SmoothingMethod);
+            Register(MethodParameterKeys.SmoothingLevel, () => peak.SmoothingLevel = parameter.SmoothingLevel);
+            Register(MethodParameterKeys.MinimumPeakWidth, () => peak.MinimumDatapoints = parameter.MinimumDatapoints);
+            Register(MethodParameterKeys.MinimumPeakHeight, () => peak.MinimumAmplitude = parameter.MinimumAmplitude);
+            Register(MethodParameterKeys.MassSliceWidth, () => peak.MassSliceWidth = parameter.MassSliceWidth);
+            Register(MethodParameterKeys.Ms1ToleranceForCentroid, () => peak.CentroidMs1Tolerance = parameter.CentroidMs1Tolerance);
+            Register(MethodParameterKeys.Ms2ToleranceForCentroid, () => peak.CentroidMs2Tolerance = parameter.CentroidMs2Tolerance);
+            Register(MethodParameterKeys.MaxChargeNumber, () => peak.MaxChargeNumber = parameter.MaxChargeNumber);
             if (parameter is not MsdialDimsParameter) {
-                Register("exclude mass list", () => peak.LoadExcludedMassList(parameter.ExcludedMassList));
+                Register(MethodParameterKeys.ExcludeMassList, () => peak.LoadExcludedMassList(parameter.ExcludedMassList));
             }
         }
         if (settings.PeakDetectionSettingModel is GcmsPeakDetectionSettingModel { IsReadOnly: false } gcPeak) {
-            Register("accuracy type", () => gcPeak.AccuracyType = parameter.AccuracyType);
+            Register(MethodParameterKeys.AccuracyType, () => gcPeak.AccuracyType = parameter.AccuracyType);
         }
 
         if (settings.DataCollectionSettingModel is DataCollectionSettingModel { IsReadOnly: false } collection) {
-            Register("number of threads", () => collection.NumberOfThreads = parameter.NumThreads);
+            Register(MethodParameterKeys.NumberOfThreads, () => collection.NumberOfThreads = parameter.NumThreads);
             if (parameter is MsdialLcmsParameter and not MsdialLcImMsParameter) {
-                Register("execute rt correction", () => collection.ExcuteRtCorrection = parameter.RetentionTimeCorrectionCommon.RetentionTimeCorrectionParam.ExcuteRtCorrection);
+                Register(MethodParameterKeys.ExecuteRtCorrection, () => collection.ExcuteRtCorrection = parameter.RetentionTimeCorrectionCommon.RetentionTimeCorrectionParam.ExcuteRtCorrection);
             }
             if (collection.DataCollectionRangeSettings.OfType<DriftTimeCollectionRangeSetting>().FirstOrDefault() is { } drift) {
                 if (parameter is MsdialImmsParameter imms) {
-                    Register("drift time begin", () => drift.Begin = imms.DriftTimeBegin);
-                    Register("drift time end", () => drift.End = imms.DriftTimeEnd);
+                    Register(MethodParameterKeys.DriftTimeBegin, () => drift.Begin = imms.DriftTimeBegin);
+                    Register(MethodParameterKeys.DriftTimeEnd, () => drift.End = imms.DriftTimeEnd);
                 }
                 if (parameter is MsdialLcImMsParameter lcimms) {
-                    Register("drift time begin", () => drift.Begin = lcimms.DriftTimeBegin);
-                    Register("drift time end", () => drift.End = lcimms.DriftTimeEnd);
+                    Register(MethodParameterKeys.DriftTimeBegin, () => drift.Begin = lcimms.DriftTimeBegin);
+                    Register(MethodParameterKeys.DriftTimeEnd, () => drift.End = lcimms.DriftTimeEnd);
                 }
             }
             if (parameter is MsdialLcImMsParameter lcim
                 && collection.DataCollectionRangeSettings.OfType<RetentionTimeCollectionRangeSetting>().FirstOrDefault() is { NeedAccumulation: true } rt) {
-                Register("accumulated rt range", () => rt.AccumulatedRange = lcim.AccumulatedRtRange);
+                Register(MethodParameterKeys.AccumulatedRtRange, () => rt.AccumulatedRange = lcim.AccumulatedRtRange);
             }
         }
         if (settings.DataCollectionSettingModel is GcmsDataCollectionSettingModel { IsReadOnly: false } gcCollection) {
-            Register("number of threads", () => gcCollection.NumberOfThreads = parameter.NumThreads);
+            Register(MethodParameterKeys.NumberOfThreads, () => gcCollection.NumberOfThreads = parameter.NumThreads);
         }
         if (settings.MobilitySettingModel is { IsReadOnly: false } mobility) {
             if (parameter is MsdialImmsParameter imms) {
-                Register("ion mobility type", () => mobility.IonMobilityType = imms.IonMobilityType);
+                Register(MethodParameterKeys.IonMobilityType, () => mobility.IonMobilityType = imms.IonMobilityType);
             }
             if (parameter is MsdialLcImMsParameter lcimms) {
-                Register("ion mobility type", () => mobility.IonMobilityType = lcimms.IonMobilityType);
+                Register(MethodParameterKeys.IonMobilityType, () => mobility.IonMobilityType = lcimms.IonMobilityType);
             }
         }
         if (settings.DeconvolutionSettingModel is { IsReadOnly: false } deconvolution) {
-            Register("sigma window value", () => deconvolution.SigmaWindowValue = parameter.SigmaWindowValue);
-            Register("amplitude cut off", () => deconvolution.AmplitudeCutoff = parameter.AmplitudeCutoff);
-            Register("relative amplitude cut off", () => deconvolution.RelativeAmplitudeCutoff = parameter.ChromDecBaseParam.RelativeAmplitudeCutoff);
-            Register("keep isotope range", () => deconvolution.KeptIsotopeRange = parameter.KeptIsotopeRange);
-            Register("exclude after precursor", () => deconvolution.RemoveAfterPrecursor = parameter.RemoveAfterPrecursor);
-            Register("keep original precursor isotopes", () => deconvolution.KeepOriginalPrecurosrIsotopes = parameter.KeepOriginalPrecursorIsotopes);
+            Register(MethodParameterKeys.SigmaWindowValue, () => deconvolution.SigmaWindowValue = parameter.SigmaWindowValue);
+            Register(MethodParameterKeys.AmplitudeCutOff, () => deconvolution.AmplitudeCutoff = parameter.AmplitudeCutoff);
+            Register(MethodParameterKeys.RelativeAmplitudeCutOff, () => deconvolution.RelativeAmplitudeCutoff = parameter.ChromDecBaseParam.RelativeAmplitudeCutoff);
+            Register(MethodParameterKeys.KeepIsotopeRange, () => deconvolution.KeptIsotopeRange = parameter.KeptIsotopeRange);
+            Register(MethodParameterKeys.ExcludeAfterPrecursor, () => deconvolution.RemoveAfterPrecursor = parameter.RemoveAfterPrecursor);
+            Register(MethodParameterKeys.KeepOriginalPrecursorIsotopes, () => deconvolution.KeepOriginalPrecurosrIsotopes = parameter.KeepOriginalPrecursorIsotopes);
             if (deconvolution.SupportsMsmsEntropyCleanup) {
-                Register("ms/ms entropy cleanup", () => deconvolution.IsDoMsmsEntropyCleanup = parameter.ChromDecBaseParam.IsDoMsmsEntropyCleanup);
-                Register("ms/ms maximum spectral entropy", () => deconvolution.MsmsMaxSpectralEntropy = parameter.ChromDecBaseParam.MsmsMaxSpectralEntropy);
-                Register("ms/ms entropy cleanup protected percent of base peak", () => deconvolution.MsmsEntropyCleanupProtectedPercentOfBasePeak = parameter.ChromDecBaseParam.MsmsEntropyCleanupProtectedPercentOfBasePeak);
+                Register(MethodParameterKeys.MsMsEntropyCleanup, () => deconvolution.IsDoMsmsEntropyCleanup = parameter.ChromDecBaseParam.IsDoMsmsEntropyCleanup);
+                Register(MethodParameterKeys.MsMsMaximumSpectralEntropy, () => deconvolution.MsmsMaxSpectralEntropy = parameter.ChromDecBaseParam.MsmsMaxSpectralEntropy);
+                Register(MethodParameterKeys.MsMsEntropyCleanupProtectedPercentOfBasePeak, () => deconvolution.MsmsEntropyCleanupProtectedPercentOfBasePeak = parameter.ChromDecBaseParam.MsmsEntropyCleanupProtectedPercentOfBasePeak);
             }
         }
         if (settings.MassRecalibrationSettingModel is { IsReadOnly: false } massRecalibration) {
-            Register("mass recalibration", () => massRecalibration.Recalibrate = parameter.MassRecalibrationParam.IsEnabled);
-            Register("mass recalibration search window (ppm)", () => massRecalibration.SearchPpm = parameter.MassRecalibrationParam.SearchPpm);
-            Register("mass recalibration minimum correction (ppm)", () => massRecalibration.MinimumCorrectionPpm = parameter.MassRecalibrationParam.MinimumCorrectionPpm);
+            Register(MethodParameterKeys.MassRecalibration, () => massRecalibration.Recalibrate = parameter.MassRecalibrationParam.IsEnabled);
+            Register(MethodParameterKeys.MassRecalibrationSearchWindowPpm, () => massRecalibration.SearchPpm = parameter.MassRecalibrationParam.SearchPpm);
+            Register(MethodParameterKeys.MassRecalibrationMinimumCorrectionPpm, () => massRecalibration.MinimumCorrectionPpm = parameter.MassRecalibrationParam.MinimumCorrectionPpm);
         }
         if (settings.AdductIonSettingModel is { IsReadOnly: false } adducts) {
-            Register("searched adduct ions", () => adducts.LoadSearchedAdducts(parameter.SearchedAdductIons));
+            Register(MethodParameterKeys.SearchedAdductIons, () => adducts.LoadSearchedAdducts(parameter.SearchedAdductIons));
         }
 
         void ReferenceFile<T>(IEnumerable<T> files, Func<T, int> id, Action<T> select) where T : class {
@@ -136,70 +136,70 @@ internal static class MethodFileImport
             foreach (var setting in equality) {
                 switch (setting) {
                     case RetentionTimeEqualityParameterSetting rt:
-                        Register("retention time tolerance for alignment", () => rt.Tolerance = parameter.RetentionTimeAlignmentTolerance);
-                        Register("retention time factor for alignment", () => rt.Factor = parameter.RetentionTimeAlignmentFactor);
+                        Register(MethodParameterKeys.RetentionTimeToleranceForAlignment, () => rt.Tolerance = parameter.RetentionTimeAlignmentTolerance);
+                        Register(MethodParameterKeys.RetentionTimeFactorForAlignment, () => rt.Factor = parameter.RetentionTimeAlignmentFactor);
                         break;
                     case Ms1EqualityParameterSetting ms1:
-                        Register("ms1 tolerance for alignment", () => ms1.Tolerance = parameter.Ms1AlignmentTolerance);
-                        Register("ms1 factor for alignment", () => ms1.Factor = parameter.Ms1AlignmentFactor);
+                        Register(MethodParameterKeys.Ms1ToleranceForAlignment, () => ms1.Tolerance = parameter.Ms1AlignmentTolerance);
+                        Register(MethodParameterKeys.Ms1FactorForAlignment, () => ms1.Factor = parameter.Ms1AlignmentFactor);
                         break;
                     case SpectrumSimilarityEqualityParameterSetting ei:
-                        Register("spectrum similarity tolerance for alignment", () => ei.Tolerance = parameter.SpectrumSimilarityAlignmentTolerance);
-                        Register("spectrum similarity factor for alignment", () => ei.Factor = parameter.SpectrumSimilarityAlignmentFactor);
+                        Register(MethodParameterKeys.SpectrumSimilarityToleranceForAlignment, () => ei.Tolerance = parameter.SpectrumSimilarityAlignmentTolerance);
+                        Register(MethodParameterKeys.SpectrumSimilarityFactorForAlignment, () => ei.Factor = parameter.SpectrumSimilarityAlignmentFactor);
                         break;
                     case RetentionIndexEqualityParameterSetting ri when parameter is MsdialGcmsParameter gcms:
-                        Register("retention index tolerance for alignment", () => ri.Tolerance = gcms.RetentionIndexAlignmentTolerance);
+                        Register(MethodParameterKeys.RetentionIndexToleranceForAlignment, () => ri.Tolerance = gcms.RetentionIndexAlignmentTolerance);
                         break;
                     case DriftTimeEqualityParameterSetting drift when parameter is MsdialLcImMsParameter lcimms:
-                        Register("drift time alignment tolerance", () => drift.Tolerance = lcimms.DriftTimeAlignmentTolerance);
-                        Register("drift time alignment factor", () => drift.Factor = lcimms.DriftTimeAlignmentFactor);
+                        Register(MethodParameterKeys.DriftTimeAlignmentTolerance, () => drift.Tolerance = lcimms.DriftTimeAlignmentTolerance);
+                        Register(MethodParameterKeys.DriftTimeAlignmentFactor, () => drift.Factor = lcimms.DriftTimeAlignmentFactor);
                         break;
                     case DriftTimeEqualityParameterSetting drift when parameter is MsdialImmsParameter imms:
-                        Register("drift time alignment tolerance", () => drift.Tolerance = imms.DriftTimeAlignmentTolerance);
-                        Register("drift time alignment factor", () => drift.Factor = imms.DriftTimeAlignmentFactor);
+                        Register(MethodParameterKeys.DriftTimeAlignmentTolerance, () => drift.Tolerance = imms.DriftTimeAlignmentTolerance);
+                        Register(MethodParameterKeys.DriftTimeAlignmentFactor, () => drift.Factor = imms.DriftTimeAlignmentFactor);
                         break;
                 }
             }
         }
 
         if (settings.AlignmentParameterSettingModel is { IsReadOnly: false } commonAlignment) {
-            Register("together with alignment", () => commonAlignment.ShouldRunAlignment = parameter.TogetherWithAlignment);
-            Register("force insert peaks in gap filling", () => commonAlignment.IsForceInsertForGapFilling = parameter.IsForceInsertForGapFilling);
-            Register("peak count filter", () => commonAlignment.PeakCountFilter = parameter.PeakCountFilter);
-            Register("n percent detected in one group", () => commonAlignment.NPercentDetectedInOneGroup = parameter.NPercentDetectedInOneGroup);
-            Register("blank filtering", () => commonAlignment.BlankFiltering = parameter.BlankFiltering);
-            Register("fold change for blank filtering", () => commonAlignment.FoldChangeForBlankFiltering = parameter.FoldChangeForBlankFiltering);
-            Register("remove feature based on peak height fold-change", () => commonAlignment.IsRemoveFeatureBasedOnBlankPeakHeightFoldChange = parameter.IsRemoveFeatureBasedOnBlankPeakHeightFoldChange);
-            Register("keep reference matched metabolites", () => commonAlignment.IsKeepRefMatchedMetaboliteFeatures = parameter.IsKeepRefMatchedMetaboliteFeatures);
-            Register("keep removable features and assigned tag for checking", () => commonAlignment.IsKeepRemovableFeaturesAndAssignedTagForChecking = parameter.IsKeepRemovableFeaturesAndAssignedTagForChecking);
+            Register(MethodParameterKeys.TogetherWithAlignment, () => commonAlignment.ShouldRunAlignment = parameter.TogetherWithAlignment);
+            Register(MethodParameterKeys.ForceInsertPeaksInGapFilling, () => commonAlignment.IsForceInsertForGapFilling = parameter.IsForceInsertForGapFilling);
+            Register(MethodParameterKeys.PeakCountFilter, () => commonAlignment.PeakCountFilter = parameter.PeakCountFilter);
+            Register(MethodParameterKeys.NPercentDetectedInOneGroup, () => commonAlignment.NPercentDetectedInOneGroup = parameter.NPercentDetectedInOneGroup);
+            Register(MethodParameterKeys.BlankFiltering, () => commonAlignment.BlankFiltering = parameter.BlankFiltering);
+            Register(MethodParameterKeys.FoldChangeForBlankFiltering, () => commonAlignment.FoldChangeForBlankFiltering = parameter.FoldChangeForBlankFiltering);
+            Register(MethodParameterKeys.RemoveFeatureBasedOnPeakHeightFoldChange, () => commonAlignment.IsRemoveFeatureBasedOnBlankPeakHeightFoldChange = parameter.IsRemoveFeatureBasedOnBlankPeakHeightFoldChange);
+            Register(MethodParameterKeys.KeepReferenceMatchedMetabolites, () => commonAlignment.IsKeepRefMatchedMetaboliteFeatures = parameter.IsKeepRefMatchedMetaboliteFeatures);
+            Register(MethodParameterKeys.KeepRemovableFeaturesAndAssignedTagForChecking, () => commonAlignment.IsKeepRemovableFeaturesAndAssignedTagForChecking = parameter.IsKeepRemovableFeaturesAndAssignedTagForChecking);
         }
 
         if (settings.AlignmentParameterSettingModel is AlignmentParameterSettingModel { IsReadOnly: false } alignment) {
-            Register("keep suggested metabolites", () => alignment.IsKeepSuggestedMetaboliteFeatures = parameter.IsKeepSuggestedMetaboliteFeatures);
+            Register(MethodParameterKeys.KeepSuggestedMetabolites, () => alignment.IsKeepSuggestedMetaboliteFeatures = parameter.IsKeepSuggestedMetaboliteFeatures);
             RegisterEqualitySettings(alignment.EqualityParameterSettings);
-            Register("alignment reference file id", () => ReferenceFile(alignment.AnalysisFiles, file => file.AnalysisFileId, file => alignment.ReferenceFile = file));
+            Register(MethodParameterKeys.AlignmentReferenceFileId, () => ReferenceFile(alignment.AnalysisFiles, file => file.AnalysisFileId, file => alignment.ReferenceFile = file));
             if (alignment.AutomaticRtCorrection is { IsAvailable: true } automatic) {
                 var correction = parameter.AlignmentBaseParam.AutomaticRtCorrection;
-                Register("execute automatic rt correction for alignment", () => automatic.Execute = correction.Execute);
-                Register("automatic rt correction rt bin width", () => automatic.RtBinWidth = correction.RtBinWidth);
-                Register("automatic rt correction match rt tolerance", () => automatic.MatchRtTolerance = correction.MatchRtTolerance);
-                Register("automatic rt correction minimum anchors", () => automatic.MinimumAnchorCount = correction.MinimumAnchorCount);
-                Register("automatic rt correction maximum anchors", () => automatic.MaximumAnchorCount = correction.MaximumAnchorCount);
-                Register("automatic rt correction minimum sample coverage", () => automatic.MinimumSampleCoverage = correction.MinimumSampleCoverage);
-                Register("automatic rt correction intensity quantile", () => automatic.IntensityQuantile = correction.IntensityQuantile);
-                Register("automatic rt correction maximum peak width quantile", () => automatic.MaximumPeakWidthQuantile = correction.MaximumPeakWidthQuantile);
-                Register("automatic rt correction minimum signal to noise", () => automatic.MinimumSignalToNoise = correction.MinimumSignalToNoise);
-                Register("automatic rt correction minimum gaussian similarity", () => automatic.MinimumGaussianSimilarity = correction.MinimumGaussianSimilarity);
-                Register("automatic rt correction minimum ideal slope", () => automatic.MinimumIdealSlope = correction.MinimumIdealSlope);
-                Register("automatic rt correction outlier mad threshold", () => automatic.OutlierMadThreshold = correction.OutlierMadThreshold);
-                Register("automatic rt correction reference centrality weight", () => automatic.ReferenceCentralityWeight = correction.ReferenceCentralityWeight);
-                Register("automatic rt correction interpolate blanks by analytical order", () => automatic.InterpolateBlankByAnalyticalOrder = correction.InterpolateBlankByAnalyticalOrder);
-                Register("automatic rt correction local support rt window", () => automatic.LocalSupportRtWindow = correction.LocalSupportRtWindow);
-                Register("automatic rt correction anchor mode", () => automatic.AnchorMode = correction.AnchorMode);
-                Register("automatic rt correction anchor peak selection mode", () => automatic.AnchorPeakSelectionMode = correction.AnchorPeakSelectionMode);
-                Register("automatic rt correction anchor peak selection rt weight", () => automatic.AnchorPeakSelectionRtWeight = correction.AnchorPeakSelectionRtWeight);
-                Register("automatic rt correction anchor library file path", () => automatic.AnchorLibraryFilePath = correction.AnchorLibraryFilePath);
-                Register("automatic rt correction reference file id", () => {
+                Register(MethodParameterKeys.ExecuteAutomaticRtCorrectionForAlignment, () => automatic.Execute = correction.Execute);
+                Register(MethodParameterKeys.AutomaticRtCorrectionRtBinWidth, () => automatic.RtBinWidth = correction.RtBinWidth);
+                Register(MethodParameterKeys.AutomaticRtCorrectionMatchRtTolerance, () => automatic.MatchRtTolerance = correction.MatchRtTolerance);
+                Register(MethodParameterKeys.AutomaticRtCorrectionMinimumAnchors, () => automatic.MinimumAnchorCount = correction.MinimumAnchorCount);
+                Register(MethodParameterKeys.AutomaticRtCorrectionMaximumAnchors, () => automatic.MaximumAnchorCount = correction.MaximumAnchorCount);
+                Register(MethodParameterKeys.AutomaticRtCorrectionMinimumSampleCoverage, () => automatic.MinimumSampleCoverage = correction.MinimumSampleCoverage);
+                Register(MethodParameterKeys.AutomaticRtCorrectionIntensityQuantile, () => automatic.IntensityQuantile = correction.IntensityQuantile);
+                Register(MethodParameterKeys.AutomaticRtCorrectionMaximumPeakWidthQuantile, () => automatic.MaximumPeakWidthQuantile = correction.MaximumPeakWidthQuantile);
+                Register(MethodParameterKeys.AutomaticRtCorrectionMinimumSignalToNoise, () => automatic.MinimumSignalToNoise = correction.MinimumSignalToNoise);
+                Register(MethodParameterKeys.AutomaticRtCorrectionMinimumGaussianSimilarity, () => automatic.MinimumGaussianSimilarity = correction.MinimumGaussianSimilarity);
+                Register(MethodParameterKeys.AutomaticRtCorrectionMinimumIdealSlope, () => automatic.MinimumIdealSlope = correction.MinimumIdealSlope);
+                Register(MethodParameterKeys.AutomaticRtCorrectionOutlierMadThreshold, () => automatic.OutlierMadThreshold = correction.OutlierMadThreshold);
+                Register(MethodParameterKeys.AutomaticRtCorrectionReferenceCentralityWeight, () => automatic.ReferenceCentralityWeight = correction.ReferenceCentralityWeight);
+                Register(MethodParameterKeys.AutomaticRtCorrectionInterpolateBlanksByAnalyticalOrder, () => automatic.InterpolateBlankByAnalyticalOrder = correction.InterpolateBlankByAnalyticalOrder);
+                Register(MethodParameterKeys.AutomaticRtCorrectionLocalSupportRtWindow, () => automatic.LocalSupportRtWindow = correction.LocalSupportRtWindow);
+                Register(MethodParameterKeys.AutomaticRtCorrectionAnchorMode, () => automatic.AnchorMode = correction.AnchorMode);
+                Register(MethodParameterKeys.AutomaticRtCorrectionAnchorPeakSelectionMode, () => automatic.AnchorPeakSelectionMode = correction.AnchorPeakSelectionMode);
+                Register(MethodParameterKeys.AutomaticRtCorrectionAnchorPeakSelectionRtWeight, () => automatic.AnchorPeakSelectionRtWeight = correction.AnchorPeakSelectionRtWeight);
+                Register(MethodParameterKeys.AutomaticRtCorrectionAnchorLibraryFilePath, () => automatic.AnchorLibraryFilePath = correction.AnchorLibraryFilePath);
+                Register(MethodParameterKeys.AutomaticRtCorrectionReferenceFileId, () => {
                     if (automatic.ReferenceChoices.FirstOrDefault(choice => choice.FileId == correction.ReferenceFileId) is { } reference) {
                         automatic.Reference = reference;
                     }
@@ -211,13 +211,13 @@ internal static class MethodFileImport
         }
         if (settings.AlignmentParameterSettingModel is GcmsAlignmentParameterSettingModel { IsReadOnly: false } gcAlignment
             && parameter is MsdialGcmsParameter gc) {
-            Register("alignment reference file id", () => ReferenceFile(gcAlignment.AnalysisFiles, file => file.AnalysisFileId, file => gcAlignment.ReferenceFile = file));
+            Register(MethodParameterKeys.AlignmentReferenceFileId, () => ReferenceFile(gcAlignment.AnalysisFiles, file => file.AnalysisFileId, file => gcAlignment.ReferenceFile = file));
             RegisterEqualitySettings(new IPeakEqualityParameterSetting[] { gcAlignment.RtEqualityParameter, gcAlignment.RiEqualityParameter, gcAlignment.EiEqualityParameter });
-            Register("alignment index type", () => gcAlignment.IndexType = gc.AlignmentIndexType);
-            Register("is quant mass based on base peak mz", () => gcAlignment.IsRepresentativeQuantMassBasedOnBasePeakMz = gc.IsRepresentativeQuantMassBasedOnBasePeakMz);
-            Register("join spots split by retention drift", () => gcAlignment.JoinSpotsSplitByRetentionDrift = gc.JoinSpotsSplitByRetentionDrift);
-            Register("split spot join window", () => gcAlignment.SplitSpotJoinWindow = gc.SplitSpotJoinWindow);
-            Register("execute annotation process only for alignment file", () => gcAlignment.IsIdentificationOnlyPerformedForAlignmentFile = gc.IsIdentificationOnlyPerformedForAlignmentFile);
+            Register(MethodParameterKeys.AlignmentIndexType, () => gcAlignment.IndexType = gc.AlignmentIndexType);
+            Register(MethodParameterKeys.IsQuantMassBasedOnBasePeakMz, () => gcAlignment.IsRepresentativeQuantMassBasedOnBasePeakMz = gc.IsRepresentativeQuantMassBasedOnBasePeakMz);
+            Register(MethodParameterKeys.JoinSpotsSplitByRetentionDrift, () => gcAlignment.JoinSpotsSplitByRetentionDrift = gc.JoinSpotsSplitByRetentionDrift);
+            Register(MethodParameterKeys.SplitSpotJoinWindow, () => gcAlignment.SplitSpotJoinWindow = gc.SplitSpotJoinWindow);
+            Register(MethodParameterKeys.ExecuteAnnotationProcessOnlyForAlignmentFile, () => gcAlignment.IsIdentificationOnlyPerformedForAlignmentFile = gc.IsIdentificationOnlyPerformedForAlignmentFile);
         }
         if (bindings.TryGetValue(BlankFilteringKey, out var setBlankFiltering)) {
             void ApplyBlankRatio() {

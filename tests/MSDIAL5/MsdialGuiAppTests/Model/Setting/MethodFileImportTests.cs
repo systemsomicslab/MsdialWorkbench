@@ -4,6 +4,8 @@ using CompMs.Common.Enum;
 using CompMs.MsdialCore.DataObj;
 using CompMs.MsdialLcMsApi.DataObj;
 using CompMs.MsdialLcmsApi.Parameter;
+using CompMs.MsdialImmsCore.DataObj;
+using CompMs.MsdialImmsCore.Parameter;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Reactive.Bindings.Notifiers;
 using System;
@@ -56,6 +58,36 @@ public class MethodFileImportTests
 
         Assert.AreEqual(0.02f, peak.CentroidMs1Tolerance);
         Assert.AreEqual(0.04f, peak.CentroidMs2Tolerance);
+    }
+
+    [TestMethod]
+    public void BinaryImportUpdatesMobilityTypeAndReportsDatasetSpecificSettings() {
+        var broker = new MessageBroker();
+        var files = new List<AnalysisFileBean> { new AnalysisFileBean { AnalysisFileId = 0, AnalysisFileName = "sample" } };
+        var parameter = new MsdialImmsParameter();
+        var storage = new MsdialImmsDataStorage { AnalysisFiles = files, MsdialImmsParameter = parameter };
+        var model = new MethodSettingModel(ProcessOption.All,
+            new AnalysisFileBeanModelCollection(files),
+            new AlignmentFileBeanModelCollection(new List<AlignmentFileBean>(), files),
+            storage, (_, _, _) => System.Threading.Tasks.Task.CompletedTask,
+            new FilePropertiesModel(parameter.ProjectParam), new StudyContextModel(parameter.ProjectParam), broker);
+        var saved = new MsdialImmsParameter { IonMobilityType = IonMobilityType.Twims, IsAllCalibrantDataImported = true };
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".mdparameter");
+        MessageRequest? message = null;
+        using var subscription = broker.Subscribe<MessageRequest>(request => message = request);
+        try {
+            using (var stream = File.Create(path)) {
+                new MsdialImmsDataStorage { MsdialImmsParameter = saved }.SaveParameterAsync(stream).GetAwaiter().GetResult();
+            }
+            model.LoadParameterFile(path);
+            Assert.AreEqual(IonMobilityType.Twims, model.MobilitySettingModel!.IonMobilityType);
+            Assert.IsNotNull(message);
+            StringAssert.Contains(message.Details, "CCS calibration coefficients");
+            StringAssert.Contains(message.Details, "Isotope tracking settings");
+        }
+        finally {
+            File.Delete(path);
+        }
     }
 
     [TestMethod]

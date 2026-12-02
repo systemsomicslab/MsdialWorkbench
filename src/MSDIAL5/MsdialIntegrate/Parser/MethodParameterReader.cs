@@ -56,7 +56,7 @@ namespace CompMs.MsdialIntegrate.Parser
         /// </summary>
         /// <remarks>
         /// The readers used to answer this with a bool, and every numeric arm was written
-        ///     case "minimum peak height": if (int.TryParse(v, out int x)) param.MinimumAmplitude = x; return true;
+        ///     case MethodParameterKeys.MinimumPeakHeight: if (int.TryParse(v, out int x)) param.MinimumAmplitude = x; return true;
         /// with the `return true` OUTSIDE the `if`. A value the arm could not parse was therefore
         /// reported as applied, the property kept its constructor default, and nothing said so.
         /// That is not hypothetical: MinimumAmplitude is a double, ParameterBase writes it back as
@@ -168,7 +168,7 @@ namespace CompMs.MsdialIntegrate.Parser
         /// </summary>
         /// <remarks>
         /// Several arms used to assign only one of the two values -
-        ///     case "keep original precursor isotopes": if (valueLower == "false") param.X = false; return true;
+        ///     case MethodParameterKeys.KeepOriginalPrecursorIsotopes: if (valueLower == "false") param.X = false; return true;
         /// - so the other value was reported as applied and silently ignored. That was harmless
         /// only while the constructor default happened to equal the value the arm could not
         /// assign; KeepOriginalPrecursorIsotopes defaults to false, so "True" never took effect.
@@ -306,7 +306,7 @@ namespace CompMs.MsdialIntegrate.Parser
         /// </remarks>
         private static MethodKeyOutcome ExcludedMassListLine(ParameterBase param, string method, string value) {
             switch (CanonicalKey(method)) {
-                case "exclude mass list":
+                case MethodParameterKeys.ExcludeMassList:
                     return ExcludedMasses(value, list => param.ExcludedMassList = list);
                 default:
                     return MethodKeyOutcome.UnknownKey;
@@ -328,26 +328,26 @@ namespace CompMs.MsdialIntegrate.Parser
             method = CanonicalKey(method);
             var valueLower = value.ToLowerInvariant();
             switch (method) {
-                case "execute automatic rt correction for alignment": return TrueOrFalse(valueLower, v => param.AlignmentBaseParam.AutomaticRtCorrection.Execute = v);
-                case "automatic rt correction reference file id": return Count(valueLower, v => param.AlignmentBaseParam.AutomaticRtCorrection.ReferenceFileId = v);
-                case "automatic rt correction rt bin width": return Number(valueLower, v => param.AlignmentBaseParam.AutomaticRtCorrection.RtBinWidth = (float)v);
-                case "automatic rt correction match rt tolerance": return Number(valueLower, v => param.AlignmentBaseParam.AutomaticRtCorrection.MatchRtTolerance = (float)v);
-                case "automatic rt correction minimum anchors": return Count(valueLower, v => param.AlignmentBaseParam.AutomaticRtCorrection.MinimumAnchorCount = v);
-                case "automatic rt correction maximum anchors": return Count(valueLower, v => param.AlignmentBaseParam.AutomaticRtCorrection.MaximumAnchorCount = v);
-                case "automatic rt correction minimum sample coverage": return Number(valueLower, v => param.AlignmentBaseParam.AutomaticRtCorrection.MinimumSampleCoverage = (float)v);
-                case "automatic rt correction intensity quantile": return Number(valueLower, v => param.AlignmentBaseParam.AutomaticRtCorrection.IntensityQuantile = (float)v);
-                case "automatic rt correction maximum peak width quantile": return Number(valueLower, v => param.AlignmentBaseParam.AutomaticRtCorrection.MaximumPeakWidthQuantile = (float)v);
-                case "automatic rt correction minimum signal to noise": return Number(valueLower, v => param.AlignmentBaseParam.AutomaticRtCorrection.MinimumSignalToNoise = (float)v);
-                case "automatic rt correction minimum gaussian similarity": return Number(valueLower, v => param.AlignmentBaseParam.AutomaticRtCorrection.MinimumGaussianSimilarity = (float)v);
-                case "automatic rt correction minimum ideal slope": return Number(valueLower, v => param.AlignmentBaseParam.AutomaticRtCorrection.MinimumIdealSlope = (float)v);
-                case "automatic rt correction outlier mad threshold": return Number(valueLower, v => param.AlignmentBaseParam.AutomaticRtCorrection.OutlierMadThreshold = (float)v);
-                case "automatic rt correction reference centrality weight": return Number(valueLower, v => param.AlignmentBaseParam.AutomaticRtCorrection.ReferenceCentralityWeight = (float)v);
-                case "automatic rt correction interpolate blanks by analytical order": return TrueOrFalse(valueLower, v => param.AlignmentBaseParam.AutomaticRtCorrection.InterpolateBlankByAnalyticalOrder = v);
-                case "automatic rt correction local support rt window": return Number(valueLower, v => param.AlignmentBaseParam.AutomaticRtCorrection.LocalSupportRtWindow = (float)v);
-                case "automatic rt correction anchor mode": return AnchorMode(value, v => param.AlignmentBaseParam.AutomaticRtCorrection.AnchorMode = v);
-                case "automatic rt correction anchor library file path": return Assign(value, v => param.AlignmentBaseParam.AutomaticRtCorrection.AnchorLibraryFilePath = v);
-                case "automatic rt correction anchor peak selection mode": return Named<RetentionTimeCorrectionPeakSelectionMode>(value, v => param.AlignmentBaseParam.AutomaticRtCorrection.AnchorPeakSelectionMode = v);
-                case "automatic rt correction anchor peak selection rt weight":
+                case MethodParameterKeys.ExecuteAutomaticRtCorrectionForAlignment: return TrueOrFalse(valueLower, v => param.AlignmentBaseParam.AutomaticRtCorrection.Execute = v);
+                case MethodParameterKeys.AutomaticRtCorrectionReferenceFileId: return Count(valueLower, v => param.AlignmentBaseParam.AutomaticRtCorrection.ReferenceFileId = v);
+                case MethodParameterKeys.AutomaticRtCorrectionRtBinWidth: return Number(valueLower, v => param.AlignmentBaseParam.AutomaticRtCorrection.RtBinWidth = (float)v);
+                case MethodParameterKeys.AutomaticRtCorrectionMatchRtTolerance: return Number(valueLower, v => param.AlignmentBaseParam.AutomaticRtCorrection.MatchRtTolerance = (float)v);
+                case MethodParameterKeys.AutomaticRtCorrectionMinimumAnchors: return Count(valueLower, v => param.AlignmentBaseParam.AutomaticRtCorrection.MinimumAnchorCount = v);
+                case MethodParameterKeys.AutomaticRtCorrectionMaximumAnchors: return Count(valueLower, v => param.AlignmentBaseParam.AutomaticRtCorrection.MaximumAnchorCount = v);
+                case MethodParameterKeys.AutomaticRtCorrectionMinimumSampleCoverage: return Number(valueLower, v => param.AlignmentBaseParam.AutomaticRtCorrection.MinimumSampleCoverage = (float)v);
+                case MethodParameterKeys.AutomaticRtCorrectionIntensityQuantile: return Number(valueLower, v => param.AlignmentBaseParam.AutomaticRtCorrection.IntensityQuantile = (float)v);
+                case MethodParameterKeys.AutomaticRtCorrectionMaximumPeakWidthQuantile: return Number(valueLower, v => param.AlignmentBaseParam.AutomaticRtCorrection.MaximumPeakWidthQuantile = (float)v);
+                case MethodParameterKeys.AutomaticRtCorrectionMinimumSignalToNoise: return Number(valueLower, v => param.AlignmentBaseParam.AutomaticRtCorrection.MinimumSignalToNoise = (float)v);
+                case MethodParameterKeys.AutomaticRtCorrectionMinimumGaussianSimilarity: return Number(valueLower, v => param.AlignmentBaseParam.AutomaticRtCorrection.MinimumGaussianSimilarity = (float)v);
+                case MethodParameterKeys.AutomaticRtCorrectionMinimumIdealSlope: return Number(valueLower, v => param.AlignmentBaseParam.AutomaticRtCorrection.MinimumIdealSlope = (float)v);
+                case MethodParameterKeys.AutomaticRtCorrectionOutlierMadThreshold: return Number(valueLower, v => param.AlignmentBaseParam.AutomaticRtCorrection.OutlierMadThreshold = (float)v);
+                case MethodParameterKeys.AutomaticRtCorrectionReferenceCentralityWeight: return Number(valueLower, v => param.AlignmentBaseParam.AutomaticRtCorrection.ReferenceCentralityWeight = (float)v);
+                case MethodParameterKeys.AutomaticRtCorrectionInterpolateBlanksByAnalyticalOrder: return TrueOrFalse(valueLower, v => param.AlignmentBaseParam.AutomaticRtCorrection.InterpolateBlankByAnalyticalOrder = v);
+                case MethodParameterKeys.AutomaticRtCorrectionLocalSupportRtWindow: return Number(valueLower, v => param.AlignmentBaseParam.AutomaticRtCorrection.LocalSupportRtWindow = (float)v);
+                case MethodParameterKeys.AutomaticRtCorrectionAnchorMode: return AnchorMode(value, v => param.AlignmentBaseParam.AutomaticRtCorrection.AnchorMode = v);
+                case MethodParameterKeys.AutomaticRtCorrectionAnchorLibraryFilePath: return Assign(value, v => param.AlignmentBaseParam.AutomaticRtCorrection.AnchorLibraryFilePath = v);
+                case MethodParameterKeys.AutomaticRtCorrectionAnchorPeakSelectionMode: return Named<RetentionTimeCorrectionPeakSelectionMode>(value, v => param.AlignmentBaseParam.AutomaticRtCorrection.AnchorPeakSelectionMode = v);
+                case MethodParameterKeys.AutomaticRtCorrectionAnchorPeakSelectionRtWeight:
                     return Number(valueLower, v => {
                         if (v < 0d || v > 1d) throw new FormatException($"Anchor peak selection RT weight must be between 0 and 1, not {v}.");
                         param.AlignmentBaseParam.AutomaticRtCorrection.AnchorPeakSelectionRtWeight = (float)v;
@@ -363,14 +363,14 @@ namespace CompMs.MsdialIntegrate.Parser
         /// </summary>
         private static MethodKeyOutcome MsmsEntropyCleanupLine(ChromDecBaseParameter target, string method, string value) {
             switch (method.Trim().ToLowerInvariant()) {
-                case "ms/ms entropy cleanup":
+                case MethodParameterKeys.MsMsEntropyCleanup:
                     return TrueOrFalse(value.Trim(), v => target.IsDoMsmsEntropyCleanup = v);
-                case "ms/ms maximum spectral entropy":
+                case MethodParameterKeys.MsMsMaximumSpectralEntropy:
                     return Number(value.Trim(), v => {
                         if (!MsmsEntropyCleanup.IsValidMaxEntropy(v)) throw new FormatException($"The maximum spectral entropy must be a finite positive number, not {v}.");
                         target.MsmsMaxSpectralEntropy = v;
                     });
-                case "ms/ms entropy cleanup protected percent of base peak":
+                case MethodParameterKeys.MsMsEntropyCleanupProtectedPercentOfBasePeak:
                     return Number(value.Trim(), v => {
                         if (!MsmsEntropyCleanup.IsValidProtectedPercentOfBasePeak(v)) throw new FormatException($"The protected percentage of the base peak must be from 0 to 100, not {v}.");
                         target.MsmsEntropyCleanupProtectedPercentOfBasePeak = v;
@@ -404,7 +404,7 @@ namespace CompMs.MsdialIntegrate.Parser
 
         public static MethodKeyOutcome MassRecalibrationLine(string method, string value, Action<bool> assign) {
             switch (CanonicalKey(method)) {
-                case "mass recalibration":
+                case MethodParameterKeys.MassRecalibration:
                     return TrueOrFalse(value, assign);
                 default:
                     return MethodKeyOutcome.UnknownKey;
@@ -413,7 +413,7 @@ namespace CompMs.MsdialIntegrate.Parser
 
         public static MethodKeyOutcome MassRecalibrationSearchWindowLine(string method, string value, Action<double> assign) {
             switch (CanonicalKey(method)) {
-                case "mass recalibration search window (ppm)":
+                case MethodParameterKeys.MassRecalibrationSearchWindowPpm:
                     return Number(value, ppm => {
                         if (!(ppm > 0d) || double.IsInfinity(ppm)) {
                             throw new ArgumentOutOfRangeException(nameof(value), ppm, "The search window must be a positive number of ppm.");
@@ -427,7 +427,7 @@ namespace CompMs.MsdialIntegrate.Parser
 
         public static MethodKeyOutcome MassRecalibrationMinimumCorrectionLine(string method, string value, Action<double> assign) {
             switch (CanonicalKey(method)) {
-                case "mass recalibration minimum correction (ppm)":
+                case MethodParameterKeys.MassRecalibrationMinimumCorrectionPpm:
                     return Number(value, ppm => {
                         if (!(ppm >= 0d) || double.IsInfinity(ppm)) {
                             throw new ArgumentOutOfRangeException(nameof(value), ppm, "The minimum correction must be a number of ppm, zero or more.");
@@ -499,17 +499,17 @@ namespace CompMs.MsdialIntegrate.Parser
                     if (valueLower == "fames" || valueLower == "alkanes")
                         param.RiCompoundType = (RiCompoundType)Enum.Parse(typeof(RiCompoundType), valueLower, true);
                     return true;
-                case "alignment index type":
+                case MethodParameterKeys.AlignmentIndexType:
                     return Named<AlignmentIndexType>(value, v => param.AlignmentIndexType = v);
-                case "retention index tolerance for alignment":
+                case MethodParameterKeys.RetentionIndexToleranceForAlignment:
                     return Number(valueLower, v => param.RetentionIndexAlignmentTolerance = (float)v);
                 case "replace quant mass by user defined value":
                     return TrueOrFalse(valueLower, v => param.IsReplaceQuantmassByUserDefinedValue = v);
-                case "is quant mass based on base peak mz":
+                case MethodParameterKeys.IsQuantMassBasedOnBasePeakMz:
                     return TrueOrFalse(valueLower, v => param.IsRepresentativeQuantMassBasedOnBasePeakMz = v);
-                case "join spots split by retention drift":
+                case MethodParameterKeys.JoinSpotsSplitByRetentionDrift:
                     return TrueOrFalse(valueLower, v => param.JoinSpotsSplitByRetentionDrift = v);
-                case "split spot join window":
+                case MethodParameterKeys.SplitSpotJoinWindow:
                     return Number(valueLower, v => param.SplitSpotJoinWindow = (float)v);
                 default: return false;
             }
@@ -521,14 +521,14 @@ namespace CompMs.MsdialIntegrate.Parser
             method = CanonicalKey(method);
             value = value.ToLowerInvariant();
             switch (method) {
-                case "drift time begin": return Number(value, v => param.DriftTimeBegin = (float)v);
-                case "drift time end": return Number(value, v => param.DriftTimeEnd = (float)v);
-                case "accumulated rt range": return Number(value, v => param.AccumulatedRtRange = (float)v);
+                case MethodParameterKeys.DriftTimeBegin: return Number(value, v => param.DriftTimeBegin = (float)v);
+                case MethodParameterKeys.DriftTimeEnd: return Number(value, v => param.DriftTimeEnd = (float)v);
+                case MethodParameterKeys.AccumulatedRtRange: return Number(value, v => param.AccumulatedRtRange = (float)v);
                 case "accumulate ms2 spectra":
                     return TrueOrFalse(value, v => param.IsAccumulateMS2Spectra = v);
-                case "drift time alignment tolerance": return Number(value, v => param.DriftTimeAlignmentTolerance = (float)v);
-                case "drift time alignment factor": return Number(value, v => param.DriftTimeAlignmentFactor = (float)v);
-                case "ion mobility type":
+                case MethodParameterKeys.DriftTimeAlignmentTolerance: return Number(value, v => param.DriftTimeAlignmentTolerance = (float)v);
+                case MethodParameterKeys.DriftTimeAlignmentFactor: return Number(value, v => param.DriftTimeAlignmentFactor = (float)v);
+                case MethodParameterKeys.IonMobilityType:
                     return Named<IonMobilityType>(value, v => param.IonMobilityType = v);
                 default: return false;
             }
@@ -540,11 +540,11 @@ namespace CompMs.MsdialIntegrate.Parser
             method = CanonicalKey(method);
             value = value.ToLowerInvariant();
             switch (method) {
-                case "drift time begin": return Number(value, v => param.DriftTimeBegin = (float)v);
-                case "drift time end": return Number(value, v => param.DriftTimeEnd = (float)v);
-                case "drift time alignment tolerance": return Number(value, v => param.DriftTimeAlignmentTolerance = (float)v);
-                case "drift time alignment factor": return Number(value, v => param.DriftTimeAlignmentFactor = (float)v);
-                case "ion mobility type":
+                case MethodParameterKeys.DriftTimeBegin: return Number(value, v => param.DriftTimeBegin = (float)v);
+                case MethodParameterKeys.DriftTimeEnd: return Number(value, v => param.DriftTimeEnd = (float)v);
+                case MethodParameterKeys.DriftTimeAlignmentTolerance: return Number(value, v => param.DriftTimeAlignmentTolerance = (float)v);
+                case MethodParameterKeys.DriftTimeAlignmentFactor: return Number(value, v => param.DriftTimeAlignmentFactor = (float)v);
+                case MethodParameterKeys.IonMobilityType:
                     return Named<IonMobilityType>(value, v => param.IonMobilityType = v);
                 default: return false;
             }
@@ -583,11 +583,11 @@ namespace CompMs.MsdialIntegrate.Parser
                 return entropy;
             }
             switch (CanonicalKey(key)) {
-                case "mass recalibration":
+                case MethodParameterKeys.MassRecalibration:
                     return MassRecalibrationLine(key, value, v => lcms.MassRecalibrationParam.IsEnabled = v);
-                case "mass recalibration search window (ppm)":
+                case MethodParameterKeys.MassRecalibrationSearchWindowPpm:
                     return MassRecalibrationSearchWindowLine(key, value, v => lcms.MassRecalibrationParam.SearchPpm = v);
-                case "mass recalibration minimum correction (ppm)":
+                case MethodParameterKeys.MassRecalibrationMinimumCorrectionPpm:
                     return MassRecalibrationMinimumCorrectionLine(key, value, v => lcms.MassRecalibrationParam.MinimumCorrectionPpm = v);
                 default:
                     return MethodKeyOutcome.UnknownKey;
@@ -733,40 +733,40 @@ namespace CompMs.MsdialIntegrate.Parser
                     return TrueOrFalse(valueLower, v => param.IsLabPrivate = v);
 
                 //Data correction
-                case "retention time begin": return Number(valueLower, v => param.RetentionTimeBegin = (float)v);
-                case "retention time end": return Number(valueLower, v => param.RetentionTimeEnd = (float)v);
-                case "ms1 mass range begin": return Number(valueLower, v => param.MassRangeBegin = (float)v);
-                case "ms1 mass range end": return Number(valueLower, v => param.MassRangeEnd = (float)v);
-                case "ms2 mass range begin": return Number(valueLower, v => param.Ms2MassRangeBegin = (float)v);
-                case "ms2 mass range end": return Number(valueLower, v => param.Ms2MassRangeEnd = (float)v);
-                case "accuracy type":
+                case MethodParameterKeys.RetentionTimeBegin: return Number(valueLower, v => param.RetentionTimeBegin = (float)v);
+                case MethodParameterKeys.RetentionTimeEnd: return Number(valueLower, v => param.RetentionTimeEnd = (float)v);
+                case MethodParameterKeys.Ms1MassRangeBegin: return Number(valueLower, v => param.MassRangeBegin = (float)v);
+                case MethodParameterKeys.Ms1MassRangeEnd: return Number(valueLower, v => param.MassRangeEnd = (float)v);
+                case MethodParameterKeys.Ms2MassRangeBegin: return Number(valueLower, v => param.Ms2MassRangeBegin = (float)v);
+                case MethodParameterKeys.Ms2MassRangeEnd: return Number(valueLower, v => param.Ms2MassRangeEnd = (float)v);
+                case MethodParameterKeys.AccuracyType:
                     return Named<AccuracyType>(value, v => param.AccuracyType = v);
 
                 //Centroid parameters
-                case "ms1 tolerance for centroid": return Number(valueLower, v => param.CentroidMs1Tolerance = (float)v);
-                case "ms2 tolerance for centroid": return Number(valueLower, v => param.CentroidMs2Tolerance = (float)v);
+                case MethodParameterKeys.Ms1ToleranceForCentroid: return Number(valueLower, v => param.CentroidMs1Tolerance = (float)v);
+                case MethodParameterKeys.Ms2ToleranceForCentroid: return Number(valueLower, v => param.CentroidMs2Tolerance = (float)v);
 
                 //Peak detection param
-                case "smoothing method":
+                case MethodParameterKeys.SmoothingMethod:
                     return Named<SmoothingMethod>(value, v => param.SmoothingMethod = v);
-                case "smoothing level": return Count(valueLower, v => param.SmoothingLevel = v);
+                case MethodParameterKeys.SmoothingLevel: return Count(valueLower, v => param.SmoothingLevel = v);
                 case "average peak width": return Count(valueLower, v => param.AveragePeakWidth = v);
-                case "minimum peak width": return Count(valueLower, v => param.MinimumDatapoints = v);
-                case "minimum peak height": return Count(valueLower, v => param.MinimumAmplitude = v);
-                case "mass slice width": return Number(valueLower, v => param.MassSliceWidth = (float)v);
-                case "max charge number": return Count(valueLower, v => param.MaxChargeNumber = v);
-                case "searched adduct ions": return SearchedAdductIons(value, adducts => param.SearchedAdductIons = adducts);
+                case MethodParameterKeys.MinimumPeakWidth: return Count(valueLower, v => param.MinimumDatapoints = v);
+                case MethodParameterKeys.MinimumPeakHeight: return Count(valueLower, v => param.MinimumAmplitude = v);
+                case MethodParameterKeys.MassSliceWidth: return Number(valueLower, v => param.MassSliceWidth = (float)v);
+                case MethodParameterKeys.MaxChargeNumber: return Count(valueLower, v => param.MaxChargeNumber = v);
+                case MethodParameterKeys.SearchedAdductIons: return SearchedAdductIons(value, adducts => param.SearchedAdductIons = adducts);
 
 
 
 
                 //Deconvolution
-                case "sigma window value": return Number(valueLower, v => param.SigmaWindowValue = (float)v);
-                case "amplitude cut off": return Number(valueLower, v => param.ChromDecBaseParam.AmplitudeCutoff = (float)v);
-                case "relative amplitude cut off": return Number(valueLower, v => param.ChromDecBaseParam.RelativeAmplitudeCutoff = (float)v);
-                case "keep isotope range": return Number(valueLower, v => param.KeptIsotopeRange = (float)v);
-                case "exclude after precursor": return TrueOrFalse(valueLower, v => param.RemoveAfterPrecursor = v);
-                case "keep original precursor isotopes": return TrueOrFalse(valueLower, v => param.KeepOriginalPrecursorIsotopes = v);
+                case MethodParameterKeys.SigmaWindowValue: return Number(valueLower, v => param.SigmaWindowValue = (float)v);
+                case MethodParameterKeys.AmplitudeCutOff: return Number(valueLower, v => param.ChromDecBaseParam.AmplitudeCutoff = (float)v);
+                case MethodParameterKeys.RelativeAmplitudeCutOff: return Number(valueLower, v => param.ChromDecBaseParam.RelativeAmplitudeCutoff = (float)v);
+                case MethodParameterKeys.KeepIsotopeRange: return Number(valueLower, v => param.KeptIsotopeRange = (float)v);
+                case MethodParameterKeys.ExcludeAfterPrecursor: return TrueOrFalse(valueLower, v => param.RemoveAfterPrecursor = v);
+                case MethodParameterKeys.KeepOriginalPrecursorIsotopes: return TrueOrFalse(valueLower, v => param.KeepOriginalPrecursorIsotopes = v);
                 case "target ce": return Number(valueLower, v => param.TargetCE = v);
 
                 //Identification
@@ -810,7 +810,7 @@ namespace CompMs.MsdialIntegrate.Parser
                 case "use ccs for msp-based annotation scoring": return TrueOrFalse(valueLower, v => param.MspSearchParam.IsUseCcsForAnnotationScoring = v);
                 case "use ccs for msp-based annotation filtering": return TrueOrFalse(valueLower, v => param.MspSearchParam.IsUseCcsForAnnotationFiltering = v);
                 case "only report top hit for msp-based annotation": return TrueOrFalse(valueLower, v => param.OnlyReportTopHitInMspSearch = v);
-                case "execute annotation process only for alignment file":
+                case MethodParameterKeys.ExecuteAnnotationProcessOnlyForAlignmentFile:
                     return TrueOrFalse(valueLower, v => param.IsIdentificationOnlyPerformedForAlignmentFile = v);
 
                 //Identification
@@ -853,27 +853,27 @@ namespace CompMs.MsdialIntegrate.Parser
                 case "only report top hit for text-based annotation": return TrueOrFalse(valueLower, v => param.OnlyReportTopHitInTextDBSearch = v);
 
                 //Alignment parameters setting
-                case "alignment reference file id": return Count(valueLower, v => param.AlignmentReferenceFileID = v);
-                case "retention time tolerance for alignment": return Number(valueLower, v => param.RetentionTimeAlignmentTolerance = (float)v);
-                case "retention time factor for alignment": return Number(valueLower, v => param.RetentionTimeAlignmentFactor = (float)v);
-                case "spectrum similarity tolerance for alignment": return Number(valueLower, v => param.SpectrumSimilarityAlignmentTolerance = (float)v);
-                case "spectrum similarity factor for alignment": return Number(valueLower, v => param.SpectrumSimilarityAlignmentFactor = (float)v);
-                case "ms1 tolerance for alignment": return Number(valueLower, v => param.Ms1AlignmentTolerance = (float)v);
-                case "ms1 factor for alignment": return Number(valueLower, v => param.Ms1AlignmentFactor = (float)v);
-                case "force insert peaks in gap filling": return TrueOrFalse(valueLower, v => param.IsForceInsertForGapFilling = v);
-                case "together with alignment": return TrueOrFalse(valueLower, v => param.TogetherWithAlignment = v);
+                case MethodParameterKeys.AlignmentReferenceFileId: return Count(valueLower, v => param.AlignmentReferenceFileID = v);
+                case MethodParameterKeys.RetentionTimeToleranceForAlignment: return Number(valueLower, v => param.RetentionTimeAlignmentTolerance = (float)v);
+                case MethodParameterKeys.RetentionTimeFactorForAlignment: return Number(valueLower, v => param.RetentionTimeAlignmentFactor = (float)v);
+                case MethodParameterKeys.SpectrumSimilarityToleranceForAlignment: return Number(valueLower, v => param.SpectrumSimilarityAlignmentTolerance = (float)v);
+                case MethodParameterKeys.SpectrumSimilarityFactorForAlignment: return Number(valueLower, v => param.SpectrumSimilarityAlignmentFactor = (float)v);
+                case MethodParameterKeys.Ms1ToleranceForAlignment: return Number(valueLower, v => param.Ms1AlignmentTolerance = (float)v);
+                case MethodParameterKeys.Ms1FactorForAlignment: return Number(valueLower, v => param.Ms1AlignmentFactor = (float)v);
+                case MethodParameterKeys.ForceInsertPeaksInGapFilling: return TrueOrFalse(valueLower, v => param.IsForceInsertForGapFilling = v);
+                case MethodParameterKeys.TogetherWithAlignment: return TrueOrFalse(valueLower, v => param.TogetherWithAlignment = v);
 
                 //Filtering
-                case "peak count filter": return Number(valueLower, v => param.PeakCountFilter = (float)v);
-                case "n percent detected in one group": return Number(valueLower, v => param.NPercentDetectedInOneGroup = (float)v);
-                case "remove feature based on peak height fold-change": return TrueOrFalse(valueLower, v => param.IsRemoveFeatureBasedOnBlankPeakHeightFoldChange = v);
+                case MethodParameterKeys.PeakCountFilter: return Number(valueLower, v => param.PeakCountFilter = (float)v);
+                case MethodParameterKeys.NPercentDetectedInOneGroup: return Number(valueLower, v => param.NPercentDetectedInOneGroup = (float)v);
+                case MethodParameterKeys.RemoveFeatureBasedOnPeakHeightFoldChange: return TrueOrFalse(valueLower, v => param.IsRemoveFeatureBasedOnBlankPeakHeightFoldChange = v);
                 // "Blank filtering" and "Fold change for blank filtering" are the settings. The two ratio keys are
                 // shorthand for both at once; BlankFilteringConflict refuses a file whose lines disagree.
-                case "blank filtering":
+                case MethodParameterKeys.BlankFiltering:
                     return Enum.TryParse(value, true, out BlankFiltering blankFiltering) && Enum.IsDefined(typeof(BlankFiltering), blankFiltering)
                         ? Assign(blankFiltering, v => param.BlankFiltering = v)
                         : MethodKeyOutcome.UnusableValue;
-                case "fold change for blank filtering": return Number(valueLower, v => param.FoldChangeForBlankFiltering = (float)v);
+                case MethodParameterKeys.FoldChangeForBlankFiltering: return Number(valueLower, v => param.FoldChangeForBlankFiltering = (float)v);
                 case "sample max / blank average":
                     return Number(valueLower, v => {
                         param.BlankFiltering = BlankFiltering.SampleMaxOverBlankAve;
@@ -884,13 +884,13 @@ namespace CompMs.MsdialIntegrate.Parser
                         param.BlankFiltering = BlankFiltering.SampleAveOverBlankAve;
                         param.FoldChangeForBlankFiltering = (float)v;
                     });
-                case "keep reference matched metabolites": return TrueOrFalse(valueLower, v => param.IsKeepRefMatchedMetaboliteFeatures = v);
-                case "keep suggested metabolites": return TrueOrFalse(valueLower, v => param.IsKeepSuggestedMetaboliteFeatures = v);
-                case "keep removable features and assigned tag for checking": return TrueOrFalse(valueLower, v => param.IsKeepRemovableFeaturesAndAssignedTagForChecking = v);
+                case MethodParameterKeys.KeepReferenceMatchedMetabolites: return TrueOrFalse(valueLower, v => param.IsKeepRefMatchedMetaboliteFeatures = v);
+                case MethodParameterKeys.KeepSuggestedMetabolites: return TrueOrFalse(valueLower, v => param.IsKeepSuggestedMetaboliteFeatures = v);
+                case MethodParameterKeys.KeepRemovableFeaturesAndAssignedTagForChecking: return TrueOrFalse(valueLower, v => param.IsKeepRemovableFeaturesAndAssignedTagForChecking = v);
                 case "replace true zero values with 1/2 of minimum peak height over all samples": return TrueOrFalse(valueLower, v => param.IsReplaceTrueZeroValuesWithHalfOfMinimumPeakHeightOverAllSamples = v);
 
                 //Retentiontime correction
-                case "execute rt correction": return TrueOrFalse(valueLower, v => param.RetentionTimeCorrectionCommon.RetentionTimeCorrectionParam.ExcuteRtCorrection = v);
+                case MethodParameterKeys.ExecuteRtCorrection: return TrueOrFalse(valueLower, v => param.RetentionTimeCorrectionCommon.RetentionTimeCorrectionParam.ExcuteRtCorrection = v);
                 case "rt correction with smoothing for rt diff": return TrueOrFalse(valueLower, v => param.RetentionTimeCorrectionCommon.RetentionTimeCorrectionParam.doSmoothing = v);
                 case "user setting intercept": return Number(valueLower, v => param.RetentionTimeCorrectionCommon.RetentionTimeCorrectionParam.UserSettingIntercept = (float)v);
                 case "rt diff calc method":
@@ -927,7 +927,7 @@ namespace CompMs.MsdialIntegrate.Parser
                 // ParameterBase writes "Number of threads" into every exported method file,
                 // but nothing read it back, so a method file could describe a thread count
                 // it could never request and every Console run stayed on the default of 2.
-                case "number of threads":
+                case MethodParameterKeys.NumberOfThreads:
                     // A thread count of zero or less is refused rather than ignored. ProcessRunner
                     // now throws on a non-positive count, so accepting it here only moves the
                     // failure to a place with less context about where the number came from.
