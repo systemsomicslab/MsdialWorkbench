@@ -42,7 +42,7 @@ Add `-ProbeTable` to keep the same plot, details panel and table in each scenari
 
 Selection is measured before enabling either filter. The selection figures characterize jumps across the table. Clicking an already visible row may have a different cost. Disabling automatic scrolling saves most of the time for these jumps, while filtering the view still takes a similar amount of time. Removing the bar chart column reduces some of that filter cost.
 
-In the `Ref. matched` probe, the column removal unloaded 17 bar charts, and all 17 data collections still had active loader subscriptions after unload. The chart disposes its view model on unload, and the view model releases its axes but does not dispose the collection created by the table's binding converter. The probe counts subscriptions and does not measure their memory footprint.
+Before the bar chart lifetime fix, the `Ref. matched` probe unloaded 17 bar charts, and all 17 data collections still had active loader subscriptions. The cell now creates and disposes the chart model when it loads, unloads, or changes row. After the fix, both filters unloaded 17 charts with zero collections still subscribed. The probe counts subscriptions and does not measure their memory footprint.
 
 The table scenarios report WPF's row load and unload events and collection view resets for each operation. A row load can reuse a container, so these counts describe row turnover and do not count new control allocations.
 

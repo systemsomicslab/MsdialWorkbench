@@ -10,7 +10,8 @@
              d:DesignHeight="450" d:DesignWidth="800">
     <Border Background="WhiteSmoke"
             BorderThickness="1,0,0,1">
-        <Grid>
+        <Grid x:Name="ChartContent" DataContext="{x:Null}"
+              d:DataContext="{d:DesignInstance Type={x:Type vm:SmallClassBarChartViewModel}}">
             <Grid.Resources>
                 <BooleanToVisibilityConverter x:Key="BooleanToVisibility"/>
             </Grid.Resources>

@@ -153,8 +153,8 @@ internal static class GuiBenchmark {
     private static void ProbeBarChartLifetime(Grid root, RenderTargetBitmap render, DataGrid grid, DataGridColumn column) {
         var subscription = typeof(SpotBarItemCollection).GetField("_unsubscriber", BindingFlags.Instance | BindingFlags.NonPublic);
         var removedCollections = new System.Collections.Generic.List<SpotBarItemCollection>();
-        foreach (var chart in FindBarCharts(grid)) {
-            if (chart.DataContext is object context && context.GetType().GetProperty("Collection")?.GetValue(context) is SpotBarItemCollection items) {
+        foreach (var chart in FindVisuals<SmallClassBarChart>(grid)) {
+            if (FindVisuals<BarControl>(chart).SingleOrDefault()?.ItemsSource is SpotBarItemCollection items) {
                 chart.Unloaded += (_, _) => removedCollections.Add(items);
             }
         }
@@ -165,12 +165,12 @@ internal static class GuiBenchmark {
         Console.WriteLine($"  Bar charts unloaded: {removedCollections.Count}; collections still subscribed: {active}");
     }
 
-    private static System.Collections.Generic.IEnumerable<SmallClassBarChart> FindBarCharts(DependencyObject element) {
-        if (element is SmallClassBarChart chart) {
-            yield return chart;
+    private static System.Collections.Generic.IEnumerable<T> FindVisuals<T>(DependencyObject element) where T : DependencyObject {
+        if (element is T match) {
+            yield return match;
         }
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++) {
-            foreach (var descendant in FindBarCharts(VisualTreeHelper.GetChild(element, i))) {
+            foreach (var descendant in FindVisuals<T>(VisualTreeHelper.GetChild(element, i))) {
                 yield return descendant;
             }
         }
