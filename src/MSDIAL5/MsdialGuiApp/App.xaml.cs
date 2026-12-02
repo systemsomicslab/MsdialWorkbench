@@ -1,5 +1,6 @@
 ﻿using CompMs.Common;
 using CompMs.Common.Utility;
+using CompMs.App.Msdial.View.Core;
 using System;
 using System.IO;
 using System.Text;
@@ -25,10 +26,7 @@ namespace CompMs.App.Msdial
             ProcessCulture.UseInvariantCulture();
         }
 
-        internal string? StartupProjectPath { get; private set; }
-
         protected override void OnStartup(StartupEventArgs e) {
-            StartupProjectPath = e.Args.Length > 0 ? e.Args[0] : null;
             base.OnStartup(e);
 
             AppDomain.CurrentDomain.UnhandledException += (s, e) => LogUnhandledException((Exception)e.ExceptionObject, "AppDomain.CurrentDomain.UnhandledException");
@@ -40,6 +38,10 @@ namespace CompMs.App.Msdial
                 LogUnhandledException(e.Exception, "TaskScheduler.UnobservedTaskException");
                 e.SetObserved();
             };
+
+            var window = new MainWindow(e.Args.Length > 0 ? e.Args[0] : null);
+            MainWindow = window;
+            window.Show();
         }
 
         /// <summary>

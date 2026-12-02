@@ -49,14 +49,17 @@ namespace CompMs.App.Msdial.View.Core
     /// </summary>
     public partial class MainWindow : RibbonWindow
     {
-        public MainWindow() {
+        public MainWindow() : this(null) {
+        }
+
+        public MainWindow(string? startupProjectPath) {
             InitializeComponent();
 
             var peakSpotTableService = new DialogService<AlignmentSpotTable, PeakSpotTableViewModelBase>(this);
             var viewModel = new MainWindowVM(peakSpotTableService);
             DataContext = viewModel;
 
-            if (((App)Application.Current).StartupProjectPath is string projectPath) {
+            if (startupProjectPath is string projectPath) {
                 async void OpenStartupProject(object sender, RoutedEventArgs args) {
                     Loaded -= OpenStartupProject;
                     await viewModel.Model.LoadProjectPathAsync(projectPath, reportMissing: true);
