@@ -254,6 +254,7 @@ namespace CompMs.App.Msdial.Model.Core
                         }
                         return;
                     }
+                    projectPath = Path.GetFullPath(projectPath);
                     var loadedProject = await ProjectModel.LoadAsync(projectPath, _broker);
                     if (loadedProject is null) {
                         _broker.Publish(new ShortMessageRequest("Project loading has failed."));
