@@ -7,11 +7,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="MSDIAL" />
-    <InternalsVisibleTo Include="MSDIALCUI" />
-  </ItemGroup>
-
-  <ItemGroup>
     <ProjectReference Include="..\..\Common\CommonStandard\CommonStandard.csproj" />
     <ProjectReference Include="..\MsdialDimsCore\MsdialDimsCore.csproj" />
     <ProjectReference Include="..\MsdialGcMsApi\MsdialGcMsApi.csproj" />

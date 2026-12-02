@@ -41,6 +41,24 @@ public class MethodFileImportTests
     }
 
     [TestMethod]
+    [DataRow("MS1 tolerance for centroid")]
+    [DataRow("Mass accuracy")]
+    public void CentroidTolerancesCanBeImportedThroughTheLoadCommand(string ms1Key) {
+        var broker = new MessageBroker();
+        var model = CreateModel(broker);
+        var peak = ((PeakDetectionSettingModel)model.PeakDetectionSettingModel!).PeakPickSettingModel;
+        using var subscription = broker.Subscribe<MessageRequest>(request => Assert.Fail(request.Content + request.Details));
+
+        WithTextFile(new[] { $"{ms1Key}: 0.02", "MS2 tolerance for centroid: 0.04" }, path => {
+            using var openFile = broker.Subscribe<OpenFileRequest>(request => request.Run(path));
+            model.LoadParameter();
+        });
+
+        Assert.AreEqual(0.02f, peak.CentroidMs1Tolerance);
+        Assert.AreEqual(0.04f, peak.CentroidMs2Tolerance);
+    }
+
+    [TestMethod]
     public void AMethodFileForAnotherModeDoesNotPartlyChangeTheScreen() {
         var broker = new MessageBroker();
         var model = CreateModel(broker);

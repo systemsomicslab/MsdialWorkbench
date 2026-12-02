@@ -31,7 +31,7 @@ namespace CompMs.App.MsdialConsole.Process;
 
 public sealed class DimsProcess {
     public int Run(string inputFolder, string outputFolder, string methodFile, bool isProjectSaved, float targetMz) {
-        var param = ConfigParser.ReadForDimsParameter(methodFile);
+        var param = ConfigParser.ReadForDimsParameter(methodFile, out var textMethodFile);
         var isCorrectlyImported = CommonProcess.SetProjectProperty(param, inputFolder, out List<AnalysisFileBean> analysisFiles, out AlignmentFileBean alignmentFile);
         if (!isCorrectlyImported) {
             return -1;
@@ -50,7 +50,7 @@ public sealed class DimsProcess {
 
         container.DataBaseMapper = new DataBaseMapper();
         container.DataBases = CreateDataBaseStorage(param, mspDB, lbmDB, txtDB);
-        GeneratedLipidLibrary.AddTo(container.DataBases, param, ConfigParser.ReadGeneratedLipidAnnotatorSetting(methodFile), container.DataBaseMapper);
+        GeneratedLipidLibrary.AddTo(container.DataBases, param, ConfigParser.ReadGeneratedLipidAnnotatorSetting(textMethodFile), container.DataBaseMapper);
         container.DataBases.SetDataBaseMapper(container.DataBaseMapper);
 
         var providerFactory = new StandardDataProviderFactory();

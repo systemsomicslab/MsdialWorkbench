@@ -418,6 +418,16 @@ public sealed class ConfigParserTests
             () => parameter.TogetherWithAlignment);
     }
 
+    [TestMethod]
+    [DataRow("accumulated rt range")]
+    [DataRow("accumulated rt ragne")]
+    public void ReadLcImMsSpecificParameter_ReadsEitherSpellingOfAccumulatedRtRange(string key) {
+        var parameter = new MsdialLcImMsParameter { IsAccumulateMS2Spectra = true };
+        Assert.IsTrue(ConfigParser.ReadLcImMsSpecificParameter(parameter, key, "0.25").IsApplied);
+        Assert.AreEqual(0.25f, parameter.AccumulatedRtRange);
+        Assert.IsTrue(parameter.IsAccumulateMS2Spectra);
+    }
+
     private static void AssertReadsBothDirections(Func<string, CompMs.MsdialIntegrate.Parser.MethodParameterReader.MethodKeyOutcome> read, Func<bool> current)
     {
         Assert.IsTrue(read("True").IsApplied);

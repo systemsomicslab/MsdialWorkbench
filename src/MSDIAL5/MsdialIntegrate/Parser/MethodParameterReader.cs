@@ -6,9 +6,11 @@ using CompMs.Common.Query;
 using CompMs.MsdialCore.DataObj;
 using CompMs.MsdialCore.MSDec;
 using CompMs.MsdialCore.Parameter;
+using CompMs.MsdialDimsCore.Parameter;
 using CompMs.MsdialGcMsApi.Parameter;
 using CompMs.MsdialImmsCore.Parameter;
 using CompMs.MsdialLcImMsApi.Parameter;
+using CompMs.MsdialLcmsApi.Parameter;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -110,7 +112,7 @@ namespace CompMs.MsdialIntegrate.Parser
         /// format and not a document typed by a person: the same file must mean the same thing on
         /// a machine whose decimal separator is a comma.
         /// </remarks>
-        internal static MethodKeyOutcome Number(string text, Action<double> assign) {
+        public static MethodKeyOutcome Number(string text, Action<double> assign) {
             if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed)) {
                 return Assign(parsed, assign);
             }
@@ -126,7 +128,7 @@ namespace CompMs.MsdialIntegrate.Parser
         /// silently as an unparseable one. Both are the same finding to whoever wrote the file:
         /// the number in the method file is not the number the run used.
         /// </remarks>
-        internal static MethodKeyOutcome Assign<T>(T parsed, Action<T> assign) {
+        private static MethodKeyOutcome Assign<T>(T parsed, Action<T> assign) {
             try {
                 assign(parsed);
             }
@@ -149,7 +151,7 @@ namespace CompMs.MsdialIntegrate.Parser
         /// rounded: a smoothing level of 5.7 means whoever wrote it believed something this
         /// parameter cannot express, and silently choosing 6 for them hides that.
         /// </remarks>
-        internal static MethodKeyOutcome Count(string text, Action<int> assign) {
+        public static MethodKeyOutcome Count(string text, Action<int> assign) {
             if (int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed)) {
                 return Assign(parsed, assign);
             }
@@ -174,7 +176,7 @@ namespace CompMs.MsdialIntegrate.Parser
         /// at, because ParameterBase writes these keys with bool.ToString() and any other spelling
         /// came from somewhere that did not know the format.
         /// </remarks>
-        internal static MethodKeyOutcome TrueOrFalse(string text, Action<bool> assign) {
+        public static MethodKeyOutcome TrueOrFalse(string text, Action<bool> assign) {
             if (string.Equals(text, "true", StringComparison.OrdinalIgnoreCase)) {
                 return Assign(true, assign);
             }
@@ -207,7 +209,7 @@ namespace CompMs.MsdialIntegrate.Parser
         /// be searched, so the value is reported as unusable and the built-in list is kept.
         /// Entries are trimmed because "[M+H]+, [M+Na]+" is how a person types a list.
         /// </remarks>
-        internal static MethodKeyOutcome SearchedAdductIons(string text, Action<List<AdductIon>> assign) {
+        private static MethodKeyOutcome SearchedAdductIons(string text, Action<List<AdductIon>> assign) {
             var adducts = new List<AdductIon>();
             foreach (var adductString in text.Split(',')) {
                 var adductObj = AdductIon.GetAdductIon(adductString.Trim());
@@ -269,7 +271,7 @@ namespace CompMs.MsdialIntegrate.Parser
         ///
         /// The match is the GUI's: |m/z - mass| &lt; tolerance, strictly.
         /// </remarks>
-        internal static MethodKeyOutcome ExcludedMasses(string text, Action<List<MzSearchQuery>> assign) {
+        private static MethodKeyOutcome ExcludedMasses(string text, Action<List<MzSearchQuery>> assign) {
             var queries = new List<MzSearchQuery>();
             foreach (var entry in text.Split(';')) {
                 var trimmed = entry.Trim();
@@ -302,11 +304,9 @@ namespace CompMs.MsdialIntegrate.Parser
         /// reads it, so in a DIMS method file the key really has no effect and stays unrecognised
         /// rather than being recorded as applied.
         /// </remarks>
-        internal static MethodKeyOutcome ExcludedMassListLine(ParameterBase param, string method, string value) {
-            switch (method.ToLowerInvariant()) {
+        private static MethodKeyOutcome ExcludedMassListLine(ParameterBase param, string method, string value) {
+            switch (CanonicalKey(method)) {
                 case "exclude mass list":
-                case "excluded mass list":
-                case "exclusion mass list":
                     return ExcludedMasses(value, list => param.ExcludedMassList = list);
                 default:
                     return MethodKeyOutcome.UnknownKey;
@@ -322,10 +322,10 @@ namespace CompMs.MsdialIntegrate.Parser
         /// reads the setting. Only the LC-MS reader asks this; the other modes record the keys as
         /// not applicable (as skipped).
         /// </remarks>
-        internal static MethodKeyOutcome ReadAutomaticRtCorrectionParameter(ParameterBase param, string method, string value) {
+        private static MethodKeyOutcome ReadAutomaticRtCorrectionParameter(ParameterBase param, string method, string value) {
             if (value.IsEmptyOrNull()) return false;
             if (method.IsEmptyOrNull()) return false;
-            method = method.ToLowerInvariant();
+            method = CanonicalKey(method);
             var valueLower = value.ToLowerInvariant();
             switch (method) {
                 case "execute automatic rt correction for alignment": return TrueOrFalse(valueLower, v => param.AlignmentBaseParam.AutomaticRtCorrection.Execute = v);
@@ -361,7 +361,7 @@ namespace CompMs.MsdialIntegrate.Parser
         /// LC-MS keys: in another mode's method file they are reported as unrecognised. A maximum entropy that is not
         /// finite and positive, or a protected percentage outside 0 to 100, is unusable rather than applied.
         /// </summary>
-        internal static MethodKeyOutcome MsmsEntropyCleanupLine(ChromDecBaseParameter target, string method, string value) {
+        private static MethodKeyOutcome MsmsEntropyCleanupLine(ChromDecBaseParameter target, string method, string value) {
             switch (method.Trim().ToLowerInvariant()) {
                 case "ms/ms entropy cleanup":
                     return TrueOrFalse(value.Trim(), v => target.IsDoMsmsEntropyCleanup = v);
@@ -384,7 +384,7 @@ namespace CompMs.MsdialIntegrate.Parser
         /// Read the automatic RT correction's anchor mode: Automatic, UserOnly or Hybrid, in any
         /// letter case, UserOnly also written user_only or "user only".
         /// </summary>
-        internal static MethodKeyOutcome AnchorMode(string text, Action<AutomaticRtCorrectionAnchorMode> assign) {
+        private static MethodKeyOutcome AnchorMode(string text, Action<AutomaticRtCorrectionAnchorMode> assign) {
             return Named(text.Replace("_", string.Empty).Replace(" ", string.Empty), assign);
         }
 
@@ -392,7 +392,7 @@ namespace CompMs.MsdialIntegrate.Parser
         /// Read one of the named values of an enum, in any letter case; a number or an unknown name
         /// is unusable.
         /// </summary>
-        internal static MethodKeyOutcome Named<TEnum>(string text, Action<TEnum> assign) where TEnum : struct, Enum {
+        public static MethodKeyOutcome Named<TEnum>(string text, Action<TEnum> assign) where TEnum : struct, Enum {
             var trimmed = text.Trim();
             foreach (var name in Enum.GetNames(typeof(TEnum))) {
                 if (string.Equals(name, trimmed, StringComparison.OrdinalIgnoreCase)) {
@@ -402,8 +402,8 @@ namespace CompMs.MsdialIntegrate.Parser
             return MethodKeyOutcome.UnusableValue;
         }
 
-        internal static MethodKeyOutcome MassRecalibrationLine(string method, string value, Action<bool> assign) {
-            switch (method.ToLowerInvariant()) {
+        public static MethodKeyOutcome MassRecalibrationLine(string method, string value, Action<bool> assign) {
+            switch (CanonicalKey(method)) {
                 case "mass recalibration":
                     return TrueOrFalse(value, assign);
                 default:
@@ -411,8 +411,8 @@ namespace CompMs.MsdialIntegrate.Parser
             }
         }
 
-        internal static MethodKeyOutcome MassRecalibrationSearchWindowLine(string method, string value, Action<double> assign) {
-            switch (method.ToLowerInvariant()) {
+        public static MethodKeyOutcome MassRecalibrationSearchWindowLine(string method, string value, Action<double> assign) {
+            switch (CanonicalKey(method)) {
                 case "mass recalibration search window (ppm)":
                     return Number(value, ppm => {
                         if (!(ppm > 0d) || double.IsInfinity(ppm)) {
@@ -425,8 +425,8 @@ namespace CompMs.MsdialIntegrate.Parser
             }
         }
 
-        internal static MethodKeyOutcome MassRecalibrationMinimumCorrectionLine(string method, string value, Action<double> assign) {
-            switch (method.ToLowerInvariant()) {
+        public static MethodKeyOutcome MassRecalibrationMinimumCorrectionLine(string method, string value, Action<double> assign) {
+            switch (CanonicalKey(method)) {
                 case "mass recalibration minimum correction (ppm)":
                     return Number(value, ppm => {
                         if (!(ppm >= 0d) || double.IsInfinity(ppm)) {
@@ -439,7 +439,21 @@ namespace CompMs.MsdialIntegrate.Parser
             }
         }
 
-        internal static void ReadFieldValues(string line, out string method, out string value, out bool isReadable) {
+        public static string CanonicalKey(string key) {
+            var normalized = key.Trim().ToLowerInvariant();
+            switch (normalized) {
+                case "mass accuracy": return "ms1 tolerance for centroid";
+                case "excluded mass list":
+                case "exclusion mass list": return "exclude mass list";
+                case "accumulated rt ragne": return "accumulated rt range";
+                case "retention index alignment tolerance": return "retention index tolerance for alignment";
+                case "execute annotation process only for alignment file for msp-based annotation":
+                    return "execute annotation process only for alignment file";
+                default: return normalized;
+            }
+        }
+
+        public static void ReadFieldValues(string line, out string method, out string value, out bool isReadable) {
             method = string.Empty; value = string.Empty; isReadable = false;
             if (string.IsNullOrEmpty(line)) return;
             if (line.Length < 2) return;
@@ -464,10 +478,10 @@ namespace CompMs.MsdialIntegrate.Parser
             isReadable = true;
         }
 
-        internal static MethodKeyOutcome ReadGcmsSpecificParameter(MsdialGcmsParameter param, string method, string value) {
+        private static MethodKeyOutcome ReadGcmsSpecificParameter(MsdialGcmsParameter param, string method, string value) {
             if (value.IsEmptyOrNull()) return false;
             if (method.IsEmptyOrNull()) return false;
-            method = method.ToLowerInvariant();
+            method = CanonicalKey(method);
             var valueLower = value.ToLowerInvariant();
             switch (method) {
                 case "ri index file pathes":
@@ -488,7 +502,6 @@ namespace CompMs.MsdialIntegrate.Parser
                 case "alignment index type":
                     return Named<AlignmentIndexType>(value, v => param.AlignmentIndexType = v);
                 case "retention index tolerance for alignment":
-                case "retention index alignment tolerance":
                     return Number(valueLower, v => param.RetentionIndexAlignmentTolerance = (float)v);
                 case "replace quant mass by user defined value":
                     return TrueOrFalse(valueLower, v => param.IsReplaceQuantmassByUserDefinedValue = v);
@@ -502,16 +515,15 @@ namespace CompMs.MsdialIntegrate.Parser
             }
         }
 
-        internal static MethodKeyOutcome ReadLcImMsSpecificParameter(MsdialLcImMsParameter param, string method, string value) {
+        private static MethodKeyOutcome ReadLcImMsSpecificParameter(MsdialLcImMsParameter param, string method, string value) {
             if (value.IsEmptyOrNull()) return false;
             if (method.IsEmptyOrNull()) return false;
-            method = method.ToLowerInvariant();
+            method = CanonicalKey(method);
             value = value.ToLowerInvariant();
             switch (method) {
                 case "drift time begin": return Number(value, v => param.DriftTimeBegin = (float)v);
                 case "drift time end": return Number(value, v => param.DriftTimeEnd = (float)v);
-                case "accumulated rt range":
-                case "accumulated rt ragne": return Number(value, v => param.AccumulatedRtRange = (float)v);
+                case "accumulated rt range": return Number(value, v => param.AccumulatedRtRange = (float)v);
                 case "accumulate ms2 spectra":
                     return TrueOrFalse(value, v => param.IsAccumulateMS2Spectra = v);
                 case "drift time alignment tolerance": return Number(value, v => param.DriftTimeAlignmentTolerance = (float)v);
@@ -522,10 +534,10 @@ namespace CompMs.MsdialIntegrate.Parser
             }
         }
 
-        internal static MethodKeyOutcome ReadImmsSpecificParameter(MsdialImmsParameter param, string method, string value) {
+        private static MethodKeyOutcome ReadImmsSpecificParameter(MsdialImmsParameter param, string method, string value) {
             if (value.IsEmptyOrNull()) return false;
             if (method.IsEmptyOrNull()) return false;
-            method = method.ToLowerInvariant();
+            method = CanonicalKey(method);
             value = value.ToLowerInvariant();
             switch (method) {
                 case "drift time begin": return Number(value, v => param.DriftTimeBegin = (float)v);
@@ -538,7 +550,51 @@ namespace CompMs.MsdialIntegrate.Parser
             }
         }
 
-        internal static string BlankFilteringConflict(Func<string, string> used) {
+        public static MethodKeyOutcome ReadModeParameter(ParameterBase parameter, string key, string value) {
+            if (parameter is MsdialDimsParameter) {
+                return MethodKeyOutcome.UnknownKey;
+            }
+            var exclusions = ExcludedMassListLine(parameter, key, value);
+            if (!exclusions.IsUnknownKey) {
+                return exclusions;
+            }
+
+            switch (parameter) {
+                case MsdialGcmsParameter gcms:
+                    return ReadGcmsSpecificParameter(gcms, key, value);
+                case MsdialLcImMsParameter lcimms:
+                    return ReadLcImMsSpecificParameter(lcimms, key, value);
+                case MsdialImmsParameter imms:
+                    return ReadImmsSpecificParameter(imms, key, value);
+                case MsdialLcmsParameter lcms:
+                    return ReadLcmsSpecificParameter(lcms, key, value);
+                default:
+                    return MethodKeyOutcome.UnknownKey;
+            }
+        }
+
+        private static MethodKeyOutcome ReadLcmsSpecificParameter(MsdialLcmsParameter lcms, string key, string value) {
+            var correction = ReadAutomaticRtCorrectionParameter(lcms, key, value);
+            if (!correction.IsUnknownKey) {
+                return correction;
+            }
+            var entropy = MsmsEntropyCleanupLine(lcms.ChromDecBaseParam, key, value);
+            if (!entropy.IsUnknownKey) {
+                return entropy;
+            }
+            switch (CanonicalKey(key)) {
+                case "mass recalibration":
+                    return MassRecalibrationLine(key, value, v => lcms.MassRecalibrationParam.IsEnabled = v);
+                case "mass recalibration search window (ppm)":
+                    return MassRecalibrationSearchWindowLine(key, value, v => lcms.MassRecalibrationParam.SearchPpm = v);
+                case "mass recalibration minimum correction (ppm)":
+                    return MassRecalibrationMinimumCorrectionLine(key, value, v => lcms.MassRecalibrationParam.MinimumCorrectionPpm = v);
+                default:
+                    return MethodKeyOutcome.UnknownKey;
+            }
+        }
+
+        public static string BlankFilteringConflict(Func<string, string> used) {
             var mode = used(BlankFilteringKey);
             var foldChange = used(FoldChangeForBlankFilteringKey);
             var sampleMax = used(SampleMaxOverBlankAverageKey);
@@ -564,15 +620,15 @@ namespace CompMs.MsdialIntegrate.Parser
             float ParseFloat(string text) => (float)double.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture);
         }
 
-        internal const string BlankFilteringKey = "Blank filtering";
-        internal const string FoldChangeForBlankFilteringKey = "Fold change for blank filtering";
-        internal const string SampleMaxOverBlankAverageKey = "Sample max / blank average";
-        internal const string SampleAverageOverBlankAverageKey = "Sample average / blank average";
+        public const string BlankFilteringKey = "Blank filtering";
+        public const string FoldChangeForBlankFilteringKey = "Fold change for blank filtering";
+        public const string SampleMaxOverBlankAverageKey = "Sample max / blank average";
+        public const string SampleAverageOverBlankAverageKey = "Sample average / blank average";
 
-        internal static MethodKeyOutcome ReadCommonParameter(ParameterBase param, string method, string value) {
+        public static MethodKeyOutcome ReadCommonParameter(ParameterBase param, string method, string value) {
             if (value.IsEmptyOrNull()) return false;
             if (method.IsEmptyOrNull()) return false;
-            method = method.ToLowerInvariant();
+            method = CanonicalKey(method);
             var valueLower = value.ToLowerInvariant();
             switch (method) {
                 //Data type
@@ -698,7 +754,6 @@ namespace CompMs.MsdialIntegrate.Parser
                 case "minimum peak width": return Count(valueLower, v => param.MinimumDatapoints = v);
                 case "minimum peak height": return Count(valueLower, v => param.MinimumAmplitude = v);
                 case "mass slice width": return Number(valueLower, v => param.MassSliceWidth = (float)v);
-                case "mass accuracy": return Number(valueLower, v => param.CentroidMs1Tolerance = (float)v);
                 case "max charge number": return Count(valueLower, v => param.MaxChargeNumber = v);
                 case "searched adduct ions": return SearchedAdductIons(value, adducts => param.SearchedAdductIons = adducts);
 
@@ -756,7 +811,6 @@ namespace CompMs.MsdialIntegrate.Parser
                 case "use ccs for msp-based annotation filtering": return TrueOrFalse(valueLower, v => param.MspSearchParam.IsUseCcsForAnnotationFiltering = v);
                 case "only report top hit for msp-based annotation": return TrueOrFalse(valueLower, v => param.OnlyReportTopHitInMspSearch = v);
                 case "execute annotation process only for alignment file":
-                case "execute annotation process only for alignment file for msp-based annotation":
                     return TrueOrFalse(valueLower, v => param.IsIdentificationOnlyPerformedForAlignmentFile = v);
 
                 //Identification

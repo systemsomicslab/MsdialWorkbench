@@ -18,7 +18,6 @@ using CompMs.MsdialCore.MSDec;
 using CompMs.MsdialCore.Parameter;
 using CompMs.MsdialCore.Parser;
 using CompMs.MsdialCore.Utility;
-using CompMs.MsdialIntegrate.Parser;
 using CompMs.MsdialLcmsApi.Parameter;
 using CompMs.MsdialLcMsApi.Algorithm.Alignment;
 using CompMs.MsdialLcMsApi.Algorithm.Annotation;
@@ -79,10 +78,10 @@ public sealed class LcmsProcess
 
     public int Run(string inputFolder, string outputFolder, string methodFile, bool isProjectSaved, float targetMz)
     {
-        var param = ConfigParser.ReadForLcmsParameter(methodFile, out var unusableKeys);
-        var isAlignmentLightMode = ConfigParser.ReadAlignmentLightMode(methodFile);
-        var exportDetailedAlignmentProvenance = ConfigParser.ReadDetailedAlignmentProvenance(methodFile);
-        var exportAnnotationCandidates = ConfigParser.ReadAnnotationCandidateExport(methodFile);
+        var param = ConfigParser.ReadForLcmsParameter(methodFile, out var unusableKeys, out var textMethodFile);
+        var isAlignmentLightMode = ConfigParser.ReadAlignmentLightMode(textMethodFile);
+        var exportDetailedAlignmentProvenance = ConfigParser.ReadDetailedAlignmentProvenance(textMethodFile);
+        var exportAnnotationCandidates = ConfigParser.ReadAnnotationCandidateExport(textMethodFile);
         var automaticAlignmentRtCorrection = param.AlignmentBaseParam.AutomaticRtCorrection;
         if (RefuseUnreadableAutomaticRtCorrectionKeys(unusableKeys, automaticAlignmentRtCorrection.Execute) is { } unreadable) {
             Console.Error.WriteLine(unreadable);
@@ -96,7 +95,7 @@ public sealed class LcmsProcess
             Console.Error.WriteLine("Automatic alignment RT correction requires Together with alignment: True.");
             return -1;
         }
-        var automaticRtCorrectionPreviewOnly = ConfigParser.ReadAutomaticRtCorrectionPreviewOnly(methodFile, out var unusablePreviewValue);
+        var automaticRtCorrectionPreviewOnly = ConfigParser.ReadAutomaticRtCorrectionPreviewOnly(textMethodFile, out var unusablePreviewValue);
         if (unusablePreviewValue is not null) {
             // Read as False, as an unusable value of any other setting is, this would turn the
             // preview someone asked for into the production run they meant to review first.
@@ -107,34 +106,34 @@ public sealed class LcmsProcess
             Console.Error.WriteLine("Automatic RT correction preview only requires Execute automatic RT correction for alignment: True.");
             return -1;
         }
-        var ms2MassAccuracyPreviewOnly = ConfigParser.ReadMs2MassAccuracyPreviewOnly(methodFile, out var unusableMs2PreviewValue);
+        var ms2MassAccuracyPreviewOnly = ConfigParser.ReadMs2MassAccuracyPreviewOnly(textMethodFile, out var unusableMs2PreviewValue);
         if (unusableMs2PreviewValue is not null) {
             Console.Error.WriteLine($"'MS2 mass accuracy preview only: {unusableMs2PreviewValue}' is neither True nor False; the run is refused rather than run in full.");
             return -1;
         }
-        var annotationMassAccuracyPreviewOnly = ConfigParser.ReadAnnotationMassAccuracyPreviewOnly(methodFile, out var unusableAnnotationPreviewValue);
+        var annotationMassAccuracyPreviewOnly = ConfigParser.ReadAnnotationMassAccuracyPreviewOnly(textMethodFile, out var unusableAnnotationPreviewValue);
         if (unusableAnnotationPreviewValue is not null) {
             Console.Error.WriteLine($"'Annotation mass accuracy preview only: {unusableAnnotationPreviewValue}' is neither True nor False; the run is refused rather than run in full.");
             return -1;
         }
-        var annotationSearchPpm = ConfigParser.ReadAnnotationMassAccuracySearchWindow(methodFile, out var unusableSearchWindow);
+        var annotationSearchPpm = ConfigParser.ReadAnnotationMassAccuracySearchWindow(textMethodFile, out var unusableSearchWindow);
         if (annotationMassAccuracyPreviewOnly && unusableSearchWindow is not null) {
             Console.Error.WriteLine($"'Annotation mass accuracy search window (ppm): {unusableSearchWindow}' is not a positive number; the run is refused rather than run with another window.");
             return -1;
         }
-        if (!BinaryAnalysisParameterFile.HasExtension(methodFile)) {
-            var massRecalibration = ConfigParser.ReadMassRecalibration(methodFile, out var unusableRecalibrationValue);
+        if (textMethodFile is not null) {
+            var massRecalibration = ConfigParser.ReadMassRecalibration(textMethodFile, out var unusableRecalibrationValue);
             if (unusableRecalibrationValue is not null) {
                 // Either reading would run another analysis than the one asked for: one whose m/z are recalibrated, or not.
                 Console.Error.WriteLine($"'Mass recalibration: {unusableRecalibrationValue}' is neither True nor False; the run is refused rather than run with or without recalibration on a guess.");
                 return -1;
             }
-            var recalibrationSearchPpm = ConfigParser.ReadMassRecalibrationSearchWindow(methodFile, out var unusableRecalibrationWindow);
+            var recalibrationSearchPpm = ConfigParser.ReadMassRecalibrationSearchWindow(textMethodFile, out var unusableRecalibrationWindow);
             if (massRecalibration && unusableRecalibrationWindow is not null) {
                 Console.Error.WriteLine($"'Mass recalibration search window (ppm): {unusableRecalibrationWindow}' is not a positive number; the run is refused rather than run with another window.");
                 return -1;
             }
-            var recalibrationMinimumPpm = ConfigParser.ReadMassRecalibrationMinimumCorrection(methodFile, out var unusableRecalibrationMinimum);
+            var recalibrationMinimumPpm = ConfigParser.ReadMassRecalibrationMinimumCorrection(textMethodFile, out var unusableRecalibrationMinimum);
             if (massRecalibration && unusableRecalibrationMinimum is not null) {
                 Console.Error.WriteLine($"'Mass recalibration minimum correction (ppm): {unusableRecalibrationMinimum}' is not a number of ppm, zero or more; the run is refused rather than run with another minimum.");
                 return -1;
@@ -189,7 +188,7 @@ public sealed class LcmsProcess
         List<MspAnnotatorSetting> mspAnnotatorSettings = [];
         if (!automaticRtCorrectionPreviewOnly && !ms2MassAccuracyPreviewOnly) {
             try {
-                mspAnnotatorSettings = ConfigParser.ReadMspAnnotatorSettings(methodFile, param);
+                mspAnnotatorSettings = ConfigParser.ReadMspAnnotatorSettings(textMethodFile, param);
             }
             catch (FormatException ex) {
                 Console.Error.WriteLine($"MSP annotator settings cannot be used: {ex.Message}");
@@ -250,8 +249,8 @@ public sealed class LcmsProcess
             return PreviewAutomaticRtCorrection(previewStorage, outputFolder, automaticRtCorrectionInputs);
         }
 
-        var textAnnotatorSettings = ConfigParser.ReadTextAnnotatorSettings(methodFile, param);
-        var lbmAnnotatorPriority = ConfigParser.ReadLbmAnnotatorPriority(methodFile);
+        var textAnnotatorSettings = ConfigParser.ReadTextAnnotatorSettings(textMethodFile, param);
+        var lbmAnnotatorPriority = ConfigParser.ReadLbmAnnotatorPriority(textMethodFile);
         CommonProcess.ParseLibraries(param, targetMz, mspAnnotatorSettings, textAnnotatorSettings, out IupacDatabase iupacDB,
             out var mspDBs, out var textDBs,
             out List<MoleculeMsReference> isotopeTextDB, out List<MoleculeMsReference> compoundsInTargetMode,
@@ -285,11 +284,15 @@ public sealed class LcmsProcess
         // Created before the libraries: the generated lipid annotator looks up the molecule
         // library's match through it, and SetDataBaseMapper fills it once they are all added.
         var dataBaseMapper = new DataBaseMapper();
-        var dbStorage = CreateDataBaseStorage(param, mspDBs, lbmDB, lbmAnnotatorPriority, textDBs, ConfigParser.ReadGeneratedLipidAnnotatorSetting(methodFile), dataBaseMapper);
+        var dbStorage = CreateDataBaseStorage(param, mspDBs, lbmDB, lbmAnnotatorPriority, textDBs, ConfigParser.ReadGeneratedLipidAnnotatorSetting(textMethodFile), dataBaseMapper);
         container.DataBaseMapper = dataBaseMapper;
         container.DataBases = dbStorage;
         container.DataBases.SetDataBaseMapper(container.DataBaseMapper);
 
+        if (textMethodFile is null && param.MassRecalibrationParam.IsEnabled) {
+            Console.Error.WriteLine("Mass recalibration: binary import does not supply the annotation libraries needed for calibration. Use a text method file to configure both.");
+            param.MassRecalibrationParam.IsEnabled = false;
+        }
         // Built from the run's own MSP and LBM annotators, as the GUI builds it from the project's.
         var recalibrationProcess = MassRecalibrationProcess.FromParameter(param.MassRecalibrationParam, dbStorage, param.TargetOmics, out var recalibrationRefusal);
         if (recalibrationRefusal is not null) {

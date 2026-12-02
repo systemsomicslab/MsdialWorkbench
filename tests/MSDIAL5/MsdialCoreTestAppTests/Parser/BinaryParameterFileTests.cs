@@ -1,5 +1,6 @@
 using CompMs.App.MsdialConsole.Parser;
 using CompMs.Common.Enum;
+using CompMs.Common.Parameter;
 using CompMs.MsdialCore.DataObj;
 using CompMs.MsdialCore.Parameter;
 using CompMs.MsdialDimsCore.DataObj;
@@ -20,26 +21,56 @@ using System.Threading.Tasks;
 namespace MsdialCoreTestAppTests.Parser;
 
 [TestClass]
-public class BinaryMethodFileTests
+public class BinaryParameterFileTests
 {
     [TestMethod]
     public async Task ProcessingReadersAcceptTheGuiSaveFormatForEachMode() {
         await AssertImport(
             new MsdialLcmsDataStorage { MsdialLcmsParameter = new MsdialLcmsParameter {
                 MinimumAmplitude = 1234,
+                AlignmentReferenceFileID = 8,
                 MassRecalibrationParam = new MassRecalibrationParameter { IsEnabled = true, SearchPpm = 19 },
             } },
             path => {
-                var parameter = ConfigParser.ReadForLcmsParameter(path, out var unusableKeys);
+                var parameter = ConfigParser.ReadForLcmsParameter(path, out var unusableKeys, out var textMethodFile);
                 Assert.AreEqual(0, unusableKeys.Count);
-                Assert.IsFalse(ConfigParser.ReadAlignmentLightMode(path));
+                Assert.IsNull(textMethodFile);
+                Assert.IsFalse(ConfigParser.ReadAlignmentLightMode(textMethodFile));
+                Assert.AreEqual(0, parameter.AlignmentReferenceFileID);
                 Assert.IsTrue(parameter.MassRecalibrationParam.IsEnabled);
                 Assert.AreEqual(19d, parameter.MassRecalibrationParam.SearchPpm);
                 return parameter;
             });
-        await AssertImport(new MsdialGcmsDataStorage { MsdialGcmsParameter = new MsdialGcmsParameter { MinimumAmplitude = 1234 } }, ConfigParser.ReadForGcms);
-        await AssertImport(new MsdialLcImMsDataStorage { MsdialLcImMsParameter = new MsdialLcImMsParameter { MinimumAmplitude = 1234 } }, ConfigParser.ReadForLcImMsParameter);
-        await AssertImport(new MsdialImmsDataStorage { MsdialImmsParameter = new MsdialImmsParameter { MinimumAmplitude = 1234 } }, ConfigParser.ReadForImmsParameter);
+        var gcms = new MsdialGcmsParameter {
+            MinimumAmplitude = 1234, MspFilePath = "original-library.msp",
+            RiDictionaryFilePath = "original-ri-map.txt", RetentionType = RetentionType.RI, AlignmentIndexType = AlignmentIndexType.RI,
+        };
+        gcms.MspSearchParam.TotalScoreCutoff = .99f;
+        await AssertImport(new MsdialGcmsDataStorage { MsdialGcmsParameter = gcms }, path => {
+            var parameter = ConfigParser.ReadForGcms(path);
+            Assert.AreEqual(string.Empty, parameter.MspFilePath);
+            Assert.AreEqual(new MsdialGcmsParameter().MspSearchParam.TotalScoreCutoff, parameter.MspSearchParam.TotalScoreCutoff);
+            Assert.AreEqual(string.Empty, parameter.RiDictionaryFilePath);
+            Assert.AreEqual(RetentionType.RT, parameter.RetentionType);
+            Assert.AreEqual(AlignmentIndexType.RT, parameter.AlignmentIndexType);
+            return parameter;
+        });
+        var lcimms = new MsdialLcImMsParameter { MinimumAmplitude = 1234, IsAllCalibrantDataImported = true };
+        lcimms.FileID2CcsCoefficients.Add(0, new CoefficientsForCcsCalculation());
+        await AssertImport(new MsdialLcImMsDataStorage { MsdialLcImMsParameter = lcimms }, path => {
+            var parameter = ConfigParser.ReadForLcImMsParameter(path);
+            Assert.IsFalse(parameter.IsAllCalibrantDataImported);
+            Assert.AreEqual(0, parameter.FileID2CcsCoefficients.Count);
+            return parameter;
+        });
+        var imms = new MsdialImmsParameter { MinimumAmplitude = 1234, IsAllCalibrantDataImported = true };
+        imms.FileID2CcsCoefficients.Add(0, new CoefficientsForCcsCalculation());
+        await AssertImport(new MsdialImmsDataStorage { MsdialImmsParameter = imms }, path => {
+            var parameter = ConfigParser.ReadForImmsParameter(path);
+            Assert.IsFalse(parameter.IsAllCalibrantDataImported);
+            Assert.AreEqual(0, parameter.FileID2CcsCoefficients.Count);
+            return parameter;
+        });
         await AssertImport(new MsdialDimsDataStorage { MsdialDimsParameter = new MsdialDimsParameter { MinimumAmplitude = 1234 } }, ConfigParser.ReadForDimsParameter);
     }
 

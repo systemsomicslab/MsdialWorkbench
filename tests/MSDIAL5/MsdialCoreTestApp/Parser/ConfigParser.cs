@@ -35,16 +35,42 @@ namespace CompMs.App.MsdialConsole.Parser
 
         public static MethodKeyOutcome ReadCommonParameter(ParameterBase param, string method, string value) => MethodParameterReader.ReadCommonParameter(param, method, value);
 
-        public static MethodKeyOutcome ReadGcmsSpecificParameter(MsdialGcmsParameter param, string method, string value) => MethodParameterReader.ReadGcmsSpecificParameter(param, method, value);
+        public static MethodKeyOutcome ReadGcmsSpecificParameter(MsdialGcmsParameter param, string method, string value) => ReadModeParameter(param, method, value);
 
-        public static MethodKeyOutcome ReadLcImMsSpecificParameter(MsdialLcImMsParameter param, string method, string value) => MethodParameterReader.ReadLcImMsSpecificParameter(param, method, value);
+        public static MethodKeyOutcome ReadLcImMsSpecificParameter(MsdialLcImMsParameter param, string method, string value) => ReadModeParameter(param, method, value);
 
-        public static MethodKeyOutcome ReadImmsSpecificParameter(MsdialImmsParameter param, string method, string value) => MethodParameterReader.ReadImmsSpecificParameter(param, method, value);
+        public static MethodKeyOutcome ReadAutomaticRtCorrectionParameter(MsdialLcmsParameter param, string method, string value) => ReadModeParameter(param, method, value);
 
-        public static MethodKeyOutcome ReadAutomaticRtCorrectionParameter(ParameterBase param, string method, string value) => MethodParameterReader.ReadAutomaticRtCorrectionParameter(param, method, value);
+        private static MethodKeyOutcome Apply<T>(T value, Action<T> assign) {
+            assign(value);
+            return MethodKeyOutcome.Applied;
+        }
+
+        private static T ReadAnalysisParameter<T>(string path, Func<string, T> readMethodFile, out string? textMethodFile) where T : ParameterBase, new() {
+            textMethodFile = BinaryAnalysisParameterFile.HasExtension(path) ? null : path;
+            return textMethodFile is null ? ReadBinaryParameter<T>(path) : readMethodFile(textMethodFile);
+        }
 
         private static T ReadBinaryParameter<T>(string filepath) where T : ParameterBase, new() {
-            var parameter = BinaryAnalysisParameterFile.Read<T>(filepath);
+            var defaults = new T();
+            var parameter = BinaryAnalysisParameterFile.Read<T>(filepath, defaults.MachineCategory);
+            if (parameter.TogetherWithAlignment && parameter.ProcessOption.HasFlag(ProcessOption.Alignment)) {
+                Console.Error.WriteLine($"Alignment reference file ID ({parameter.AlignmentReferenceFileID}): file IDs belong to the saved dataset. The first input file is used.");
+            }
+            // Both console input readers assign IDs starting at zero.
+            parameter.AlignmentReferenceFileID = defaults.AlignmentReferenceFileID;
+            var rtCorrection = parameter.AlignmentBaseParam.AutomaticRtCorrection;
+            if (rtCorrection.ReferenceFileId >= 0) {
+                Console.Error.WriteLine($"Automatic RT correction reference file ID ({rtCorrection.ReferenceFileId}): the reference will be selected from the current files.");
+                rtCorrection.ReferenceFileId = defaults.AlignmentBaseParam.AutomaticRtCorrection.ReferenceFileId;
+            }
+            if (parameter.TrackingIsotopeLabels) {
+                Console.Error.WriteLine("Tracking isotope label, non labeled reference ID and fully labeled reference ID: the saved sample references do not apply to the current files.");
+                parameter.TrackingIsotopeLabels = false;
+                parameter.SetFullyLabeledReferenceFile = false;
+                parameter.NonLabeledReferenceID = defaults.NonLabeledReferenceID;
+                parameter.FullyLabeledReferenceID = defaults.FullyLabeledReferenceID;
+            }
             if (!parameter.ProcessOption.HasFlag(ProcessOption.Alignment)) {
                 parameter.TogetherWithAlignment = false;
             }
@@ -55,11 +81,25 @@ namespace CompMs.App.MsdialConsole.Parser
                 || parameter is MsdialDimsParameter { ProviderFactoryParameter: not null }) {
                 Console.Error.WriteLine("Data provider settings: the console uses its own data provider for this processing mode.");
             }
-            if (parameter is MsdialGcmsParameter { FileIdRiInfoDictionary.Count: > 0 } gcms) {
-                gcms.FileIdRiInfoDictionary.Clear();
-                Console.Error.WriteLine("Per-file RI dictionaries: file IDs belong to the saved dataset. Supply an RI dictionary map for the current files in a text method file.");
+            if (parameter is MsdialImmsParameter imms) {
+                if (imms.FileID2CcsCoefficients.Count > 0 || imms.IsAllCalibrantDataImported) {
+                    Console.Error.WriteLine("CCS calibration coefficients and all calibrant data imported: calibration belongs to the saved dataset.");
+                    imms.FileID2CcsCoefficients.Clear();
+                    imms.IsAllCalibrantDataImported = false;
+                }
             }
-            if (parameter is MsdialGcmsParameter gc && string.IsNullOrWhiteSpace(gc.RiDictionaryFilePath)) {
+            if (parameter is MsdialLcImMsParameter lcimms) {
+                if (lcimms.FileID2CcsCoefficients.Count > 0 || lcimms.IsAllCalibrantDataImported) {
+                    Console.Error.WriteLine("CCS calibration coefficients and all calibrant data imported: calibration belongs to the saved dataset.");
+                    lcimms.FileID2CcsCoefficients.Clear();
+                    lcimms.IsAllCalibrantDataImported = false;
+                }
+            }
+            if (parameter is MsdialGcmsParameter gc) {
+                if (gc.FileIdRiInfoDictionary.Count > 0 || !string.IsNullOrWhiteSpace(gc.RiDictionaryFilePath)) {
+                    Console.Error.WriteLine("Per-file RI dictionaries and RI dictionary file path: the map belongs to the saved dataset. Supply a map for the current files in a text method file.");
+                }
+                gc.RiDictionaryFilePath = string.Empty;
                 if (gc.RetentionType == RetentionType.RI) {
                     gc.RetentionType = RetentionType.RT;
                     Console.Error.WriteLine("Retention type: using RT because the current files have no RI dictionary map.");
@@ -69,7 +109,20 @@ namespace CompMs.App.MsdialConsole.Parser
                     Console.Error.WriteLine("Alignment index type: using RT because the current files have no RI dictionary map.");
                 }
             }
-            Console.Error.WriteLine("Annotation libraries and annotator configuration: the GUI project's configuration is stored separately from the binary parameter file.");
+            if (!string.IsNullOrWhiteSpace(parameter.MspFilePath)) {
+                Console.Error.WriteLine("MSP file path: annotation library settings are excluded from binary import.");
+                parameter.MspFilePath = string.Empty;
+            }
+            if (!string.IsNullOrWhiteSpace(parameter.LbmFilePath)) {
+                Console.Error.WriteLine("LBM file path: annotation library settings are excluded from binary import.");
+                parameter.LbmFilePath = string.Empty;
+            }
+            if (!string.IsNullOrWhiteSpace(parameter.TextDBFilePath)) {
+                Console.Error.WriteLine("Text DB file path: annotation library settings are excluded from binary import.");
+                parameter.TextDBFilePath = string.Empty;
+            }
+            Console.Error.WriteLine("Annotation search settings and annotator configuration: use a text method file to set up annotation in the console.");
+            parameter.RefSpecMatchBaseParam = defaults.RefSpecMatchBaseParam;
             return parameter;
         }
 
@@ -339,11 +392,10 @@ namespace CompMs.App.MsdialConsole.Parser
         private const string GcmsMs1AlignmentToleranceKey = "MS1 tolerance for alignment";
         private const string GcmsMs1AlignmentFactorKey = "MS1 factor for alignment";
 
-        public static MsdialGcmsParameter ReadForGcms(string filepath)
-        {
-            if (BinaryAnalysisParameterFile.HasExtension(filepath)) {
-                return ReadBinaryParameter<MsdialGcmsParameter>(filepath);
-            }
+        public static MsdialGcmsParameter ReadForGcms(string filepath) =>
+            ReadAnalysisParameter(filepath, ReadGcmsMethodFile, out _);
+
+        private static MsdialGcmsParameter ReadGcmsMethodFile(string filepath) {
 
             var param = new MsdialGcmsParameter();
             var keys = new MethodFileKeys();
@@ -354,10 +406,9 @@ namespace CompMs.App.MsdialConsole.Parser
                     ReadFieldValues(sr.ReadLine(), out string method, out string value, out bool isReadable);
                     if (isReadable) {
                         keys.Read(method, value, () => Either(ReadCommonParameter(param, method, value),
-                            () => Either(ExcludedMassListLine(param, method, value),
-                                () => Either(ReadGcmsSpecificParameter(param, method, value),
-                                    () => Either(GcmsAlignmentExportLine(param, method, value),
-                                        () => AutomaticRtCorrectionLineOutsideLcms(method))))));
+                            () => Either(ReadModeParameter(param, method, value),
+                                () => Either(GcmsAlignmentExportLine(param, method, value),
+                                    () => AutomaticRtCorrectionLineOutsideLcms(method)))));
                     }
                 }
             }
@@ -388,11 +439,17 @@ namespace CompMs.App.MsdialConsole.Parser
         /// one of them is a setting of the automatic alignment RT correction it runs (see
         /// <see cref="IsAutomaticRtCorrectionKey(string)"/>).
         /// </summary>
-        public static MsdialLcmsParameter ReadForLcmsParameter(string filepath, out IReadOnlyList<string> unusableKeys) {
-            if (BinaryAnalysisParameterFile.HasExtension(filepath)) {
-                unusableKeys = Array.Empty<string>();
-                return ReadBinaryParameter<MsdialLcmsParameter>(filepath);
-            }
+        public static MsdialLcmsParameter ReadForLcmsParameter(string filepath, out IReadOnlyList<string> unusableKeys) =>
+            ReadForLcmsParameter(filepath, out unusableKeys, out _);
+
+        internal static MsdialLcmsParameter ReadForLcmsParameter(string filepath, out IReadOnlyList<string> unusableKeys, out string? textMethodFile) {
+            IReadOnlyList<string> invalid = Array.Empty<string>();
+            var parameter = ReadAnalysisParameter(filepath, path => ReadLcmsMethodFile(path, out invalid), out textMethodFile);
+            unusableKeys = invalid;
+            return parameter;
+        }
+
+        private static MsdialLcmsParameter ReadLcmsMethodFile(string filepath, out IReadOnlyList<string> unusableKeys) {
 
             var param = new MsdialLcmsParameter();
             var keys = new MethodFileKeys();
@@ -401,7 +458,7 @@ namespace CompMs.App.MsdialConsole.Parser
                     ReadFieldValues(sr.ReadLine(), out string method, out string value, out bool isReadable);
                     if (isReadable) {
                         keys.Read(method, value, () => Either(ReadCommonParameter(param, method, value),
-                            () => Either(ExcludedMassListLine(param, method, value),
+                            () => Either(ReadModeParameter(param, method, value),
                                 () => ReadLcmsConsoleParameter(param, method, value))));
                     }
                 }
@@ -557,12 +614,7 @@ namespace CompMs.App.MsdialConsole.Parser
             (param, method, value) => Ms2MassAccuracyPreviewOnlyLine(method, value, _ => { }),
             (param, method, value) => AnnotationMassAccuracyPreviewOnlyLine(method, value, _ => { }),
             (param, method, value) => AnnotationMassAccuracySearchWindowLine(method, value, _ => { }),
-            (param, method, value) => MassRecalibrationLine(method, value, _ => { }),
-            (param, method, value) => MassRecalibrationSearchWindowLine(method, value, _ => { }),
-            (param, method, value) => MassRecalibrationMinimumCorrectionLine(method, value, _ => { }),
-            (param, method, value) => ReadAutomaticRtCorrectionParameter(param, method, value),
             (param, method, value) => LipidRtCheckLine(param.LipidRtCheckParam, method, value),
-            (param, method, value) => MsmsEntropyCleanupLine(param.ChromDecBaseParam, method, value),
             (param, method, value) => GeneratedLipidAnnotatorLine(method, value, new GeneratedLipidAnnotatorSetting()),
         };
 
@@ -581,7 +633,7 @@ namespace CompMs.App.MsdialConsole.Parser
             switch (method.ToLowerInvariant()) {
                 case "lipid rt check":
                     if (string.Equals(value, "auto", StringComparison.OrdinalIgnoreCase)) {
-                        return Assign<bool?>(null, v => target.IsEnabled = v);
+                        return Apply<bool?>(null, v => target.IsEnabled = v);
                     }
                     return TrueOrFalse(value, v => target.IsEnabled = v);
                 case "lipid rt check operating point":
@@ -615,8 +667,8 @@ namespace CompMs.App.MsdialConsole.Parser
         /// the line reader cannot use is skipped too, so it leaves the earlier value in place,
         /// exactly as an unparseable number leaves a main-reader parameter alone.
         /// </remarks>
-        private static T ReadLast<T>(string filepath, T fallback, Func<string, string, Action<T>, MethodKeyOutcome> line) {
-            if (BinaryAnalysisParameterFile.HasExtension(filepath)) {
+        private static T ReadLast<T>(string? filepath, T fallback, Func<string, string, Action<T>, MethodKeyOutcome> line) {
+            if (filepath is null) {
                 return fallback;
             }
 
@@ -636,7 +688,7 @@ namespace CompMs.App.MsdialConsole.Parser
             return result;
         }
 
-        public static List<MspAnnotatorSetting> ReadMspAnnotatorSettings(string filepath, ParameterBase param) {
+        public static List<MspAnnotatorSetting> ReadMspAnnotatorSettings(string? filepath, ParameterBase param) {
             var settingsFilePath = ReadMspAnnotatorSettingsFilePath(filepath);
             if (settingsFilePath.IsEmptyOrNull()) {
                 return new List<MspAnnotatorSetting>();
@@ -648,7 +700,7 @@ namespace CompMs.App.MsdialConsole.Parser
             return ReadMspAnnotatorSettingsTable(settingsFilePath, param);
         }
 
-        public static List<TextAnnotatorSetting> ReadTextAnnotatorSettings(string filepath, ParameterBase param) {
+        public static List<TextAnnotatorSetting> ReadTextAnnotatorSettings(string? filepath, ParameterBase param) {
             var settingsFilePath = ReadTextAnnotatorSettingsFilePath(filepath);
             if (settingsFilePath.IsEmptyOrNull()) {
                 return new List<TextAnnotatorSetting>();
@@ -660,19 +712,19 @@ namespace CompMs.App.MsdialConsole.Parser
             return ReadTextAnnotatorSettingsTable(settingsFilePath, param);
         }
 
-        public static bool ReadAlignmentLightMode(string filepath) {
+        public static bool ReadAlignmentLightMode(string? filepath) {
             return ReadLast(filepath, false, AlignmentLightModeLine);
         }
 
-        public static int ReadLbmAnnotatorPriority(string filepath) {
+        public static int ReadLbmAnnotatorPriority(string? filepath) {
             return ReadLast(filepath, 1, LbmAnnotatorPriorityLine);
         }
 
-        public static bool ReadDetailedAlignmentProvenance(string filepath) {
+        public static bool ReadDetailedAlignmentProvenance(string? filepath) {
             return ReadLast(filepath, false, DetailedAlignmentProvenanceLine);
         }
 
-        public static bool ReadAnnotationCandidateExport(string filepath) {
+        public static bool ReadAnnotationCandidateExport(string? filepath) {
             return ReadLast(filepath, false, AnnotationCandidateExportLine);
         }
 
@@ -680,7 +732,7 @@ namespace CompMs.App.MsdialConsole.Parser
         /// Whether the run stops once the automatic alignment RT correction has chosen its anchors
         /// and written its audit, for a person to review them before the run that aligns.
         /// </summary>
-        public static bool ReadAutomaticRtCorrectionPreviewOnly(string filepath) {
+        public static bool ReadAutomaticRtCorrectionPreviewOnly(string? filepath) {
             return ReadAutomaticRtCorrectionPreviewOnly(filepath, out _);
         }
 
@@ -690,8 +742,8 @@ namespace CompMs.App.MsdialConsole.Parser
         /// than read it as False, as every other setting would be: this switch is what keeps a
         /// preview from becoming a production run.
         /// </summary>
-        public static bool ReadAutomaticRtCorrectionPreviewOnly(string filepath, out string? unusableValue) {
-            if (BinaryAnalysisParameterFile.HasExtension(filepath)) {
+        public static bool ReadAutomaticRtCorrectionPreviewOnly(string? filepath, out string? unusableValue) {
+            if (filepath is null) {
                 unusableValue = null;
                 return false;
             }
@@ -725,7 +777,7 @@ namespace CompMs.App.MsdialConsole.Parser
         /// unusable automatic RT correction preview switch: read as False, it would turn the quick look someone asked
         /// for into a full run.
         /// </summary>
-        public static bool ReadMs2MassAccuracyPreviewOnly(string filepath, out string? unusableValue) {
+        public static bool ReadMs2MassAccuracyPreviewOnly(string? filepath, out string? unusableValue) {
             return ReadLastSwitch(filepath, Ms2MassAccuracyPreviewOnlyLine, out unusableValue);
         }
 
@@ -735,7 +787,7 @@ namespace CompMs.App.MsdialConsole.Parser
         /// report), and the value of the last line that says neither True nor False, or null. LcmsProcess refuses such a
         /// line, as it refuses the other preview switches.
         /// </summary>
-        public static bool ReadAnnotationMassAccuracyPreviewOnly(string filepath, out string? unusableValue) {
+        public static bool ReadAnnotationMassAccuracyPreviewOnly(string? filepath, out string? unusableValue) {
             return ReadLastSwitch(filepath, AnnotationMassAccuracyPreviewOnlyLine, out unusableValue);
         }
 
@@ -744,7 +796,7 @@ namespace CompMs.App.MsdialConsole.Parser
         /// <see cref="AnnotationCalibrantCollector.DefaultSearchPpm"/>), and the value of the last line that is not a
         /// positive number, or null.
         /// </summary>
-        public static double ReadAnnotationMassAccuracySearchWindow(string filepath, out string? unusableValue) {
+        public static double ReadAnnotationMassAccuracySearchWindow(string? filepath, out string? unusableValue) {
             return ReadLastNumber(filepath, AnnotationCalibrantCollector.DefaultSearchPpm, AnnotationMassAccuracySearchWindowLine, out unusableValue);
         }
 
@@ -755,7 +807,7 @@ namespace CompMs.App.MsdialConsole.Parser
         /// line that says neither True nor False, or null, is returned too: LcmsProcess refuses it, since either reading
         /// would run another analysis than the one asked for.
         /// </summary>
-        public static bool ReadMassRecalibration(string filepath, out string? unusableValue) {
+        public static bool ReadMassRecalibration(string? filepath, out string? unusableValue) {
             return ReadLastSwitch(filepath, MassRecalibrationLine, out unusableValue);
         }
 
@@ -764,7 +816,7 @@ namespace CompMs.App.MsdialConsole.Parser
         /// <see cref="AnnotationCalibrantCollector.DefaultSearchPpm"/>), and the value of the last line that is not a
         /// positive number, or null.
         /// </summary>
-        public static double ReadMassRecalibrationSearchWindow(string filepath, out string? unusableValue) {
+        public static double ReadMassRecalibrationSearchWindow(string? filepath, out string? unusableValue) {
             return ReadLastNumber(filepath, AnnotationCalibrantCollector.DefaultSearchPpm, MassRecalibrationSearchWindowLine, out unusableValue);
         }
 
@@ -773,12 +825,12 @@ namespace CompMs.App.MsdialConsole.Parser
         /// <see cref="MassCalibrationDecision.DefaultMinimumCorrectionPpm"/>), and the value of the last line that is
         /// not a number of ppm of zero or more, or null.
         /// </summary>
-        public static double ReadMassRecalibrationMinimumCorrection(string filepath, out string? unusableValue) {
+        public static double ReadMassRecalibrationMinimumCorrection(string? filepath, out string? unusableValue) {
             return ReadLastNumber(filepath, MassCalibrationDecision.DefaultMinimumCorrectionPpm, MassRecalibrationMinimumCorrectionLine, out unusableValue);
         }
 
-        private static double ReadLastNumber(string filepath, double defaultValue, Func<string, string, Action<double>, MethodKeyOutcome> line, out string? unusableValue) {
-            if (BinaryAnalysisParameterFile.HasExtension(filepath)) {
+        private static double ReadLastNumber(string? filepath, double defaultValue, Func<string, string, Action<double>, MethodKeyOutcome> line, out string? unusableValue) {
+            if (filepath is null) {
                 unusableValue = null;
                 return defaultValue;
             }
@@ -805,8 +857,8 @@ namespace CompMs.App.MsdialConsole.Parser
             return result;
         }
 
-        private static bool ReadLastSwitch(string filepath, Func<string, string, Action<bool>, MethodKeyOutcome> line, out string? unusableValue) {
-            if (BinaryAnalysisParameterFile.HasExtension(filepath)) {
+        private static bool ReadLastSwitch(string? filepath, Func<string, string, Action<bool>, MethodKeyOutcome> line, out string? unusableValue) {
+            if (filepath is null) {
                 unusableValue = null;
                 return false;
             }
@@ -841,8 +893,8 @@ namespace CompMs.App.MsdialConsole.Parser
         /// ReadLast's rules: the last usable line of each key wins, and a blank or unusable line
         /// leaves the earlier value in place.
         /// </remarks>
-        public static GeneratedLipidAnnotatorSetting ReadGeneratedLipidAnnotatorSetting(string filepath) {
-            if (BinaryAnalysisParameterFile.HasExtension(filepath)) {
+        public static GeneratedLipidAnnotatorSetting ReadGeneratedLipidAnnotatorSetting(string? filepath) {
+            if (filepath is null) {
                 return new GeneratedLipidAnnotatorSetting { Enabled = false };
             }
 
@@ -859,11 +911,11 @@ namespace CompMs.App.MsdialConsole.Parser
             return setting;
         }
 
-        private static string ReadMspAnnotatorSettingsFilePath(string filepath) {
+        private static string ReadMspAnnotatorSettingsFilePath(string? filepath) {
             return ReadLast(filepath, string.Empty, MspAnnotatorSettingsFilePathLine);
         }
 
-        private static string ReadTextAnnotatorSettingsFilePath(string filepath) {
+        private static string ReadTextAnnotatorSettingsFilePath(string? filepath) {
             return ReadLast(filepath, string.Empty, TextAnnotatorSettingsFilePathLine);
         }
 
@@ -883,7 +935,7 @@ namespace CompMs.App.MsdialConsole.Parser
                 case "lbm annotator priority":
                 case "lbm annotation priority":
                     return int.TryParse(value, out var priority)
-                        ? Assign(priority, assign)
+                        ? Apply(priority, assign)
                         : MethodKeyOutcome.UnusableValue;
                 default:
                     return MethodKeyOutcome.UnknownKey;
@@ -905,7 +957,7 @@ namespace CompMs.App.MsdialConsole.Parser
         /// </remarks>
         internal static MethodKeyOutcome GcmsAlignmentExportLine(ParameterBase param, string method, string value) {
             switch (method.Trim().ToLowerInvariant()) {
-                case "export folder path": return Assign(value.Trim(), v => param.ExportFolderPath = v);
+                case "export folder path": return Apply(value.Trim(), v => param.ExportFolderPath = v);
                 case "height matrix export": return TrueOrFalse(value.Trim(), v => param.IsHeightMatrixExport = v);
                 case "peak area matrix export": return TrueOrFalse(value.Trim(), v => param.IsPeakAreaMatrixExport = v);
                 case "peak id matrix export": return TrueOrFalse(value.Trim(), v => param.IsPeakIdMatrixExport = v);
@@ -945,7 +997,7 @@ namespace CompMs.App.MsdialConsole.Parser
                 case "generated lipid annotator priority":
                 case "generated lipid annotation priority":
                     return int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var priority)
-                        ? Assign(priority, v => setting.Priority = v)
+                        ? Apply(priority, v => setting.Priority = v)
                         : MethodKeyOutcome.UnusableValue;
                 case "ms1 tolerance for generated lipid annotation": return Number(value, v => search.Ms1Tolerance = (float)v);
                 case "ms2 tolerance for generated lipid annotation": return Number(value, v => search.Ms2Tolerance = (float)v);
@@ -1020,7 +1072,7 @@ namespace CompMs.App.MsdialConsole.Parser
                 case "msp annotator settings file path":
                 case "msp annotation settings file path":
                 case "msp search settings file path":
-                    return Assign(value, assign);
+                    return Apply(value, assign);
                 default:
                     return MethodKeyOutcome.UnknownKey;
             }
@@ -1032,7 +1084,7 @@ namespace CompMs.App.MsdialConsole.Parser
                 case "text library annotator settings file path":
                 case "text db annotator settings file path":
                 case "text annotation settings file path":
-                    return Assign(value, assign);
+                    return Apply(value, assign);
                 default:
                     return MethodKeyOutcome.UnknownKey;
             }
@@ -1389,10 +1441,13 @@ namespace CompMs.App.MsdialConsole.Parser
             return param;
         }
 
-        public static MsdialDimsParameter ReadForDimsParameter(string filepath) {
-            if (BinaryAnalysisParameterFile.HasExtension(filepath)) {
-                return ReadBinaryParameter<MsdialDimsParameter>(filepath);
-            }
+        public static MsdialDimsParameter ReadForDimsParameter(string filepath) =>
+            ReadAnalysisParameter(filepath, ReadDimsMethodFile, out _);
+
+        internal static MsdialDimsParameter ReadForDimsParameter(string filepath, out string? textMethodFile) =>
+            ReadAnalysisParameter(filepath, ReadDimsMethodFile, out textMethodFile);
+
+        private static MsdialDimsParameter ReadDimsMethodFile(string filepath) {
 
             var param = new MsdialDimsParameter();
             var keys = new MethodFileKeys();
@@ -1414,10 +1469,10 @@ namespace CompMs.App.MsdialConsole.Parser
             return param;
         }
 
-        public static MsdialLcImMsParameter ReadForLcImMsParameter(string filepath) {
-            if (BinaryAnalysisParameterFile.HasExtension(filepath)) {
-                return ReadBinaryParameter<MsdialLcImMsParameter>(filepath);
-            }
+        public static MsdialLcImMsParameter ReadForLcImMsParameter(string filepath) =>
+            ReadAnalysisParameter(filepath, ReadLcImMsMethodFile, out _);
+
+        private static MsdialLcImMsParameter ReadLcImMsMethodFile(string filepath) {
 
             var param = new MsdialLcImMsParameter();
             var keys = new MethodFileKeys();
@@ -1426,9 +1481,8 @@ namespace CompMs.App.MsdialConsole.Parser
                     ReadFieldValues(sr.ReadLine(), out string method, out string value, out bool isReadable);
                     if (isReadable) {
                         keys.Read(method, value, () => Either(ReadCommonParameter(param, method, value),
-                            () => Either(ExcludedMassListLine(param, method, value),
-                                () => Either(ReadLcImMsSpecificParameter(param, method, value),
-                                    () => AutomaticRtCorrectionLineOutsideLcms(method)))));
+                            () => Either(ReadModeParameter(param, method, value),
+                                () => AutomaticRtCorrectionLineOutsideLcms(method))));
                     }
                 }
             }
@@ -1437,10 +1491,10 @@ namespace CompMs.App.MsdialConsole.Parser
             return param;
         }
 
-        public static MsdialImmsParameter ReadForImmsParameter(string filepath) {
-            if (BinaryAnalysisParameterFile.HasExtension(filepath)) {
-                return ReadBinaryParameter<MsdialImmsParameter>(filepath);
-            }
+        public static MsdialImmsParameter ReadForImmsParameter(string filepath) =>
+            ReadAnalysisParameter(filepath, ReadImmsMethodFile, out _);
+
+        private static MsdialImmsParameter ReadImmsMethodFile(string filepath) {
 
             var param = new MsdialImmsParameter();
             var keys = new MethodFileKeys();
@@ -1449,9 +1503,8 @@ namespace CompMs.App.MsdialConsole.Parser
                     ReadFieldValues(sr.ReadLine(), out string method, out string value, out bool isReadable);
                     if (isReadable) {
                         keys.Read(method, value, () => Either(ReadCommonParameter(param, method, value),
-                            () => Either(ExcludedMassListLine(param, method, value),
-                                () => Either(ReadImmsSpecificParameter(param, method, value),
-                                    () => AutomaticRtCorrectionLineOutsideLcms(method)))));
+                            () => Either(ReadModeParameter(param, method, value),
+                                () => AutomaticRtCorrectionLineOutsideLcms(method))));
                     }
                 }
             }
@@ -1607,7 +1660,7 @@ namespace CompMs.App.MsdialConsole.Parser
         internal static MethodKeyOutcome SimilarityCalc(string text, Action<MsmsSimilarityCalc> assign) {
             if (string.Equals(text.Trim(), "ModDot", StringComparison.OrdinalIgnoreCase)) {
                 Console.Error.WriteLine("MsmsSimilarityCalc: ModDot is read as ModDotLegacy (msdial.moddot.legacy, the modified dot product over matched peaks only).");
-                return Assign(MsmsSimilarityCalc.ModDotLegacy, assign);
+                return Apply(MsmsSimilarityCalc.ModDotLegacy, assign);
             }
             return Named(text, assign);
         }

@@ -122,7 +122,7 @@ namespace CompMs.App.Msdial.Model.Setting
             var request = new OpenFileRequest(LoadParameterFile)
             {
                 Title = "Load parameter file",
-                Filter = "MS-DIAL parameter files (*.mdparameter, *.txt)|*.mdparameter;*.txt|Binary parameter files (*.mdparameter)|*.mdparameter|Text method files (*.txt)|*.txt|All files (*.*)|*.*",
+                Filter = "MS-DIAL analysis settings (*.mdparameter, *.txt)|*.mdparameter;*.txt|Binary parameter files (*.mdparameter)|*.mdparameter|Text method files (*.txt)|*.txt|All files (*.*)|*.*",
             };
             _broker.Publish(request);
         }

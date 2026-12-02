@@ -6,21 +6,21 @@ using System.IO;
 
 namespace CompMs.MsdialIntegrate.Parser
 {
-    internal static class BinaryAnalysisParameterFile
+    public static class BinaryAnalysisParameterFile
     {
-        internal const string Extension = ".mdparameter";
+        private const string Extension = ".mdparameter";
 
-        internal static bool HasExtension(string path) =>
+        public static bool HasExtension(string path) =>
             string.Equals(Path.GetExtension(path), Extension, StringComparison.OrdinalIgnoreCase);
 
-        internal static T Read<T>(string path) where T : ParameterBase, new() {
+        public static T Read<T>(string path, MachineCategory expected) where T : ParameterBase {
             using (var stream = File.OpenRead(path)) {
                 var parameter = MessagePackDefaultHandler.LoadFromStream<T>(stream);
-                return RequireMode(parameter, new T().MachineCategory);
+                return RequireMode(parameter, expected);
             }
         }
 
-        internal static T RequireMode<T>(T parameter, MachineCategory expected) where T : ParameterBase {
+        public static T RequireMode<T>(T parameter, MachineCategory expected) where T : ParameterBase {
             if (parameter is null) {
                 throw new InvalidDataException("The parameter file contains no analysis settings.");
             }

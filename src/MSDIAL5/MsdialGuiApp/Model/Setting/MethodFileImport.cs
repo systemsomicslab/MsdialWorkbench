@@ -59,12 +59,11 @@ internal static class MethodFileImport
             Register("minimum peak width", () => peak.MinimumDatapoints = parameter.MinimumDatapoints);
             Register("minimum peak height", () => peak.MinimumAmplitude = parameter.MinimumAmplitude);
             Register("mass slice width", () => peak.MassSliceWidth = parameter.MassSliceWidth);
-            Register("mass accuracy", () => peak.CentroidMs1Tolerance = parameter.CentroidMs1Tolerance);
+            Register("ms1 tolerance for centroid", () => peak.CentroidMs1Tolerance = parameter.CentroidMs1Tolerance);
+            Register("ms2 tolerance for centroid", () => peak.CentroidMs2Tolerance = parameter.CentroidMs2Tolerance);
             Register("max charge number", () => peak.MaxChargeNumber = parameter.MaxChargeNumber);
             if (parameter is not MsdialDimsParameter) {
                 Register("exclude mass list", () => peak.LoadExcludedMassList(parameter.ExcludedMassList));
-                Register("excluded mass list", bindings["exclude mass list"]);
-                Register("exclusion mass list", bindings["exclude mass list"]);
             }
         }
         if (settings.PeakDetectionSettingModel is GcmsPeakDetectionSettingModel { IsReadOnly: false } gcPeak) {
@@ -89,7 +88,6 @@ internal static class MethodFileImport
             if (parameter is MsdialLcImMsParameter lcim
                 && collection.DataCollectionRangeSettings.OfType<RetentionTimeCollectionRangeSetting>().FirstOrDefault() is { NeedAccumulation: true } rt) {
                 Register("accumulated rt range", () => rt.AccumulatedRange = lcim.AccumulatedRtRange);
-                Register("accumulated rt ragne", bindings["accumulated rt range"]);
             }
         }
         if (settings.DataCollectionSettingModel is GcmsDataCollectionSettingModel { IsReadOnly: false } gcCollection) {
@@ -151,7 +149,6 @@ internal static class MethodFileImport
                         break;
                     case RetentionIndexEqualityParameterSetting ri when parameter is MsdialGcmsParameter gcms:
                         Register("retention index tolerance for alignment", () => ri.Tolerance = gcms.RetentionIndexAlignmentTolerance);
-                        Register("retention index alignment tolerance", bindings["retention index tolerance for alignment"]);
                         break;
                     case DriftTimeEqualityParameterSetting drift when parameter is MsdialLcImMsParameter lcimms:
                         Register("drift time alignment tolerance", () => drift.Tolerance = lcimms.DriftTimeAlignmentTolerance);
@@ -165,16 +162,19 @@ internal static class MethodFileImport
             }
         }
 
+        if (settings.AlignmentParameterSettingModel is { IsReadOnly: false } commonAlignment) {
+            Register("together with alignment", () => commonAlignment.ShouldRunAlignment = parameter.TogetherWithAlignment);
+            Register("force insert peaks in gap filling", () => commonAlignment.IsForceInsertForGapFilling = parameter.IsForceInsertForGapFilling);
+            Register("peak count filter", () => commonAlignment.PeakCountFilter = parameter.PeakCountFilter);
+            Register("n percent detected in one group", () => commonAlignment.NPercentDetectedInOneGroup = parameter.NPercentDetectedInOneGroup);
+            Register("blank filtering", () => commonAlignment.BlankFiltering = parameter.BlankFiltering);
+            Register("fold change for blank filtering", () => commonAlignment.FoldChangeForBlankFiltering = parameter.FoldChangeForBlankFiltering);
+            Register("remove feature based on peak height fold-change", () => commonAlignment.IsRemoveFeatureBasedOnBlankPeakHeightFoldChange = parameter.IsRemoveFeatureBasedOnBlankPeakHeightFoldChange);
+            Register("keep reference matched metabolites", () => commonAlignment.IsKeepRefMatchedMetaboliteFeatures = parameter.IsKeepRefMatchedMetaboliteFeatures);
+            Register("keep removable features and assigned tag for checking", () => commonAlignment.IsKeepRemovableFeaturesAndAssignedTagForChecking = parameter.IsKeepRemovableFeaturesAndAssignedTagForChecking);
+        }
+
         if (settings.AlignmentParameterSettingModel is AlignmentParameterSettingModel { IsReadOnly: false } alignment) {
-            Register("together with alignment", () => alignment.ShouldRunAlignment = parameter.TogetherWithAlignment);
-            Register("force insert peaks in gap filling", () => alignment.IsForceInsertForGapFilling = parameter.IsForceInsertForGapFilling);
-            Register("peak count filter", () => alignment.PeakCountFilter = parameter.PeakCountFilter);
-            Register("n percent detected in one group", () => alignment.NPercentDetectedInOneGroup = parameter.NPercentDetectedInOneGroup);
-            Register("blank filtering", () => alignment.BlankFiltering = parameter.BlankFiltering);
-            Register("fold change for blank filtering", () => alignment.FoldChangeForBlankFiltering = parameter.FoldChangeForBlankFiltering);
-            Register("remove feature based on peak height fold-change", () => alignment.IsRemoveFeatureBasedOnBlankPeakHeightFoldChange = parameter.IsRemoveFeatureBasedOnBlankPeakHeightFoldChange);
-            Register("keep reference matched metabolites", () => alignment.IsKeepRefMatchedMetaboliteFeatures = parameter.IsKeepRefMatchedMetaboliteFeatures);
-            Register("keep removable features and assigned tag for checking", () => alignment.IsKeepRemovableFeaturesAndAssignedTagForChecking = parameter.IsKeepRemovableFeaturesAndAssignedTagForChecking);
             Register("keep suggested metabolites", () => alignment.IsKeepSuggestedMetaboliteFeatures = parameter.IsKeepSuggestedMetaboliteFeatures);
             RegisterEqualitySettings(alignment.EqualityParameterSettings);
             Register("alignment reference file id", () => ReferenceFile(alignment.AnalysisFiles, file => file.AnalysisFileId, file => alignment.ReferenceFile = file));
@@ -211,15 +211,6 @@ internal static class MethodFileImport
         }
         if (settings.AlignmentParameterSettingModel is GcmsAlignmentParameterSettingModel { IsReadOnly: false } gcAlignment
             && parameter is MsdialGcmsParameter gc) {
-            Register("together with alignment", () => gcAlignment.ShouldRunAlignment = parameter.TogetherWithAlignment);
-            Register("force insert peaks in gap filling", () => gcAlignment.IsForceInsertForGapFilling = parameter.IsForceInsertForGapFilling);
-            Register("peak count filter", () => gcAlignment.PeakCountFilter = parameter.PeakCountFilter);
-            Register("n percent detected in one group", () => gcAlignment.NPercentDetectedInOneGroup = parameter.NPercentDetectedInOneGroup);
-            Register("blank filtering", () => gcAlignment.BlankFiltering = parameter.BlankFiltering);
-            Register("fold change for blank filtering", () => gcAlignment.FoldChangeForBlankFiltering = parameter.FoldChangeForBlankFiltering);
-            Register("remove feature based on peak height fold-change", () => gcAlignment.IsRemoveFeatureBasedOnBlankPeakHeightFoldChange = parameter.IsRemoveFeatureBasedOnBlankPeakHeightFoldChange);
-            Register("keep reference matched metabolites", () => gcAlignment.IsKeepRefMatchedMetaboliteFeatures = parameter.IsKeepRefMatchedMetaboliteFeatures);
-            Register("keep removable features and assigned tag for checking", () => gcAlignment.IsKeepRemovableFeaturesAndAssignedTagForChecking = parameter.IsKeepRemovableFeaturesAndAssignedTagForChecking);
             Register("alignment reference file id", () => ReferenceFile(gcAlignment.AnalysisFiles, file => file.AnalysisFileId, file => gcAlignment.ReferenceFile = file));
             RegisterEqualitySettings(new IPeakEqualityParameterSetting[] { gcAlignment.RtEqualityParameter, gcAlignment.RiEqualityParameter, gcAlignment.EiEqualityParameter });
             Register("alignment index type", () => gcAlignment.IndexType = gc.AlignmentIndexType);
@@ -227,7 +218,6 @@ internal static class MethodFileImport
             Register("join spots split by retention drift", () => gcAlignment.JoinSpotsSplitByRetentionDrift = gc.JoinSpotsSplitByRetentionDrift);
             Register("split spot join window", () => gcAlignment.SplitSpotJoinWindow = gc.SplitSpotJoinWindow);
             Register("execute annotation process only for alignment file", () => gcAlignment.IsIdentificationOnlyPerformedForAlignmentFile = gc.IsIdentificationOnlyPerformedForAlignmentFile);
-            Register("execute annotation process only for alignment file for msp-based annotation", bindings["execute annotation process only for alignment file"]);
         }
         if (bindings.TryGetValue(BlankFilteringKey, out var setBlankFiltering)) {
             void ApplyBlankRatio() {
@@ -243,6 +233,7 @@ internal static class MethodFileImport
         while (reader.ReadLine() is { } line) {
             ++lineNumber;
             ReadFieldValues(line, out var name, out var value, out var readable);
+            var key = CanonicalKey(name);
             if (!readable || name.Length == 0) {
                 if (!string.IsNullOrWhiteSpace(line) && !line.TrimStart().StartsWith("#", StringComparison.Ordinal)) {
                     skipped.Add($"Line {lineNumber}: expected a parameter name and value.");
@@ -259,7 +250,7 @@ internal static class MethodFileImport
                 skipped.Add($"{name} (line {lineNumber}): no value was supplied.");
                 continue;
             }
-            if (!bindings.TryGetValue(name, out var update)) {
+            if (!bindings.TryGetValue(key, out var update)) {
                 skipped.Add($"{name} (line {lineNumber}): this setting is unavailable or read-only for the current analysis.");
                 continue;
             }
@@ -275,13 +266,13 @@ internal static class MethodFileImport
             }
             var result = name.Equals("searched adduct ions", StringComparison.OrdinalIgnoreCase)
                 ? ReadAdducts(parameter, current, value)
-                : ReadParameter(parameter, name, value);
+                : ReadParameter(parameter, key, value);
             if (!result.IsApplied) {
                 skipped.Add($"{name} (line {lineNumber}): the value '{value}' could not be applied.");
                 continue;
             }
-            values[name] = value;
-            updates.Add((name, update));
+            values[key] = value;
+            updates.Add((key, update));
         }
 
         if (BlankFilteringConflict(key => values.TryGetValue(key, out var value) ? value : null) is { } conflict) {
@@ -311,41 +302,6 @@ internal static class MethodFileImport
 
     private static MethodKeyOutcome ReadParameter(ParameterBase parameter, string key, string value) {
         var common = ReadCommonParameter(parameter, key, value);
-        if (!common.IsUnknownKey) {
-            return common;
-        }
-        if (parameter is not MsdialDimsParameter) {
-            var exclusions = ExcludedMassListLine(parameter, key, value);
-            if (!exclusions.IsUnknownKey) {
-                return exclusions;
-            }
-        }
-
-        switch (parameter) {
-            case MsdialGcmsParameter gcms:
-                return ReadGcmsSpecificParameter(gcms, key, value);
-            case MsdialLcImMsParameter lcimms:
-                return ReadLcImMsSpecificParameter(lcimms, key, value);
-            case MsdialImmsParameter imms:
-                return ReadImmsSpecificParameter(imms, key, value);
-            case MsdialLcmsParameter lcms:
-                var correction = ReadAutomaticRtCorrectionParameter(lcms, key, value);
-                if (!correction.IsUnknownKey) {
-                    return correction;
-                }
-                var entropy = MsmsEntropyCleanupLine(lcms.ChromDecBaseParam, key, value);
-                if (!entropy.IsUnknownKey) {
-                    return entropy;
-                }
-                return key.ToLowerInvariant() switch
-                {
-                    "mass recalibration" => MassRecalibrationLine(key, value, v => lcms.MassRecalibrationParam.IsEnabled = v),
-                    "mass recalibration search window (ppm)" => MassRecalibrationSearchWindowLine(key, value, v => lcms.MassRecalibrationParam.SearchPpm = v),
-                    "mass recalibration minimum correction (ppm)" => MassRecalibrationMinimumCorrectionLine(key, value, v => lcms.MassRecalibrationParam.MinimumCorrectionPpm = v),
-                    _ => MethodKeyOutcome.UnknownKey,
-                };
-            default:
-                return MethodKeyOutcome.UnknownKey;
-        }
+        return common.IsUnknownKey ? ReadModeParameter(parameter, key, value) : common;
     }
 }
