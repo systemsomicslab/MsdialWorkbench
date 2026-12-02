@@ -49,21 +49,8 @@ namespace CompMs.App.Msdial.View.Core
     /// </summary>
     public partial class MainWindow : RibbonWindow
     {
-        public MainWindow() : this(null) {
-        }
-
-        public MainWindow(string? startupProjectPath) {
+        public MainWindow() {
             InitializeComponent();
-
-            var peakSpotTableService = new DialogService<AlignmentSpotTable, PeakSpotTableViewModelBase>(this);
-            var viewModel = new MainWindowVM(peakSpotTableService, startupProjectPath);
-            DataContext = viewModel;
-
-            async void InitializeModel(object sender, RoutedEventArgs args) {
-                Loaded -= InitializeModel;
-                await viewModel.Model.InitializeAsync();
-            }
-            Loaded += InitializeModel;
 
             var broker = MessageBroker.Default;
 

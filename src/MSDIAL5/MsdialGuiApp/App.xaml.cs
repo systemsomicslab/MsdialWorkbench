@@ -1,6 +1,10 @@
 ﻿using CompMs.Common;
 using CompMs.Common.Utility;
 using CompMs.App.Msdial.View.Core;
+using CompMs.App.Msdial.View.Table;
+using CompMs.App.Msdial.ViewModel.Core;
+using CompMs.App.Msdial.ViewModel.Table;
+using CompMs.CommonMVVM.WindowService;
 using System;
 using System.IO;
 using System.Text;
@@ -26,7 +30,7 @@ namespace CompMs.App.Msdial
             ProcessCulture.UseInvariantCulture();
         }
 
-        protected override void OnStartup(StartupEventArgs e) {
+        protected override async void OnStartup(StartupEventArgs e) {
             base.OnStartup(e);
 
             AppDomain.CurrentDomain.UnhandledException += (s, e) => LogUnhandledException((Exception)e.ExceptionObject, "AppDomain.CurrentDomain.UnhandledException");
@@ -39,9 +43,13 @@ namespace CompMs.App.Msdial
                 e.SetObserved();
             };
 
-            var window = new MainWindow(e.Args.Length > 0 ? e.Args[0] : null);
+            var window = new MainWindow();
+            var tableService = new DialogService<AlignmentSpotTable, PeakSpotTableViewModelBase>(window);
+            var viewModel = new MainWindowVM(tableService, e.Args.Length > 0 ? e.Args[0] : null);
+            window.DataContext = viewModel;
             MainWindow = window;
             window.Show();
+            await viewModel.Model.InitializeAsync();
         }
 
         /// <summary>
