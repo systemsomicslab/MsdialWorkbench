@@ -539,6 +539,29 @@ namespace CompMs.MsdialCore.Parameter
         }
         private LipidRtCheckParameter _lipidRtCheckParam = new LipidRtCheckParameter();
 
+        /// <summary>
+        /// Whether, and how, each file's MS1 and MS2 m/z are recalibrated before its peaks are picked for good. LC-MS only
+        /// in this version.
+        /// </summary>
+        /// <remarks>
+        /// Key 19 is the next free key of this class (MsdialDimsParameter uses 20, the other modes 150 and up). A project
+        /// written before it has no element here and reads as off, through the same null-safe getter as
+        /// <see cref="LipidRtCheckParam"/>.
+        /// </remarks>
+        [Key(19)]
+        public MassRecalibrationParameter MassRecalibrationParam {
+            get {
+                var parameter = _massRecalibrationParam;
+                if (parameter is null) {
+                    System.Threading.Interlocked.CompareExchange(ref _massRecalibrationParam, new MassRecalibrationParameter(), null);
+                    parameter = _massRecalibrationParam;
+                }
+                return parameter;
+            }
+            set => _massRecalibrationParam = value;
+        }
+        private MassRecalibrationParameter _massRecalibrationParam = new MassRecalibrationParameter();
+
         public virtual List<string> ParametersAsText() {
             var pStrings = new List<string>();
             pStrings.Add("# Project information");
@@ -1233,7 +1256,9 @@ namespace CompMs.MsdialCore.Parameter
             return false;
         }
 
-        public bool IsInMassRange(double mz) => Math.Abs(mz - MassRangeBegin) > 1e-6 && Math.Abs(MassRangeEnd - mz) > 1e-6;
+        // Inclusive at both ends, as MS-DIAL 4 checked a library quant mass (MassRangeBegin <= mass <= MassRangeEnd). The
+        // earlier form, |mz - begin| > 1e-6 && |end - mz| > 1e-6, accepted every value except the two bounds themselves.
+        public bool IsInMassRange(double mz) => mz >= MassRangeBegin - 1e-6 && mz <= MassRangeEnd + 1e-6;
     }
 
     [MessagePackObject]

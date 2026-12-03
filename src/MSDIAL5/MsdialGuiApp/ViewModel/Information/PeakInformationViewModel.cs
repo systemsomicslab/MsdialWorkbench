@@ -14,6 +14,7 @@ namespace CompMs.App.Msdial.ViewModel.Information
 
         public PeakInformationViewModel(IPeakInformationModel model) {
             _model = model ?? throw new ArgumentNullException(nameof(model));
+            SelectedPeak = model.SelectedPeak.ToReadOnlyReactivePropertySlim().AddTo(Disposables);
             Annotation = model.ObserveProperty(m => m.Annotation).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
             AdductIonName = model.ObserveProperty(m => m.AdductIonName).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
             Formula = model.ObserveProperty(m => m.Formula).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
@@ -37,6 +38,7 @@ namespace CompMs.App.Msdial.ViewModel.Information
                 .AddTo(Disposables);
         }
 
+        public ReadOnlyReactivePropertySlim<object?> SelectedPeak { get; }
         public ReadOnlyReactivePropertySlim<string?> Annotation { get; }
         public ReadOnlyReactivePropertySlim<string?> AdductIonName { get; }
         public ReadOnlyReactivePropertySlim<string?> Formula { get; }

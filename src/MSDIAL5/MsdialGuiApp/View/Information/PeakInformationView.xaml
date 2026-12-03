@@ -21,70 +21,84 @@
                 <Setter Property="Height" Value="16"/>
                 <Setter Property="Margin" Value="0,1"/>
             </Style>
+            <Style x:Key="WrappingReadOnlyTextBox" TargetType="TextBox" BasedOn="{StaticResource ReadOnlyTextBox}">
+                <Setter Property="MinHeight" Value="16"/>
+                <Setter Property="TextWrapping" Value="Wrap"/>
+            </Style>
+            <Style x:Key="WrappingDetailContent" TargetType="ui:LabeledContent" BasedOn="{StaticResource DetailContent}">
+                <Setter Property="Margin" Value="0,1"/>
+            </Style>
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <StackPanel>
-        <ui:LabeledContent PrependLabel="Annotation:">
-            <TextBox Text="{Binding Annotation.Value, Mode=OneWay}"/>
-        </ui:LabeledContent>
+    <ScrollViewer x:Name="DetailsScrollViewer"
+                  VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled">
+        <StackPanel>
+            <ui:LabeledContent Style="{StaticResource WrappingDetailContent}"
+                               PrependLabel="Annotation:">
+                <TextBox Style="{StaticResource WrappingReadOnlyTextBox}" Text="{Binding Annotation.Value, Mode=OneWay}"/>
+            </ui:LabeledContent>
 
-        <ui:LabeledContent PrependLabel="Adduct type:">
-            <TextBox Text="{Binding AdductIonName.Value, Mode=OneWay}"/>
-        </ui:LabeledContent>
+            <ui:LabeledContent PrependLabel="Adduct type:">
+                <TextBox Text="{Binding AdductIonName.Value, Mode=OneWay}"/>
+            </ui:LabeledContent>
 
-        <ItemsControl ItemsSource="{Binding PeakPoints.Value}">
-            <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                    <DataTemplate.Resources>
-                        <DataTemplate DataType="{x:Type info:PeakPointViewModel}">
-                            <ui:LabeledContent PrependLabel="{Binding Label.Value, StringFormat={}{0}:}">
-                                <TextBox Text="{Binding Point.Value, TargetNullValue=NA, Mode=OneWay}"/>
-                            </ui:LabeledContent>
-                        </DataTemplate>
-                    </DataTemplate.Resources>
-                    <ContentPresenter Content="{Binding}"/>
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
+            <ItemsControl ItemsSource="{Binding PeakPoints.Value}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <DataTemplate.Resources>
+                            <DataTemplate DataType="{x:Type info:PeakPointViewModel}">
+                                <ui:LabeledContent PrependLabel="{Binding Label.Value, StringFormat={}{0}:}">
+                                    <TextBox Text="{Binding Point.Value, TargetNullValue=NA, Mode=OneWay}"/>
+                                </ui:LabeledContent>
+                            </DataTemplate>
+                        </DataTemplate.Resources>
+                        <ContentPresenter Content="{Binding}"/>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
 
-        <ItemsControl ItemsSource="{Binding PeakAmounts.Value}">
-            <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                    <DataTemplate.Resources>
-                        <DataTemplate DataType="{x:Type info:PeakAmountViewModel}">
-                            <ui:LabeledContent PrependLabel="{Binding Label.Value, StringFormat={}{0}:}">
-                                <TextBox Text="{Binding Amount.Value, StringFormat=F0, TargetNullValue=NA, Mode=OneWay}"/>
-                            </ui:LabeledContent>
-                        </DataTemplate>
-                    </DataTemplate.Resources>
-                    <ContentPresenter Content="{Binding}"/>
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
+            <ItemsControl ItemsSource="{Binding PeakAmounts.Value}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <DataTemplate.Resources>
+                            <DataTemplate DataType="{x:Type info:PeakAmountViewModel}">
+                                <ui:LabeledContent PrependLabel="{Binding Label.Value, StringFormat={}{0}:}">
+                                    <TextBox Text="{Binding Amount.Value, StringFormat=F0, TargetNullValue=NA, Mode=OneWay}"/>
+                                </ui:LabeledContent>
+                            </DataTemplate>
+                        </DataTemplate.Resources>
+                        <ContentPresenter Content="{Binding}"/>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
 
-        <ui:LabeledContent PrependLabel="Formula|Ontology:">
-            <StackPanel Orientation="Horizontal">
-                <TextBox Text="{Binding Formula.Value, Mode=OneWay}"/>
-                <TextBlock Text="|"/>
-                <TextBox Text="{Binding Ontology.Value, Mode=OneWay}"/>
-            </StackPanel>
-        </ui:LabeledContent>
+            <ui:LabeledContent PrependLabel="Formula|Ontology:">
+                <StackPanel Orientation="Horizontal">
+                    <TextBox Text="{Binding Formula.Value, Mode=OneWay}"/>
+                    <TextBlock Text="|"/>
+                    <TextBox Text="{Binding Ontology.Value, Mode=OneWay}"/>
+                </StackPanel>
+            </ui:LabeledContent>
 
-        <ui:LabeledContent PrependLabel="InChIKey:">
-            <TextBox Text="{Binding InChIKey.Value, Mode=OneWay}"/>
-        </ui:LabeledContent>
+            <ui:LabeledContent PrependLabel="InChIKey:">
+                <TextBox Text="{Binding InChIKey.Value, Mode=OneWay}"/>
+            </ui:LabeledContent>
 
-        <ui:LabeledContent PrependLabel="Comment:">
-            <TextBox Text="{Binding Comment.Value, Mode=OneWay}"/>
-        </ui:LabeledContent>
+            <ui:LabeledContent Style="{StaticResource WrappingDetailContent}"
+                               PrependLabel="Comment:">
+                <TextBox Style="{StaticResource WrappingReadOnlyTextBox}" Text="{Binding Comment.Value, Mode=OneWay}"/>
+            </ui:LabeledContent>
 
-        <!-- Shown only where the lipid RT check left a verdict; the tooltip has the verdict in full and who set the Confirmed tag. -->
-        <ui:LabeledContent PrependLabel="Lipid RT check:"
-                           Visibility="{Binding HasLipidRtCheck.Value, Converter={StaticResource BooleanToVisibility}}"
-                           ToolTip="{Binding LipidRtCheckDetail.Value}"
-                           ToolTipService.ShowDuration="60000">
-            <TextBox Text="{Binding LipidRtCheck.Value, Mode=OneWay}"/>
-        </ui:LabeledContent>
-    </StackPanel>
+            <!-- Shown only where the lipid RT check left a verdict; the tooltip has the verdict in full and who set the Confirmed tag. -->
+            <ui:LabeledContent Style="{StaticResource WrappingDetailContent}"
+                               PrependLabel="Lipid RT check:"
+                               Visibility="{Binding HasLipidRtCheck.Value, Converter={StaticResource BooleanToVisibility}}"
+                               ToolTip="{Binding LipidRtCheckDetail.Value}"
+                               ToolTipService.ShowDuration="60000">
+                <TextBox Style="{StaticResource WrappingReadOnlyTextBox}" Text="{Binding LipidRtCheck.Value, Mode=OneWay}"/>
+            </ui:LabeledContent>
+        </StackPanel>
+    </ScrollViewer>
 </UserControl>

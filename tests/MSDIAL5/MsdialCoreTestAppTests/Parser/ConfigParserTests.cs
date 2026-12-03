@@ -27,6 +27,33 @@ namespace MsdialCoreTestAppTests.Parser;
 [TestClass]
 public sealed class ConfigParserTests
 {
+    [DataTestMethod]
+    [DataRow("CID", CollisionType.CID)]
+    [DataRow("cid", CollisionType.CID)]
+    [DataRow("EAD", CollisionType.EIEIO)]
+    [DataRow(" ead ", CollisionType.EIEIO)]
+    [DataRow("EIEIO", CollisionType.EIEIO)]
+    public void ReadCommonParameter_CollisionTypeUpdatesProjectAndLipidSettings(string value, CollisionType expected)
+    {
+        var parameter = new MsdialLcmsParameter();
+        var outcome = ConfigParser.ReadCommonParameter(parameter, "Collision type", value);
+        Assert.IsTrue(outcome.IsApplied);
+        Assert.AreEqual(expected, parameter.CollistionType);
+        Assert.AreEqual(expected, parameter.LipidQueryContainer.CollisionType);
+    }
+
+    [DataTestMethod]
+    [DataRow("invalid")]
+    [DataRow("999")]
+    public void ReadCommonParameter_InvalidCollisionTypePreservesBothSettings(string value)
+    {
+        var parameter = new MsdialLcmsParameter();
+        ConfigParser.ReadCommonParameter(parameter, "Collision type", "CID");
+        Assert.IsTrue(ConfigParser.ReadCommonParameter(parameter, "Collision type", value).IsUnusableValue);
+        Assert.AreEqual(CollisionType.CID, parameter.CollistionType);
+        Assert.AreEqual(CollisionType.CID, parameter.LipidQueryContainer.CollisionType);
+    }
+
     [TestMethod]
     public void ReadCommonParameter_SampleMaxKeyComparesTheSampleMaxAtItsFoldChange()
     {
@@ -169,6 +196,56 @@ public sealed class ConfigParserTests
     }
 
     [TestMethod]
+    public void ReadForGcms_RunsWithTheMspSearchSettingsThatParametersAsTextWrote()
+    {
+        // A GC-MS project's exported parameter file is read back by the Console with the same EI
+        // library search. The dot product cutoffs are plain cosines both ways.
+        var written = new MsdialGcmsParameter {
+            OnlyReportTopHitInMspSearch = true,
+            IsIdentificationOnlyPerformedForAlignmentFile = true,
+        };
+        var msp = written.MspSearchParam;
+        msp.RtTolerance = 0.3f;
+        msp.RiTolerance = 15f;
+        msp.MassRangeBegin = 70f;
+        msp.MassRangeEnd = 550f;
+        msp.Ms1Tolerance = 0.25f;
+        msp.RelativeAmpCutoff = 0.5f;
+        msp.AbsoluteAmpCutoff = 10f;
+        msp.WeightedDotProductCutOff = 0.7f;
+        msp.SimpleDotProductCutOff = 0.65f;
+        msp.ReverseDotProductCutOff = 0.75f;
+        msp.MatchedPeaksPercentageCutOff = 0.4f;
+        msp.MinimumSpectrumMatch = 4f;
+        msp.TotalScoreCutoff = 0.72f;
+        msp.IsUseTimeForAnnotationScoring = true;
+        msp.IsUseTimeForAnnotationFiltering = true;
+        using var directory = new TemporaryDirectory();
+        var methodFile = directory.CreateFile("method.txt", string.Join(Environment.NewLine, written.ParametersAsText()));
+
+        var parameter = ConfigParser.ReadForGcms(methodFile);
+        var read = parameter.MspSearchParam;
+
+        Assert.AreEqual(0.3f, read.RtTolerance);
+        Assert.AreEqual(15f, read.RiTolerance);
+        Assert.AreEqual(70f, read.MassRangeBegin);
+        Assert.AreEqual(550f, read.MassRangeEnd);
+        Assert.AreEqual(0.25f, read.Ms1Tolerance);
+        Assert.AreEqual(0.5f, read.RelativeAmpCutoff);
+        Assert.AreEqual(10f, read.AbsoluteAmpCutoff);
+        Assert.AreEqual(0.7f, read.WeightedDotProductCutOff, 1e-6f);
+        Assert.AreEqual(0.65f, read.SimpleDotProductCutOff, 1e-6f);
+        Assert.AreEqual(0.75f, read.ReverseDotProductCutOff, 1e-6f);
+        Assert.AreEqual(0.4f, read.MatchedPeaksPercentageCutOff);
+        Assert.AreEqual(4f, read.MinimumSpectrumMatch);
+        Assert.AreEqual(0.72f, read.TotalScoreCutoff);
+        Assert.IsTrue(read.IsUseTimeForAnnotationScoring);
+        Assert.IsTrue(read.IsUseTimeForAnnotationFiltering);
+        Assert.IsTrue(parameter.OnlyReportTopHitInMspSearch);
+        Assert.IsTrue(parameter.IsIdentificationOnlyPerformedForAlignmentFile);
+    }
+
+    [TestMethod]
     public void ReadCommonParameter_AcceptsAMinimumPeakHeightWrittenAsARealNumber()
     {
         // THE REGRESSION. MinimumAmplitude is a double, ParameterBase:589 writes it back as one,
@@ -293,6 +370,7 @@ public sealed class ConfigParserTests
     [DataTestMethod]
     [DataRow("replace quant mass by user defined value")]
     [DataRow("is quant mass based on base peak mz")]
+    [DataRow("join spots split by retention drift")]
     public void ReadGcmsSpecificParameter_ReadsAnOnOffKeyInBothDirections(string key)
     {
         var parameter = new MsdialGcmsParameter();
@@ -300,10 +378,22 @@ public sealed class ConfigParserTests
         {
             "replace quant mass by user defined value" => () => parameter.IsReplaceQuantmassByUserDefinedValue,
             "is quant mass based on base peak mz" => () => parameter.IsRepresentativeQuantMassBasedOnBasePeakMz,
+            "join spots split by retention drift" => () => parameter.JoinSpotsSplitByRetentionDrift,
             _ => throw new ArgumentOutOfRangeException(nameof(key)),
         };
 
         AssertReadsBothDirections(value => ConfigParser.ReadGcmsSpecificParameter(parameter, key, value), current);
+    }
+
+    [TestMethod]
+    public void ReadGcmsSpecificParameter_ReadsTheSplitSpotJoinWindow()
+    {
+        var parameter = new MsdialGcmsParameter();
+        Assert.AreEqual(MsdialGcmsParameter.DefaultSplitSpotJoinWindow, parameter.SplitSpotJoinWindow);
+
+        Assert.IsTrue(ConfigParser.ReadGcmsSpecificParameter(parameter, "split spot join window", "1.5").IsApplied);
+
+        Assert.AreEqual(1.5f, parameter.SplitSpotJoinWindow);
     }
 
     [TestMethod]
@@ -511,6 +601,112 @@ public sealed class ConfigParserTests
     }
 
     [TestMethod]
+    public void ReadMs2MassAccuracyPreviewOnly_IsOffUnlessTheMethodFileSaysTrueAndNamesAnUnusableValue()
+    {
+        using var directory = new TemporaryDirectory();
+        var none = directory.CreateFile("none.txt", "Acquisition type: SWATH\n");
+        var on = directory.CreateFile("on.txt", "MS2 mass accuracy preview only: True\n");
+        var lastWins = directory.CreateFile("last.txt", "MS2 mass accuracy preview only: True\nMS2 mass accuracy preview only: False\n");
+        var unusable = directory.CreateFile("unusable.txt", "MS2 mass accuracy preview only: yes\n");
+
+        Assert.IsFalse(ConfigParser.ReadMs2MassAccuracyPreviewOnly(none, out var noneValue));
+        Assert.IsNull(noneValue);
+        Assert.IsTrue(ConfigParser.ReadMs2MassAccuracyPreviewOnly(on, out var onValue));
+        Assert.IsNull(onValue);
+        Assert.IsFalse(ConfigParser.ReadMs2MassAccuracyPreviewOnly(lastWins, out _));
+        Assert.IsFalse(ConfigParser.ReadMs2MassAccuracyPreviewOnly(unusable, out var unusableValue));
+        Assert.AreEqual("yes", unusableValue);
+        ConfigParser.ReadForLcmsParameter(unusable);
+        CollectionAssert.AreEqual(new[] { "MS2 mass accuracy preview only: yes" }, RecordedKeys(unusable, "unusable"));
+    }
+
+    [TestMethod]
+    public void ReadAnnotationMassAccuracyPreview_IsOffUnlessTheMethodFileSaysTrueAndTheWindowIsAPositiveNumber()
+    {
+        using var directory = new TemporaryDirectory();
+        var none = directory.CreateFile("none.txt", "Acquisition type: SWATH\n");
+        var on = directory.CreateFile("on.txt", "Annotation mass accuracy preview only: True\nAnnotation mass accuracy search window (ppm): 60\n");
+        var unusable = directory.CreateFile("unusable.txt", "Annotation mass accuracy preview only: yes\nAnnotation mass accuracy search window (ppm): -5\n");
+        var lastWins = directory.CreateFile("last.txt", "Annotation mass accuracy search window (ppm): 60\nAnnotation mass accuracy search window (ppm): 150\nAnnotation mass accuracy search window (ppm): wide\n");
+
+        Assert.IsFalse(ConfigParser.ReadAnnotationMassAccuracyPreviewOnly(none, out var noneValue));
+        Assert.IsNull(noneValue);
+        Assert.AreEqual(100d, ConfigParser.ReadAnnotationMassAccuracySearchWindow(none, out var noWindow));
+        Assert.IsNull(noWindow);
+
+        Assert.IsTrue(ConfigParser.ReadAnnotationMassAccuracyPreviewOnly(on, out var onValue));
+        Assert.IsNull(onValue);
+        Assert.AreEqual(60d, ConfigParser.ReadAnnotationMassAccuracySearchWindow(on, out _));
+
+        Assert.IsFalse(ConfigParser.ReadAnnotationMassAccuracyPreviewOnly(unusable, out var unusableValue));
+        Assert.AreEqual("yes", unusableValue);
+        Assert.AreEqual(100d, ConfigParser.ReadAnnotationMassAccuracySearchWindow(unusable, out var unusableWindow));
+        Assert.AreEqual("-5", unusableWindow);
+        ConfigParser.ReadForLcmsParameter(unusable);
+        CollectionAssert.AreEquivalent(
+            new[] { "Annotation mass accuracy preview only: yes", "Annotation mass accuracy search window (ppm): -5" },
+            RecordedKeys(unusable, "unusable"));
+
+        Assert.AreEqual(150d, ConfigParser.ReadAnnotationMassAccuracySearchWindow(lastWins, out var lastUnusable), "an unusable later line leaves the earlier value");
+        Assert.AreEqual("wide", lastUnusable);
+    }
+
+    [TestMethod]
+    public void ReadMassRecalibration_IsOffUnlessTheMethodFileSaysTrueWithAPositiveWindowAndANonNegativeMinimum()
+    {
+        using var directory = new TemporaryDirectory();
+        var none = directory.CreateFile("none.txt", "Acquisition type: SWATH\n");
+        var on = directory.CreateFile("on.txt", "Mass recalibration: True\nMass recalibration search window (ppm): 60\nMass recalibration minimum correction (ppm): 0\n");
+        var unusable = directory.CreateFile("unusable.txt", "Mass recalibration: yes\nMass recalibration search window (ppm): 0\nMass recalibration minimum correction (ppm): -1\n");
+
+        Assert.IsFalse(ConfigParser.ReadMassRecalibration(none, out var noneValue));
+        Assert.IsNull(noneValue);
+        Assert.AreEqual(100d, ConfigParser.ReadMassRecalibrationSearchWindow(none, out var noWindow));
+        Assert.IsNull(noWindow);
+        Assert.AreEqual(1.5d, ConfigParser.ReadMassRecalibrationMinimumCorrection(none, out var noMinimum));
+        Assert.IsNull(noMinimum);
+
+        Assert.IsTrue(ConfigParser.ReadMassRecalibration(on, out var onValue));
+        Assert.IsNull(onValue);
+        Assert.AreEqual(60d, ConfigParser.ReadMassRecalibrationSearchWindow(on, out _));
+        Assert.AreEqual(0d, ConfigParser.ReadMassRecalibrationMinimumCorrection(on, out var zero), "zero applies any significant model");
+        Assert.IsNull(zero);
+
+        Assert.IsFalse(ConfigParser.ReadMassRecalibration(unusable, out var unusableValue));
+        Assert.AreEqual("yes", unusableValue);
+        Assert.AreEqual(100d, ConfigParser.ReadMassRecalibrationSearchWindow(unusable, out var unusableWindow));
+        Assert.AreEqual("0", unusableWindow);
+        Assert.AreEqual(1.5d, ConfigParser.ReadMassRecalibrationMinimumCorrection(unusable, out var unusableMinimum));
+        Assert.AreEqual("-1", unusableMinimum);
+        ConfigParser.ReadForLcmsParameter(unusable);
+        CollectionAssert.AreEquivalent(
+            new[] { "Mass recalibration: yes", "Mass recalibration search window (ppm): 0", "Mass recalibration minimum correction (ppm): -1" },
+            RecordedKeys(unusable, "unusable"));
+    }
+
+    /// <summary>
+    /// The GUI records the recalibration in the project's parameter; the section of its parameter text is method-file
+    /// lines, which reproduce the settings in the Console.
+    /// </summary>
+    [TestMethod]
+    public void MassRecalibration_TheParameterTextLinesReadBackAsTheSameSettings()
+    {
+        var written = new MsdialLcmsParameter();
+        written.MassRecalibrationParam = new MassRecalibrationParameter { IsEnabled = true, SearchPpm = 60d, MinimumCorrectionPpm = 2.5d };
+        var section = written.ParametersAsText().SkipWhile(line => line != "# Mass recalibration").Skip(1).TakeWhile(line => line.StartsWith("Mass recalibration")).ToList();
+        Assert.AreEqual(3, section.Count);
+        Assert.IsFalse(new MsdialLcImMsParameter().ParametersAsText().Contains("# Mass recalibration"), "LC-IM-MS does not recalibrate");
+
+        using var directory = new TemporaryDirectory();
+        var methodFile = directory.CreateFile("method.txt", string.Join("\n", section) + "\n");
+
+        Assert.IsTrue(ConfigParser.ReadMassRecalibration(methodFile, out var unusable));
+        Assert.IsNull(unusable);
+        Assert.AreEqual(60d, ConfigParser.ReadMassRecalibrationSearchWindow(methodFile, out _));
+        Assert.AreEqual(2.5d, ConfigParser.ReadMassRecalibrationMinimumCorrection(methodFile, out _));
+    }
+
+    [TestMethod]
     public void ReadForLcms_WritesWhatHappenedToEveryKeyBesideTheMethodFile()
     {
         // The Console said all of this on stdout and nowhere else. Stdout reaches a log the caller
@@ -636,6 +832,9 @@ public sealed class ConfigParserTests
     [DataRow("Annotation candidates", "true")]
     [DataRow("Export annotation candidates", "false")]
     [DataRow("Automatic RT correction preview only", "true")]
+    [DataRow("MS2 mass accuracy preview only", "false")]
+    [DataRow("Annotation mass accuracy preview only", "true")]
+    [DataRow("Annotation mass accuracy search window (ppm)", "80")]
     public void ReadForLcms_KeyRecordAcceptsEverySpellingTheSideReadersAccept(string key, string value)
     {
         using var directory = new TemporaryDirectory();
@@ -1743,6 +1942,142 @@ public sealed class ConfigParserTests
 
         Assert.AreEqual(1, ConfigParser.ReadLbmAnnotatorPriority(defaultMethod));
         Assert.AreEqual(3, ConfigParser.ReadLbmAnnotatorPriority(configuredMethod));
+    }
+
+    [TestMethod]
+    public void ReadGeneratedLipidAnnotatorSetting_DefaultsFollowTheProjectAndTheGui()
+    {
+        using var directory = new TemporaryDirectory();
+        var method = directory.CreateFile("default.txt", "Ion mode: Negative\n");
+
+        var setting = ConfigParser.ReadGeneratedLipidAnnotatorSetting(method);
+
+        Assert.IsNull(setting.Enabled);
+        Assert.IsNull(setting.Priority);
+        Assert.AreEqual(0.15f, setting.SearchParameter.WeightedDotProductCutOff, 1e-6f);
+        Assert.AreEqual(0.15f, setting.SearchParameter.SimpleDotProductCutOff, 1e-6f);
+        Assert.AreEqual(0.3f, setting.SearchParameter.ReverseDotProductCutOff, 1e-6f);
+        Assert.AreEqual(0f, setting.SearchParameter.MatchedPeaksPercentageCutOff);
+        Assert.AreEqual(1f, setting.SearchParameter.MinimumSpectrumMatch);
+    }
+
+    [TestMethod]
+    public void ReadGeneratedLipidAnnotatorSetting_ReadsEveryKeyAndKeepsTheLastUsableLine()
+    {
+        using var directory = new TemporaryDirectory();
+        var method = directory.CreateFile("method.txt",
+            "Use generated lipid library: False\n" +
+            "Use generated lipid library: True\n" +
+            "Generated lipid annotator priority: 7\n" +
+            "Generated lipid annotator priority: high\n" +
+            "MS1 tolerance for generated lipid annotation: 0.005\n" +
+            "MS2 tolerance for generated lipid annotation: 0.05\n" +
+            "Square root of weighted dot product cutoff for generated lipid annotation: 0.2\n" +
+            "Square root of simple dot product cutoff for generated lipid annotation: 0.25\n" +
+            "Square root of reverse dot product cutoff for generated lipid annotation: 0.4\n" +
+            "Matched peaks percentage cutoff for generated lipid annotation: 0.1\n" +
+            "Minimum spectrum match for generated lipid annotation: 2\n" +
+            "Total score cutoff for generated lipid annotation: 0.5\n" +
+            "Total score cutoff for generated lipid annotation:\n");
+
+        var setting = ConfigParser.ReadGeneratedLipidAnnotatorSetting(method);
+
+        Assert.AreEqual(true, setting.Enabled);
+        Assert.AreEqual(7, setting.Priority, "an unusable later line leaves the earlier value");
+        Assert.AreEqual(0.005f, setting.SearchParameter.Ms1Tolerance, 1e-6f);
+        Assert.AreEqual(0.05f, setting.SearchParameter.Ms2Tolerance, 1e-6f);
+        Assert.AreEqual(0.2f, setting.SearchParameter.WeightedDotProductCutOff, 1e-6f);
+        Assert.AreEqual(0.25f, setting.SearchParameter.SimpleDotProductCutOff, 1e-6f);
+        Assert.AreEqual(0.4f, setting.SearchParameter.ReverseDotProductCutOff, 1e-6f);
+        Assert.AreEqual(0.1f, setting.SearchParameter.MatchedPeaksPercentageCutOff, 1e-6f);
+        Assert.AreEqual(2f, setting.SearchParameter.MinimumSpectrumMatch);
+        Assert.AreEqual(0.5f, setting.SearchParameter.TotalScoreCutoff, 1e-6f, "a blank later line leaves the earlier value");
+    }
+
+    [TestMethod]
+    public void ReadForLcmsParameter_EadLipidomicsUsesTheGuiLbmCutoffsForUnsetKeys()
+    {
+        using var directory = new TemporaryDirectory();
+        // The cut-off comes before the lines that decide the mode: the order must not matter.
+        var method = directory.CreateFile("method.txt",
+            "Minimum spectrum match for LBM-based annotation: 2\n" +
+            "Target omics: Lipidomics\n" +
+            "Collision type: EAD\n");
+
+        var (parameter, report) = ReadLcmsWithReport(method);
+
+        Assert.AreEqual(0.05f, parameter.LbmSearchParam.WeightedDotProductCutOff, 1e-6f);
+        Assert.AreEqual(0.05f, parameter.LbmSearchParam.SimpleDotProductCutOff, 1e-6f);
+        Assert.AreEqual(0.05f, parameter.LbmSearchParam.ReverseDotProductCutOff, 1e-6f);
+        Assert.AreEqual(0f, parameter.LbmSearchParam.MatchedPeaksPercentageCutOff);
+        Assert.AreEqual(2f, parameter.LbmSearchParam.MinimumSpectrumMatch, "a key the method file sets is kept");
+        StringAssert.Contains(report, "LBM-based annotation for collision type EIEIO");
+    }
+
+    [DataTestMethod]
+    [DataRow("Target omics: Lipidomics\nCollision type: CID\n")]
+    [DataRow("Target omics: Metabolomics\nCollision type: EAD\n")]
+    public void ReadForLcmsParameter_OtherModesKeepTheBuiltInLbmCutoffs(string content)
+    {
+        using var directory = new TemporaryDirectory();
+        var method = directory.CreateFile("method.txt", content);
+
+        var (parameter, _) = ReadLcmsWithReport(method);
+
+        var builtIn = new CompMs.Common.Parameter.MsRefSearchParameterBase();
+        Assert.AreEqual(builtIn.WeightedDotProductCutOff, parameter.LbmSearchParam.WeightedDotProductCutOff);
+        Assert.AreEqual(builtIn.MinimumSpectrumMatch, parameter.LbmSearchParam.MinimumSpectrumMatch);
+    }
+
+    [TestMethod]
+    public void ReadForDimsParameter_ReadsTheGeneratedLipidKeysAndTheEadLbmCutoffs()
+    {
+        using var directory = new TemporaryDirectory();
+        var method = directory.CreateFile("method.txt",
+            "Target omics: Lipidomics\n" +
+            "Collision type: EAD\n" +
+            "Use generated lipid library: True\n" +
+            "MS2 tolerance for generated lipid annotation: 0.05\n");
+
+        var original = Console.Out;
+        var captured = new StringWriter();
+        CompMs.MsdialDimsCore.Parameter.MsdialDimsParameter parameter;
+        try {
+            Console.SetOut(captured);
+            parameter = ConfigParser.ReadForDimsParameter(method);
+        }
+        finally {
+            Console.SetOut(original);
+        }
+
+        Assert.IsFalse(captured.ToString().Contains("NO EFFECT"), captured.ToString());
+        Assert.AreEqual(0.05f, parameter.LbmSearchParam.WeightedDotProductCutOff, 1e-6f);
+        Assert.AreEqual(0.05f, ConfigParser.ReadGeneratedLipidAnnotatorSetting(method).SearchParameter.Ms2Tolerance, 1e-6f);
+    }
+
+    [TestMethod]
+    public void ReadForLcmsParameter_RecordsGeneratedLipidKeysAsApplied()
+    {
+        using var directory = new TemporaryDirectory();
+        var method = directory.CreateFile("method.txt",
+            "Use generated lipid library: True\n" +
+            "Generated lipid annotator priority: 3\n" +
+            "MS2 tolerance for generated lipid annotation: 0.05\n");
+
+        var (_, report) = ReadLcmsWithReport(method);
+
+        Assert.AreEqual(string.Empty, report.Trim(), report);
+    }
+
+    [TestMethod]
+    public void ReadForLcmsParameter_ReportsAnUnusableGeneratedLipidValue()
+    {
+        using var directory = new TemporaryDirectory();
+        var method = directory.CreateFile("method.txt", "Use generated lipid library: yes\n");
+
+        var (_, report) = ReadLcmsWithReport(method);
+
+        StringAssert.Contains(report, "Use generated lipid library: yes");
     }
 
     [TestMethod]

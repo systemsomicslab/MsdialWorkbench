@@ -1,8 +1,10 @@
-﻿using CompMs.Common.DataObj.Property;
+using CompMs.Common.DataObj.Property;
+using CompMs.App.MsdialConsole.Process;
 using CompMs.Common.DataObj.Result;
 using CompMs.Common.Enum;
 using CompMs.Common.Extension;
 using CompMs.Common.Parser;
+using CompMs.MsdialCore.Algorithm.MassCalibration;
 using CompMs.MsdialCore.DataObj;
 using CompMs.MsdialCore.MSDec;
 using CompMs.MsdialCore.Parameter;
@@ -442,6 +444,13 @@ namespace CompMs.App.MsdialConsole.Parser
                     });
 
             /// <summary>
+            /// True when a reader accepted at least one line written with any of these keys.
+            /// </summary>
+            public bool WasApplied(params string[] keys) {
+                return _applied.Any(applied => keys.Contains(applied.Trim(), StringComparer.OrdinalIgnoreCase));
+            }
+
+            /// <summary>
             /// True when the method file contained a key no reader claimed.
             /// </summary>
             public bool HasUnrecognised => _unrecognised.Count > 0;
@@ -578,6 +587,9 @@ namespace CompMs.App.MsdialConsole.Parser
             }
         }
 
+        private const string GcmsMs1AlignmentToleranceKey = "MS1 tolerance for alignment";
+        private const string GcmsMs1AlignmentFactorKey = "MS1 factor for alignment";
+
         public static MsdialGcmsParameter ReadForGcms(string filepath)
         {
             var param = new MsdialGcmsParameter();
@@ -591,10 +603,18 @@ namespace CompMs.App.MsdialConsole.Parser
                         keys.Read(method, value, () => Either(ReadCommonParameter(param, method, value),
                             () => Either(ExcludedMassListLine(param, method, value),
                                 () => Either(ReadGcmsSpecificParameter(param, method, value),
-                                    () => AutomaticRtCorrectionLineOutsideLcms(method)))));
+                                    () => Either(GcmsAlignmentExportLine(param, method, value),
+                                        () => AutomaticRtCorrectionLineOutsideLcms(method))))));
                     }
                 }
             }
+            // GC-MS alignment compares EI spectra by the spectrum similarity settings (GcmsPeakJoiner); the MS1
+            // alignment settings, which an older GC-MS template and LC-MS-style method files write, have no effect
+            // on it. The tolerance is still the m/z tolerance of isotope label tracking, when that is on.
+            if (!param.TrackingIsotopeLabels) {
+                keys.Override(GcmsMs1AlignmentToleranceKey, "GC-MS alignment does not read it; it compares EI spectra by 'Spectrum similarity tolerance for alignment'");
+            }
+            keys.Override(GcmsMs1AlignmentFactorKey, "GC-MS alignment does not read it; the EI weight is 'Spectrum similarity factor for alignment'");
             keys.Report(filepath);
             if (param.AccuracyType == AccuracyType.IsNominal) {
                 param.MassSliceWidth = 0.5F;
@@ -629,6 +649,7 @@ namespace CompMs.App.MsdialConsole.Parser
                     }
                 }
             }
+            ApplyGeneratedLipidLbmDefaults(param, keys);
             if (param.AlignmentBaseParam.AutomaticRtCorrection.Execute) {
                 // LcmsProcess aligns on the correction's reference file, whatever this key says:
                 // the corrected RTs are that file's axis. The record says so rather than listing
@@ -639,6 +660,49 @@ namespace CompMs.App.MsdialConsole.Parser
             keys.Report(filepath);
             ResolveFilePaths(param, filepath);
             return param;
+        }
+
+        /// <summary>
+        /// Give the LBM annotator the GUI's spectrum cut-offs for EAD, OAD and EID where the method
+        /// file does not set them.
+        /// </summary>
+        /// <remarks>
+        /// In these modes the LBM match is the gate to the generated lipid library: only a peak the
+        /// LBM library reference-matches is expanded into chain and double-bond positions. The GUI
+        /// therefore gives the LBM annotator much lower spectrum cut-offs for these collision types
+        /// (LcmsMspAnnotatorSettingModel) than the built-in search parameter has, which was written
+        /// for a CID spectrum against an acquired library. Without this the Console would pass far
+        /// fewer peaks to the generated library than the GUI does from the same data.
+        ///
+        /// Only the keys the method file leaves unset change, and it is decided after the whole
+        /// file is read, so the order of "Collision type", "Target omics" and the cut-off lines
+        /// does not matter. What changed is said on the console.
+        /// </remarks>
+        private static void ApplyGeneratedLipidLbmDefaults(ParameterBase param, MethodFileKeys keys) {
+            if (GeneratedLipidLibrary.SourceFor(param) is null) {
+                return;
+            }
+            var lbm = param.LbmSearchParam;
+            var changed = new List<string>();
+            void Default(string name, Action apply, params string[] methodKeys) {
+                if (!keys.WasApplied(methodKeys)) {
+                    apply();
+                    changed.Add(name);
+                }
+            }
+            Default("weighted dot product cutoff 0.05", () => lbm.WeightedDotProductCutOff = 0.05F,
+                "weighted dot product cutoff for lbm-based annotation", "square root of weighted dot product cutoff for lbm-based annotation");
+            Default("simple dot product cutoff 0.05", () => lbm.SimpleDotProductCutOff = 0.05F,
+                "simple dot product cutoff for lbm-based annotation", "square root of simple dot product cutoff for lbm-based annotation");
+            Default("reverse dot product cutoff 0.05", () => lbm.ReverseDotProductCutOff = 0.05F,
+                "reverse dot product cutoff for lbm-based annotation", "square root of reverse dot product cutoff for lbm-based annotation");
+            Default("matched peaks percentage cutoff 0", () => lbm.MatchedPeaksPercentageCutOff = 0F,
+                "matched peaks percentage cutoff for lbm-based annotation");
+            Default("minimum spectrum match 1", () => lbm.MinimumSpectrumMatch = 1F,
+                "minimum spectrum match for lbm-based annotation");
+            if (changed.Count > 0) {
+                Console.WriteLine($"LBM-based annotation for collision type {param.CollistionType}: using the GUI defaults for the keys the method file does not set ({string.Join(", ", changed)}).");
+            }
         }
 
         /// <summary>
@@ -776,9 +840,16 @@ namespace CompMs.App.MsdialConsole.Parser
             (param, method, value) => DetailedAlignmentProvenanceLine(method, value, _ => { }),
             (param, method, value) => AnnotationCandidateExportLine(method, value, _ => { }),
             (param, method, value) => AutomaticRtCorrectionPreviewOnlyLine(method, value, _ => { }),
+            (param, method, value) => Ms2MassAccuracyPreviewOnlyLine(method, value, _ => { }),
+            (param, method, value) => AnnotationMassAccuracyPreviewOnlyLine(method, value, _ => { }),
+            (param, method, value) => AnnotationMassAccuracySearchWindowLine(method, value, _ => { }),
+            (param, method, value) => MassRecalibrationLine(method, value, _ => { }),
+            (param, method, value) => MassRecalibrationSearchWindowLine(method, value, _ => { }),
+            (param, method, value) => MassRecalibrationMinimumCorrectionLine(method, value, _ => { }),
             (param, method, value) => ReadAutomaticRtCorrectionParameter(param, method, value),
             (param, method, value) => LipidRtCheckLine(param.LipidRtCheckParam, method, value),
             (param, method, value) => MsmsEntropyCleanupLine(param.ChromDecBaseParam, method, value),
+            (param, method, value) => GeneratedLipidAnnotatorLine(method, value, new GeneratedLipidAnnotatorSetting()),
         };
 
         /// <summary>
@@ -970,6 +1041,133 @@ namespace CompMs.App.MsdialConsole.Parser
             return result;
         }
 
+        /// <summary>
+        /// Whether the run stops once every file's peaks are picked and their product-ion scans' m/z measured against
+        /// the MS1 survey (the MS2 mass accuracy report), without deconvolution, annotation or alignment, and the value
+        /// of the last line that says neither True nor False, or null. LcmsProcess refuses such a line, as it refuses an
+        /// unusable automatic RT correction preview switch: read as False, it would turn the quick look someone asked
+        /// for into a full run.
+        /// </summary>
+        public static bool ReadMs2MassAccuracyPreviewOnly(string filepath, out string? unusableValue) {
+            return ReadLastSwitch(filepath, Ms2MassAccuracyPreviewOnlyLine, out unusableValue);
+        }
+
+        /// <summary>
+        /// Whether the run stops once every file's features are deconvoluted, annotated once more with wide m/z windows
+        /// and their m/z measured against the theoretical m/z of what they matched (the annotation mass accuracy
+        /// report), and the value of the last line that says neither True nor False, or null. LcmsProcess refuses such a
+        /// line, as it refuses the other preview switches.
+        /// </summary>
+        public static bool ReadAnnotationMassAccuracyPreviewOnly(string filepath, out string? unusableValue) {
+            return ReadLastSwitch(filepath, AnnotationMassAccuracyPreviewOnlyLine, out unusableValue);
+        }
+
+        /// <summary>
+        /// The half width, in ppm, of the m/z windows of the annotation mass accuracy preview (default
+        /// <see cref="AnnotationCalibrantCollector.DefaultSearchPpm"/>), and the value of the last line that is not a
+        /// positive number, or null.
+        /// </summary>
+        public static double ReadAnnotationMassAccuracySearchWindow(string filepath, out string? unusableValue) {
+            return ReadLastNumber(filepath, AnnotationCalibrantCollector.DefaultSearchPpm, AnnotationMassAccuracySearchWindowLine, out unusableValue);
+        }
+
+        /// <summary>
+        /// Whether each file's m/z are recalibrated before its peaks are picked for good: a first, permissive annotation
+        /// measures its MS1 and MS2 error, a model of each is chosen and judged, and a model worth applying is recorded
+        /// with the file and taken out of its spectra wherever they are read. False by default. The value of the last
+        /// line that says neither True nor False, or null, is returned too: LcmsProcess refuses it, since either reading
+        /// would run another analysis than the one asked for.
+        /// </summary>
+        public static bool ReadMassRecalibration(string filepath, out string? unusableValue) {
+            return ReadLastSwitch(filepath, MassRecalibrationLine, out unusableValue);
+        }
+
+        /// <summary>
+        /// The half width, in ppm, of the m/z windows of the recalibration's first annotation (default
+        /// <see cref="AnnotationCalibrantCollector.DefaultSearchPpm"/>), and the value of the last line that is not a
+        /// positive number, or null.
+        /// </summary>
+        public static double ReadMassRecalibrationSearchWindow(string filepath, out string? unusableValue) {
+            return ReadLastNumber(filepath, AnnotationCalibrantCollector.DefaultSearchPpm, MassRecalibrationSearchWindowLine, out unusableValue);
+        }
+
+        /// <summary>
+        /// The smallest modelled error, in ppm, that the recalibration applies (default
+        /// <see cref="MassCalibrationDecision.DefaultMinimumCorrectionPpm"/>), and the value of the last line that is
+        /// not a number of ppm of zero or more, or null.
+        /// </summary>
+        public static double ReadMassRecalibrationMinimumCorrection(string filepath, out string? unusableValue) {
+            return ReadLastNumber(filepath, MassCalibrationDecision.DefaultMinimumCorrectionPpm, MassRecalibrationMinimumCorrectionLine, out unusableValue);
+        }
+
+        private static double ReadLastNumber(string filepath, double defaultValue, Func<string, string, Action<double>, MethodKeyOutcome> line, out string? unusableValue) {
+            string? unusable = null;
+            var result = defaultValue;
+            using (var sr = new StreamReader(filepath, Encoding.ASCII)) {
+                while (sr.Peek() > -1) {
+                    readFieldValues(sr.ReadLine(), out string method, out string value, out bool isReadable);
+                    if (!isReadable || value.IsEmptyOrNull()) {
+                        continue;
+                    }
+                    var read = result;
+                    var outcome = line(method, value, v => read = v);
+                    if (outcome.IsApplied) {
+                        result = read;
+                    }
+                    else if (outcome.IsUnusableValue) {
+                        unusable = value;
+                    }
+                }
+            }
+            unusableValue = unusable;
+            return result;
+        }
+
+        private static bool ReadLastSwitch(string filepath, Func<string, string, Action<bool>, MethodKeyOutcome> line, out string? unusableValue) {
+            string? unusable = null;
+            var result = false;
+            using (var sr = new StreamReader(filepath, Encoding.ASCII)) {
+                while (sr.Peek() > -1) {
+                    readFieldValues(sr.ReadLine(), out string method, out string value, out bool isReadable);
+                    if (!isReadable || value.IsEmptyOrNull()) {
+                        continue;
+                    }
+                    var read = false;
+                    var outcome = line(method, value, v => read = v);
+                    if (outcome.IsApplied) {
+                        result = read;
+                    }
+                    else if (outcome.IsUnusableValue) {
+                        unusable = value;
+                    }
+                }
+            }
+            unusableValue = unusable;
+            return result;
+        }
+
+        /// <summary>
+        /// Read how the in silico lipid library for EAD, OAD and EID spectra is built and searched.
+        /// </summary>
+        /// <remarks>
+        /// Several keys share one setting object, so this cannot be ReadLast, but it keeps
+        /// ReadLast's rules: the last usable line of each key wins, and a blank or unusable line
+        /// leaves the earlier value in place.
+        /// </remarks>
+        public static GeneratedLipidAnnotatorSetting ReadGeneratedLipidAnnotatorSetting(string filepath) {
+            var setting = new GeneratedLipidAnnotatorSetting();
+            using (var sr = new StreamReader(filepath, Encoding.ASCII)) {
+                while (sr.Peek() > -1) {
+                    readFieldValues(sr.ReadLine(), out string method, out string value, out bool isReadable);
+                    if (!isReadable || value.IsEmptyOrNull()) {
+                        continue;
+                    }
+                    GeneratedLipidAnnotatorLine(method, value, setting);
+                }
+            }
+            return setting;
+        }
+
         private static string ReadMspAnnotatorSettingsFilePath(string filepath) {
             return ReadLast(filepath, string.Empty, MspAnnotatorSettingsFilePathLine);
         }
@@ -1001,6 +1199,32 @@ namespace CompMs.App.MsdialConsole.Parser
             }
         }
 
+        private const string GcmsExportFolderKey = "Export folder path";
+
+        /// <summary>
+        /// The alignment matrices GcmsProcess writes beside the .mdalign, under the keys the GUI writes into a
+        /// parameter text, so that a GUI GC-MS parameter file asks the Console for the same matrices. "Export folder
+        /// path" names the folder they go to; blank, they go to the output folder.
+        /// </summary>
+        /// <remarks>
+        /// GC-MS only. The LC-MS Console honours the same flags but has never read these keys, so an LC-MS method file
+        /// that sets them still gets the defaults (a height matrix and its QA table) and lists them as unrecognised; reading
+        /// them there would change what existing LC-MS runs write, and is left to a change of its own. The GC-MS Console
+        /// does not normalize, and writes no spectra, GNPS or networking files, so those keys stay unrecognised here.
+        /// </remarks>
+        internal static MethodKeyOutcome GcmsAlignmentExportLine(ParameterBase param, string method, string value) {
+            switch (method.Trim().ToLowerInvariant()) {
+                case "export folder path": return Assign(value.Trim(), v => param.ExportFolderPath = v);
+                case "height matrix export": return TrueOrFalse(value.Trim(), v => param.IsHeightMatrixExport = v);
+                case "peak area matrix export": return TrueOrFalse(value.Trim(), v => param.IsPeakAreaMatrixExport = v);
+                case "peak id matrix export": return TrueOrFalse(value.Trim(), v => param.IsPeakIdMatrixExport = v);
+                case "retention time matrix export": return TrueOrFalse(value.Trim(), v => param.IsRetentionTimeMatrixExport = v);
+                case "mass matrix export": return TrueOrFalse(value.Trim(), v => param.IsMassMatrixExport = v);
+                case "sn matrix export": return TrueOrFalse(value.Trim(), v => param.IsSnMatrixExport = v);
+                default: return MethodKeyOutcome.UnknownKey;
+            }
+        }
+
         private static MethodKeyOutcome DetailedAlignmentProvenanceLine(string method, string value, Action<bool> assign) {
             switch (method.ToLowerInvariant()) {
                 case "detailed alignment provenance":
@@ -1021,9 +1245,113 @@ namespace CompMs.App.MsdialConsole.Parser
             }
         }
 
+        private static MethodKeyOutcome GeneratedLipidAnnotatorLine(string method, string value, GeneratedLipidAnnotatorSetting setting) {
+            var search = setting.SearchParameter;
+            switch (method.ToLowerInvariant()) {
+                case "use generated lipid library":
+                case "generated lipid annotation":
+                    return TrueOrFalse(value, v => setting.Enabled = v);
+                case "generated lipid annotator priority":
+                case "generated lipid annotation priority":
+                    return int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var priority)
+                        ? Assign(priority, v => setting.Priority = v)
+                        : MethodKeyOutcome.UnusableValue;
+                case "ms1 tolerance for generated lipid annotation": return Number(value, v => search.Ms1Tolerance = (float)v);
+                case "ms2 tolerance for generated lipid annotation": return Number(value, v => search.Ms2Tolerance = (float)v);
+                case "mass range begin for generated lipid annotation": return Number(value, v => search.MassRangeBegin = (float)v);
+                case "mass range end for generated lipid annotation": return Number(value, v => search.MassRangeEnd = (float)v);
+                // Percent of the base peak, as for the MSP and LBM keys.
+                case "relative amplitude cutoff for generated lipid annotation": return Number(value, v => search.RelativeAmpCutoff = (float)(v / 100d));
+                case "absolute amplitude cutoff for generated lipid annotation": return Number(value, v => search.AbsoluteAmpCutoff = (float)v);
+                case "square root of weighted dot product cutoff for generated lipid annotation": return Number(value, v => search.WeightedDotProductCutOff = (float)v);
+                case "square root of simple dot product cutoff for generated lipid annotation": return Number(value, v => search.SimpleDotProductCutOff = (float)v);
+                case "square root of reverse dot product cutoff for generated lipid annotation": return Number(value, v => search.ReverseDotProductCutOff = (float)v);
+                case "matched peaks percentage cutoff for generated lipid annotation": return Number(value, v => search.MatchedPeaksPercentageCutOff = (float)v);
+                case "minimum spectrum match for generated lipid annotation": return Number(value, v => search.MinimumSpectrumMatch = (float)v);
+                case "total score cutoff for generated lipid annotation": return Number(value, v => search.TotalScoreCutoff = (float)v);
+                case "rt tolerance for generated lipid annotation": return Number(value, v => search.RtTolerance = (float)v);
+                case "ccs tolerance for generated lipid annotation": return Number(value, v => search.CcsTolerance = (float)v);
+                case "use retention information for generated lipid annotation scoring": return TrueOrFalse(value, v => search.IsUseTimeForAnnotationScoring = v);
+                case "use retention information for generated lipid annotation filtering": return TrueOrFalse(value, v => search.IsUseTimeForAnnotationFiltering = v);
+                case "use ccs for generated lipid annotation scoring": return TrueOrFalse(value, v => search.IsUseCcsForAnnotationScoring = v);
+                case "use ccs for generated lipid annotation filtering": return TrueOrFalse(value, v => search.IsUseCcsForAnnotationFiltering = v);
+                default:
+                    return MethodKeyOutcome.UnknownKey;
+            }
+        }
+
         private static MethodKeyOutcome AutomaticRtCorrectionPreviewOnlyLine(string method, string value, Action<bool> assign) {
             switch (method.ToLowerInvariant()) {
                 case "automatic rt correction preview only":
+                    return TrueOrFalse(value, assign);
+                default:
+                    return MethodKeyOutcome.UnknownKey;
+            }
+        }
+
+        private static MethodKeyOutcome AnnotationMassAccuracyPreviewOnlyLine(string method, string value, Action<bool> assign) {
+            switch (method.ToLowerInvariant()) {
+                case "annotation mass accuracy preview only":
+                    return TrueOrFalse(value, assign);
+                default:
+                    return MethodKeyOutcome.UnknownKey;
+            }
+        }
+
+        private static MethodKeyOutcome AnnotationMassAccuracySearchWindowLine(string method, string value, Action<double> assign) {
+            switch (method.ToLowerInvariant()) {
+                case "annotation mass accuracy search window (ppm)":
+                    return Number(value, ppm => {
+                        if (!(ppm > 0d) || double.IsInfinity(ppm)) {
+                            throw new ArgumentOutOfRangeException(nameof(value), ppm, "The search window must be a positive number of ppm.");
+                        }
+                        assign(ppm);
+                    });
+                default:
+                    return MethodKeyOutcome.UnknownKey;
+            }
+        }
+
+        private static MethodKeyOutcome MassRecalibrationLine(string method, string value, Action<bool> assign) {
+            switch (method.ToLowerInvariant()) {
+                case "mass recalibration":
+                    return TrueOrFalse(value, assign);
+                default:
+                    return MethodKeyOutcome.UnknownKey;
+            }
+        }
+
+        private static MethodKeyOutcome MassRecalibrationSearchWindowLine(string method, string value, Action<double> assign) {
+            switch (method.ToLowerInvariant()) {
+                case "mass recalibration search window (ppm)":
+                    return Number(value, ppm => {
+                        if (!(ppm > 0d) || double.IsInfinity(ppm)) {
+                            throw new ArgumentOutOfRangeException(nameof(value), ppm, "The search window must be a positive number of ppm.");
+                        }
+                        assign(ppm);
+                    });
+                default:
+                    return MethodKeyOutcome.UnknownKey;
+            }
+        }
+
+        private static MethodKeyOutcome MassRecalibrationMinimumCorrectionLine(string method, string value, Action<double> assign) {
+            switch (method.ToLowerInvariant()) {
+                case "mass recalibration minimum correction (ppm)":
+                    return Number(value, ppm => {
+                        if (!(ppm >= 0d) || double.IsInfinity(ppm)) {
+                            throw new ArgumentOutOfRangeException(nameof(value), ppm, "The minimum correction must be a number of ppm, zero or more.");
+                        }
+                        assign(ppm);
+                    });
+                default:
+                    return MethodKeyOutcome.UnknownKey;
+            }
+        }
+
+        private static MethodKeyOutcome Ms2MassAccuracyPreviewOnlyLine(string method, string value, Action<bool> assign) {
+            switch (method.ToLowerInvariant()) {
+                case "ms2 mass accuracy preview only":
                     return TrueOrFalse(value, assign);
                 default:
                     return MethodKeyOutcome.UnknownKey;
@@ -1056,21 +1384,24 @@ namespace CompMs.App.MsdialConsole.Parser
             }
         }
 
+        private static List<string> ReadAnnotatorSettingsRows(string filepath) {
+            var rows = new List<string>();
+            using var reader = new StreamReader(filepath, Encoding.ASCII);
+            while (reader.ReadLine() is string line) {
+                if (line.Length > 0 && !line.TrimStart().StartsWith("#")) {
+                    rows.Add(line);
+                }
+            }
+            return rows;
+        }
+
         private static List<MspAnnotatorSetting> ReadMspAnnotatorSettingsTable(string filepath, ParameterBase param) {
             if (!File.Exists(filepath)) {
                 Console.WriteLine($"MSP annotator settings file was not found: {filepath}");
                 return new List<MspAnnotatorSetting>();
             }
 
-            var rows = new List<string>();
-            using (var sr = new StreamReader(filepath, Encoding.ASCII)) {
-                while (sr.Peek() > -1) {
-                    var line = sr.ReadLine()?.TrimEnd('\r', '\n');
-                    if (!line.IsEmptyOrNull() && !line.TrimStart().StartsWith("#")) {
-                        rows.Add(line);
-                    }
-                }
-            }
+            var rows = ReadAnnotatorSettingsRows(filepath);
             if (rows.Count == 0) {
                 return new List<MspAnnotatorSetting>();
             }
@@ -1178,15 +1509,7 @@ namespace CompMs.App.MsdialConsole.Parser
                 return new List<TextAnnotatorSetting>();
             }
 
-            var rows = new List<string>();
-            using (var sr = new StreamReader(filepath, Encoding.ASCII)) {
-                while (sr.Peek() > -1) {
-                    var line = sr.ReadLine()?.TrimEnd('\r', '\n');
-                    if (!line.IsEmptyOrNull() && !line.TrimStart().StartsWith("#")) {
-                        rows.Add(line);
-                    }
-                }
-            }
+            var rows = ReadAnnotatorSettingsRows(filepath);
             if (rows.Count == 0) {
                 return new List<TextAnnotatorSetting>();
             }
@@ -1261,7 +1584,8 @@ namespace CompMs.App.MsdialConsole.Parser
             SetFloat(fields, headers, value => parameter.CcsTolerance = value, "ccstolerance");
             SetFloat(fields, headers, value => parameter.Ms1Tolerance = value, "ms1tolerance", "accuratems1tolerance");
             SetFloat(fields, headers, value => parameter.Ms2Tolerance = value, "ms2tolerance");
-            SetFloat(fields, headers, value => parameter.RelativeAmpCutoff = value, "relativeamplitudecutoff", "relativeampcutoff");
+            // Percent of the base peak, as the method file's "Relative amplitude cutoff for MSP-based annotation".
+            SetFloat(fields, headers, value => parameter.RelativeAmpCutoff = (float)(value / 100d), "relativeamplitudecutoff", "relativeampcutoff");
             SetFloat(fields, headers, value => parameter.AbsoluteAmpCutoff = value, "absoluteamplitudecutoff", "absoluteampcutoff");
             SetFloat(fields, headers, value => parameter.WeightedDotProductCutOff = value, "weighteddotproductcutoff");
             SetFloat(fields, headers, value => parameter.SimpleDotProductCutOff = value, "simpledotproductcutoff");
@@ -1420,11 +1744,15 @@ namespace CompMs.App.MsdialConsole.Parser
                 while (sr.Peek() > -1) {
                     readFieldValues(sr.ReadLine(), out string method, out string value, out bool isReadable);
                     if (isReadable) {
+                        // DimsProcess reads the generated lipid keys itself; asked here only so the
+                        // key record says they took effect.
                         keys.Read(method, value, () => Either(ReadCommonParameter(param, method, value),
-                            () => AutomaticRtCorrectionLineOutsideLcms(method)));
+                            () => Either(GeneratedLipidAnnotatorLine(method, value, new GeneratedLipidAnnotatorSetting()),
+                                () => AutomaticRtCorrectionLineOutsideLcms(method))));
                     }
                 }
             }
+            ApplyGeneratedLipidLbmDefaults(param, keys);
             keys.Report(filepath);
             ResolveFilePaths(param, filepath);
             return param;
@@ -1523,6 +1851,7 @@ namespace CompMs.App.MsdialConsole.Parser
         private static void ResolveGcmsFilePaths(MsdialGcmsParameter param, string methodFilePath) {
             ResolveFilePaths(param, methodFilePath);
             param.RiDictionaryFilePath = ResolvePathFromMethodFile(param.RiDictionaryFilePath, methodFilePath, "RI dictionary file path");
+            param.ExportFolderPath = ResolvePathFromMethodFile(param.ExportFolderPath, methodFilePath, GcmsExportFolderKey);
         }
 
         private static string ResolvePathFromMethodFile(string? path, string methodFilePath, string key) {
@@ -1660,6 +1989,10 @@ namespace CompMs.App.MsdialConsole.Parser
                     return TrueOrFalse(valueLower, v => param.IsReplaceQuantmassByUserDefinedValue = v);
                 case "is quant mass based on base peak mz":
                     return TrueOrFalse(valueLower, v => param.IsRepresentativeQuantMassBasedOnBasePeakMz = v);
+                case "join spots split by retention drift":
+                    return TrueOrFalse(valueLower, v => param.JoinSpotsSplitByRetentionDrift = v);
+                case "split spot join window":
+                    return Number(valueLower, v => param.SplitSpotJoinWindow = (float)v);
                 default: return false;
             }
         }
@@ -1824,6 +2157,20 @@ namespace CompMs.App.MsdialConsole.Parser
                         param.IonMode = (IonMode)Enum.Parse(typeof(IonMode), valueLower, true);
                     return true;
                 
+                case "collision type":
+                    // EAD is the instrument name for the EIEIO collision type in MS-DIAL.
+                    var collisionName = value.Trim();
+                    if (string.Equals(collisionName, "EAD", StringComparison.OrdinalIgnoreCase)) {
+                        collisionName = nameof(CollisionType.EIEIO);
+                    }
+                    if (!Enum.TryParse(collisionName, true, out CollisionType collisionType)
+                        || !Enum.IsDefined(typeof(CollisionType), collisionType)) {
+                        return MethodKeyOutcome.UnusableValue;
+                    }
+                    param.CollistionType = collisionType;
+                    param.LipidQueryContainer.CollisionType = collisionType;
+                    return MethodKeyOutcome.Applied;
+
                 case "target omics":
                     if (valueLower == "metabolomics" || valueLower == "lipidomics")
                         param.TargetOmics = (TargetOmics)Enum.Parse(typeof(TargetOmics), valueLower, true);
@@ -1946,7 +2293,11 @@ namespace CompMs.App.MsdialConsole.Parser
                 case "ccs tolerance for msp-based annotation": return Number(valueLower, v => param.MspSearchParam.CcsTolerance = (float)v);
                 case "mass range begin for msp-based annotation": return Number(valueLower, v => param.MspSearchParam.MassRangeBegin = (float)v);
                 case "mass range end for msp-based annotation": return Number(valueLower, v => param.MspSearchParam.MassRangeEnd = (float)v);
-                case "relative amplitude cutoff for msp-based annotation": return Number(valueLower, v => param.MspSearchParam.RelativeAmpCutoff = (float)v);
+                // Percent of the base peak, as the GUI shows it (MsRefSearchParameterBaseViewModel stores value / 100) and as
+                // this key meant when it was added in 2020, when DataAccess applied the cutoff times 0.01. Since 2021
+                // DataAccess applies RelativeAmpCutoff as a fraction, so the key is divided here: read verbatim, the
+                // 0.1 of the GC-MS demo methods cut every measured EI spectrum at 10% of its base peak.
+                case "relative amplitude cutoff for msp-based annotation": return Number(valueLower, v => param.MspSearchParam.RelativeAmpCutoff = (float)(v / 100d));
                 case "absolute amplitude cutoff for msp-based annotation": return Number(valueLower, v => param.MspSearchParam.AbsoluteAmpCutoff = (float)v);
                 case "weighted dot product cutoff for msp-based annotation": return Number(valueLower, v => param.MspSearchParam.SquaredWeightedDotProductCutOff = (float)v);
                 case "simple dot product cutoff for msp-based annotation": return Number(valueLower, v => param.MspSearchParam.SquaredSimpleDotProductCutOff = (float)v);
@@ -1984,7 +2335,8 @@ namespace CompMs.App.MsdialConsole.Parser
                 case "ccs tolerance for lbm-based annotation": return Number(valueLower, v => param.LbmSearchParam.CcsTolerance = (float)v);
                 case "mass range begin for lbm-based annotation": return Number(valueLower, v => param.LbmSearchParam.MassRangeBegin = (float)v);
                 case "mass range end for lbm-based annotation": return Number(valueLower, v => param.LbmSearchParam.MassRangeEnd = (float)v);
-                case "relative amplitude cutoff for lbm-based annotation": return Number(valueLower, v => param.LbmSearchParam.RelativeAmpCutoff = (float)v);
+                // Percent of the base peak, as for the MSP key above.
+                case "relative amplitude cutoff for lbm-based annotation": return Number(valueLower, v => param.LbmSearchParam.RelativeAmpCutoff = (float)(v / 100d));
                 case "absolute amplitude cutoff for lbm-based annotation": return Number(valueLower, v => param.LbmSearchParam.AbsoluteAmpCutoff = (float)v);
                 case "weighted dot product cutoff for lbm-based annotation": return Number(valueLower, v => param.LbmSearchParam.SquaredWeightedDotProductCutOff = (float)v);
                 case "simple dot product cutoff for lbm-based annotation": return Number(valueLower, v => param.LbmSearchParam.SquaredSimpleDotProductCutOff = (float)v);
