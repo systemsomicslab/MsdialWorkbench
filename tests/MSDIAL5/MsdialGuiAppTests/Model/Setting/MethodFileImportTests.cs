@@ -198,10 +198,10 @@ public class MethodFileImportTests
     [DataRow(-1)]
     public void BinaryImportKeepsCurrentAutomaticRtCorrectionReference(int savedReferenceId) {
         var broker = new MessageBroker();
-        var model = CreateModel(broker);
+        var model = CreateModel(broker, includeSecondFile: true);
         var alignment = (AlignmentParameterSettingModel)model.AlignmentParameterSettingModel!;
         var correction = alignment.AutomaticRtCorrection;
-        correction.Reference = correction.ReferenceChoices.Single(choice => choice.FileId == 0);
+        correction.Reference = correction.ReferenceChoices.Single(choice => choice.FileId == 1);
         correction.RtBinWidth = 0.3f;
         var saved = new MsdialLcmsParameter();
         saved.AlignmentBaseParam.AutomaticRtCorrection.ReferenceFileId = savedReferenceId;
@@ -214,7 +214,7 @@ public class MethodFileImportTests
                 new MsdialLcmsDataStorage { MsdialLcmsParameter = saved }.SaveParameterAsync(stream).GetAwaiter().GetResult();
             }
             model.LoadParameterFile(path);
-            Assert.AreEqual(0, correction.Reference.FileId);
+            Assert.AreEqual(1, correction.Reference.FileId);
             Assert.AreEqual(0.8f, correction.RtBinWidth);
             Assert.IsNotNull(message);
             StringAssert.Contains(message.Details, "Automatic RT correction reference file");
@@ -271,8 +271,11 @@ public class MethodFileImportTests
         StringAssert.Contains(message.Content, "GCMS");
     }
 
-    private static MethodSettingModel CreateModel(IMessageBroker broker) {
+    private static MethodSettingModel CreateModel(IMessageBroker broker, bool includeSecondFile = false) {
         var files = new List<AnalysisFileBean> { new AnalysisFileBean { AnalysisFileId = 0, AnalysisFileName = "sample" } };
+        if (includeSecondFile) {
+            files.Add(new AnalysisFileBean { AnalysisFileId = 1, AnalysisFileName = "second sample" });
+        }
         var parameter = new MsdialLcmsParameter();
         var storage = new MsdialLcmsDataStorage { AnalysisFiles = files, MsdialLcmsParameter = parameter };
         return new MethodSettingModel(ProcessOption.All,

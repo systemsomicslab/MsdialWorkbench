@@ -9,3 +9,6 @@
 When reviewing a new public property on a WPF view or control, identify its intended caller or
 binding outside that view, such as a parent view's XAML binding. For behavior specific to the view,
 check whether an existing notification is sufficient.
+
+When reviewing analysis parameter import/export or adduct selection, also use
+`docs/agents/parameter-files.md` to check saved selection and dataset-specific references.
