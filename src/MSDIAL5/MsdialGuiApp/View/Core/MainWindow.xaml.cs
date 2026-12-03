@@ -52,9 +52,6 @@ namespace CompMs.App.Msdial.View.Core
         public MainWindow() {
             InitializeComponent();
 
-            var peakSpotTableService = new DialogService<AlignmentSpotTable, PeakSpotTableViewModelBase>(this);
-            DataContext = new MainWindowVM(peakSpotTableService);
-
             var broker = MessageBroker.Default;
 
             broker.ToObservable<ProgressBarMultiContainerRequest>()
