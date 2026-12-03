@@ -41,10 +41,15 @@ public sealed class MassRecalibrationOutcome
     /// <summary>The recalibration recorded with the file; null when neither model is applied.</summary>
     public MassRecalibrationBean? Recalibration { get; }
 
-    /// <summary>"MS1 …; MS2 …." as <see cref="MassCalibrationReport.Describe"/> gives each.</summary>
+    /// <summary>
+    /// "MS1 …; MS2 …." as <see cref="MassCalibrationReport.Describe"/> gives each, without the full stop a reason ends with.
+    /// </summary>
     public string Describe() {
-        return $"MS1 {MassCalibrationReport.Describe(Ms1)}; MS2 {MassCalibrationReport.Describe(Ms2)}.";
+        return $"MS1 {WithoutFullStop(MassCalibrationReport.Describe(Ms1))}; MS2 {WithoutFullStop(MassCalibrationReport.Describe(Ms2))}.";
     }
+
+    /// <summary>The text without the full stop it ends with, if any, so that it can be followed by more.</summary>
+    internal static string WithoutFullStop(string text) => text.EndsWith(".", StringComparison.Ordinal) ? text.Substring(0, text.Length - 1) : text;
 }
 
 /// <summary>
@@ -55,7 +60,12 @@ public sealed class MassRecalibrationOutcome
 /// file and reads the file again, so that everything after reads recalibrated m/z.
 /// </summary>
 /// <remarks>
-/// Thread-safe: it holds no state per file but the outcomes, so the per-file parallel loop can share one.
+/// Thread-safe: it holds no state per file but the outcomes, so the per-file parallel loop can share one. The verdicts
+/// on the acquired libraries belong to the run, not to a file: each library is judged once, by whichever file needs it
+/// first or by <see cref="JudgeAcquiredLibraries"/>, and every file is collected under the same verdict. The audit
+/// (<see cref="MassRecalibrationAudit"/>) reports the verdicts reached (<see cref="VerdictsReached"/>) and judges none,
+/// so that writing it after a run takes no time; the Console judges every library before the run, so that its audit
+/// holds every verdict.
 /// </remarks>
 public sealed class MassRecalibrationProcess
 {
@@ -103,11 +113,32 @@ public sealed class MassRecalibrationProcess
 
     public double MinimumCorrectionPpm { get; }
 
-    /// <summary>What the recalibration does, for a log: the libraries, the window and the rule.</summary>
+    /// <summary>What the recalibration does, for a log: the libraries, the window and the rule (<see cref="MassCalibrationDecision"/>).</summary>
     public string Describe() {
         var invariant = CultureInfo.InvariantCulture;
-        return $"each file's features are first annotated against {string.Join(", ", _collector.Libraries.Select(library => library.Id))} with ±{SearchPpm.ToString("0.#", invariant)} ppm m/z windows and without the precursor m/z in the score; an MS1 or MS2 error model of at least {MinimumCorrectionPpm.ToString("0.0#", invariant)} ppm and {MassCalibrationDecision.SignificanceFactor.ToString("0", invariant)} standard errors is recorded with the file and taken out of its spectra, and its peaks are picked, deconvoluted and annotated from the recalibrated m/z.";
+        return $"each file's features are first annotated against {string.Join(", ", _collector.Libraries.Select(library => library.Id))} with ±{SearchPpm.ToString("0.#", invariant)} ppm m/z windows and without the precursor m/z in the score; an MS1 or MS2 error model that improves the held-out points, reaches at least {MinimumCorrectionPpm.ToString("0.0#", invariant)} ppm and {MassCalibrationDecision.SignificanceFactor.ToString("0", invariant)} standard errors, does not widen the scatter of the errors as read and leaves their bulk centred on zero and their median within its noise of zero or no farther from it than as read is recorded with the file and taken out of its spectra, and its peaks are picked, deconvoluted and annotated from the recalibrated m/z.";
     }
+
+    /// <summary>
+    /// The verdict on each acquired library the first annotation searches, reached once per run from the library's own
+    /// records (<see cref="AnnotationCalibrantCollector.JudgeAcquiredLibraries"/>): a library that no file has needed yet
+    /// is judged now, which takes up to a second for the public MS-DIAL libraries. Every file of the run is collected under the same verdicts.
+    /// </summary>
+    public IReadOnlyList<AcquiredLibraryAccuracy> JudgeAcquiredLibraries() => _collector.JudgeAcquiredLibraries();
+
+    /// <summary>
+    /// The verdicts reached so far, without judging any library (<see cref="AnnotationCalibrantCollector.VerdictsReached"/>):
+    /// an acquired library that no file needed, and that <see cref="JudgeAcquiredLibraries"/> did not judge, is reported
+    /// as not needed.
+    /// </summary>
+    public IReadOnlyList<AcquiredLibraryAccuracy> VerdictsReached() => _collector.VerdictsReached();
+
+    /// <summary>
+    /// For a log, one line for each acquired library: how near its fragment m/z lie to their subformulas and its own
+    /// precursor-ion peaks to their ions' m/z, and whether its records give product ions; a library not yet judged is
+    /// judged now (<see cref="JudgeAcquiredLibraries"/>). None when no acquired library is searched.
+    /// </summary>
+    public IReadOnlyList<string> DescribeLibraries() => JudgeAcquiredLibraries().Select(library => "acquired library " + library.Describe()).ToList();
 
     /// <summary>The outcome of each file this process has decided on, in the order of the files' IDs.</summary>
     public IReadOnlyList<MassRecalibrationOutcome> Outcomes => _outcomes.Values.OrderBy(outcome => outcome.FileId).ToList();

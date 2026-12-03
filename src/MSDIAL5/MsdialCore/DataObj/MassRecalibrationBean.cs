@@ -4,6 +4,7 @@ using MessagePack;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 
 namespace CompMs.MsdialCore.DataObj;
 
@@ -108,12 +109,23 @@ public sealed class MassRecalibrationBean
 /// A mass error model as recorded with a file: <see cref="MassErrorModel"/>'s terms, coefficients and range, and the
 /// offset of each fixed isolation window by its bounds, so that a product-ion scan finds its window from its own record.
 /// </summary>
+/// <remarks>
+/// The piecewise term is made from <see cref="PiecewiseKnotsMz"/>, <see cref="PiecewiseCoefficients"/> and
+/// <see cref="ReferenceMz"/> at the first prediction and kept, with its logarithms taken, for every peak after it. It is
+/// made again when one of them is replaced, but not when a list's values are changed in place.
+/// </remarks>
 [MessagePackObject]
 public sealed class MassErrorModelBean
 {
+    // The piecewise term the spectra are corrected with, peak by peak. It is not recorded: it is made from the recorded
+    // lists when first needed. Readers on several threads may each make it, with the same values.
+    [IgnoreMember]
+    private PiecewisePrediction? _piecewise;
+
     [Key(0)]
     public MassErrorTerms Terms { get; set; }
 
+    /// <summary>The error at <see cref="ReferenceMz"/> and <see cref="ReferenceRetentionTime"/> outside any window, in ppm.</summary>
     [Key(1)]
     public double ErrorAtReferencePpm { get; set; }
 
@@ -144,6 +156,25 @@ public sealed class MassErrorModelBean
     [Key(10)]
     public List<MassErrorWindowBean> Windows { get; set; } = new List<MassErrorWindowBean>();
 
+    // Keys 11 and 12 came after the others. An MS-DIAL that knows only keys 0 to 10 reads a project recorded with them
+    // and, when it saves the project, writes it without them. Terms still holds PiecewiseMz, but PredictPpm then finds
+    // no piecewise term and corrects the m/z by the model's other terms alone: right at ReferenceMz, where the piecewise
+    // term is zero, and off elsewhere by what that term modelled.
+
+    /// <summary>
+    /// The m/z at which the piecewise term bends; empty without it. Lost, with <see cref="PiecewiseCoefficients"/>, when
+    /// a project is saved by an MS-DIAL that predates them: <see cref="PredictPpm"/> then leaves the term out.
+    /// </summary>
+    [Key(11)]
+    public List<double> PiecewiseKnotsMz { get; set; } = new List<double>();
+
+    /// <summary>
+    /// The piecewise slope and then the change of slope at each knot, in ppm per unit of ln(m/z); empty without it. Lost
+    /// with <see cref="PiecewiseKnotsMz"/> (see there).
+    /// </summary>
+    [Key(12)]
+    public List<double> PiecewiseCoefficients { get; set; } = new List<double>();
+
     /// <summary>
     /// The record of <paramref name="model"/>, whose window indices are positions in <paramref name="windowBounds"/>
     /// (the rounded bounds of <see cref="MassCalibrationPoint.FromAnnotation(IEnumerable{AnnotationCalibrant}, int, out IReadOnlyList{ValueTuple{double, double}})"/>).
@@ -167,6 +198,8 @@ public sealed class MassErrorModelBean
             MaximumMz = model.MaximumMz,
             MinimumRetentionTime = model.MinimumRetentionTime,
             MaximumRetentionTime = model.MaximumRetentionTime,
+            PiecewiseKnotsMz = model.PiecewiseKnotsMz.ToList(),
+            PiecewiseCoefficients = model.PiecewiseCoefficients.ToList(),
             Windows = model.WindowOffsetsPpm
                 .Where(pair => pair.Key >= 0 && pair.Key < windowBounds.Count)
                 .OrderBy(pair => pair.Key)
@@ -177,12 +210,17 @@ public sealed class MassErrorModelBean
 
     /// <summary>
     /// The modelled error at an observed m/z, in ppm, as <see cref="MassErrorModel.PredictPpm"/> gives it: m/z and
-    /// retention time held within the model's range, plus the offset of the scan's window.
+    /// retention time held within the model's range, plus the offset of the scan's window. A piecewise term whose knots
+    /// or coefficients are missing, or do not agree in length, is left out without notice: a project saved by an
+    /// MS-DIAL that predates keys 11 and 12 is read with the model's other terms only.
     /// </summary>
     public double PredictPpm(double mz, double retentionTime, double windowOffsetPpm) {
         var error = ErrorAtReferencePpm + windowOffsetPpm;
         if (InverseSqrtMzCoefficient != 0d) {
             error += InverseSqrtMzCoefficient * (1d / Math.Sqrt(Within(mz, MinimumMz, MaximumMz)) - 1d / Math.Sqrt(ReferenceMz));
+        }
+        if (Piecewise() is { } piecewise) {
+            error += piecewise.Predict(Within(mz, MinimumMz, MaximumMz));
         }
         if (RetentionTimeSlope != 0d) {
             error += RetentionTimeSlope * (Within(retentionTime, MinimumRetentionTime, MaximumRetentionTime) - ReferenceRetentionTime);
@@ -207,8 +245,48 @@ public sealed class MassErrorModelBean
         return offsets;
     }
 
+    // The recorded piecewise term, or null when none is recorded or its lists do not agree in length.
+    private PiecewisePrediction? Piecewise() {
+        var knots = PiecewiseKnotsMz;
+        var coefficients = PiecewiseCoefficients;
+        if (knots is not { Count: > 0 } || coefficients is null || coefficients.Count != knots.Count + 1) {
+            return null;
+        }
+        var piecewise = Volatile.Read(ref _piecewise);
+        if (piecewise is null || !piecewise.IsMadeFrom(knots, coefficients, ReferenceMz)) {
+            piecewise = new PiecewisePrediction(knots, coefficients, ReferenceMz);
+            Volatile.Write(ref _piecewise, piecewise);
+        }
+        return piecewise;
+    }
+
     private static double Within(double value, double minimum, double maximum) {
         return value < minimum ? minimum : value > maximum ? maximum : value;
+    }
+
+    // The piecewise term with its logarithms taken and its coefficients copied, and what it was made from.
+    private sealed class PiecewisePrediction
+    {
+        private readonly List<double> _knots;
+        private readonly List<double> _coefficientList;
+        private readonly double _referenceMz;
+        private readonly PiecewiseMzTerm _term;
+        private readonly double[] _coefficients;
+
+        public PiecewisePrediction(List<double> knots, List<double> coefficients, double referenceMz) {
+            _knots = knots;
+            _coefficientList = coefficients;
+            _referenceMz = referenceMz;
+            _term = new PiecewiseMzTerm(referenceMz, knots);
+            _coefficients = coefficients.ToArray();
+        }
+
+        public bool IsMadeFrom(List<double> knots, List<double> coefficients, double referenceMz) {
+            return ReferenceEquals(knots, _knots) && ReferenceEquals(coefficients, _coefficientList)
+                && coefficients.Count == _coefficients.Length && referenceMz.Equals(_referenceMz);
+        }
+
+        public double Predict(double mz) => _term.Predict(mz, _coefficients);
     }
 }
 

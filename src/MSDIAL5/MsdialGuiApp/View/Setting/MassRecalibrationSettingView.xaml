@@ -29,7 +29,7 @@
     </UserControl.Resources>
     <StackPanel Margin="8">
         <TextBlock TextWrapping="Wrap" Margin="8,0,8,8"
-                   Text="Each file's features are first annotated against the MSP and LBM libraries of the Identification step, with wide m/z windows and without the precursor m/z in the score. From these matches an MS1 and an MS2 m/z error model are chosen; a model whose error reaches the minimum correction and three standard errors is recorded with the file and taken out of its spectra wherever they are read. The file's peaks are then picked, deconvoluted and annotated again from the corrected m/z, with the tolerances of the Identification step. A file whose error is within its own scatter is left as it is. The models and the reasons for each decision are written to the mass_recalibration folder of the project."/>
+                   Text="Each file's features are first annotated against the MSP and LBM libraries of the Identification step, with wide m/z windows and without the precursor m/z in the score. The MS1 errors are those of the matched precursors against the m/z of their formula and adduct, or against the record's own precursor m/z when it has no usable formula or adduct. The MS2 errors are those of their product ions: against the fragment m/z of a library that computes them (the lipids of an LBM, an in silico MSP) or, for an MSP of acquired spectra or the acquired records of an LBM, against the one subformula of the record's formula and adduct within 10 ppm of each library fragment; records or libraries whose fragment m/z do not agree with their subformulas are not used. From these errors an MS1 and an MS2 m/z error model are chosen by cross-validation: an offset, or an error that changes with m/z (as 1/√(m/z) or as a curve bent at up to four m/z), with retention time or with the isolation window. A model is recorded with the file and taken out of its spectra wherever they are read when it improves the held-out points, its error reaches the minimum correction and three standard errors, and it does not widen the scatter of the errors as read and leaves their bulk centred on zero and their median within its noise of zero or no farther from it than as read. A model that does not improve the held-out points, or is refused for what it leaves of the errors (too few points above the background, a wider scatter, a bulk or median off zero), gives way to the best model with fewer of its terms that passes, if any; a model below the minimum correction or not significant is not replaced. The file's peaks are then picked, deconvoluted and annotated again from the corrected m/z, with the tolerances of the Identification step. The models and the reasons for each decision are written to the mass_recalibration folder of the project."/>
         <GroupBox>
             <GroupBox.Header>
                 <TextBlock Text="Mass recalibration (LC-MS)" FontStyle="Italic"/>
@@ -39,7 +39,7 @@
                     <CheckBox HorizontalAlignment="Left"
                               IsChecked="{Binding Path=Recalibrate.Value}"
                               IsEnabled="{Binding Path=IsReadOnly, Converter={StaticResource NegativeConverter}}"
-                              ToolTip="Off by default. Needs an MSP or LBM library with MS/MS spectra in the Identification step."/>
+                              ToolTip="Off by default. Needs an MSP or LBM library with MS/MS spectra in the Identification step. A record of acquired spectra gives MS2 errors only when its formula and singly charged adduct agree with its precursor m/z within 10 ppm and at least one of its fragment m/z other than its own precursor-ion peak (that peak, when it is the only fragment) has more than two decimals."/>
                 </ui:LabeledContent>
                 <ui:LabeledContent PrependLabel="Search window:" AppendLabel="ppm">
                     <TextBox Text="{Binding Path=SearchPpm.Value}"
@@ -51,7 +51,7 @@
                     <TextBox Text="{Binding Path=MinimumCorrectionPpm.Value}"
                              IsReadOnly="{Binding Path=IsReadOnly, Mode=OneTime}"
                              IsEnabled="{Binding Path=Recalibrate.Value}"
-                             ToolTip="A modelled error smaller than this is not corrected; 1.5 ppm by default."/>
+                             ToolTip="A modelled error smaller than this is not corrected; 1.5 ppm by default. 0 removes this limit; the other conditions still apply."/>
                 </ui:LabeledContent>
             </StackPanel>
         </GroupBox>

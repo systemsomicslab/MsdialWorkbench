@@ -52,17 +52,25 @@ public sealed class AnnotationMassAccuracyPreviewTests
         return FragmentShape.Select(shape => (Math.Round(shape.Fraction * precursorMz, 5), shape.Relative)).ToList();
     }
 
-    private static string Library() {
+    // Fragments that are subformulas of every compound's [M+H]+: the losses of H2O, CO and HCOOH.
+    private static readonly (double Loss, double Relative)[] Losses = { (18.0105646863d, 0.6d), (27.9949146200d, 1.0d), (46.0054792863d, 0.3d) };
+
+    private static List<(double Mz, double Relative)> LossFragments(double precursorMz) {
+        return Losses.Select(loss => (Math.Round(precursorMz - loss.Loss, 5), loss.Relative)).ToList();
+    }
+
+    private static string Library(Func<double, List<(double Mz, double Relative)>> fragmentsOf) {
         var text = new StringBuilder();
         foreach (var compound in Compounds) {
             var mz = ProtonatedMz(compound.Formula);
+            var fragments = fragmentsOf(mz);
             text.Append("NAME: ").AppendLine(compound.Name);
             text.Append("PRECURSORMZ: ").AppendLine(mz.ToString("0.00000", CultureInfo.InvariantCulture));
             text.AppendLine("PRECURSORTYPE: [M+H]+");
             text.Append("FORMULA: ").AppendLine(compound.Formula);
             text.AppendLine("IONMODE: Positive");
-            text.AppendLine($"Num Peaks: {FragmentShape.Length}");
-            foreach (var (fragment, relative) in Fragments(mz)) {
+            text.AppendLine($"Num Peaks: {fragments.Count}");
+            foreach (var (fragment, relative) in fragments) {
                 text.AppendLine($"{fragment.ToString("0.00000", CultureInfo.InvariantCulture)}\t{(relative * 1000d).ToString("0", CultureInfo.InvariantCulture)}");
             }
             text.AppendLine();
@@ -70,13 +78,14 @@ public sealed class AnnotationMassAccuracyPreviewTests
         return text.ToString();
     }
 
-    private static (string Input, string Output, string MethodFile) Prepare(ScratchDirectory directory, string libraryKind, string extraMethodLines = "") {
+    private static (string Input, string Output, string MethodFile) Prepare(ScratchDirectory directory, string libraryKind, string extraMethodLines = "", Func<double, List<(double Mz, double Relative)>>? fragmentsOf = null) {
+        fragmentsOf ??= Fragments;
         var input = directory.Folder("raw");
         var output = directory.Folder("output");
         var compounds = Compounds.Select(compound => (ProtonatedMz(compound.Formula), compound.Rt, compound.Height)).ToList();
-        var fragments = compounds.Select(compound => (IReadOnlyList<(double, double)>)Fragments(compound.Item1)).ToList();
+        var fragments = compounds.Select(compound => (IReadOnlyList<(double, double)>)fragmentsOf(compound.Item1)).ToList();
         SyntheticLcmsMzml.WriteSwath(Path.Combine(input, "s1.mzML"), compounds, Windows, Ms2Shift, ms1ShiftPpm: Ms1Shift, fragments: fragments);
-        directory.File("computed.msp", Library());
+        directory.File("computed.msp", Library(fragmentsOf));
         directory.File("msp_annotators.tsv", "annotator_id\tmsp_file_path\tlibrary_kind\n" + $"Computed\tcomputed.msp\t{libraryKind}\n");
         var methodFile = directory.File(
             "method.txt",
@@ -139,26 +148,45 @@ public sealed class AnnotationMassAccuracyPreviewTests
             Assert.AreEqual(shift, Number(model["Error at reference (ppm)"]), 0.1d);
         }
         StringAssert.Contains(stdout, "Error models: MS1 Offset, modelled error ");
+        Assert.AreEqual(0, ReadTsv(Path.Combine(folder, "acquired_library_accuracy.tsv")).Count, "a library of computed spectra is not judged");
+        Assert.IsFalse(stdout.Contains("acquired library"), stdout);
     }
 
     [TestMethod]
-    public void Preview_MeasuresOnlyTheMs1AgainstAnAcquiredLibrary()
+    public void Preview_MeasuresTheProductIonsAgainstTheSubformulasOfAnAcquiredLibrary()
     {
         using var directory = new ScratchDirectory();
-        var (input, output, methodFile) = Prepare(directory, "acquired");
+        var (input, output, methodFile) = Prepare(directory, "acquired", fragmentsOf: LossFragments);
 
         var (result, stdout, stderr) = RunLcms(input, output, methodFile);
 
         Assert.AreEqual(0, result, stderr + stdout);
         var calibrants = ReadTsv(Path.Combine(output, "annotation_mass_accuracy", "s1.annotation_calibrants.tsv"));
-        Assert.AreEqual(Compounds.Length, calibrants.Count);
-        Assert.IsTrue(calibrants.All(row => row["MS level"] == "1"));
-        StringAssert.Contains(stdout, "MS2 no product ions of libraries with computed fragment m/z");
+        var ms1 = calibrants.Where(row => row["MS level"] == "1").ToList();
+        var ms2 = calibrants.Where(row => row["MS level"] == "2").ToList();
+        Assert.AreEqual(Compounds.Length, ms1.Count);
+        Assert.IsTrue(ms2.Count >= Compounds.Length * Losses.Length * 3 / 4, $"most fragments are given their subformula ({ms2.Count})");
+        Assert.IsTrue(ms2.All(row => row["Reference m/z from"] == "Fragment subformula" && row["Library kind"] == "Msp"));
+        // Caffeine's loss of CO (m/z 167.0928) pairs with the M+1 isotope of phenylalanine's unfragmented precursor in the
+        // same window, 0.007 Da below it; the fit sets such a pair aside.
+        var off = ms2.Where(row => Math.Abs(Number(row["Error (ppm)"]) - Ms2Shift) >= 0.2d).ToList();
+        Assert.IsTrue(off.Count <= 2, "nearly every product ion reads the MS2 error: " + string.Join("; ", off.Select(row => $"{row["Reference"]} {row["Observed m/z"]} {row["Reference m/z"]}")));
+        // The library is judged once, before the file is read, from its twelve records: too few to judge it by.
+        StringAssert.Contains(stdout, "Annotation mass accuracy preview: acquired library Computed: 12 of its 12 records sampled, ");
+        StringAssert.Contains(stdout, ": not judged (");
+        Assert.IsTrue(stdout.IndexOf("acquired library Computed", StringComparison.Ordinal) < stdout.IndexOf("files read (s1)", StringComparison.Ordinal), stdout);
+        var library = ReadTsv(Path.Combine(output, "annotation_mass_accuracy", "acquired_library_accuracy.tsv")).Single();
+        Assert.AreEqual("Computed", library["Library"]);
+        Assert.AreEqual("Msp", library["Library kind"]);
+        Assert.AreEqual("12", library["Records sampled"]);
+        Assert.AreEqual("Not judged", library["Verdict"]);
+        StringAssert.Contains(library["Reason"], "12 sampled record(s) with a fragment assigned a subformula");
         var models = ReadTsv(Path.Combine(output, "annotation_mass_accuracy", "annotation_mass_error_models.tsv"));
-        Assert.AreEqual("Apply", models.Single(row => row["Points"] == "MS1 precursor")["Decision"]);
-        var ms2 = models.Single(row => row["Points"] == "MS2 product ion");
-        Assert.AreEqual("Do not apply", ms2["Decision"]);
-        Assert.AreEqual("None", ms2["Model"]);
+        foreach (var (points, shift) in new[] { ("MS1 precursor", Ms1Shift), ("MS2 product ion", Ms2Shift) }) {
+            var model = models.Single(row => row["Points"] == points);
+            Assert.AreEqual("Apply", model["Decision"], model["Reason"]);
+            Assert.AreEqual(shift, Number(model["Error at reference (ppm)"]), 0.1d);
+        }
     }
 
     [TestMethod]

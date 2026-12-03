@@ -59,15 +59,15 @@ public class AnnotationMassAccuracyReportTests
         var both = AnnotationMassAccuracyReport.Describe(AnnotationMassAccuracyReport.Summarize("s1", Calibrants()));
         StringAssert.StartsWith(both, "MS1 offset ");
         StringAssert.Contains(both, "from 60 annotated precursors; MS2 offset -");
-        StringAssert.EndsWith(both, "from 200 product ions of libraries with computed fragment m/z.");
+        StringAssert.EndsWith(both, "from 200 product ions with computed reference m/z.");
 
         var ms1Only = AnnotationMassAccuracyReport.Describe(AnnotationMassAccuracyReport.Summarize("s1", Calibrants().Where(c => c.MsLevel == 1).ToList()));
-        StringAssert.EndsWith(ms1Only, "; MS2 no product ions of libraries with computed fragment m/z.");
+        StringAssert.EndsWith(ms1Only, "; MS2 no product ions with computed reference m/z.");
 
         var few = AnnotationMassAccuracyReport.Describe(AnnotationMassAccuracyReport.Summarize("s1", Calibrants().Where(c => c.MsLevel == 1).Take(5).ToList()));
         StringAssert.StartsWith(few, "MS1 5 annotated precursors, fewer than 10 of them above the background: no offset");
 
-        Assert.AreEqual("MS1 no annotated precursors; MS2 no product ions of libraries with computed fragment m/z.", AnnotationMassAccuracyReport.Describe(new List<MassAccuracyRow>()));
+        Assert.AreEqual("MS1 no annotated precursors; MS2 no product ions with computed reference m/z.", AnnotationMassAccuracyReport.Describe(new List<MassAccuracyRow>()));
     }
 
     [TestMethod]

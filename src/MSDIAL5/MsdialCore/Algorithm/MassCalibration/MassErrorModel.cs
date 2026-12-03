@@ -22,14 +22,22 @@ public enum MassErrorTerms
 
     /// <summary>An offset for each fixed isolation window, drawn toward the overall offset.</summary>
     Window = 8,
+
+    /// <summary>
+    /// An error that runs piecewise linearly in ln(m/z), bending at fixed knots: a calibration that leaves the
+    /// instrument's law over one range of m/z, such as the rise below m/z 100 that MassBank Human reports for Orbitrap
+    /// product ions.
+    /// </summary>
+    PiecewiseMz = 16,
 }
 
 /// <summary>
 /// The m/z error of one file's MS1 survey or product-ion scans, in ppm, as a function of m/z, retention time and
 /// isolation window:
-/// <c>error = a + c·(1/√m − 1/√m₀) + d·(t − t₀) + w[window]</c>,
-/// with only the terms in <see cref="Terms"/>. m and t are held within the range of the points the model was fitted
-/// to, so the model is not carried beyond them.
+/// <c>error = a + c·(1/√m − 1/√m₀) + s·(ln m − ln m₀) + Σ hᵢ·(max(0, ln m − ln kᵢ) − max(0, ln m₀ − ln kᵢ)) + d·(t − t₀) + w[window]</c>,
+/// with only the terms in <see cref="Terms"/>. Every term but the offset and the window's is 0 at m₀ and t₀, so a is
+/// the error there. m and t are held within the range of the points the model was fitted to, so the model is not
+/// carried beyond them.
 /// </summary>
 public sealed class MassErrorModel
 {
@@ -64,7 +72,7 @@ public sealed class MassErrorModel
 
     public double MaximumRetentionTime => _design.MaximumRetentionTime;
 
-    /// <summary>a: the error at <see cref="ReferenceMz"/> and <see cref="ReferenceRetentionTime"/>, in ppm.</summary>
+    /// <summary>a: the error at <see cref="ReferenceMz"/> and <see cref="ReferenceRetentionTime"/> outside any window, in ppm.</summary>
     public double ErrorAtReferencePpm => Coefficient(_design.OffsetColumn);
 
     /// <summary>c, in ppm·√(m/z).</summary>
@@ -72,6 +80,17 @@ public sealed class MassErrorModel
 
     /// <summary>d, in ppm per minute.</summary>
     public double RetentionTimeSlope => Coefficient(_design.RetentionTimeColumn);
+
+    /// <summary>k: the m/z at which the piecewise term bends; empty without it.</summary>
+    public IReadOnlyList<double> PiecewiseKnotsMz => _design.Has(MassErrorTerms.PiecewiseMz) ? _design.Knots : Array.Empty<double>();
+
+    /// <summary>
+    /// s and then each hᵢ, in ppm per unit of ln(m/z): the slope below the first knot and the change of slope at each;
+    /// empty without the piecewise term.
+    /// </summary>
+    public IReadOnlyList<double> PiecewiseCoefficients => _design.Has(MassErrorTerms.PiecewiseMz)
+        ? Enumerable.Range(_design.PiecewiseColumn, 1 + _design.Knots.Count).Select(column => _coefficients[column]).ToArray()
+        : Array.Empty<double>();
 
     /// <summary>
     /// w: each fixed isolation window's offset from the rest of the model, by window index, in ppm; empty without the
@@ -139,6 +158,9 @@ public sealed class MassErrorModel
         if ((terms & MassErrorTerms.InverseSqrtMz) != 0) {
             names.Add("1/sqrt(m/z)");
         }
+        if ((terms & MassErrorTerms.PiecewiseMz) != 0) {
+            names.Add("piecewise m/z");
+        }
         if ((terms & MassErrorTerms.RetentionTime) != 0) {
             names.Add("RT");
         }
@@ -152,17 +174,22 @@ public sealed class MassErrorModel
 }
 
 /// <summary>
-/// The columns of a mass error model: the fixed terms (offset, 1/√m, RT), each centred on the points' median, then one
-/// column per fixed isolation window.
+/// The columns of a mass error model: the fixed terms (offset, 1/√m, the piecewise slope and its bends, RT), each
+/// centred on the points' median, then one column per fixed isolation window.
 /// </summary>
 internal sealed class MassErrorDesign
 {
     private readonly Dictionary<int, int> _windowColumns;
 
-    public MassErrorDesign(MassErrorTerms terms, double referenceMz, double referenceRetentionTime, double minimumMz, double maximumMz, double minimumRetentionTime, double maximumRetentionTime, IReadOnlyList<int> windows) {
+    public MassErrorDesign(MassErrorTerms terms, double referenceMz, double referenceRetentionTime, double minimumMz, double maximumMz, double minimumRetentionTime, double maximumRetentionTime, IReadOnlyList<int> windows, IReadOnlyList<double>? knots = null) {
         if (terms != MassErrorTerms.None && (terms & MassErrorTerms.Offset) == 0) {
             throw new ArgumentException("A mass error model holds an offset whenever it holds any term.", nameof(terms));
         }
+        Knots = knots ?? Array.Empty<double>();
+        if ((terms & MassErrorTerms.PiecewiseMz) != 0 && Knots.Count == 0) {
+            throw new ArgumentException("A piecewise term needs at least one knot.", nameof(knots));
+        }
+        Piecewise = (terms & MassErrorTerms.PiecewiseMz) != 0 ? new PiecewiseMzTerm(referenceMz, Knots) : null;
         Terms = terms;
         ReferenceMz = referenceMz;
         ReferenceRetentionTime = referenceRetentionTime;
@@ -175,6 +202,11 @@ internal sealed class MassErrorDesign
         var column = 0;
         OffsetColumn = Has(MassErrorTerms.Offset) ? column++ : -1;
         InverseSqrtMzColumn = Has(MassErrorTerms.InverseSqrtMz) ? column++ : -1;
+        PiecewiseColumn = -1;
+        if (Has(MassErrorTerms.PiecewiseMz)) {
+            PiecewiseColumn = column;
+            column += 1 + Knots.Count;
+        }
         RetentionTimeColumn = Has(MassErrorTerms.RetentionTime) ? column++ : -1;
         FixedCount = column;
         _windowColumns = Has(MassErrorTerms.Window)
@@ -194,8 +226,18 @@ internal sealed class MassErrorDesign
     public double MaximumRetentionTime { get; }
     public IReadOnlyList<int> Windows { get; }
 
+    /// <summary>The m/z at which the piecewise term bends, ascending.</summary>
+    public IReadOnlyList<double> Knots { get; }
+
+    /// <summary>The piecewise term's columns, or null without it.</summary>
+    public PiecewiseMzTerm? Piecewise { get; }
+
     public int OffsetColumn { get; }
     public int InverseSqrtMzColumn { get; }
+
+    /// <summary>The column of the piecewise slope; its bends follow, one per knot.</summary>
+    public int PiecewiseColumn { get; }
+
     public int RetentionTimeColumn { get; }
 
     /// <summary>Columns of the fixed terms, first in every row.</summary>
@@ -208,7 +250,7 @@ internal sealed class MassErrorDesign
 
     /// <summary>The same references and windows with other terms.</summary>
     public MassErrorDesign With(MassErrorTerms terms) {
-        return new MassErrorDesign(terms, ReferenceMz, ReferenceRetentionTime, MinimumMz, MaximumMz, MinimumRetentionTime, MaximumRetentionTime, Windows);
+        return new MassErrorDesign(terms, ReferenceMz, ReferenceRetentionTime, MinimumMz, MaximumMz, MinimumRetentionTime, MaximumRetentionTime, Windows, Knots);
     }
 
     /// <summary>
@@ -222,6 +264,9 @@ internal sealed class MassErrorDesign
         if (InverseSqrtMzColumn >= 0) {
             row[InverseSqrtMzColumn] = 1d / Math.Sqrt(Within(mz, MinimumMz, MaximumMz)) - 1d / Math.Sqrt(ReferenceMz);
         }
+        if (Piecewise is not null) {
+            Piecewise.Row(Within(mz, MinimumMz, MaximumMz), row, PiecewiseColumn);
+        }
         if (RetentionTimeColumn >= 0) {
             row[RetentionTimeColumn] = Within(retentionTime, MinimumRetentionTime, MaximumRetentionTime) - ReferenceRetentionTime;
         }
@@ -230,5 +275,63 @@ internal sealed class MassErrorDesign
 
     private static double Within(double value, double minimum, double maximum) {
         return value < minimum ? minimum : value > maximum ? maximum : value;
+    }
+}
+
+/// <summary>
+/// The piecewise term of a mass error model, linear in ln(m/z) and bending at fixed knots:
+/// <c>s·(ln m − ln m₀) + Σ hᵢ·(max(0, ln m − ln kᵢ) − max(0, ln m₀ − ln kᵢ))</c>. Each bend, like the slope, is 0 at
+/// the reference m/z, so the offset of a model that holds the term is still the error at the reference.
+/// </summary>
+/// <remarks>
+/// The logarithms of the reference and the knots are taken once. The design writes the term's columns for the fit, and
+/// a recorded model sums them as it corrects each peak; both go through <see cref="Slope"/> and <see cref="Bend"/>, so
+/// a fitted model and its record give the same error.
+/// </remarks>
+internal sealed class PiecewiseMzTerm
+{
+    private readonly double _logReferenceMz;
+    private readonly double[] _logKnots;
+
+    public PiecewiseMzTerm(double referenceMz, IReadOnlyList<double> knots) {
+        if (knots is null) {
+            throw new ArgumentNullException(nameof(knots));
+        }
+        _logReferenceMz = Math.Log(referenceMz);
+        _logKnots = new double[knots.Count];
+        for (var i = 0; i < _logKnots.Length; i++) {
+            _logKnots[i] = Math.Log(knots[i]);
+        }
+    }
+
+    /// <summary>The term's columns: the slope, then one bend per knot.</summary>
+    public int Count => 1 + _logKnots.Length;
+
+    /// <summary>Writes the term's columns at an m/z into <paramref name="row"/> from <paramref name="start"/>.</summary>
+    public void Row(double mz, double[] row, int start) {
+        var logMz = Math.Log(mz);
+        row[start] = Slope(logMz, _logReferenceMz);
+        for (var i = 0; i < _logKnots.Length; i++) {
+            row[start + 1 + i] = Bend(logMz, _logKnots[i], _logReferenceMz);
+        }
+    }
+
+    /// <summary>
+    /// The term's error at an m/z, in ppm, from <paramref name="coefficients"/> (s, then each hᵢ): the sum that
+    /// <see cref="Row"/>'s columns give, without a row.
+    /// </summary>
+    public double Predict(double mz, double[] coefficients) {
+        var logMz = Math.Log(mz);
+        var value = coefficients[0] * Slope(logMz, _logReferenceMz);
+        for (var i = 0; i < _logKnots.Length; i++) {
+            value += coefficients[1 + i] * Bend(logMz, _logKnots[i], _logReferenceMz);
+        }
+        return value;
+    }
+
+    private static double Slope(double logMz, double logReferenceMz) => logMz - logReferenceMz;
+
+    private static double Bend(double logMz, double logKnot, double logReferenceMz) {
+        return Math.Max(0d, logMz - logKnot) - Math.Max(0d, logReferenceMz - logKnot);
     }
 }

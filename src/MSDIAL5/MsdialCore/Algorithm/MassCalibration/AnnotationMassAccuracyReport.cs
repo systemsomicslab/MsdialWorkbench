@@ -9,7 +9,8 @@ namespace CompMs.MsdialCore.Algorithm.MassCalibration;
 /// <summary>
 /// Measures, and writes down, how far a file's MS1 and MS2 m/z lie from the theoretical m/z of what they were
 /// annotated as: the calibrants of each file, and their error overall and by m/z, retention time, intensity, library
-/// and, for the product ions, whether the ion is the unfragmented precursor.
+/// and, for the product ions, whether the ion is the unfragmented precursor; and, once per run, how near each acquired
+/// library's fragment m/z lie to their subformulas.
 /// </summary>
 /// <remarks>
 /// It reports and changes nothing: no m/z is corrected, and no annotation is kept.
@@ -23,11 +24,20 @@ public static class AnnotationMassAccuracyReport
     public const string Ms2Pairs = "MS2 product ion";
     public const string ModelsFileName = "annotation_mass_error_models.tsv";
 
+    /// <summary>The run's verdict on each acquired library (<see cref="WriteAcquiredLibraries"/>).</summary>
+    public const string AcquiredLibrariesFileName = "acquired_library_accuracy.tsv";
+
     private static readonly string[] CalibrantsHeader =
     {
         "Peak ID", "RT (min)", "MS level", "Observed m/z", "Reference m/z", "Reference m/z from", "Error (ppm)", "Observed intensity",
         "Precursor m/z", "Precursor ion", "Reference", "Library", "Library kind", "Score", "Scan index",
         "Isolation lower m/z", "Isolation upper m/z",
+    };
+
+    private static readonly string[] AcquiredLibrariesHeader =
+    {
+        "Library", "Library kind", "Library records", "Records sampled", "Records assigned", "Records accurate", "Fragments assigned",
+        "Median (ppm)", "Robust SD (ppm)", "Records with precursor peak", "Precursor peak median (ppm)", "Verdict", "Reason",
     };
 
     public static string CalibrantsFileName(string analysisFileName) => analysisFileName + CalibrantsFileSuffix;
@@ -54,6 +64,35 @@ public static class AnnotationMassAccuracyReport
                 calibrant.ScanIndex.ToString(CultureInfo.InvariantCulture),
                 Format(calibrant.IsolationLowerMz, "0.0000"),
                 Format(calibrant.IsolationUpperMz, "0.0000"),
+            }));
+        }
+    }
+
+    /// <summary>
+    /// The run's verdict on each acquired library (<see cref="AcquiredLibraryAccuracy"/>), one row each: its records and
+    /// the sample of them assessed, how near their fragment m/z lie to their subformulas (the robust SD for information
+    /// only) and their own precursor-ion peaks to their ions' m/z, and whether the library's records give product ions
+    /// ("Kept", "Refused" or "Not judged") and why; a library no file needed, or whose judging failed, is not judged, and
+    /// its reason says so.
+    /// </summary>
+    public static void WriteAcquiredLibraries(TextWriter writer, IEnumerable<AcquiredLibraryAccuracy> libraries) {
+        writer.WriteLine(string.Join("\t", AcquiredLibrariesHeader));
+        foreach (var library in libraries) {
+            writer.WriteLine(string.Join("\t", new[]
+            {
+                Cell(library.AnnotatorId),
+                library.DataBaseSource.ToString(),
+                library.LibraryRecordCount.ToString(CultureInfo.InvariantCulture),
+                library.SampledRecordCount.ToString(CultureInfo.InvariantCulture),
+                library.AssignedRecordCount.ToString(CultureInfo.InvariantCulture),
+                library.AccurateRecordCount.ToString(CultureInfo.InvariantCulture),
+                library.DeviationCount.ToString(CultureInfo.InvariantCulture),
+                Format(library.MedianPpm, "0.00"),
+                Format(library.RobustSdPpm, "0.00"),
+                library.PrecursorPeakRecordCount.ToString(CultureInfo.InvariantCulture),
+                Format(library.PrecursorPeakMedianPpm, "0.00"),
+                library.Verdict,
+                Cell(library.Reason),
             }));
         }
     }
@@ -88,7 +127,7 @@ public static class AnnotationMassAccuracyReport
 
     /// <summary>One line for the console: the overall error of the MS1 precursors and of the MS2 product ions.</summary>
     public static string Describe(IReadOnlyList<MassAccuracyRow> rows) {
-        return $"MS1 {Describe(rows, Ms1Pairs, "annotated precursors")}; MS2 {Describe(rows, Ms2Pairs, "product ions of libraries with computed fragment m/z")}.";
+        return $"MS1 {Describe(rows, Ms1Pairs, "annotated precursors")}; MS2 {Describe(rows, Ms2Pairs, "product ions with computed reference m/z")}.";
     }
 
     private static string Describe(IReadOnlyList<MassAccuracyRow> rows, string pairs, string what) {
@@ -123,7 +162,7 @@ public static class AnnotationMassAccuracyReport
 
     /// <summary>One line for the console: "MS1 …; MS2 …." from <see cref="MassCalibrationReport.Describe"/>.</summary>
     public static string DescribeModels(IReadOnlyList<(string Points, MassCalibrationDecision Decision)> models) {
-        return string.Join("; ", models.Select(model => $"{(model.Points == Ms1Pairs ? "MS1" : model.Points == Ms2Pairs ? "MS2" : model.Points)} {MassCalibrationReport.Describe(model.Decision)}")) + ".";
+        return string.Join("; ", models.Select(model => $"{(model.Points == Ms1Pairs ? "MS1" : model.Points == Ms2Pairs ? "MS2" : model.Points)} {MassRecalibrationOutcome.WithoutFullStop(MassCalibrationReport.Describe(model.Decision))}")) + ".";
     }
 
     // A library name or a compound name with a tab or a line break in it would shift every later column.

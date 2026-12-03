@@ -5,7 +5,7 @@ namespace CompMs.MsdialCore.Algorithm.MassCalibration;
 /// <summary>
 /// One observed m/z of an annotated feature and the theoretical m/z it should have read: the precursor in the MS1
 /// survey, or a product ion of the deconvoluted MS/MS spectrum against a fragment of a library whose fragment m/z are
-/// computed rather than measured.
+/// computed rather than measured, or against the subformula a fragment of an acquired library spectrum was assigned.
 /// </summary>
 public sealed class AnnotationCalibrant
 {
@@ -17,6 +17,12 @@ public sealed class AnnotationCalibrant
 
     /// <summary>The reference m/z is a fragment of a library whose fragment m/z are computed (LBM, in silico MSP).</summary>
     public const string FromLibraryFragment = "Library fragment m/z";
+
+    /// <summary>
+    /// The reference m/z is the subformula of the precursor ion that a fragment of an acquired library spectrum was
+    /// assigned (<see cref="FragmentFormulaAssigner"/>).
+    /// </summary>
+    public const string FromFragmentFormula = "Fragment subformula";
 
     public AnnotationCalibrant(
         int peakId,
@@ -64,7 +70,7 @@ public sealed class AnnotationCalibrant
 
     public double ReferenceMz { get; }
 
-    /// <summary><see cref="FromFormula"/>, <see cref="FromLibraryPrecursor"/> or <see cref="FromLibraryFragment"/>.</summary>
+    /// <summary><see cref="FromFormula"/>, <see cref="FromLibraryPrecursor"/>, <see cref="FromLibraryFragment"/> or <see cref="FromFragmentFormula"/>.</summary>
     public string ReferenceMzSource { get; }
 
     /// <summary>The feature's peak height for an MS1 pair; the product ion's intensity in the deconvoluted spectrum for an MS2 pair.</summary>

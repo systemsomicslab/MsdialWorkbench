@@ -301,6 +301,11 @@ public sealed class LcmsProcess
         }
         if (recalibrationProcess is not null) {
             Console.WriteLine($"Mass recalibration: {recalibrationProcess.Describe()}");
+            // Each acquired library is judged here, once for the run, before any file is read, so that the audit written
+            // after the run, which judges none, holds every library's verdict.
+            foreach (var library in recalibrationProcess.DescribeLibraries()) {
+                Console.WriteLine($"Mass recalibration: {library}");
+            }
         }
 
         Console.WriteLine("Start processing..");
@@ -610,9 +615,10 @@ public sealed class LcmsProcess
 
     /// <summary>
     /// The libraries the annotation mass accuracy preview searches: each MSP annotator, as the full run would build it,
-    /// and the LBM. The text libraries are left out: without a spectrum, a match could be chosen only by its m/z. The
-    /// annotators take the project's collision type, as CreateDataBaseStorage's do, so that an EAD run's calibrants are
-    /// matched with the EAD scores and lipid rules and not the CID ones.
+    /// and the LBM, each with its database's records, from which an acquired library is judged as in the full run. The
+    /// text libraries are left out: without a spectrum, a match could be chosen only by its m/z. The annotators take the
+    /// project's collision type, as CreateDataBaseStorage's do, so that an EAD run's calibrants are matched with the EAD
+    /// scores and lipid rules and not the CID ones.
     /// </summary>
     internal static List<CalibrationLibrary> CalibrationLibraries(MsdialLcmsParameter param, IEnumerable<MspDataBaseAnnotatorSetting> mspDBs, MoleculeDataBase? lbmDB, int lbmAnnotatorPriority) {
         var libraries = new List<CalibrationLibrary>();
@@ -620,12 +626,12 @@ public sealed class LcmsProcess
             foreach (var setting in mspDB.AnnotatorSettings) {
                 var targetOmics = setting.TargetOmics ?? param.TargetOmics;
                 var annotator = new LcmsMspAnnotator(mspDB.DataBase, setting.SearchParameter, targetOmics, param.CollistionType, setting.AnnotatorId, setting.Priority, setting.AllowsSuggestions);
-                libraries.Add(new CalibrationLibrary(annotator, setting.SearchParameter, targetOmics, mspDB.DataBase.DataBaseSource));
+                libraries.Add(new CalibrationLibrary(annotator, setting.SearchParameter, targetOmics, mspDB.DataBase.DataBaseSource, mspDB.DataBase.Database));
             }
         }
         if (lbmDB is { Database.Count: > 0 }) {
             var annotator = new LcmsMspAnnotator(lbmDB, param.LbmSearchParam, TargetOmics.Lipidomics, param.CollistionType, CommonProcess.LbmAnnotatorId(param.LbmFilePath), lbmAnnotatorPriority);
-            libraries.Add(new CalibrationLibrary(annotator, param.LbmSearchParam, TargetOmics.Lipidomics, DataBaseSource.Lbm));
+            libraries.Add(new CalibrationLibrary(annotator, param.LbmSearchParam, TargetOmics.Lipidomics, DataBaseSource.Lbm, lbmDB.Database));
         }
         return libraries;
     }
@@ -638,9 +644,10 @@ public sealed class LcmsProcess
     /// <remarks>
     /// The peaks are picked and deconvoluted as the full run does it (PeakPickProcess, SpectrumDeconvolutionProcess),
     /// so the spectra are those the full run would annotate; for AIF, those of the lowest collision energy. Nothing is
-    /// corrected, aligned or kept, and nothing is saved beside the raw data: the calibrants of each file and the summary
-    /// go to <see cref="AnnotationMassAccuracyReport.FolderName"/> in the output folder, whose files of an earlier
-    /// preview are removed first.
+    /// corrected, aligned or kept, and nothing is saved beside the raw data: the calibrants of each file, the summary and
+    /// the verdict on each acquired library, which is reached once before any file is read, go to
+    /// <see cref="AnnotationMassAccuracyReport.FolderName"/> in the output folder, whose files of an earlier preview are
+    /// removed first.
     /// </remarks>
     private static int PreviewAnnotationMassAccuracy(IMsdialDataStorage<MsdialLcmsParameter> storage, IReadOnlyList<CalibrationLibrary> libraries, string outputFolder, double searchPpm) {
         var files = storage.AnalysisFiles;
@@ -651,6 +658,7 @@ public sealed class LcmsProcess
             var earlier = Directory.GetFiles(folder, "*" + AnnotationMassAccuracyReport.CalibrantsFileSuffix)
                 .Concat(Directory.GetFiles(folder, AnnotationMassAccuracyReport.SummaryFileName))
                 .Concat(Directory.GetFiles(folder, AnnotationMassAccuracyReport.ModelsFileName))
+                .Concat(Directory.GetFiles(folder, AnnotationMassAccuracyReport.AcquiredLibrariesFileName))
                 .ToList();
             foreach (var path in earlier) {
                 File.Delete(path);
@@ -668,6 +676,11 @@ public sealed class LcmsProcess
         var picker = new PeakPickProcess(storage);
         var deconvoluter = new SpectrumDeconvolutionProcess(storage);
         var collector = new AnnotationCalibrantCollector(libraries, searchPpm);
+        // Each acquired library is judged here, once for the run, before any file is read.
+        var acquiredLibraries = collector.JudgeAcquiredLibraries();
+        foreach (var library in acquiredLibraries) {
+            Console.WriteLine($"Annotation mass accuracy preview: acquired library {library.Describe()}");
+        }
         var rows = new ConcurrentDictionary<int, List<MassAccuracyRow>>();
         var models = new ConcurrentDictionary<int, List<(string Points, MassCalibrationDecision Decision)>>();
         var completed = 0;
@@ -710,7 +723,11 @@ public sealed class LcmsProcess
                 }
             }
         }
-        Console.WriteLine($"Annotation mass accuracy preview: {summaryPath} and {modelsPath}. No m/z was corrected and no annotation was kept; the offsets are the observed m/z's error against the theoretical m/z of what each feature matched, positive when the observed m/z is higher, and a model marked Apply is one a recalibration would apply.");
+        var librariesPath = Path.Combine(folder, AnnotationMassAccuracyReport.AcquiredLibrariesFileName);
+        using (var writer = new StreamWriter(librariesPath)) {
+            AnnotationMassAccuracyReport.WriteAcquiredLibraries(writer, acquiredLibraries);
+        }
+        Console.WriteLine($"Annotation mass accuracy preview: {summaryPath}, {modelsPath} and {librariesPath}. No m/z was corrected and no annotation was kept; the offsets are the observed m/z's error against the m/z of what each feature matched (computed from its formula and adduct, or the library's own precursor m/z for a record without them), positive when the observed m/z is higher, and a model marked Apply is one a recalibration would apply.");
         return 0;
     }
 

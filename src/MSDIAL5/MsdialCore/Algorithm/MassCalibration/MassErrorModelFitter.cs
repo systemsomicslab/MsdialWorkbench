@@ -30,7 +30,9 @@ internal sealed class MassErrorFit
 /// <remarks>
 /// The window offsets are drawn toward the overall offset by a normal prior of <see cref="WindowPriorSdPpm"/>, so a
 /// window with few points keeps close to the rest. The standard errors are those of an M-estimator:
-/// (Σψ²/(n − p)) / (Σψ′/n)² × (XᵀΣ⁻¹X + prior)⁻¹ over the points within the band.
+/// (Σψ²/(n − p)) / (Σψ′/n)² × (XᵀΣ⁻¹X + prior)⁻¹ over the points within the band. The centre a model leaves of a set of
+/// points (<see cref="Location"/>) and the loss by which a model is judged against the m/z as read
+/// (<see cref="BiweightLoss"/>) are measured on the same footing: the same σ per point and the same biweight.
 /// </remarks>
 internal static class MassErrorModelFitter
 {
@@ -165,10 +167,101 @@ internal static class MassErrorModelFitter
         return points.Select(point => Math.Max(MinimumSdPpm, byClass[IntensityClass(point.Intensity)])).ToArray();
     }
 
-    /// <summary>The held-out loss of one point: its squared residual in units of its σ, capped at the biweight's cut-off.</summary>
+    /// <summary>
+    /// The held-out loss by which a model is chosen among the models tried: the squared residual of one point in units
+    /// of its σ, capped at the biweight's cut-off.
+    /// </summary>
     public static double Loss(double residualPpm, double sigma) {
         var u = residualPpm / sigma;
         return Math.Min(u * u, TuningConstant * TuningConstant);
+    }
+
+    /// <summary>
+    /// The held-out loss by which a model is judged against the m/z as read: the fit's own objective, Tukey's biweight
+    /// ρ of one point's residual in units of its σ, (c²/3)(1 − (1 − (u/c)²)³) within the cut-off c and c²/3 beyond it,
+    /// which is u² near zero.
+    /// </summary>
+    /// <remarks>
+    /// Over points whose σ is wide, the capped square takes in a shoulder of points tens of ppm off the peak almost as
+    /// fully as the peak, so that its optimum may lie between the two; the biweight weighs a point less the farther it
+    /// lies, as the fit does, and keeps its optimum on the peak.
+    /// </remarks>
+    public static double BiweightLoss(double residualPpm, double sigma) {
+        var v = residualPpm / sigma / TuningConstant;
+        var saturated = TuningConstant * TuningConstant / 3d;
+        if (!(Math.Abs(v) < 1d)) {
+            return saturated;
+        }
+        var w = 1d - v * v;
+        return saturated * (1d - w * w * w);
+    }
+
+    /// <summary>
+    /// The centre of <paramref name="values"/> as the fit takes an offset: the biweight M-estimate of location with
+    /// each value in units of its σ, started from the median weighted by 1/σ²; and its standard error, as
+    /// <see cref="Fit"/> gives one. NaN for no values; the standard error is NaN when it cannot be estimated.
+    /// </summary>
+    public static double Location(IReadOnlyList<double> values, IReadOnlyList<double> sigmas, out double standardError) {
+        standardError = double.NaN;
+        if (values.Count == 0) {
+            return double.NaN;
+        }
+        var location = WeightedMedian(values, sigmas);
+        for (var iteration = 0; iteration < MaximumIterations; iteration++) {
+            var sum = 0d;
+            var weights = 0d;
+            for (var i = 0; i < values.Count; i++) {
+                var weight = Biweight((values[i] - location) / sigmas[i]) / (sigmas[i] * sigmas[i]);
+                sum += weight * values[i];
+                weights += weight;
+            }
+            if (!(weights > 0d)) {
+                break;
+            }
+            var next = sum / weights;
+            var change = Math.Abs(next - location);
+            location = next;
+            if (change < ConvergencePpm) {
+                break;
+            }
+        }
+
+        var sumPsiSquared = 0d;
+        var sumPsiDerivative = 0d;
+        var information = 0d;
+        var count = 0;
+        for (var i = 0; i < values.Count; i++) {
+            var u = (values[i] - location) / sigmas[i];
+            if (Math.Abs(u) >= TuningConstant) {
+                continue;
+            }
+            count++;
+            var v = u / TuningConstant;
+            var psi = u * (1d - v * v) * (1d - v * v);
+            sumPsiSquared += psi * psi;
+            sumPsiDerivative += (1d - v * v) * (1d - 5d * v * v);
+            information += 1d / (sigmas[i] * sigmas[i]);
+        }
+        if (count > 1 && sumPsiDerivative > 0d) {
+            var meanPsiDerivative = sumPsiDerivative / count;
+            standardError = Math.Sqrt(sumPsiSquared / (count - 1) / (meanPsiDerivative * meanPsiDerivative) / information);
+        }
+        return location;
+    }
+
+    // The median of the values with each weighing 1/σ²: the smallest value at which the weights at or below it reach
+    // half of all.
+    private static double WeightedMedian(IReadOnlyList<double> values, IReadOnlyList<double> sigmas) {
+        var order = Enumerable.Range(0, values.Count).OrderBy(i => values[i]).ToArray();
+        var total = order.Sum(i => 1d / (sigmas[i] * sigmas[i]));
+        var cumulative = 0d;
+        foreach (var i in order) {
+            cumulative += 1d / (sigmas[i] * sigmas[i]);
+            if (cumulative >= 0.5d * total) {
+                return values[i];
+            }
+        }
+        return values[order[order.Length - 1]];
     }
 
     private static int IntensityClass(double intensity) {

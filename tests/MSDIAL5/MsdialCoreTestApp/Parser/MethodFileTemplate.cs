@@ -518,13 +518,23 @@ public static class MethodFileTemplate
     private static void MassRecalibration(Writer w, MassRecalibrationParameter c) {
         w.Section("Mass recalibration");
         w.Comment("Recalibrates each file's MS1 and MS2 m/z before its peaks are picked for good. The features are first annotated against");
-        w.Comment("the MSP and LBM libraries above with wide m/z windows; an MS1 or MS2 error model that reaches the minimum correction and");
-        w.Comment($"{MassCalibrationDecision.SignificanceFactor.ToString("0", CultureInfo.InvariantCulture)} standard errors is taken out of the file's spectra. Needs an MSP or LBM library. The models are written to");
-        w.Comment("mass_recalibration/ in the output folder.");
+        w.Comment("the MSP and LBM libraries above with wide m/z windows. MS1 errors are those of the matched precursors against their formula");
+        w.Comment("and adduct, or the record's own precursor m/z when it has no usable formula or adduct; MS2 errors those of their product");
+        w.Comment("ions, against the computed fragment m/z of an LBM lipid or an in silico MSP or, for an MSP of acquired spectra or the");
+        w.Comment("acquired records of an LBM, against the one subformula of the record's formula and singly charged adduct within 10 ppm of");
+        w.Comment("each library fragment (records or libraries whose fragment m/z disagree with their subformulas are not used). An MS1 or");
+        w.Comment("MS2 error model (offset, 1/sqrt(m/z), a curve bent at up to four m/z, retention time, isolation window) is chosen by");
+        w.Comment("cross-validation and taken out of the file's spectra when it improves the held-out points, its error reaches the minimum");
+        w.Comment($"correction and {MassCalibrationDecision.SignificanceFactor.ToString("0", CultureInfo.InvariantCulture)} standard errors, and it does not widen the scatter of the errors as read and leaves their bulk");
+        w.Comment("centred on zero and their median within its noise of zero or no farther from it than as read. A model that does not");
+        w.Comment("improve the held-out points, or is refused for what it leaves of the errors (too few points above the background, a wider");
+        w.Comment("scatter, a bulk or median off zero), gives way to the best model with fewer of its terms that passes, if any; one below");
+        w.Comment("the minimum correction or not significant is not replaced. Needs an MSP or LBM library. The models and the reasons are");
+        w.Comment("written to mass_recalibration/ in the output folder.");
         w.Choice(MassRecalibrationParameter.IsEnabledKey, B(c.IsEnabled), "True", "False");
         w.Comment("Half width of the first annotation's m/z windows, in ppm; it must hold the largest error expected.");
         w.Value(MassRecalibrationParameter.SearchPpmKey, D(c.SearchPpm));
-        w.Comment("A modelled error smaller than this, in ppm, is not corrected; 0 corrects every significant one.");
+        w.Comment("A modelled error smaller than this, in ppm, is not corrected; 0 removes this limit, and the other conditions still apply.");
         w.Value(MassRecalibrationParameter.MinimumCorrectionPpmKey, D(c.MinimumCorrectionPpm));
     }
 
