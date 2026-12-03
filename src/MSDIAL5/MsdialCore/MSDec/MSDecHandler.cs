@@ -1179,13 +1179,29 @@ namespace CompMs.MsdialCore.MSDec {
                     else modelVector.OneRightIntensityArray.Add((float)modelChromatograms[modelID + 1].Peaks[i - modelChromatograms[modelID + 1].ChromScanOfPeakLeft].Intensity);
                 }
             }
-            modelVector.Ms1DecPattern = getMsDecPattern(isOneLeftModel, isTwoLeftModel, isOneRightModel, isTwoRightModel);
+            modelVector.Ms1DecPattern = GetGcmsMsDecPattern(isOneLeftModel, isTwoLeftModel, isOneRightModel, isTwoRightModel);
             modelVector.TargetScanLeftInModelChromVector = modelChromatograms[modelID].ChromScanOfPeakLeft - modelChromLeft;
             modelVector.TargetScanTopInModelChromVector = modelVector.TargetScanLeftInModelChromVector + modelChromatograms[modelID].ChromScanOfPeakTop - modelChromatograms[modelID].ChromScanOfPeakLeft;
             modelVector.TargetScanRightInModelChromVector = modelVector.TargetScanLeftInModelChromVector + modelChromatograms[modelID].ChromScanOfPeakRight - modelChromatograms[modelID].ChromScanOfPeakLeft;
             modelVector.EstimatedNoise = estimatedNoise;
 
             return modelVector;
+        }
+
+        /// <summary>
+        /// GC-MS MS1Dec: the least-squares pattern for the target model and its neighbours, given which of the models
+        /// i-1, i-2, i+1 and i+2 (in peak-top order) overlap the target's range.
+        /// </summary>
+        /// <remarks>
+        /// When the second model on a side overlaps the target, the model chromatogram vector widens its window to that
+        /// model and fills the first model on that side as well, because it lies between the two, whether or not it
+        /// overlaps the target itself. The first model on a side is therefore fitted whenever either model on that side
+        /// overlaps, so every one of the 16 flag combinations maps to a pattern that fits all the models in the window.
+        /// Mapping the raw flags would send a second model that overlaps without the first (or the mirror case on the
+        /// right) to the single-model pattern C, which attributes that model's signal in the window to the target.
+        /// </remarks>
+        internal static MsDecPattern GetGcmsMsDecPattern(bool isOneLeftModel, bool isTwoLeftModel, bool isOneRightModel, bool isTwoRightModel) {
+            return getMsDecPattern(isOneLeftModel || isTwoLeftModel, isTwoLeftModel, isOneRightModel || isTwoRightModel, isTwoRightModel);
         }
 
         private static ModelChromVector getModelChromatogramVector(int modelID, List<ModelChromatogram_temp> modelChromatograms, MsDecBin[] msdecBins) {
