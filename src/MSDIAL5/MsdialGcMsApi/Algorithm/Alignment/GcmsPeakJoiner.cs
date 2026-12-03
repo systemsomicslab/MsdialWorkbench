@@ -89,7 +89,8 @@ public abstract class GcmsPeakJoiner : IPeakJoiner
     private double MasterRetention(SpectrumFeature master) => _indextype == AlignmentIndexType.RI ? GetRetentionIndex(master) : GetRetentionTime(master);
 
     // Every master of one spot more than the tolerance from every master of the other. A joined spot holds the masters
-    // of all the spots it took, so a pair the joiner kept apart on spectrum stays apart after either joins a third.
+    // of all the spots it took, so a pair the joiner kept apart within the tolerance stays apart after either joins a
+    // third.
     private bool AreMastersApartByRetention(List<SpectrumFeature> xs, List<SpectrumFeature> ys) {
         return xs.All(x => ys.All(y => Math.Abs(MasterRetention(x) - MasterRetention(y)) > RetentionTolerance));
     }
@@ -144,7 +145,9 @@ public abstract class GcmsPeakJoiner : IPeakJoiner
     /// </para>
     /// <para>
     /// Two masters within the tolerance of each other are two masters because the joiner found their
-    /// spectra different. Their spots are left apart even when their representative spectra match:
+    /// spectra different, or because both are peaks of one file, which are two components: a master
+    /// covers at most one peak of a file (<see cref="MatchToMasters"/>). Their spots are left apart even
+    /// when their representative spectra match:
     /// on the Kovats demo (RI) such a pair, masters 3 RI units apart, was joined; the quant mass
     /// chosen over the joined peaks was that of an unannotated spot 1 RI unit away, and the alignment
     /// refiner removed the joined spot as that spot's duplicate, with all seven of its detected peaks.
@@ -325,17 +328,29 @@ public abstract class GcmsPeakJoiner : IPeakJoiner
     /// comparison also sets when the fixed dot-product cutoffs of <see cref="_msMatchParam"/> pass,
     /// is not read: those cutoffs are not settings, and a pair that passes them has an integrated
     /// similarity of at least 0.608, so with them any tolerance above that was not binding. The total
-    /// score only chooses the best master (<see cref="GetSimilality"/>). Two spectra of one compound
-    /// in two files of a GC-MS run commonly score 0.6-0.75 on the integrated similarity, because
-    /// every small peak present in one spectrum lowers the matched-peaks term, so a tolerance of 0.7
-    /// or more splits most compounds; the GC-MS default is 0.5.
+    /// score only ranks similar pairs: it chooses the master a peak joins (<see cref="GetSimilality"/>)
+    /// and the order in which a file's peaks take the masters of the master list
+    /// (<see cref="MatchToMasters"/>). Two spectra of one compound in two files of a GC-MS run
+    /// commonly score 0.6-0.75 on the integrated similarity, because every small peak present in one
+    /// spectrum lowers the matched-peaks term, so a tolerance of 0.7 or more splits most compounds;
+    /// the GC-MS default is 0.5.
     /// </remarks>
     protected bool IsSimilarTo(SpectrumFeature x, SpectrumFeature y) {
+        return IsSimilarTo(x, y, out _);
+    }
+
+    // IsSimilarTo, and for a similar pair the total score GetSimilality gives, from one comparison of the spectra.
+    private bool IsSimilarTo(SpectrumFeature x, SpectrumFeature y, out double score) {
+        score = double.NaN;
         if (!IsRetentionMatch(x, y)) {
             return false;
         }
         var result = CompareSpectra(x, y);
-        return MsScanMatching.GetIntegratedSpectraSimilarity(result) > _alignmentParameter.SpectrumSimilarityAlignmentTolerance;
+        var isSimilar = MsScanMatching.GetIntegratedSpectraSimilarity(result) > _alignmentParameter.SpectrumSimilarityAlignmentTolerance;
+        if (isSimilar) {
+            score = result.TotalScore;
+        }
+        return isSimilar;
     }
 
     // The retention test of CompareSpectra (IsRtMatch or IsRiMatch, set by MsScanMatching.GetGaussianSimilarity), made
@@ -420,6 +435,67 @@ public abstract class GcmsPeakJoiner : IPeakJoiner
         return feature.AnnotatedMSDecResult.MSDecResult.ModelPeakHeight;
     }
 
+    /// <summary>
+    /// Matches the features of one file to the masters, one to one: each master covers at most one
+    /// feature of the file, and each feature is covered by at most one master.
+    /// </summary>
+    /// <param name="targets">The features of the file.</param>
+    /// <param name="master">The masters that existed before the file, by bucket.</param>
+    /// <param name="bucketOf">The bucket of a feature.</param>
+    /// <param name="bucketWidth">How many buckets on either side of a feature's own hold its candidate masters.</param>
+    /// <returns>The master that covers each feature, by the feature's index; null for a feature no master covers.</returns>
+    /// <remarks>
+    /// <para>
+    /// Every pair of a feature and a master in its buckets that <see cref="IsSimilarTo"/> passes is
+    /// scored once, by the total score (<see cref="GetSimilality"/>). The pairs are taken best first,
+    /// ties in master order (bucket, then place in the bucket) and then in the order of the file, and a
+    /// pair is kept when neither its feature nor its master is taken yet. Which feature takes a master
+    /// therefore depends on the scores, not on where the feature stands in the file, unless two
+    /// features score exactly alike; and it is the same on every run.
+    /// </para>
+    /// <para>
+    /// Two features of one file are two components. When each feature was covered by the first similar
+    /// master in its buckets, one master could cover several features of a file, and a compound the
+    /// reference file lacks got no master whenever its features resembled those of a compound that has
+    /// one: in a file holding both, the master's own compound took the master's spot and the other
+    /// compound's feature was in no spot; in a file holding only the other, its feature joined the
+    /// master's spot as a minority.
+    /// </para>
+    /// </remarks>
+    protected SpectrumFeature?[] MatchToMasters(IReadOnlyList<SpectrumFeature> targets, IDictionary<int, List<SpectrumFeature>> master, Func<SpectrumFeature, int> bucketOf, int bucketWidth) {
+        var pairs = new List<(double Score, int Bucket, int Index, int Target)>();
+        for (var t = 0; t < targets.Count; t++) {
+            var target = targets[t];
+            var bucket = bucketOf(target);
+            for (var b = bucket - bucketWidth; b <= bucket + bucketWidth; b++) {
+                if (!master.TryGetValue(b, out var candidates)) {
+                    continue;
+                }
+                for (var i = 0; i < candidates.Count; i++) {
+                    if (IsSimilarTo(candidates[i], target, out var score)) {
+                        pairs.Add((score, b, i, t));
+                    }
+                }
+            }
+        }
+        pairs.Sort((x, y) => {
+            var order = y.Score.CompareTo(x.Score);
+            if (order == 0) order = x.Bucket.CompareTo(y.Bucket);
+            if (order == 0) order = x.Index.CompareTo(y.Index);
+            if (order == 0) order = x.Target.CompareTo(y.Target);
+            return order;
+        });
+
+        var covering = new SpectrumFeature?[targets.Count];
+        var taken = new HashSet<(int Bucket, int Index)>();
+        foreach (var pair in pairs) {
+            if (covering[pair.Target] is null && taken.Add((pair.Bucket, pair.Index))) {
+                covering[pair.Target] = master[pair.Bucket][pair.Index];
+            }
+        }
+        return covering;
+    }
+
     protected List<AlignmentSpotProperty> GetSpots(IReadOnlyCollection<SpectrumFeature> masters, IEnumerable<AnalysisFileBean> analysisFiles, ChromXType mainType) {
         var masterId = 0;
         return InitSpots(masters, analysisFiles, mainType, ref masterId);
@@ -494,7 +570,7 @@ internal sealed class GcmsRTPeakJoiner : GcmsPeakJoiner
             spectrumFeatures = spectrumFeatures.Where(s => s.AnnotatedMSDecResult.IsReferenceMatched(_evaluator));
         }
         var master = spectrumFeatures
-            .GroupBy(prop => (int)Math.Ceiling(GetRetentionTime(prop) / _rtBucket))
+            .GroupBy(BucketOf)
             .ToDictionary(group => group.Key, group => group.ToList());
 
         var reporter = ReportProgress.FromLength(_progress, 0d, 20d);
@@ -514,53 +590,50 @@ internal sealed class GcmsRTPeakJoiner : GcmsPeakJoiner
     }
 
     private void MergeSpectrumFeatures(IDictionary<int, List<SpectrumFeature>> master, IEnumerable<SpectrumFeature> targets) {
-        // A file's peaks are compared only with the masters that existed before the file; the peaks that become new
-        // masters are added after the whole file has been read. Adding each one at once made a similar later peak of the
-        // same file look already covered, so that peak became no master and joined no spot (MS-DIAL 4 collected the new
-        // masters in addedMs1DecResults and appended them after the file).
+        // A file's peaks are matched one to one to the masters that existed before the file (MatchToMasters). A peak no
+        // master covers becomes a new master if it is above the height floor; the new masters are added after the whole
+        // file has been read, so that a similar later peak of the same file is not taken as covered by one (MS-DIAL 4
+        // collected them in addedMs1DecResults and appended them after the file).
+        // An annotated peak replaces the unannotated master it is matched to, and only that one. The replacement, too,
+        // is made after the file: made at once, as in MS-DIAL 4, the replacing peak became a master that the file's later
+        // peaks were compared with, and the replaced master was gone for them.
         var heightFloor = GetMasterHeightFloor(master);
+        var features = targets.ToList();
+        var covering = MatchToMasters(features, master, BucketOf, _rtWidth);
+        var replaced = new List<(SpectrumFeature Master, SpectrumFeature Target)>();
         var added = new List<SpectrumFeature>();
-        foreach (var target in targets) {
-            SetToMaster(master, target, added, heightFloor);
+        for (var i = 0; i < features.Count; i++) {
+            var target = features[i];
+            var covered = covering[i];
+            if (covered is null) {
+                if (IsAboveMasterHeightFloor(target, heightFloor)) {
+                    added.Add(target);
+                }
+            }
+            else if (!covered.AnnotatedMSDecResult.IsReferenceMatched(_evaluator) && target.AnnotatedMSDecResult.IsReferenceMatched(_evaluator)) {
+                replaced.Add((covered, target));
+            }
+        }
+        foreach (var (covered, target) in replaced) {
+            var bucket = master[BucketOf(covered)];
+            bucket.RemoveAt(bucket.FindIndex(m => ReferenceEquals(m, covered)));
+            AddToMaster(master, target);
         }
         foreach (var target in added) {
             AddToMaster(master, target);
         }
     }
 
+    private int BucketOf(SpectrumFeature feature) {
+        return (int)Math.Ceiling(GetRetentionTime(feature) / _rtBucket);
+    }
+
     private void AddToMaster(IDictionary<int, List<SpectrumFeature>> master, SpectrumFeature target) {
-        var rtTarget = (int)Math.Ceiling(GetRetentionTime(target) / _rtBucket);
+        var rtTarget = BucketOf(target);
         if (!master.ContainsKey(rtTarget)) {
             master[rtTarget] = [];
         }
         master[rtTarget].Add(target);
-    }
-
-    private bool SetToMaster(IDictionary<int, List<SpectrumFeature>> master, SpectrumFeature target, List<SpectrumFeature> added, double heightFloor) {
-        var rtTarget = (int)Math.Ceiling(GetRetentionTime(target) / _rtBucket);
-        for(int rtIdc = rtTarget - _rtWidth; rtIdc <= rtTarget + _rtWidth; rtIdc++) { // in many case, rtIdc is from rtTarget - 1 to rtTarget + 1
-            if (master.ContainsKey(rtIdc)) {
-                for (int i = 0; i < master[rtIdc].Count; i++) {
-                    var candidate = master[rtIdc][i];
-                    if (IsSimilarTo(candidate, target)) {
-                        if (!candidate.AnnotatedMSDecResult.IsReferenceMatched(_evaluator) && target.AnnotatedMSDecResult.IsReferenceMatched(_evaluator)) {
-                            master[rtIdc].RemoveAt(i);
-                            if (!master.ContainsKey(rtTarget)) {
-                                master[rtTarget] = [];
-                            }
-                            master[rtTarget].Add(target);
-                            return true;
-                        }
-                        return false;
-                    }
-                }
-            }
-        }
-        if (!IsAboveMasterHeightFloor(target, heightFloor)) {
-            return false;
-        }
-        added.Add(target);
-        return true;
     }
 
     protected override List<AlignmentSpotProperty> JoinAll(List<SpectrumFeature> master, IReadOnlyList<AnalysisFileBean> analysisFiles) {
@@ -642,7 +715,7 @@ internal sealed class GcmsRIPeakJoiner : GcmsPeakJoiner
             spectrumFeatures = spectrumFeatures.Where(s => s.AnnotatedMSDecResult.IsReferenceMatched(_evaluator));
         }
         var master = spectrumFeatures
-            .GroupBy(spectrum => (int)Math.Ceiling(GetRetentionIndex(spectrum) / _riBucket))
+            .GroupBy(BucketOf)
             .ToDictionary(group => group.Key, group => group.ToList());
 
         var counter = 0;
@@ -664,44 +737,29 @@ internal sealed class GcmsRIPeakJoiner : GcmsPeakJoiner
     }
 
     private void MergeChromatogramPeaks(IDictionary<int, List<SpectrumFeature>> master, IEnumerable<SpectrumFeature> targets) {
-        // A file's peaks are compared only with the masters that existed before the file; the peaks that become new
-        // masters are added after the whole file has been read. Adding each one at once made a similar later peak of the
-        // same file look already covered, so that peak became no master and joined no spot (MS-DIAL 4 collected the new
-        // masters in addedMs1DecResults and appended them after the file).
+        // A file's peaks are matched one to one to the masters that existed before the file (MatchToMasters). A peak no
+        // master covers becomes a new master if it is above the height floor; the new masters are added after the whole
+        // file has been read, so that a similar later peak of the same file is not taken as covered by one (MS-DIAL 4
+        // collected them in addedMs1DecResults and appended them after the file).
         var heightFloor = GetMasterHeightFloor(master);
-        var added = new List<SpectrumFeature>();
-        foreach (var target in targets) {
-            SetToMaster(master, target, added, heightFloor);
-        }
+        var features = targets.ToList();
+        var covering = MatchToMasters(features, master, BucketOf, _riWidth);
+        var added = features.Where((target, i) => covering[i] is null && IsAboveMasterHeightFloor(target, heightFloor)).ToList();
         foreach (var target in added) {
             AddToMaster(master, target);
         }
     }
 
+    private int BucketOf(SpectrumFeature feature) {
+        return (int)Math.Ceiling(GetRetentionIndex(feature) / _riBucket);
+    }
+
     private void AddToMaster(IDictionary<int, List<SpectrumFeature>> master, SpectrumFeature target) {
-        var riTarget = (int)Math.Ceiling(GetRetentionIndex(target) / _riBucket);
+        var riTarget = BucketOf(target);
         if (!master.ContainsKey(riTarget)) {
             master[riTarget] = [];
         }
         master[riTarget].Add(target);
-    }
-
-    private bool SetToMaster(IDictionary<int, List<SpectrumFeature>> master, SpectrumFeature target, List<SpectrumFeature> added, double heightFloor) {
-        var riTarget = (int)Math.Ceiling(GetRetentionIndex(target) / _riBucket);
-        for(int riIdc = riTarget - _riWidth; riIdc <= riTarget + _riWidth; riIdc++) { // in many case, riIdc is from riTarget - 1 to riTarget + 1
-            if (master.ContainsKey(riIdc)) {
-                foreach (var candidate in master[riIdc]) {
-                    if (IsSimilarTo(candidate, target)) {
-                        return false;
-                    }
-                }
-            }
-        }
-        if (!IsAboveMasterHeightFloor(target, heightFloor)) {
-            return false;
-        }
-        added.Add(target);
-        return true;
     }
 
     protected override List<AlignmentSpotProperty> JoinAll(List<SpectrumFeature> master, IReadOnlyList<AnalysisFileBean> analysisFiles) {
