@@ -2,6 +2,7 @@ using CompMs.App.Msdial.Model.Core;
 using CompMs.App.Msdial.Model.DataObj;
 using CompMs.App.Msdial.Model.Service;
 using CompMs.Common.Enum;
+using CompMs.Common.DataObj.Property;
 using CompMs.CommonMVVM;
 using CompMs.MsdialCore.DataObj;
 using CompMs.MsdialCore.Parameter;
@@ -11,6 +12,7 @@ using Reactive.Bindings.Notifiers;
 using System;
 using System.IO;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -132,12 +134,21 @@ namespace CompMs.App.Msdial.Model.Setting
             try {
                 if (BinaryAnalysisParameterFile.HasExtension(file)) {
                     using var stream = File.OpenRead(file);
-                    var parameter = BinaryAnalysisParameterFile.RequireMode(Storage.LoadParameter(stream), Storage.Parameter.MachineCategory);
+                    ParameterBase parameter;
+                    Dictionary<string, bool> adductSelections;
+                    using (AdductIon.CaptureSelections(out adductSelections)) {
+                        parameter = BinaryAnalysisParameterFile.RequireMode(Storage.LoadParameter(stream), Storage.Parameter.MachineCategory);
+                    }
                     DataCollectionSettingModel?.LoadParameter(parameter);
                     PeakDetectionSettingModel?.LoadParameter(parameter.PeakPickBaseParam);
                     DeconvolutionSettingModel?.LoadParameter(parameter.ChromDecBaseParam);
                     IdentifySettingModel?.LoadParameter(parameter);
-                    AdductIonSettingModel?.LoadParameter(parameter);
+                    if (AdductIonSettingModel is { IsReadOnly: false } adducts) {
+                        var included = parameter.SearchedAdductIons
+                            .Where(ion => adductSelections.TryGetValue(ion.AdductIonName, out var selected) && selected)
+                            .Select(ion => ion.AdductIonName).ToArray();
+                        adducts.LoadSearchedAdducts(parameter.SearchedAdductIons, included);
+                    }
                     AlignmentParameterSettingModel?.LoadParameter(parameter);
                     MassRecalibrationSettingModel?.LoadParameter(parameter);
                     var binarySkipped = new List<string>();

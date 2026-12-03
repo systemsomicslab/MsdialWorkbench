@@ -250,7 +250,7 @@ internal static class MethodFileImport
                 }
                 continue;
             }
-            if (value.Length == 0) {
+            if (value.Length == 0 && key != MethodParameterKeys.SearchedAdductIons) {
                 skipped.Add($"{name} (line {lineNumber}): no value was supplied.");
                 continue;
             }
@@ -295,9 +295,10 @@ internal static class MethodFileImport
     private static MethodKeyOutcome ReadAdducts(ParameterBase parameter, ParameterBase current, string value) {
         // The console reader marks cached adducts as included. Import must leave the
         // current GUI selection intact until the entire file has been read.
-        var adducts = value.Split(',').Select(name => AdductIon.GetAdductIon(name.Trim())).Distinct().ToList();
-        if (adducts.Any(ion => !ion.FormatCheck || ion.IonMode != current.IonMode)
-            || !adducts.Any(ion => ion.AdductIonName is "[M+H]+" or "[M-H]-")) {
+        var adducts = value.Length == 0
+            ? new List<AdductIon>()
+            : value.Split(',').Select(name => AdductIon.GetAdductIon(name.Trim())).Distinct().ToList();
+        if (adducts.Any(ion => !ion.FormatCheck || ion.IonMode != current.IonMode)) {
             return MethodKeyOutcome.UnusableValue;
         }
         parameter.SearchedAdductIons = adducts;

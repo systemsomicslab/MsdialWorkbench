@@ -20,6 +20,92 @@ namespace CompMs.App.Msdial.Model.Setting.Tests;
 public class MethodFileImportTests
 {
     [TestMethod]
+    public void ExportedTextRestoresCheckedAdductsAndAddsNewOnes() {
+        var proton = AdductIon.GetAdductIon("[M+H]+");
+        var sodium = AdductIon.GetAdductIon("[M+Na]+");
+        var ammonium = AdductIon.GetAdductIon("[M+NH4]+");
+        var original = new[] { proton.IsIncluded, sodium.IsIncluded, ammonium.IsIncluded };
+        try {
+            var model = CreateModel(new MessageBroker());
+            var adducts = model.AdductIonSettingModel!;
+            proton.IsIncluded = true;
+            sodium.IsIncluded = true;
+            ammonium.IsIncluded = false;
+            var saved = new MsdialLcmsParameter { SearchedAdductIons = new List<AdductIon> { proton, sodium, ammonium } };
+            var line = saved.ParametersAsText().Single(value => value.StartsWith("Searched adduct ions:", StringComparison.Ordinal));
+            StringAssert.Contains(line, "[M+Na]+");
+            Assert.IsFalse(line.Contains("[M+NH4]+"));
+            adducts.AdductIons.Remove(sodium);
+            sodium.IsIncluded = false;
+            ammonium.IsIncluded = true;
+
+            WithTextFile(new[] { line }, model.LoadParameterFile);
+
+            Assert.IsTrue(proton.IsIncluded);
+            Assert.IsTrue(sodium.IsIncluded);
+            Assert.IsFalse(ammonium.IsIncluded);
+            Assert.AreSame(sodium, adducts.AdductIons.Single(ion => ion.AdductIonName == sodium.AdductIonName));
+        }
+        finally {
+            proton.IsIncluded = original[0];
+            sodium.IsIncluded = original[1];
+            ammonium.IsIncluded = original[2];
+        }
+    }
+
+    [TestMethod]
+    public void EmptyAdductListClearsAllChecks() {
+        var model = CreateModel(new MessageBroker());
+        var adducts = model.AdductIonSettingModel!;
+        var previous = adducts.AdductIons.Select(ion => (Ion: ion, ion.IsIncluded)).ToArray();
+        try {
+            WithTextFile(new[] { "Searched adduct ions:" }, model.LoadParameterFile);
+            Assert.IsTrue(adducts.AdductIons.All(ion => !ion.IsIncluded));
+        }
+        finally {
+            foreach (var entry in previous) {
+                entry.Ion.IsIncluded = entry.IsIncluded;
+            }
+        }
+    }
+
+    [TestMethod]
+    public void BinaryImportRestoresSavedAdductFlagsAndAddsNewOnes() {
+        var proton = AdductIon.GetAdductIon("[M+H]+");
+        var sodium = AdductIon.GetAdductIon("[M+Na]+");
+        var ammonium = AdductIon.GetAdductIon("[M+NH4]+");
+        var original = new[] { proton.IsIncluded, sodium.IsIncluded, ammonium.IsIncluded };
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".mdparameter");
+        try {
+            var model = CreateModel(new MessageBroker());
+            var adducts = model.AdductIonSettingModel!;
+            proton.IsIncluded = true;
+            sodium.IsIncluded = true;
+            ammonium.IsIncluded = false;
+            var saved = new MsdialLcmsParameter { SearchedAdductIons = new List<AdductIon> { proton, sodium, ammonium } };
+            using (var stream = File.Create(path)) {
+                new MsdialLcmsDataStorage { MsdialLcmsParameter = saved }.SaveParameterAsync(stream).GetAwaiter().GetResult();
+            }
+            adducts.AdductIons.Remove(sodium);
+            sodium.IsIncluded = false;
+            ammonium.IsIncluded = true;
+
+            model.LoadParameterFile(path);
+
+            Assert.IsTrue(proton.IsIncluded);
+            Assert.IsTrue(sodium.IsIncluded);
+            Assert.IsFalse(ammonium.IsIncluded);
+            Assert.AreSame(sodium, adducts.AdductIons.Single(ion => ion.AdductIonName == sodium.AdductIonName));
+        }
+        finally {
+            proton.IsIncluded = original[0];
+            sodium.IsIncluded = original[1];
+            ammonium.IsIncluded = original[2];
+            File.Delete(path);
+        }
+    }
+
+    [TestMethod]
     public void TextImportUsesCachedAdductsAndUpdatesTheirSelection() {
         var broker = new MessageBroker();
         var model = CreateModel(broker);
