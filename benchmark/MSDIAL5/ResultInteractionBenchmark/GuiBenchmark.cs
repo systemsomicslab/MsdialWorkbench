@@ -158,6 +158,16 @@ internal static class GuiBenchmark {
                 chart.Unloaded += (_, _) => removedCollections.Add(items);
             }
         }
+        // Keep the probe runnable with the older app binary for before/after comparisons.
+        var tableChart = AppAssembly.GetType("CompMs.App.Msdial.View.Chart.PeakTableBarChart");
+        var tableItems = tableChart?.GetField("_items", BindingFlags.Instance | BindingFlags.NonPublic);
+        if (tableItems is not null) {
+            foreach (var chart in FindVisuals<FrameworkElement>(grid).Where(tableChart.IsInstanceOfType)) {
+                if (tableItems.GetValue(chart) is SpotBarItemCollection items) {
+                    chart.Unloaded += (_, _) => removedCollections.Add(items);
+                }
+            }
+        }
         grid.Columns.Remove(column);
         Draw(root, render);
         Settle();
