@@ -16,11 +16,32 @@ namespace CompMs.MsdialCore.MSDec.Tests;
 /// <summary>
 /// GC-MS MS1Dec fits the target model together with the neighbouring models i-1, i-2, i+1 and i+2 (in peak-top order)
 /// that overlap its range. When the second model on a side overlaps, the window reaches it and the first model on that
-/// side lies inside the window, so the least-squares pattern fits both, whether or not the first overlaps the target.
+/// side lies inside the window, so the model chromatogram vector fills both and the least-squares pattern fits both,
+/// whether or not the first overlaps the target.
 /// </summary>
 [TestClass]
 public class MSDecHandlerGcmsPatternTests
 {
+    // The target's range in the hand-built model lists. Each neighbour has an overlapping and a non-overlapping
+    // placement; an overlapping second model is broad, so that it reaches the target past a first model that does not.
+    private const int TargetLeft = 100;
+    private const int TargetRight = 120;
+
+    private static ModelChromatogram Model(int left, int top, int right) {
+        var model = new ModelChromatogram {
+            ChromScanOfPeakLeft = left,
+            ChromScanOfPeakTop = top,
+            ChromScanOfPeakRight = right,
+            RdamScanOfPeakTop = top,
+        };
+        for (int scan = left; scan <= right; scan++) {
+            var height = Math.Exp(-0.5 * Math.Pow((scan - top) / 5d, 2));
+            model.Peaks.Add(new ChromatogramPeak(scan, 100d, 1000d * height, new ChromXs(scan * 0.01)));
+        }
+        model.ModelMzList.Add(100d);
+        return model;
+    }
+
     [DataTestMethod]
     [DataRow(false, false, false, false, MsDecPattern.C)]
     [DataRow(true, false, false, false, MsDecPattern.BC)]
@@ -38,9 +59,43 @@ public class MSDecHandlerGcmsPatternTests
     [DataRow(true, false, true, true, MsDecPattern.BCDE)]
     [DataRow(false, true, true, true, MsDecPattern.ABCDE)]
     [DataRow(true, true, true, true, MsDecPattern.ABCDE)]
-    public void EveryNeighbourOverlapCombinationFitsEveryModelInTheWindow(
-        bool isOneLeftModel, bool isTwoLeftModel, bool isOneRightModel, bool isTwoRightModel, MsDecPattern expected) {
-        Assert.AreEqual(expected, MSDecHandler.GetGcmsMsDecPattern(isOneLeftModel, isTwoLeftModel, isOneRightModel, isTwoRightModel));
+    public void ThePatternFitsExactlyTheNeighbourModelsTheVectorFills(
+        bool oneLeftOverlaps, bool twoLeftOverlaps, bool oneRightOverlaps, bool twoRightOverlaps, MsDecPattern expected) {
+        var models = new List<ModelChromatogram> {
+            twoLeftOverlaps ? Model(40, 60, 105) : Model(40, 60, 95),
+            oneLeftOverlaps ? Model(85, 92, 108) : Model(80, 90, 98),
+            Model(TargetLeft, 110, TargetRight),
+            oneRightOverlaps ? Model(112, 128, 135) : Model(122, 130, 140),
+            twoRightOverlaps ? Model(115, 160, 200) : Model(125, 160, 200),
+        };
+        Assert.AreEqual(twoLeftOverlaps, models[0].ChromScanOfPeakRight > TargetLeft, "model i-2 placement");
+        Assert.AreEqual(oneLeftOverlaps, models[1].ChromScanOfPeakRight > TargetLeft, "model i-1 placement");
+        Assert.AreEqual(oneRightOverlaps, models[3].ChromScanOfPeakLeft < TargetRight, "model i+1 placement");
+        Assert.AreEqual(twoRightOverlaps, models[4].ChromScanOfPeakLeft < TargetRight, "model i+2 placement");
+        var bins = Enumerable.Range(0, 220).Select(scan => new MsDecBin { RdamScanNumber = scan, RetentionTime = scan * 0.01f }).ToArray();
+
+        var vector = MSDecHandler.getModelChromatogramVector(2, models, bins);
+
+        Assert.AreEqual(expected, vector.Ms1DecPattern);
+        var width = vector.ChromScanList.Count;
+        Assert.AreEqual(width, vector.TargetIntensityArray.Count);
+        var fitted = expected.ToString();
+        AssertFilledWhenFitted(fitted.Contains('A'), vector.TwoLeftIntensityArray, width, "model i-2");
+        AssertFilledWhenFitted(fitted.Contains('B'), vector.OneLeftIntensityArray, width, "model i-1");
+        AssertFilledWhenFitted(fitted.Contains('D'), vector.OneRightIntensityArray, width, "model i+1");
+        AssertFilledWhenFitted(fitted.Contains('E'), vector.TwoRightInetnsityArray, width, "model i+2");
+    }
+
+    // A fitted model's array spans the window and carries the model's signal there; a model left out of the fit is
+    // not filled.
+    private static void AssertFilledWhenFitted(bool isFitted, List<float> intensities, int width, string model) {
+        if (isFitted) {
+            Assert.AreEqual(width, intensities.Count, $"{model} is fitted, so it is filled over the window");
+            Assert.IsTrue(intensities.Any(v => v > 0f), $"{model} is fitted, so it lies inside the window");
+        }
+        else {
+            Assert.AreEqual(0, intensities.Count, $"{model} is not fitted, so it is not filled");
+        }
     }
 
     private const int ScanCount = 400;
