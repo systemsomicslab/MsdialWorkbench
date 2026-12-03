@@ -234,6 +234,14 @@ internal static class MethodFileImport
             Register(SampleAverageOverBlankAverageKey, ApplyBlankRatio);
         }
 
+        // GC-MS lines of the keys MS-DIAL 5 releases wrote for the alignment's EI similarity. Their messages name the
+        // GC-MS key's value when the file sets it, possibly on a later line, so they are completed after the file.
+        var legacyEiLines = new List<(int Index, string Name, int LineNumber, string Key)>();
+        void SkipLegacyEiLine(string name, int number, string key) {
+            legacyEiLines.Add((skipped.Count, name, number, key));
+            skipped.Add(string.Empty);
+        }
+
         using var reader = new StreamReader(path);
         int lineNumber = 0;
         while (reader.ReadLine() is { } line) {
@@ -257,11 +265,16 @@ internal static class MethodFileImport
                 continue;
             }
             if (IsGcmsLegacySpectrumSimilarityKey(parameter, key)) {
-                skipped.Add($"{name} (line {lineNumber}): {GcmsLegacySpectrumSimilarityReason(key)}.");
+                SkipLegacyEiLine(name, lineNumber, key);
                 continue;
             }
             if (!bindings.TryGetValue(key, out var update)) {
-                skipped.Add($"{name} (line {lineNumber}): this setting is unavailable or read-only for the current analysis.");
+                if (IsGcmsReleaseEiSimilarityKey(parameter, key)) {
+                    SkipLegacyEiLine(name, lineNumber, key);
+                }
+                else {
+                    skipped.Add($"{name} (line {lineNumber}): this setting is unavailable or read-only for the current analysis.");
+                }
                 continue;
             }
 
@@ -283,6 +296,11 @@ internal static class MethodFileImport
             }
             values[key] = value;
             updates.Add((key, update));
+        }
+        foreach (var legacy in legacyEiLines) {
+            var gcmsKey = CanonicalKey(GcmsEiSimilarityKeyReplacing(legacy.Key));
+            var gcmsValue = values.TryGetValue(gcmsKey, out var applied) ? applied : null;
+            skipped[legacy.Index] = $"{legacy.Name} (line {legacy.LineNumber}): {GcmsLegacyEiSimilarityReason(legacy.Key, gcmsValue)}.";
         }
 
         if (BlankFilteringConflict(key => values.TryGetValue(key, out var value) ? value : null) is { } conflict) {

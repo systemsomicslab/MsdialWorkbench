@@ -1,5 +1,6 @@
 using CompMs.App.MsdialConsole.Parser;
 using CompMs.MsdialGcMsApi.Parameter;
+using CompMs.MsdialLcmsApi.Parameter;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Newtonsoft.Json.Linq;
 using System;
@@ -109,8 +110,48 @@ public sealed class GcmsAlignmentSpectrumSimilarityMethodKeyTests
         var output = ReadCapturingConsole(methodFile, out var parameter);
 
         Assert.AreEqual(0.65f, parameter.AlignmentBaseParam.SpectrumSimilarityAlignmentTolerance);
-        StringAssert.Contains(output, $"'{GenericToleranceKey}: 0.8' is not used");
-        StringAssert.Contains(output, "(0.65 in this run)");
+        StringAssert.Contains(output,
+            $"'{GenericToleranceKey}: 0.8' is not used: written by MS-DIAL 5 releases without effect on GC-MS; this file's '{ToleranceKey}: 0.65' applies instead.");
+        // The file sets the GC-MS key, so it is not asked for.
+        Assert.IsFalse(output.Contains($"set '{ToleranceKey}' instead"), output);
+    }
+
+    [TestMethod]
+    public void AGenericKeyWrittenTwiceIsReportedOnlyAsNotUsed()
+    {
+        // A released parameter file to which a corrected generic line was appended.
+        var template = GcmsTemplateWith($"{GenericToleranceKey}: 0.8", $"{GenericToleranceKey}: 0.6");
+        using var directory = new TemporaryDirectory();
+        var methodFile = directory.CreateFile("method.txt", template);
+
+        var output = ReadCapturingConsole(methodFile, out var parameter);
+
+        Assert.AreEqual(0.5f, parameter.AlignmentBaseParam.SpectrumSimilarityAlignmentTolerance);
+        StringAssert.Contains(output, $"'{GenericToleranceKey}' is written on 2 lines; the run uses none of them, as reported below.");
+        StringAssert.Contains(output, $"'{GenericToleranceKey}: 0.6' is not used:");
+        Assert.IsFalse(output.Contains("the last line applied was used"), output);
+        var record = Record(methodFile);
+        var repeated = record["repeated"]!.Single(entry => (string)entry["key"]! == GenericToleranceKey);
+        Assert.AreEqual(2, (int)repeated["lines"]!);
+        Assert.AreEqual(JTokenType.Null, repeated["used"]!.Type);
+        var overridden = record["overridden"]!.Single(entry => (string)entry["key"]! == GenericToleranceKey);
+        Assert.AreEqual("0.6", (string?)overridden["value"]);
+    }
+
+    [TestMethod]
+    public void TheCommonReaderDoesNotGiveAGcmsParameterTheGenericKeys()
+    {
+        // The Console and the GUI report these lines before they reach the common reader; another caller is told
+        // the key is unknown and the GC-MS default stays.
+        var gcms = new MsdialGcmsParameter();
+        Assert.IsTrue(ConfigParser.ReadCommonParameter(gcms, GenericToleranceKey, "0.8").IsUnknownKey);
+        Assert.IsTrue(ConfigParser.ReadCommonParameter(gcms, GenericFactorKey, "0.3").IsUnknownKey);
+        Assert.AreEqual(0.5f, gcms.AlignmentBaseParam.SpectrumSimilarityAlignmentTolerance);
+        Assert.AreEqual(0.5f, gcms.AlignmentBaseParam.SpectrumSimilarityAlignmentFactor);
+
+        var lcms = new MsdialLcmsParameter();
+        Assert.IsTrue(ConfigParser.ReadCommonParameter(lcms, GenericToleranceKey, "0.65").IsApplied);
+        Assert.AreEqual(0.65f, lcms.AlignmentBaseParam.SpectrumSimilarityAlignmentTolerance);
     }
 
     [TestMethod]
@@ -162,12 +203,33 @@ public sealed class GcmsAlignmentSpectrumSimilarityMethodKeyTests
 
         using var directory = new TemporaryDirectory();
         var methodFile = directory.CreateFile("method.txt", string.Join(Environment.NewLine, text));
-        ReadCapturingConsole(methodFile, out var parameter);
+        var output = ReadCapturingConsole(methodFile, out var parameter);
 
         Assert.AreEqual(0.65f, parameter.AlignmentBaseParam.SpectrumSimilarityAlignmentTolerance);
         Assert.AreEqual(0.3f, parameter.AlignmentBaseParam.SpectrumSimilarityAlignmentFactor);
         CollectionAssert.Contains(Keys(Record(methodFile), "applied"), ToleranceKey);
         CollectionAssert.Contains(Keys(Record(methodFile), "applied"), FactorKey);
+        // The export also writes the MS1 alignment keys; the report does not ask for keys the file sets.
+        Assert.IsFalse(output.Contains("set 'EI similarity"), output);
+        Assert.IsFalse(output.Contains(GenericToleranceKey), output);
+    }
+
+    [TestMethod]
+    public void AGcmsMethodFileWritingTheMs1AlignmentKeysAndTheGcmsKeysIsToldWhichApply()
+    {
+        var template = GcmsTemplateWith($"{ToleranceKey}: 0.65", $"{FactorKey}: 0.3")
+            + "\nMS1 tolerance for alignment: 0.7\nMS1 factor for alignment: 0.5\n";
+        using var directory = new TemporaryDirectory();
+        var methodFile = directory.CreateFile("method.txt", template);
+
+        var output = ReadCapturingConsole(methodFile, out var parameter);
+
+        Assert.AreEqual(0.65f, parameter.AlignmentBaseParam.SpectrumSimilarityAlignmentTolerance);
+        Assert.AreEqual(0.3f, parameter.AlignmentBaseParam.SpectrumSimilarityAlignmentFactor);
+        StringAssert.Contains(output,
+            $"'MS1 tolerance for alignment: 0.7' is not used: MS-DIAL 5 releases used it as the GC-MS EI similarity threshold; this file's '{ToleranceKey}: 0.65' applies instead.");
+        StringAssert.Contains(output,
+            $"'MS1 factor for alignment: 0.5' is not used: MS-DIAL 5 releases used it as the GC-MS EI similarity weight; this file's '{FactorKey}: 0.3' applies instead.");
     }
 
     [TestMethod]
@@ -190,9 +252,9 @@ public sealed class GcmsAlignmentSpectrumSimilarityMethodKeyTests
     [TestMethod]
     public void AGcmsMethodFileWritingTheMs1AlignmentKeysIsToldTheyAreNotUsed()
     {
-        // The Kovats method file of MS-DIAL Interactive, among others, still writes both. Releases
-        // used them as the EI similarity threshold and weight; this version does not apply them.
-        var template = MethodFileTemplate.Create(MethodFileMode.Gcms)
+        // The Kovats method file of MS-DIAL Interactive, among others, still writes both and no GC-MS
+        // key. Releases used them as the EI similarity threshold and weight; this version does not apply them.
+        var template = GcmsTemplateWith()
             + "\nMS1 tolerance for alignment: 0.015\nMS1 factor for alignment: 0.6\n";
         using var directory = new TemporaryDirectory();
         var methodFile = directory.CreateFile("method.txt", template);

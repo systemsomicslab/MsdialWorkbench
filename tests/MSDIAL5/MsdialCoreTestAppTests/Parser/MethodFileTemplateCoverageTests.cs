@@ -35,7 +35,7 @@ public sealed class MethodFileTemplateCoverageTests
     private const string LabInternal = "a lab-internal switch";
     private const string MobilityOnly = "CCS of the generated lipid library, which only LC-MS and DIMS build and neither has ion mobility";
     private const string MassAccuracyPreview = "a diagnostic run that measures the m/z error, writes its report and stops before alignment, or a setting of that run; not part of a processing method";
-    private const string GcmsOnlySetting = "read from parameter exports, which write it in every mode; only GC-MS alignment uses the setting, under a key of its own that the GC-MS template writes";
+    private const string GcmsOnlySetting = "read from the parameter exports of the modes other than GC-MS, whose alignment does not use it; only GC-MS alignment uses the setting, under a key of its own that the GC-MS template writes";
     // Not offered and no reason recorded yet. Move a key out of here by offering it in the template
     // or by giving it one of the reasons above.
     private const string Undecided = "not offered; no reason recorded yet";
