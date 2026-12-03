@@ -40,11 +40,11 @@ public sealed class SampleGroup
 /// another peak spot, or closing and opening the window again, keeps the ticks. It is not saved
 /// in the project.
 /// </summary>
-public sealed class SampleSubsetLegacy
+public sealed class SampleSubset
 {
     private readonly Dictionary<int, SampleInclusion> _inclusions;
 
-    public SampleSubsetLegacy(IEnumerable<AnalysisFileBean> files) {
+    public SampleSubset(IEnumerable<AnalysisFileBean> files) {
         if (files is null) {
             throw new ArgumentNullException(nameof(files));
         }

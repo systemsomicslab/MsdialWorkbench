@@ -53,14 +53,14 @@ namespace CompMs.App.Msdial.View.PeakCuration
             IsDrift = spotChromatograms.Select(s => s?.Spot.ChromXType == ChromXType.Drift).ToReactiveProperty().AddTo(Disposables);
             Files = files;
             _filePropertiesModel = filePropertiesModel;
-            Subset = new SampleSubsetLegacy(files);
+            Subset = new SampleSubset(files);
             ObservablePeakProperties = LoadPeakProperty(spotChromatograms, files, parameter, filePropertiesModel, Subset).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
         }
 
         private readonly FilePropertiesModel _filePropertiesModel;
 
         /// <summary>The samples ticked for integration; kept while this model lives, across spots and window openings.</summary>
-        public SampleSubsetLegacy Subset { get; }
+        public SampleSubset Subset { get; }
 
         /// <summary>The groups of samples to tick at once, from the files' current class, type and batch.</summary>
         public IReadOnlyList<SampleGroup> GetSampleGroups() {
@@ -75,7 +75,7 @@ namespace CompMs.App.Msdial.View.PeakCuration
             ObservablePeakProperties.Value?.ClearRtAlignment();
         }
        
-        public static IObservable<PeakPropertiesLegacy?> LoadPeakProperty(IObservable<AlignedChromatograms?> spotChromatograms, List<AnalysisFileBean> files, ParameterBase parameter, FilePropertiesModel filePropertiesModel, SampleSubsetLegacy subset) {
+        public static IObservable<PeakPropertiesLegacy?> LoadPeakProperty(IObservable<AlignedChromatograms?> spotChromatograms, List<AnalysisFileBean> files, ParameterBase parameter, FilePropertiesModel filePropertiesModel, SampleSubset subset) {
             var classnameToBytes = parameter.ClassnameToColorBytes;
             var classnameToBrushes = ChartBrushes.ConvertToSolidBrushDictionary(classnameToBytes);
             var handlers = (parameter as MsdialGcmsParameter)?.GetRIHandlers();

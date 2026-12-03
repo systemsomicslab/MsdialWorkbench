@@ -21,7 +21,7 @@ namespace CompMs.App.Msdial.ViewModel.PeakCuration.Tests;
 /// picking another spot keeps them, and they can be ticked many at once by class, type or batch.
 /// </summary>
 [TestClass]
-public class SampleSubsetLegacyTests
+public class SampleSubsetTests
 {
     private static AnalysisFileBean File(int id, string class_, AnalysisFileType type = AnalysisFileType.Sample, int batch = 1, bool included = true) {
         return new AnalysisFileBean
@@ -45,19 +45,19 @@ public class SampleSubsetLegacyTests
         File(5, "Blank", AnalysisFileType.Blank, 2),
     };
 
-    private static bool[] Ticks(SampleSubsetLegacy subset) => subset.Files.Select(subset.IsIncluded).ToArray();
+    private static bool[] Ticks(SampleSubset subset) => subset.Files.Select(subset.IsIncluded).ToArray();
 
-    private static SampleGroup Group(SampleSubsetLegacy subset, string label) => subset.Groups(Array.Empty<string>()).Single(g => g.Label == label);
+    private static SampleGroup Group(SampleSubset subset, string label) => subset.Groups(Array.Empty<string>()).Single(g => g.Label == label);
 
     [TestMethod]
     public void EverySampleStartsTicked() {
-        var subset = new SampleSubsetLegacy(Files());
+        var subset = new SampleSubset(Files());
         CollectionAssert.AreEqual(Enumerable.Repeat(true, 6).ToArray(), Ticks(subset));
     }
 
     [TestMethod]
     public void GroupsOfferAllSamplesThenClassesInTheSettingsOrderThenTypesThenBatches() {
-        var subset = new SampleSubsetLegacy(Files());
+        var subset = new SampleSubset(Files());
 
         var labels = subset.Groups(new[] { "Treated", "Unused", "Control", "Pool" }).Select(g => g.Label).ToArray();
 
@@ -71,7 +71,7 @@ public class SampleSubsetLegacyTests
 
     [TestMethod]
     public void AKindWhereEveryFileSharesOneValueIsNotOffered() {
-        var subset = new SampleSubsetLegacy(new[] { File(0, "A"), File(1, "B"), File(2, "C", AnalysisFileType.QC, included: false) });
+        var subset = new SampleSubset(new[] { File(0, "A"), File(1, "B"), File(2, "C", AnalysisFileType.QC, included: false) });
 
         var labels = subset.Groups(Array.Empty<string>()).Select(g => g.Label).ToArray();
 
@@ -80,7 +80,7 @@ public class SampleSubsetLegacyTests
 
     [TestMethod]
     public void IncludeAndExcludeChangeOnlyTheGroup() {
-        var subset = new SampleSubsetLegacy(Files());
+        var subset = new SampleSubset(Files());
 
         subset.Set(Group(subset, "Batch: 2"), false);
         CollectionAssert.AreEqual(new[] { true, true, true, false, false, false }, Ticks(subset));
@@ -91,7 +91,7 @@ public class SampleSubsetLegacyTests
 
     [TestMethod]
     public void OnlyTicksTheGroupAndUnticksTheRest() {
-        var subset = new SampleSubsetLegacy(Files());
+        var subset = new SampleSubset(Files());
 
         subset.Only(Group(subset, "Type: Sample"));
         CollectionAssert.AreEqual(new[] { true, true, false, true, true, false }, Ticks(subset));
@@ -105,7 +105,7 @@ public class SampleSubsetLegacyTests
     [TestMethod]
     public void ABulkChangeNotifiesThePeakShownInTheTable() {
         var files = Files();
-        var subset = new SampleSubsetLegacy(files);
+        var subset = new SampleSubset(files);
         var property = new PeakPropertyLegacy(null!, Brushes.Blue, new List<ChromatogramPeak>(), null, subset.For(files[1]));
         var changed = new List<string?>();
         property.Inclusion.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
