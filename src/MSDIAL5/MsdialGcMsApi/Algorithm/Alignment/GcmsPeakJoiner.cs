@@ -129,7 +129,7 @@ public abstract class GcmsPeakJoiner : IPeakJoiner
     /// peak in both, so that no file's peak is dropped; the EI
     /// spectra of their representative peaks pass the dot-product cutoffs the joiner's comparison
     /// carries (weighted and simple 0.6, reverse 0.8, matched peaks 25% and at least 3) and the
-    /// alignment's EI similarity tolerance, as <see cref="IsSimilarTo"/> asks of two features; each is
+    /// alignment's EI similarity tolerance, as <see cref="IsSimilarTo(SpectrumFeature, SpectrumFeature)"/> asks of two features; each is
     /// the other's best such match by the integrated EI similarity; and no two of their masters are
     /// matched to different references. The spot with more detected peaks keeps its master and takes the
     /// other's peaks. This repeats until no pair is left. A compound split three ways by more than the
@@ -137,7 +137,7 @@ public abstract class GcmsPeakJoiner : IPeakJoiner
     /// it: two of its spots are joined and the third is left apart.
     /// </para>
     /// <para>
-    /// The test is stricter than the joiner's own (<see cref="IsSimilarTo"/>): its spectrum similarity
+    /// The test is stricter than the joiner's own (<see cref="IsSimilarTo(SpectrumFeature, SpectrumFeature)"/>): its spectrum similarity
     /// tolerance (0.5 on the integrated EI similarity for GC-MS) is passed by spectra of two different
     /// compounds, and a pair of such spots, each detected in other files, would be joined into one. It
     /// is never weaker: a pair below the tolerance is not joined farther apart than the joiner would
@@ -145,9 +145,10 @@ public abstract class GcmsPeakJoiner : IPeakJoiner
     /// </para>
     /// <para>
     /// Two masters within the tolerance of each other are two masters because the joiner found their
-    /// spectra different, or because both are peaks of one file, which are two components: a master
-    /// covers at most one peak of a file (<see cref="MatchToMasters"/>). Their spots are left apart even
-    /// when their representative spectra match:
+    /// spectra different, or because a master covers at most one peak of a file
+    /// (<see cref="MatchToMasters"/>): both are peaks of one file, which are two components, or another
+    /// peak of the later master's file took the earlier master. Their spots are left apart even when
+    /// their representative spectra match:
     /// on the Kovats demo (RI) such a pair, masters 3 RI units apart, was joined; the quant mass
     /// chosen over the joined peaks was that of an unannotated spot 1 RI unit away, and the alignment
     /// refiner removed the joined spot as that spot's duplicate, with all seven of its detected peaks.
@@ -446,12 +447,17 @@ public abstract class GcmsPeakJoiner : IPeakJoiner
     /// <returns>The master that covers each feature, by the feature's index; null for a feature no master covers.</returns>
     /// <remarks>
     /// <para>
-    /// Every pair of a feature and a master in its buckets that <see cref="IsSimilarTo"/> passes is
-    /// scored once, by the total score (<see cref="GetSimilality"/>). The pairs are taken best first,
-    /// ties in master order (bucket, then place in the bucket) and then in the order of the file, and a
-    /// pair is kept when neither its feature nor its master is taken yet. Which feature takes a master
-    /// therefore depends on the scores, not on where the feature stands in the file, unless two
+    /// Every pair of a feature and a master in its buckets that <see cref="IsSimilarTo(SpectrumFeature, SpectrumFeature)"/>
+    /// passes is scored once, by the total score (<see cref="GetSimilality"/>). The pairs are taken best
+    /// first, ties in master order (bucket, then place in the bucket) and then in the order of the file,
+    /// and a pair is kept when neither its feature nor its master is taken yet. Which feature takes a
+    /// master therefore depends on the scores, not on where the feature stands in the file, unless two
     /// features score exactly alike; and it is the same on every run.
+    /// </para>
+    /// <para>
+    /// The assignment is greedy, not a maximum matching: a pair once kept is not undone. A feature whose
+    /// masters all went to better-scoring features is left uncovered, and becomes a master, even when
+    /// one of those features could have taken another master instead and left room for it.
     /// </para>
     /// <para>
     /// Two features of one file are two components. When each feature was covered by the first similar
@@ -462,7 +468,7 @@ public abstract class GcmsPeakJoiner : IPeakJoiner
     /// master's spot as a minority.
     /// </para>
     /// </remarks>
-    protected SpectrumFeature?[] MatchToMasters(IReadOnlyList<SpectrumFeature> targets, IDictionary<int, List<SpectrumFeature>> master, Func<SpectrumFeature, int> bucketOf, int bucketWidth) {
+    private protected SpectrumFeature?[] MatchToMasters(IReadOnlyList<SpectrumFeature> targets, IDictionary<int, List<SpectrumFeature>> master, Func<SpectrumFeature, int> bucketOf, int bucketWidth) {
         var pairs = new List<(double Score, int Bucket, int Index, int Target)>();
         for (var t = 0; t < targets.Count; t++) {
             var target = targets[t];
