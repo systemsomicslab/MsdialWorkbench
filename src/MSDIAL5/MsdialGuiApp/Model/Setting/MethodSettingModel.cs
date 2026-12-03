@@ -162,6 +162,9 @@ namespace CompMs.App.Msdial.Model.Setting
                         binarySkipped.Add("Annotation libraries and annotator settings: these are stored in the source project, not in this parameter file.");
                     }
                     binarySkipped.Add("Alignment reference file and alignment execution selection: the current dataset's selections are retained.");
+                    if (AlignmentParameterSettingModel is AlignmentParameterSettingModel { IsReadOnly: false } alignment && alignment.AutomaticRtCorrection.IsAvailable) {
+                        binarySkipped.Add("Automatic RT correction reference file: the current dataset's selection is retained because saved file IDs may refer to different samples.");
+                    }
                     binarySkipped.Add("Project properties, library paths, isotope tracking and other settings outside the analysis settings screen are not imported.");
                     if (IsReadOnlyPeakPickParameter) {
                         binarySkipped.Add("Peak detection and deconvolution: these settings are read-only for the current operation.");

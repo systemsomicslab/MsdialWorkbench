@@ -11,6 +11,7 @@ using Reactive.Bindings.Notifiers;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 
 namespace CompMs.App.Msdial.Model.Setting.Tests;
 
@@ -58,6 +59,38 @@ public class MethodFileImportTests
 
         Assert.AreEqual(0.02f, peak.CentroidMs1Tolerance);
         Assert.AreEqual(0.04f, peak.CentroidMs2Tolerance);
+    }
+
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(99)]
+    [DataRow(-1)]
+    public void BinaryImportKeepsCurrentAutomaticRtCorrectionReference(int savedReferenceId) {
+        var broker = new MessageBroker();
+        var model = CreateModel(broker);
+        var alignment = (AlignmentParameterSettingModel)model.AlignmentParameterSettingModel!;
+        var correction = alignment.AutomaticRtCorrection;
+        correction.Reference = correction.ReferenceChoices.Single(choice => choice.FileId == 0);
+        correction.RtBinWidth = 0.3f;
+        var saved = new MsdialLcmsParameter();
+        saved.AlignmentBaseParam.AutomaticRtCorrection.ReferenceFileId = savedReferenceId;
+        saved.AlignmentBaseParam.AutomaticRtCorrection.RtBinWidth = 0.8f;
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".mdparameter");
+        MessageRequest? message = null;
+        using var subscription = broker.Subscribe<MessageRequest>(request => message = request);
+        try {
+            using (var stream = File.Create(path)) {
+                new MsdialLcmsDataStorage { MsdialLcmsParameter = saved }.SaveParameterAsync(stream).GetAwaiter().GetResult();
+            }
+            model.LoadParameterFile(path);
+            Assert.AreEqual(0, correction.Reference.FileId);
+            Assert.AreEqual(0.8f, correction.RtBinWidth);
+            Assert.IsNotNull(message);
+            StringAssert.Contains(message.Details, "Automatic RT correction reference file");
+        }
+        finally {
+            File.Delete(path);
+        }
     }
 
     [TestMethod]
