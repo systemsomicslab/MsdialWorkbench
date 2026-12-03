@@ -147,6 +147,7 @@ public static class MethodFileTemplate
         w.Value("Spectrum similarity tolerance for alignment", F(p.SpectrumSimilarityAlignmentTolerance));
         w.Value("Spectrum similarity factor for alignment", F(p.SpectrumSimilarityAlignmentFactor));
         w.Value("Force insert peaks in gap filling", B(p.IsForceInsertForGapFilling));
+        RefMatchedPeaksOnly(w, p);
         w.Value("Replace quant mass by user defined value", B(p.IsReplaceQuantmassByUserDefinedValue));
         w.Value("Is quant mass based on base peak mz", B(p.IsRepresentativeQuantMassBasedOnBasePeakMz));
         w.Comment("Joins the two spots of a compound that retention drift split: their EI spectra match, no file has a peak in both,");
@@ -179,6 +180,7 @@ public static class MethodFileTemplate
         MassRecalibration(w, p.MassRecalibrationParam);
         w.Section("Alignment");
         LiquidAlignment(w, p, retention: true);
+        RefMatchedPeaksOnly(w, p);
         Filtering(w, p);
         w.Section("Retention time correction");
         w.Blank("Compounds library file path for RT correction", "Reference compounds whose retention times anchor the correction.");
@@ -493,6 +495,13 @@ public static class MethodFileTemplate
         w.Value("MS1 tolerance for alignment", F(p.Ms1AlignmentTolerance));
         w.Value("MS1 factor for alignment", F(p.Ms1AlignmentFactor));
         w.Value("Force insert peaks in gap filling", B(p.IsForceInsertForGapFilling));
+    }
+
+    // Only the LC-MS and GC-MS peak joiners read it, so only their templates write it.
+    private static void RefMatchedPeaksOnly(Writer w, ParameterBase p) {
+        w.Comment("True: only peaks matched to a reference spectrum start an aligned spot. Other peaks still join those spots, and gap");
+        w.Comment("filling fills the files without one, but a feature matched in no file gets no spot. This keeps a large study small.");
+        w.Choice("Use reference matched peaks only for alignment", B(p.AlignmentBaseParam.UseRefMatchedPeaksOnly), "True", "False");
     }
 
     private static void MsmsEntropyCleanup(Writer w, ChromDecBaseParameter c) {
