@@ -45,7 +45,7 @@ public partial class PeakPickBaseParameterModel
         MaxIsotopesDetectedInMs1Spectrum = parameter.MaxIsotopesDetectedInMs1Spectrum;
     }
 
-    private void LoadExcludedMassList(IEnumerable<MzSearchQuery> queries) {
+    internal void LoadExcludedMassList(IEnumerable<MzSearchQuery> queries) {
         _excludedMzQueries.Clear();
         foreach (var query in queries) {
             _excludedMzQueries.Add(new MzSearchQuery {

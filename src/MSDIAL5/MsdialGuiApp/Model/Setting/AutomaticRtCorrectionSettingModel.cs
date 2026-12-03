@@ -168,15 +168,17 @@ namespace CompMs.App.Msdial.Model.Setting
         private bool _interpolateBlankByAnalyticalOrder;
 
         /// <summary>Reads every value from <paramref name="parameter"/>; nothing is written.</summary>
-        public void LoadParameter(ParameterBase parameter) {
+        public void LoadParameter(ParameterBase parameter, bool preserveReference = false) {
             var source = parameter.AlignmentBaseParam.AutomaticRtCorrection ?? new AutomaticAlignmentRetentionTimeCorrectionParameter();
             Execute = source.Execute;
             AnchorMode = source.AnchorMode;
             AnchorLibraryFilePath = source.AnchorLibraryFilePath;
             AnchorPeakSelectionMode = source.AnchorPeakSelectionMode;
             AnchorPeakSelectionRtWeight = source.AnchorPeakSelectionRtWeight;
-            Reference = ReferenceChoices.FirstOrDefault(choice => choice.FileId == source.ReferenceFileId && source.ReferenceFileId >= 0)
-                ?? AutomaticRtCorrectionReferenceChoice.Automatic;
+            if (!preserveReference) {
+                Reference = ReferenceChoices.FirstOrDefault(choice => choice.FileId == source.ReferenceFileId && source.ReferenceFileId >= 0)
+                    ?? AutomaticRtCorrectionReferenceChoice.Automatic;
+            }
             LocalSupportRtWindow = source.LocalSupportRtWindow;
             MinimumAnchorCount = source.MinimumAnchorCount;
             MaximumAnchorCount = source.MaximumAnchorCount;

@@ -1,0 +1,295 @@
+using CompMs.App.Msdial.Model.DataObj;
+using CompMs.App.Msdial.Model.Service;
+using CompMs.Common.Enum;
+using CompMs.Common.DataObj.Property;
+using CompMs.MsdialCore.DataObj;
+using CompMs.MsdialLcMsApi.DataObj;
+using CompMs.MsdialLcmsApi.Parameter;
+using CompMs.MsdialImmsCore.DataObj;
+using CompMs.MsdialImmsCore.Parameter;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Reactive.Bindings.Notifiers;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+
+namespace CompMs.App.Msdial.Model.Setting.Tests;
+
+[TestClass]
+public class MethodFileImportTests
+{
+    [TestMethod]
+    public void ExportedTextRestoresCheckedAdductsAndAddsNewOnes() {
+        var proton = AdductIon.GetAdductIon("[M+H]+");
+        var sodium = AdductIon.GetAdductIon("[M+Na]+");
+        var ammonium = AdductIon.GetAdductIon("[M+NH4]+");
+        var original = new[] { proton.IsIncluded, sodium.IsIncluded, ammonium.IsIncluded };
+        try {
+            var model = CreateModel(new MessageBroker());
+            var adducts = model.AdductIonSettingModel!;
+            proton.IsIncluded = true;
+            sodium.IsIncluded = true;
+            ammonium.IsIncluded = false;
+            var saved = new MsdialLcmsParameter { SearchedAdductIons = new List<AdductIon> { proton, sodium, ammonium } };
+            var line = saved.ParametersAsText().Single(value => value.StartsWith("Searched adduct ions:", StringComparison.Ordinal));
+            StringAssert.Contains(line, "[M+Na]+");
+            Assert.IsFalse(line.Contains("[M+NH4]+"));
+            adducts.AdductIons.Remove(sodium);
+            sodium.IsIncluded = false;
+            ammonium.IsIncluded = true;
+
+            WithTextFile(new[] { line }, model.LoadParameterFile);
+
+            Assert.IsTrue(proton.IsIncluded);
+            Assert.IsTrue(sodium.IsIncluded);
+            Assert.IsFalse(ammonium.IsIncluded);
+            Assert.AreSame(sodium, adducts.AdductIons.Single(ion => ion.AdductIonName == sodium.AdductIonName));
+        }
+        finally {
+            proton.IsIncluded = original[0];
+            sodium.IsIncluded = original[1];
+            ammonium.IsIncluded = original[2];
+        }
+    }
+
+    [TestMethod]
+    public void EmptyAdductListClearsAllChecks() {
+        var model = CreateModel(new MessageBroker());
+        var adducts = model.AdductIonSettingModel!;
+        var previous = adducts.AdductIons.Select(ion => (Ion: ion, ion.IsIncluded)).ToArray();
+        try {
+            WithTextFile(new[] { "Searched adduct ions:" }, model.LoadParameterFile);
+            Assert.IsTrue(adducts.AdductIons.All(ion => !ion.IsIncluded));
+        }
+        finally {
+            foreach (var entry in previous) {
+                entry.Ion.IsIncluded = entry.IsIncluded;
+            }
+        }
+    }
+
+    [TestMethod]
+    public void BinaryImportRestoresSavedAdductFlagsAndAddsNewOnes() {
+        var proton = AdductIon.GetAdductIon("[M+H]+");
+        var sodium = AdductIon.GetAdductIon("[M+Na]+");
+        var ammonium = AdductIon.GetAdductIon("[M+NH4]+");
+        var original = new[] { proton.IsIncluded, sodium.IsIncluded, ammonium.IsIncluded };
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".mdparameter");
+        try {
+            var model = CreateModel(new MessageBroker());
+            var adducts = model.AdductIonSettingModel!;
+            proton.IsIncluded = true;
+            sodium.IsIncluded = true;
+            ammonium.IsIncluded = false;
+            var saved = new MsdialLcmsParameter { SearchedAdductIons = new List<AdductIon> { proton, sodium, ammonium } };
+            using (var stream = File.Create(path)) {
+                new MsdialLcmsDataStorage { MsdialLcmsParameter = saved }.SaveParameterAsync(stream).GetAwaiter().GetResult();
+            }
+            adducts.AdductIons.Remove(sodium);
+            sodium.IsIncluded = false;
+            ammonium.IsIncluded = true;
+
+            model.LoadParameterFile(path);
+
+            Assert.IsTrue(proton.IsIncluded);
+            Assert.IsTrue(sodium.IsIncluded);
+            Assert.IsFalse(ammonium.IsIncluded);
+            Assert.AreSame(sodium, adducts.AdductIons.Single(ion => ion.AdductIonName == sodium.AdductIonName));
+        }
+        finally {
+            proton.IsIncluded = original[0];
+            sodium.IsIncluded = original[1];
+            ammonium.IsIncluded = original[2];
+            File.Delete(path);
+        }
+    }
+
+    [TestMethod]
+    public void TextImportUsesCachedAdductsAndUpdatesTheirSelection() {
+        var broker = new MessageBroker();
+        var model = CreateModel(broker);
+        var adducts = model.AdductIonSettingModel!;
+        var proton = AdductIon.GetAdductIon("[M+H]+");
+        var sodium = AdductIon.GetAdductIon("[M+Na]+");
+        var ammonium = AdductIon.GetAdductIon("[M+NH4]+");
+        var previous = adducts.AdductIons.Select(ion => (Ion: ion, ion.IsIncluded)).ToArray();
+        var sodiumIncluded = sodium.IsIncluded;
+        var ammoniumIncluded = ammonium.IsIncluded;
+        try {
+            using var subscription = broker.Subscribe<MessageRequest>(request => Assert.Fail(request.Content + request.Details));
+            WithTextFile(new[] { "Searched adduct ions: [M+H]+,[M+Na]+" }, model.LoadParameterFile);
+
+            Assert.AreSame(proton, adducts.AdductIons.Single(ion => ion.AdductIonName == "[M+H]+"));
+            Assert.AreSame(sodium, adducts.AdductIons.Single(ion => ion.AdductIonName == "[M+Na]+"));
+            Assert.IsTrue(proton.IsIncluded);
+            Assert.IsTrue(sodium.IsIncluded);
+            Assert.IsFalse(ammonium.IsIncluded);
+            Assert.IsTrue(adducts.TryCommit());
+            Assert.AreSame(sodium, model.Storage.Parameter.SearchedAdductIons.Single(ion => ion.AdductIonName == "[M+Na]+"));
+        }
+        finally {
+            foreach (var entry in previous) {
+                entry.Ion.IsIncluded = entry.IsIncluded;
+            }
+            sodium.IsIncluded = sodiumIncluded;
+            ammonium.IsIncluded = ammoniumIncluded;
+        }
+    }
+
+    [TestMethod]
+    public void TextImportAppliesReferenceMatchedOnlyAlignment() {
+        var broker = new MessageBroker();
+        var model = CreateModel(broker);
+        var alignment = (AlignmentParameterSettingModel)model.AlignmentParameterSettingModel!;
+        using var subscription = broker.Subscribe<MessageRequest>(request => Assert.Fail(request.Content + request.Details));
+
+        WithTextFile(new[] { "Use reference matched peaks only for alignment: True" }, model.LoadParameterFile);
+
+        Assert.IsTrue(alignment.UseRefMatchedPeaksOnly);
+    }
+
+    [TestMethod]
+    public void TextImportUpdatesOnlyUsableExplicitSettingsAndReportsTheRest() {
+        var broker = new MessageBroker();
+        var model = CreateModel(broker);
+        var peak = ((PeakDetectionSettingModel)model.PeakDetectionSettingModel!).PeakPickSettingModel;
+        peak.MinimumAmplitude = 333;
+        peak.SmoothingLevel = 4;
+        MessageRequest? message = null;
+        using var subscription = broker.Subscribe<MessageRequest>(request => message = request);
+
+        WithTextFile(new[] {
+            "Machine category: LCMS",
+            "Minimum peak height: 600.0",
+            "Minimum peak height: invalid",
+            "Automatic RT correction preview only: True",
+        }, model.LoadParameterFile);
+
+        Assert.AreEqual(600d, peak.MinimumAmplitude);
+        Assert.AreEqual(4, peak.SmoothingLevel);
+        Assert.IsNotNull(message);
+        Assert.AreEqual(MessageSeverity.Warning, message.Severity);
+        StringAssert.Contains(message.Details, "Minimum peak height (line 3)");
+        StringAssert.Contains(message.Details, "Automatic RT correction preview only");
+    }
+
+    [TestMethod]
+    [DataRow("MS1 tolerance for centroid")]
+    [DataRow("Mass accuracy")]
+    public void CentroidTolerancesCanBeImportedThroughTheLoadCommand(string ms1Key) {
+        var broker = new MessageBroker();
+        var model = CreateModel(broker);
+        var peak = ((PeakDetectionSettingModel)model.PeakDetectionSettingModel!).PeakPickSettingModel;
+        using var subscription = broker.Subscribe<MessageRequest>(request => Assert.Fail(request.Content + request.Details));
+
+        WithTextFile(new[] { $"{ms1Key}: 0.02", "MS2 tolerance for centroid: 0.04" }, path => {
+            using var openFile = broker.Subscribe<OpenFileRequest>(request => request.Run(path));
+            model.LoadParameter();
+        });
+
+        Assert.AreEqual(0.02f, peak.CentroidMs1Tolerance);
+        Assert.AreEqual(0.04f, peak.CentroidMs2Tolerance);
+    }
+
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(99)]
+    [DataRow(-1)]
+    public void BinaryImportKeepsCurrentAutomaticRtCorrectionReference(int savedReferenceId) {
+        var broker = new MessageBroker();
+        var model = CreateModel(broker);
+        var alignment = (AlignmentParameterSettingModel)model.AlignmentParameterSettingModel!;
+        var correction = alignment.AutomaticRtCorrection;
+        correction.Reference = correction.ReferenceChoices.Single(choice => choice.FileId == 0);
+        correction.RtBinWidth = 0.3f;
+        var saved = new MsdialLcmsParameter();
+        saved.AlignmentBaseParam.AutomaticRtCorrection.ReferenceFileId = savedReferenceId;
+        saved.AlignmentBaseParam.AutomaticRtCorrection.RtBinWidth = 0.8f;
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".mdparameter");
+        MessageRequest? message = null;
+        using var subscription = broker.Subscribe<MessageRequest>(request => message = request);
+        try {
+            using (var stream = File.Create(path)) {
+                new MsdialLcmsDataStorage { MsdialLcmsParameter = saved }.SaveParameterAsync(stream).GetAwaiter().GetResult();
+            }
+            model.LoadParameterFile(path);
+            Assert.AreEqual(0, correction.Reference.FileId);
+            Assert.AreEqual(0.8f, correction.RtBinWidth);
+            Assert.IsNotNull(message);
+            StringAssert.Contains(message.Details, "Automatic RT correction reference file");
+        }
+        finally {
+            File.Delete(path);
+        }
+    }
+
+    [TestMethod]
+    public void BinaryImportUpdatesMobilityTypeAndReportsDatasetSpecificSettings() {
+        var broker = new MessageBroker();
+        var files = new List<AnalysisFileBean> { new AnalysisFileBean { AnalysisFileId = 0, AnalysisFileName = "sample" } };
+        var parameter = new MsdialImmsParameter();
+        var storage = new MsdialImmsDataStorage { AnalysisFiles = files, MsdialImmsParameter = parameter };
+        var model = new MethodSettingModel(ProcessOption.All,
+            new AnalysisFileBeanModelCollection(files),
+            new AlignmentFileBeanModelCollection(new List<AlignmentFileBean>(), files),
+            storage, (_, _, _) => System.Threading.Tasks.Task.CompletedTask,
+            new FilePropertiesModel(parameter.ProjectParam), new StudyContextModel(parameter.ProjectParam), broker);
+        var saved = new MsdialImmsParameter { IonMobilityType = IonMobilityType.Twims, IsAllCalibrantDataImported = true };
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".mdparameter");
+        MessageRequest? message = null;
+        using var subscription = broker.Subscribe<MessageRequest>(request => message = request);
+        try {
+            using (var stream = File.Create(path)) {
+                new MsdialImmsDataStorage { MsdialImmsParameter = saved }.SaveParameterAsync(stream).GetAwaiter().GetResult();
+            }
+            model.LoadParameterFile(path);
+            Assert.AreEqual(IonMobilityType.Twims, model.MobilitySettingModel!.IonMobilityType);
+            Assert.IsNotNull(message);
+            StringAssert.Contains(message.Details, "CCS calibration coefficients");
+            StringAssert.Contains(message.Details, "Isotope tracking settings");
+        }
+        finally {
+            File.Delete(path);
+        }
+    }
+
+    [TestMethod]
+    public void AMethodFileForAnotherModeDoesNotPartlyChangeTheScreen() {
+        var broker = new MessageBroker();
+        var model = CreateModel(broker);
+        var peak = ((PeakDetectionSettingModel)model.PeakDetectionSettingModel!).PeakPickSettingModel;
+        peak.MinimumAmplitude = 333;
+        MessageRequest? message = null;
+        using var subscription = broker.Subscribe<MessageRequest>(request => message = request);
+
+        WithTextFile(new[] { "Minimum peak height: 600", "Machine category: GCMS" }, model.LoadParameterFile);
+
+        Assert.AreEqual(333d, peak.MinimumAmplitude);
+        Assert.IsNotNull(message);
+        Assert.AreEqual(MessageSeverity.Error, message.Severity);
+        StringAssert.Contains(message.Content, "GCMS");
+    }
+
+    private static MethodSettingModel CreateModel(IMessageBroker broker) {
+        var files = new List<AnalysisFileBean> { new AnalysisFileBean { AnalysisFileId = 0, AnalysisFileName = "sample" } };
+        var parameter = new MsdialLcmsParameter();
+        var storage = new MsdialLcmsDataStorage { AnalysisFiles = files, MsdialLcmsParameter = parameter };
+        return new MethodSettingModel(ProcessOption.All,
+            new AnalysisFileBeanModelCollection(files),
+            new AlignmentFileBeanModelCollection(new List<AlignmentFileBean>(), files),
+            storage, (_, _, _) => System.Threading.Tasks.Task.CompletedTask,
+            new FilePropertiesModel(parameter.ProjectParam), new StudyContextModel(parameter.ProjectParam), broker);
+    }
+
+    private static void WithTextFile(string[] lines, Action<string> use) {
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".txt");
+        try {
+            File.WriteAllLines(path, lines);
+            use(path);
+        }
+        finally {
+            File.Delete(path);
+        }
+    }
+}

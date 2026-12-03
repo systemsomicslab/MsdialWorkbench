@@ -19,7 +19,7 @@ namespace MsdialCoreTestAppTests.Parser;
 /// were readable but missing from `template lcms`, and an EAD run started from the template kept the
 /// CID cut-offs for the LBM library until a run on real data showed it.
 ///
-/// The keys are the case labels of ConfigParser.cs, read from the source, so a new label is seen
+/// The keys are the case labels of the shared and console readers, read from the source, so a new label is seen
 /// without anyone listing it. A label that is not offered needs an entry in <see cref="NotOffered"/>
 /// saying why; an entry whose label is offered, or no longer read, fails too, so the list stays true.
 /// </remarks>
@@ -215,19 +215,32 @@ public sealed class MethodFileTemplateCoverageTests
 
     private static HashSet<string> ReaderKeys()
     {
-        var source = File.ReadAllText(ConfigParserSource());
-        return new HashSet<string>(
-            Regex.Matches(source, "case \"([^\"]+)\":").Cast<Match>().Select(match => match.Groups[1].Value),
-            StringComparer.Ordinal);
+        var sources = new[] {
+            Path.Combine("tests", "MSDIAL5", "MsdialCoreTestApp", "Parser", "ConfigParser.cs"),
+            Path.Combine("src", "MSDIAL5", "MsdialIntegrate", "Parser", "MethodParameterReader.cs"),
+        };
+        var keySource = ReadSource(Path.Combine("src", "MSDIAL5", "MsdialIntegrate", "Parser", "MethodParameterKeys.cs"));
+        var keys = Regex.Matches(keySource, "const string ([A-Za-z0-9]+) = \"([^\"]+)\";")
+            .Cast<Match>().ToDictionary(match => match.Groups[1].Value, match => match.Groups[2].Value);
+        var result = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var relative in sources) {
+            var source = ReadSource(relative);
+            foreach (Match match in Regex.Matches(source, "case \"([^\"]+)\":")) {
+                result.Add(match.Groups[1].Value);
+            }
+            foreach (Match match in Regex.Matches(source, "case MethodParameterKeys\\.([A-Za-z0-9]+):")) {
+                result.Add(keys[match.Groups[1].Value]);
+            }
+        }
+        return result;
     }
 
-    private static string ConfigParserSource()
+    private static string ReadSource(string relative)
     {
-        var relative = Path.Combine("tests", "MSDIAL5", "MsdialCoreTestApp", "Parser", "ConfigParser.cs");
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent) {
             var candidate = Path.Combine(directory.FullName, relative);
             if (File.Exists(candidate)) {
-                return candidate;
+                return File.ReadAllText(candidate);
             }
         }
         throw new FileNotFoundException($"{relative} was not found above {AppContext.BaseDirectory}.");

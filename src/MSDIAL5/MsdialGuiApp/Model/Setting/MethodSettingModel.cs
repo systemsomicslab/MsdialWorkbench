@@ -1,13 +1,18 @@
-﻿using CompMs.App.Msdial.Model.Core;
+using CompMs.App.Msdial.Model.Core;
 using CompMs.App.Msdial.Model.DataObj;
 using CompMs.App.Msdial.Model.Service;
 using CompMs.Common.Enum;
+using CompMs.Common.DataObj.Property;
 using CompMs.CommonMVVM;
 using CompMs.MsdialCore.DataObj;
 using CompMs.MsdialCore.Parameter;
+using CompMs.MsdialIntegrate.Parser;
+using MessagePack;
 using Reactive.Bindings.Notifiers;
 using System;
 using System.IO;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -117,27 +122,98 @@ namespace CompMs.App.Msdial.Model.Setting
         }
 
         public void LoadParameter() {
-            var request = new OpenFileRequest(
-                file =>
-                {
-                    using (var stream = File.Open(file, FileMode.Open)) {
-                        var parameter = Storage.LoadParameter(stream);
-                        DataCollectionSettingModel?.LoadParameter(parameter);
-                        PeakDetectionSettingModel?.LoadParameter(parameter.PeakPickBaseParam);
-                        DeconvolutionSettingModel?.LoadParameter(parameter.ChromDecBaseParam);
-                        IdentifySettingModel?.LoadParameter(parameter);
-                        AdductIonSettingModel?.LoadParameter(parameter);
-                        AlignmentParameterSettingModel?.LoadParameter(parameter);
-                        MassRecalibrationSettingModel?.LoadParameter(parameter);
-                        // MobilitySettingModel?.LoadParameter();
-                        // IsotopeTrackSettingModel?.LoadParameter();
-                    }
-                })
+            var request = new OpenFileRequest(LoadParameterFile)
             {
                 Title = "Load parameter file",
-                Filter = "Msdial parameter file(*.mdparameter)|*.mdparameter",
+                Filter = "MS-DIAL analysis settings (*.mdparameter, *.txt)|*.mdparameter;*.txt|Binary parameter files (*.mdparameter)|*.mdparameter|Text method files (*.txt)|*.txt|All files (*.*)|*.*",
             };
-            _broker.Publish(request);           
+            _broker.Publish(request);
+        }
+
+        internal void LoadParameterFile(string file) {
+            try {
+                if (BinaryAnalysisParameterFile.HasExtension(file)) {
+                    using var stream = File.OpenRead(file);
+                    ParameterBase parameter;
+                    Dictionary<string, bool> adductSelections;
+                    using (AdductIon.CaptureSelections(out adductSelections)) {
+                        parameter = BinaryAnalysisParameterFile.RequireMode(Storage.LoadParameter(stream), Storage.Parameter.MachineCategory);
+                    }
+                    DataCollectionSettingModel?.LoadParameter(parameter);
+                    PeakDetectionSettingModel?.LoadParameter(parameter.PeakPickBaseParam);
+                    DeconvolutionSettingModel?.LoadParameter(parameter.ChromDecBaseParam);
+                    IdentifySettingModel?.LoadParameter(parameter);
+                    if (AdductIonSettingModel is { IsReadOnly: false } adducts) {
+                        var included = parameter.SearchedAdductIons
+                            .Where(ion => adductSelections.TryGetValue(ion.AdductIonName, out var selected) && selected)
+                            .Select(ion => ion.AdductIonName).ToArray();
+                        adducts.LoadSearchedAdducts(parameter.SearchedAdductIons, included);
+                    }
+                    AlignmentParameterSettingModel?.LoadParameter(parameter);
+                    MassRecalibrationSettingModel?.LoadParameter(parameter);
+                    var binarySkipped = new List<string>();
+                    if (MobilitySettingModel is { IsReadOnly: false } mobility) {
+                        if (parameter is CompMs.MsdialImmsCore.Parameter.MsdialImmsParameter imms) {
+                            mobility.IonMobilityType = imms.IonMobilityType;
+                            if (imms.FileID2CcsCoefficients?.Count > 0 || imms.IsAllCalibrantDataImported) {
+                                binarySkipped.Add("CCS calibration coefficients: the current dataset's calibration is retained because saved file IDs may refer to different samples.");
+                            }
+                        }
+                        else if (parameter is CompMs.MsdialLcImMsApi.Parameter.MsdialLcImMsParameter lcimms) {
+                            mobility.IonMobilityType = lcimms.IonMobilityType;
+                            if (lcimms.FileID2CcsCoefficients?.Count > 0 || lcimms.IsAllCalibrantDataImported) {
+                                binarySkipped.Add("CCS calibration coefficients: the current dataset's calibration is retained because saved file IDs may refer to different samples.");
+                            }
+                        }
+                    }
+                    if (IsotopeTrackSettingModel is not null) {
+                        binarySkipped.Add("Isotope tracking settings and reference files: the current dataset's settings are retained because saved file IDs may refer to different samples.");
+                    }
+                    if (IdentifySettingModel is IdentifySettingModel) {
+                        binarySkipped.Add("Annotation libraries and annotator settings: these are stored in the source project, not in this parameter file.");
+                    }
+                    binarySkipped.Add("Alignment reference file and alignment execution selection: the current dataset's selections are retained.");
+                    if (AlignmentParameterSettingModel is AlignmentParameterSettingModel { IsReadOnly: false } alignment && alignment.AutomaticRtCorrection.IsAvailable) {
+                        binarySkipped.Add("Automatic RT correction reference file: the current dataset's selection is retained because saved file IDs may refer to different samples.");
+                    }
+                    binarySkipped.Add("Project properties, library paths, isotope tracking and other settings outside the analysis settings screen are not imported.");
+                    if (IsReadOnlyPeakPickParameter) {
+                        binarySkipped.Add("Peak detection and deconvolution: these settings are read-only for the current operation.");
+                    }
+                    if (IsReadOnlyAlignmentParameter) {
+                        binarySkipped.Add("Alignment: these settings are read-only for the current operation.");
+                    }
+                    if (IsReadOnlyAnnotationParameter) {
+                        binarySkipped.Add("Annotation and adduct settings: these settings are read-only for the current operation.");
+                    }
+                    if (binarySkipped.Count > 0) {
+                        _broker.Publish(new MessageRequest {
+                            Caption = "Parameter file import",
+                            Content = "Some settings were not applied.",
+                            Details = string.Join(Environment.NewLine, binarySkipped),
+                            Severity = MessageSeverity.Warning,
+                        });
+                    }
+                    return;
+                }
+
+                var skipped = MethodFileImport.Apply(file, this);
+                if (skipped.Count > 0) {
+                    _broker.Publish(new MessageRequest {
+                        Caption = "Method file import",
+                        Content = "Some settings were not applied.",
+                        Details = string.Join(Environment.NewLine, skipped),
+                        Severity = MessageSeverity.Warning,
+                    });
+                }
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException || ex is MessagePackSerializationException) {
+                _broker.Publish(new MessageRequest {
+                    Caption = "Could not load parameter file",
+                    Content = ex.Message,
+                    Severity = MessageSeverity.Error,
+                });
+            }
         }
     }
 }

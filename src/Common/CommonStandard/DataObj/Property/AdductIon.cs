@@ -4,6 +4,8 @@ using MessagePack;
 using MessagePack.Formatters;
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Threading;
 
 namespace CompMs.Common.DataObj.Property
 {
@@ -14,6 +16,23 @@ namespace CompMs.Common.DataObj.Property
     [MessagePackFormatter(typeof(AdductIonFormatter))]
     public class AdductIon
     {
+        private static readonly AsyncLocal<Dictionary<string, bool>?> CapturedSelections = new AsyncLocal<Dictionary<string, bool>?>();
+
+        /// <summary>Captures saved inclusion flags without changing cached adducts while reading a parameter file.</summary>
+        public static IDisposable CaptureSelections(out Dictionary<string, bool> selections) {
+            if (CapturedSelections.Value is not null) {
+                throw new InvalidOperationException("Adduct selection capture is already active.");
+            }
+            selections = new Dictionary<string, bool>(StringComparer.Ordinal);
+            CapturedSelections.Value = selections;
+            return new SelectionCapture();
+        }
+
+        private sealed class SelectionCapture : IDisposable {
+            public void Dispose() {
+                CapturedSelections.Value = null;
+            }
+        }
         /// <summary>
         /// Initializes a new instance of the AdductIon class.
         /// <para>
@@ -189,7 +208,13 @@ namespace CompMs.Common.DataObj.Property
                 adduct.M1Intensity = reader.ReadDouble();
                 adduct.M2Intensity = reader.ReadDouble();
                 reader.Skip();
-                adduct.IsIncluded |= reader.ReadBoolean();
+                var included = reader.ReadBoolean();
+                if (CapturedSelections.Value is { } selections) {
+                    selections[adduct.AdductIonName] = included;
+                }
+                else {
+                    adduct.IsIncluded |= included;
+                }
                 return adduct;
             }
 

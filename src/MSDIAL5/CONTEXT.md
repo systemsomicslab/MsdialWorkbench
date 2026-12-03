@@ -26,3 +26,10 @@ The detail panel for the selected peak in an analysis file or the selected spot 
 **Peak spot table**:
 The table listing the alignment spots of an alignment result, or the peaks of an analysis file, with their name, ontology and comment. The UI opens it from "Show ion table".
 _Avoid_: ion table (except when naming the UI command)
+
+**Method file**:
+A plain-text `Key: value` file that declares analysis settings for a processing mode.
+_Avoid_: config file, parameter file (when referring to the text format)
+
+**Binary parameter file**:
+An `.mdparameter` file containing the analysis parameters saved from a dataset in the GUI.
