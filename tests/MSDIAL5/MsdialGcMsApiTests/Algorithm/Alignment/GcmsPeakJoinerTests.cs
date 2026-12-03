@@ -211,6 +211,68 @@ namespace CompMs.MsdialGcMsApi.Algorithm.Alignment.Tests {
         }
 
         [TestMethod]
+        [DataRow(AlignmentIndexType.RI, false)]
+        [DataRow(AlignmentIndexType.RI, true)]
+        [DataRow(AlignmentIndexType.RT, false)]
+        [DataRow(AlignmentIndexType.RT, true)]
+        public void OfTwoPeaksOfAFileThatScoreAMasterAlikeTheOneListedFirstTakesIt(AlignmentIndexType indexType, bool lowerFirst) {
+            // File 1's peaks at RI 999 and 1001 (9.99 and 10.01 min) have the master's spectrum and lie 1 RI unit
+            // (0.01 min) from it on either side, so they score it exactly alike. The tie goes by the order of the file:
+            // the peak listed first takes the master and the other becomes a master, the same on every run.
+            var (first, second) = lowerFirst ? (999d, 1001d) : (1001d, 999d);
+            var data = new List<List<SpectrumFeature>>
+            {
+                new List<SpectrumFeature> { CreateFeature(scanId: 0, ri: 1000d, height: 1000d, SpectrumA), },
+                new List<SpectrumFeature>
+                {
+                    CreateFeature(scanId: 0, ri: first, height: 1000d, SpectrumA),
+                    CreateFeature(scanId: 1, ri: second, height: 1000d, SpectrumA),
+                },
+            };
+
+            var spots = Join(data, indexType);
+
+            var byRi = spots.OrderBy(s => s.TimesCenter.RI.Value).ToArray();
+            CollectionAssert.AreEqual(new[] { 1000d, second }.OrderBy(ri => ri).ToArray(), byRi.Select(s => s.TimesCenter.RI.Value).ToArray(), "masters");
+            var master = spots.Single(s => s.TimesCenter.RI.Value == 1000d);
+            CollectionAssert.AreEqual(new[] { 0, 0 }, master.AlignedPeakProperties.Select(p => p.PeakID).ToArray());
+            Assert.AreEqual(first, master.AlignedPeakProperties[1].ChromXsTop.RI.Value);
+            var added = spots.Single(s => s.TimesCenter.RI.Value == second);
+            CollectionAssert.AreEqual(new[] { -1, 1 }, added.AlignedPeakProperties.Select(p => p.PeakID).ToArray());
+        }
+
+        [TestMethod]
+        [DataRow(AlignmentIndexType.RI, false)]
+        [DataRow(AlignmentIndexType.RI, true)]
+        [DataRow(AlignmentIndexType.RT, false)]
+        [DataRow(AlignmentIndexType.RT, true)]
+        public void APeakThatScoresTwoMastersAlikeTakesTheMasterOfTheEarlierBucket(AlignmentIndexType indexType, bool laterMasterFirst) {
+            // Masters at RI 995 and 1005 (9.95 and 10.05 min) with one spectrum, in two buckets (buckets are twice the
+            // tolerance wide). File 1's peak at RI 1000 is 5 RI units from both and scores them exactly alike; its peak at
+            // RI 1012 is within the tolerance of the master at 1005 only. The tie goes by master order, the earlier bucket
+            // first, whatever the order of the reference file: the peak at 1000 takes the master at 995, the one at 1012
+            // the master at 1005, and no master is added.
+            var earlier = CreateFeature(scanId: laterMasterFirst ? 1 : 0, ri: 995d, height: 1000d, SpectrumA);
+            var later = CreateFeature(scanId: laterMasterFirst ? 0 : 1, ri: 1005d, height: 1000d, SpectrumA);
+            var data = new List<List<SpectrumFeature>>
+            {
+                laterMasterFirst ? new List<SpectrumFeature> { later, earlier, } : new List<SpectrumFeature> { earlier, later, },
+                new List<SpectrumFeature>
+                {
+                    CreateFeature(scanId: 0, ri: 1000d, height: 1000d, SpectrumA),
+                    CreateFeature(scanId: 1, ri: 1012d, height: 1000d, SpectrumA),
+                },
+            };
+
+            var spots = Join(data, indexType);
+
+            var byRi = spots.OrderBy(s => s.TimesCenter.RI.Value).ToArray();
+            CollectionAssert.AreEqual(new[] { 995d, 1005d }, byRi.Select(s => s.TimesCenter.RI.Value).ToArray(), "masters");
+            CollectionAssert.AreEqual(new[] { 1000d, 1012d }, byRi.Select(s => s.AlignedPeakProperties[1].ChromXsTop.RI.Value).ToArray(), "file 1");
+            Assert.IsTrue(spots.All(s => s.AlignedPeakProperties.All(p => p.MasterPeakID >= 0)));
+        }
+
+        [TestMethod]
         public void RTJoinerReplacesAMasterByAnAnnotatedPeakOnlyAfterTheFile() {
             // The unannotated master at 10.00 min is matched to file 1's annotated peak at 10.08 min, which takes its
             // place in the master list. File 1's unannotated peak at 10.15 min is beyond the tolerance of the master at
@@ -259,6 +321,41 @@ namespace CompMs.MsdialGcMsApi.Algorithm.Alignment.Tests {
             CollectionAssert.AreEqual(new[] { 1000d, 1005d }, byRt.Select(s => s.TimesCenter.RI.Value).ToArray(), "masters");
             CollectionAssert.AreEqual(new[] { 0, 0 }, byRt[0].AlignedPeakProperties.Select(p => p.PeakID).ToArray());
             CollectionAssert.AreEqual(new[] { 1, 1 }, byRt[1].AlignedPeakProperties.Select(p => p.PeakID).ToArray());
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void RTJoinerKeepsAMasterAnAnnotatedPeakIsNotMatchedTo(bool annotatedFirst) {
+            // The unannotated master at 10.00 min is within the tolerance of both of file 1's peaks, an unannotated one
+            // at 10.01 min and an annotated one at 10.05 min. The closer peak scores higher and takes the master, so the
+            // annotated peak is matched to no master: it replaces none and becomes a master of its own. Had it replaced
+            // the first similar unannotated master, the master at 10.00 min would have been gone and the two peaks of
+            // file 1 would have had one master between them.
+            var data = new List<List<SpectrumFeature>>
+            {
+                new List<SpectrumFeature> { CreateFeature(scanId: 0, ri: 1000d, height: 1000d, SpectrumA), },
+                annotatedFirst
+                    ? new List<SpectrumFeature>
+                    {
+                        CreateFeature(scanId: 0, ri: 1005d, height: 1000d, SpectrumA, annotated: true),
+                        CreateFeature(scanId: 1, ri: 1001d, height: 1000d, SpectrumA),
+                    }
+                    : new List<SpectrumFeature>
+                    {
+                        CreateFeature(scanId: 0, ri: 1001d, height: 1000d, SpectrumA),
+                        CreateFeature(scanId: 1, ri: 1005d, height: 1000d, SpectrumA, annotated: true),
+                    },
+            };
+
+            var spots = Join(data, AlignmentIndexType.RT, _ => { }, new StubEvaluator());
+
+            var byRt = spots.OrderBy(s => s.TimesCenter.RT.Value).ToArray();
+            CollectionAssert.AreEqual(new[] { 1000d, 1005d }, byRt.Select(s => s.TimesCenter.RI.Value).ToArray(), "masters");
+            CollectionAssert.AreEqual(new[] { 1000d, 1001d }, byRt[0].AlignedPeakProperties.Select(p => p.ChromXsTop.RI.Value).ToArray());
+            Assert.AreEqual(-1, byRt[1].AlignedPeakProperties[0].PeakID);
+            Assert.AreEqual(1005d, byRt[1].AlignedPeakProperties[1].ChromXsTop.RI.Value);
+            Assert.IsTrue(byRt[1].AlignedPeakProperties[1].MasterPeakID >= 0);
         }
 
         [TestMethod]
