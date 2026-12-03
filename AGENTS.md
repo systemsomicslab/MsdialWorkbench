@@ -18,4 +18,4 @@ When reviewing or validating GUI changes, see `docs/agents/gui-review.md`.
 
 ### Analysis parameter files and adducts
 
-When changing or reviewing analysis parameter import/export or adduct selection, see `docs/agents/parameter-files.md`.
+When changing analysis parameter import/export or adduct selection, see `docs/agents/parameter-files.md`.
