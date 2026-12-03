@@ -409,20 +409,34 @@ namespace CompMs.App.MsdialConsole.Parser
                 {
                     ReadFieldValues(sr.ReadLine(), out string method, out string value, out bool isReadable);
                     if (isReadable) {
-                        keys.Read(method, value, () => Either(ReadCommonParameter(param, method, value),
-                            () => Either(ReadModeParameter(param, method, value),
-                                () => Either(GcmsAlignmentExportLine(param, method, value),
-                                    () => AutomaticRtCorrectionLineOutsideLcms(method)))));
+                        // A generic spectrum similarity line is checked and recorded, never assigned, and reported below.
+                        keys.Read(method, value, () => IsGcmsLegacySpectrumSimilarityKey(param, method)
+                            ? Number(value, _ => { })
+                            : Either(ReadCommonParameter(param, method, value),
+                                () => Either(ReadModeParameter(param, method, value),
+                                    () => Either(GcmsAlignmentExportLine(param, method, value),
+                                        () => AutomaticRtCorrectionLineOutsideLcms(method)))));
                     }
                 }
             }
-            // GC-MS alignment compares EI spectra by the spectrum similarity settings (GcmsPeakJoiner); the MS1
-            // alignment settings, which an older GC-MS template and LC-MS-style method files write, have no effect
-            // on it. The tolerance is still the m/z tolerance of isotope label tracking, when that is on.
+            // GC-MS alignment compares EI spectra by "EI similarity tolerance / factor for GC-MS alignment"
+            // (GcmsPeakJoiner). It applies neither the generic spectrum similarity keys, which every MS-DIAL 5 release
+            // wrote into parameter files without applying them to GC-MS, nor the MS1 alignment settings, which the
+            // releases' GC-MS alignment read as its threshold and weight. The MS1 tolerance is still the m/z tolerance
+            // of isotope label tracking, when that is on.
+            var alignment = param.AlignmentBaseParam;
+            var tolerance = alignment.SpectrumSimilarityAlignmentTolerance.ToString(CultureInfo.InvariantCulture);
+            var factor = alignment.SpectrumSimilarityAlignmentFactor.ToString(CultureInfo.InvariantCulture);
+            keys.Override(MethodParameterKeys.SpectrumSimilarityToleranceForAlignment,
+                $"{GcmsLegacySpectrumSimilarityReason(MethodParameterKeys.SpectrumSimilarityToleranceForAlignment)} ({tolerance} in this run)");
+            keys.Override(MethodParameterKeys.SpectrumSimilarityFactorForAlignment,
+                $"{GcmsLegacySpectrumSimilarityReason(MethodParameterKeys.SpectrumSimilarityFactorForAlignment)} ({factor} in this run)");
             if (!param.TrackingIsotopeLabels) {
-                keys.Override(GcmsMs1AlignmentToleranceKey, "GC-MS alignment does not read it; it compares EI spectra by 'Spectrum similarity tolerance for alignment'");
+                keys.Override(GcmsMs1AlignmentToleranceKey,
+                    $"MS-DIAL 5 releases used it as the GC-MS EI similarity threshold; set '{GcmsEiSimilarityToleranceKey}' instead ({tolerance} in this run)");
             }
-            keys.Override(GcmsMs1AlignmentFactorKey, "GC-MS alignment does not read it; the EI weight is 'Spectrum similarity factor for alignment'");
+            keys.Override(GcmsMs1AlignmentFactorKey,
+                $"MS-DIAL 5 releases used it as the GC-MS EI similarity weight; set '{GcmsEiSimilarityFactorKey}' instead ({factor} in this run)");
             keys.Report(filepath);
             if (param.AccuracyType == AccuracyType.IsNominal) {
                 param.MassSliceWidth = 0.5F;

@@ -143,9 +143,11 @@ internal static class MethodFileImport
                         Register(MethodParameterKeys.Ms1ToleranceForAlignment, () => ms1.Tolerance = parameter.Ms1AlignmentTolerance);
                         Register(MethodParameterKeys.Ms1FactorForAlignment, () => ms1.Factor = parameter.Ms1AlignmentFactor);
                         break;
-                    case SpectrumSimilarityEqualityParameterSetting ei:
-                        Register(MethodParameterKeys.SpectrumSimilarityToleranceForAlignment, () => ei.Tolerance = parameter.SpectrumSimilarityAlignmentTolerance);
-                        Register(MethodParameterKeys.SpectrumSimilarityFactorForAlignment, () => ei.Factor = parameter.SpectrumSimilarityAlignmentFactor);
+                    // The GC-MS alignment's EI similarity. A GC-MS file's generic spectrum similarity lines are
+                    // skipped below (IsGcmsLegacySpectrumSimilarityKey).
+                    case SpectrumSimilarityEqualityParameterSetting ei when parameter is MsdialGcmsParameter:
+                        Register(MethodParameterKeys.EiSimilarityToleranceForGcmsAlignment, () => ei.Tolerance = parameter.SpectrumSimilarityAlignmentTolerance);
+                        Register(MethodParameterKeys.EiSimilarityFactorForGcmsAlignment, () => ei.Factor = parameter.SpectrumSimilarityAlignmentFactor);
                         break;
                     case RetentionIndexEqualityParameterSetting ri when parameter is MsdialGcmsParameter gcms:
                         Register(MethodParameterKeys.RetentionIndexToleranceForAlignment, () => ri.Tolerance = gcms.RetentionIndexAlignmentTolerance);
@@ -252,6 +254,10 @@ internal static class MethodFileImport
             }
             if (value.Length == 0 && key != MethodParameterKeys.SearchedAdductIons) {
                 skipped.Add($"{name} (line {lineNumber}): no value was supplied.");
+                continue;
+            }
+            if (IsGcmsLegacySpectrumSimilarityKey(parameter, key)) {
+                skipped.Add($"{name} (line {lineNumber}): {GcmsLegacySpectrumSimilarityReason(key)}.");
                 continue;
             }
             if (!bindings.TryGetValue(key, out var update)) {

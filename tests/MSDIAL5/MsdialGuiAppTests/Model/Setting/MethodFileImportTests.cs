@@ -3,6 +3,8 @@ using CompMs.App.Msdial.Model.Service;
 using CompMs.Common.Enum;
 using CompMs.Common.DataObj.Property;
 using CompMs.MsdialCore.DataObj;
+using CompMs.MsdialGcMsApi.DataObj;
+using CompMs.MsdialGcMsApi.Parameter;
 using CompMs.MsdialLcMsApi.DataObj;
 using CompMs.MsdialLcmsApi.Parameter;
 using CompMs.MsdialImmsCore.DataObj;
@@ -255,6 +257,71 @@ public class MethodFileImportTests
     }
 
     [TestMethod]
+    public void AGcmsMethodFileSetsTheEiSimilarityByTheGcmsKeysAndSkipsTheGenericOnes() {
+        var broker = new MessageBroker();
+        var model = CreateGcmsModel(broker);
+        var ei = ((GcmsAlignmentParameterSettingModel)model.AlignmentParameterSettingModel!).EiEqualityParameter;
+        MessageRequest? message = null;
+        using var subscription = broker.Subscribe<MessageRequest>(request => message = request);
+
+        // The generic lines follow the GC-MS ones, so a generic line that was read would win.
+        WithTextFile(new[] {
+            "EI similarity tolerance for GC-MS alignment: 0.65",
+            "EI similarity factor for GC-MS alignment: 0.4",
+            "Spectrum similarity tolerance for alignment: 0.8",
+            "Spectrum similarity factor for alignment: 0.3",
+        }, model.LoadParameterFile);
+
+        Assert.AreEqual(0.65f, ei.Tolerance);
+        Assert.AreEqual(0.4f, ei.Factor);
+        Assert.IsNotNull(message);
+        StringAssert.Contains(message.Details, "Spectrum similarity tolerance for alignment (line 3): written by MS-DIAL 5 releases without effect on GC-MS; set 'EI similarity tolerance for GC-MS alignment' instead.");
+        StringAssert.Contains(message.Details, "Spectrum similarity factor for alignment (line 4): written by MS-DIAL 5 releases without effect on GC-MS; set 'EI similarity factor for GC-MS alignment' instead.");
+        Assert.IsFalse(message.Details.Contains("(line 1)"), message.Details);
+        Assert.IsFalse(message.Details.Contains("(line 2)"), message.Details);
+    }
+
+    [TestMethod]
+    public void AReleasedGcmsParameterFileLeavesTheEiSimilarityAlone() {
+        var broker = new MessageBroker();
+        var model = CreateGcmsModel(broker);
+        var ei = ((GcmsAlignmentParameterSettingModel)model.AlignmentParameterSettingModel!).EiEqualityParameter;
+        MessageRequest? message = null;
+        using var subscription = broker.Subscribe<MessageRequest>(request => message = request);
+
+        WithTextFile(new[] {
+            "Spectrum similarity tolerance for alignment: 0.8",
+            "Spectrum similarity factor for alignment: 0.3",
+        }, model.LoadParameterFile);
+
+        Assert.AreEqual(MsdialGcmsParameter.DefaultSpectrumSimilarityAlignmentTolerance, ei.Tolerance);
+        Assert.AreEqual(new MsdialGcmsParameter().AlignmentBaseParam.SpectrumSimilarityAlignmentFactor, ei.Factor);
+        Assert.IsNotNull(message);
+        StringAssert.Contains(message.Details, "Spectrum similarity tolerance for alignment (line 1): written by MS-DIAL 5 releases without effect on GC-MS");
+        Assert.IsFalse(message.Details.Contains("unavailable or read-only"), message.Details);
+    }
+
+    [TestMethod]
+    public void AGcmsParameterExportSetsTheEiSimilarity() {
+        var broker = new MessageBroker();
+        var model = CreateGcmsModel(broker);
+        var ei = ((GcmsAlignmentParameterSettingModel)model.AlignmentParameterSettingModel!).EiEqualityParameter;
+        var saved = new MsdialGcmsParameter();
+        saved.AlignmentBaseParam.SpectrumSimilarityAlignmentTolerance = 0.65f;
+        saved.AlignmentBaseParam.SpectrumSimilarityAlignmentFactor = 0.4f;
+        MessageRequest? message = null;
+        using var subscription = broker.Subscribe<MessageRequest>(request => message = request);
+
+        WithTextFile(saved.ParametersAsText().ToArray(), model.LoadParameterFile);
+
+        Assert.AreEqual(0.65f, ei.Tolerance);
+        Assert.AreEqual(0.4f, ei.Factor);
+        var details = message?.Details ?? string.Empty;
+        Assert.IsFalse(details.Contains("EI similarity"), details);
+        Assert.IsFalse(details.Contains("Spectrum similarity"), details);
+    }
+
+    [TestMethod]
     public void AMethodFileForAnotherModeDoesNotPartlyChangeTheScreen() {
         var broker = new MessageBroker();
         var model = CreateModel(broker);
@@ -278,6 +345,21 @@ public class MethodFileImportTests
         }
         var parameter = new MsdialLcmsParameter();
         var storage = new MsdialLcmsDataStorage { AnalysisFiles = files, MsdialLcmsParameter = parameter };
+        return new MethodSettingModel(ProcessOption.All,
+            new AnalysisFileBeanModelCollection(files),
+            new AlignmentFileBeanModelCollection(new List<AlignmentFileBean>(), files),
+            storage, (_, _, _) => System.Threading.Tasks.Task.CompletedTask,
+            new FilePropertiesModel(parameter.ProjectParam), new StudyContextModel(parameter.ProjectParam), broker);
+    }
+
+    private static MethodSettingModel CreateGcmsModel(IMessageBroker broker) {
+        var files = new List<AnalysisFileBean> {
+            new AnalysisFileBean { AnalysisFileId = 0, AnalysisFileName = "sample" },
+            new AnalysisFileBean { AnalysisFileId = 1, AnalysisFileName = "second sample" },
+        };
+        var parameter = new MsdialGcmsParameter();
+        parameter.ProjectParam.ProjectFolderPath = Path.GetTempPath();
+        var storage = new MsdialGcmsDataStorage { AnalysisFiles = files, MsdialGcmsParameter = parameter };
         return new MethodSettingModel(ProcessOption.All,
             new AnalysisFileBeanModelCollection(files),
             new AlignmentFileBeanModelCollection(new List<AlignmentFileBean>(), files),
