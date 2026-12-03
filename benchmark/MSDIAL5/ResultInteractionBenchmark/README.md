@@ -4,7 +4,7 @@ Pass a saved LC-MS dataset with its alignment result to measure the real alignme
 
 The timings include work processed up to the dispatcher idle marker. Delayed results may arrive later, and neither timing includes pointer input or display presentation. The scenario allows pending work to settle between operations. It uses the dataset's saved annotation settings and reports the filtered spot count. Use `-Filter Ms2Acquired` as an additional case when the dataset has no reference matches.
 
-Requires a locally built net48 MS-DIAL, the .NET Framework 4.8 targeting pack, and the .NET SDK. Use the same build configuration and machine when comparing runs. The workload reads the saved dataset and its companion files.
+Requires a locally built net48 MS-DIAL, the .NET Framework 4.8 targeting pack, and the .NET SDK. Use the same dataset, build configuration, and machine when comparing runs. The workload reads the saved dataset and its companion files. Each run stages DLLs from the supplied build in a fresh directory under `bin` and removes that directory afterward.
 
 ```powershell
 ./benchmark/MSDIAL5/ResultInteractionBenchmark/run.ps1 `

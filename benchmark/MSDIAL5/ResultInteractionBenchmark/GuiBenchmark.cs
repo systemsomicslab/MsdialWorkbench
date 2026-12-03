@@ -57,10 +57,11 @@ internal static class GuiBenchmark {
         using var alignmentFile = new AlignmentFileBeanModel(alignment, storage.AnalysisFiles);
         var evaluator = FacadeMatchResultEvaluator.FromDataBases(storage.DataBases);
         var filters = new PeakSpotFiltering<AlignmentSpotPropertyModel>(FilterEnableStatus.All & ~FilterEnableStatus.Dt);
+        var filterModel = new PeakFilterModel(DisplayFilter.All & ~DisplayFilter.CcsMatched);
         using var broker = new MessageBroker();
         // MS-FINDER is only used by its own command. Its factory deletes project temporary files on disposal.
         using var model = (IDisposable)Create("Model.Lcms.LcmsAlignmentModel", alignmentFile, evaluator, storage.DataBases, filters,
-            new PeakFilterModel(DisplayFilter.All & ~DisplayFilter.CcsMatched), storage.DataBaseMapper, storage.Parameter,
+            filterModel, storage.DataBaseMapper, storage.Parameter,
             new FilePropertiesModel(storage.Parameter.ProjectParam), storage.AnalysisFiles, files, null, broker);
         ((AlignmentResultContainer)Get(model, "Container")).LoadAlginedPeakPropertiesTask.GetAwaiter().GetResult();
         var target = (ReactivePropertySlim<AlignmentSpotPropertyModel>)Get(model, "Target");
@@ -85,8 +86,12 @@ internal static class GuiBenchmark {
         root.RowDefinitions.Add(new RowDefinition());
         var navigator = new PeakSpotNavigatorView { DataContext = navigatorVm };
         Add(root, navigator, 0, 0);
-        var checkboxName = filterName == "RefMatched" ? "CheckBox_PlotIdentifiedOnly" : "CheckBox_PlotMsMsOnly";
+        var filter = filterName == "RefMatched" ? DisplayFilter.RefMatched : DisplayFilter.Ms2Acquired;
+        var checkboxName = filter == DisplayFilter.RefMatched ? "CheckBox_PlotIdentifiedOnly" : "CheckBox_PlotMsMsOnly";
         var checkbox = (CheckBox)navigator.FindName(checkboxName);
+        var expectedFilteredCount = filter == DisplayFilter.RefMatched
+            ? spots.Count(spot => spot.IsRefMatched(evaluator))
+            : spots.Count(spot => spot.IsMsmsAssigned);
 
         using var host = new HwndSource(new HwndSourceParameters("MS-DIAL benchmark") {
             Width = (int)SurfaceSize.Width,
@@ -96,12 +101,12 @@ internal static class GuiBenchmark {
         host.RootVisual = root;
         var render = new RenderTargetBitmap((int)SurfaceSize.Width, (int)SurfaceSize.Height, 96, 96, PixelFormats.Pbgra32);
         if (!probeTable) {
-            RunScenario("navigator", root, render, checkbox, target, spots, view);
+            RunScenario("navigator");
         }
         var plot = new AlignmentPeakPlotView { DataContext = Get(vm, "PlotViewModel") };
         Add(root, plot, 1, 0);
         if (!probeTable) {
-            RunScenario("navigator + plot", root, render, checkbox, target, spots, view);
+            RunScenario("navigator + plot");
             var scatter = (ScatterControlSlim)plot.FindName("alignmentScatter");
             if (scatter.SelectedItem != target.Value || !scatter.SelectedPoint.HasValue) {
                 throw new InvalidOperationException("The plot did not receive the selection.");
@@ -115,7 +120,7 @@ internal static class GuiBenchmark {
         Add(root, spectra, 2, 0);
         Add(root, information, 2, 1);
         if (!probeTable) {
-            RunScenario("navigator + plot + EIC + MS2 + peak panel", root, render, checkbox, target, spots, view);
+            RunScenario("navigator + plot + EIC + MS2 + peak panel");
         }
 
         var table = new LcmsAlignmentSpotTableView { DataContext = Get(vm, "AlignmentSpotTableViewModel") };
@@ -123,11 +128,11 @@ internal static class GuiBenchmark {
         Grid.SetColumnSpan(table, 2);
         eic.Visibility = Visibility.Collapsed;
         var grid = (DataGrid)table.FindName("PeakSpotView");
-        RunScenario("navigator + plot + MS2 + peak panel + spot table", root, render, checkbox, target, spots, view, grid);
+        RunScenario("navigator + plot + MS2 + peak panel + spot table", grid);
         Console.WriteLine($"  Grid realized rows: {CountRows(grid)}, row virtualization: {grid.EnableRowVirtualization}");
         if (probeTable) {
             DataGridScrollToSelectionBehavior.SetEnable(grid, false);
-            RunScenario("same spot table without scroll to selection", root, render, checkbox, target, spots, view, grid);
+            RunScenario("same spot table without scroll to selection", grid);
             DataGridScrollToSelectionBehavior.SetEnable(grid, true);
         }
         var barChartColumn = grid.Columns.Single(column => Equals(column.Header, "BarChart"));
@@ -137,11 +142,42 @@ internal static class GuiBenchmark {
         else {
             grid.Columns.Remove(barChartColumn);
         }
-        RunScenario("same spot table without BarChart column", root, render, checkbox, target, spots, view, grid);
+        RunScenario("same spot table without BarChart column", grid);
         root.Children.Clear();
         // Let selection work started by the final measurement finish before disposing the model.
         Settle();
         MeasureSimilarityRetention(similarity, target, spots);
+
+        void RunScenario(string name, DataGrid table = null) {
+            Draw(root, render);
+            Console.WriteLine(name);
+            using var activity = table is null ? null : new TableActivity(table, view);
+            for (var i = 0; i < 7; i++) {
+                var index = (i + 1) * (spots.Length - 1) / 8;
+                var spot = spots[index];
+                Measure("select", () => {
+                    if (ReferenceEquals(spot, target.Value)) {
+                        spot = spots[(index + 1) % spots.Length];
+                    }
+                    if (table is null) target.Value = spot;
+                    else table.SetCurrentValue(DataGrid.SelectedItemProperty, spot);
+                }, root, render, activity);
+                if (target.Value != spot) throw new InvalidOperationException("The selected spot did not reach the model.");
+                Measure("filter on", () => checkbox.SetCurrentValue(CheckBox.IsCheckedProperty, true), root, render, activity);
+                VerifyFilter(enabled: true, expectedCount: expectedFilteredCount);
+                Measure("filter off", () => checkbox.SetCurrentValue(CheckBox.IsCheckedProperty, false), root, render, activity);
+                VerifyFilter(enabled: false, expectedCount: spots.Length);
+                if (i == 0) Console.WriteLine("  Filtered spots: " + expectedFilteredCount);
+            }
+        }
+
+        void VerifyFilter(bool enabled, int expectedCount) {
+            var applied = (filterModel.CheckedFilter & filter) != 0;
+            var visible = view.Cast<object>().Count();
+            if (applied != enabled || visible != expectedCount) {
+                throw new InvalidOperationException($"Expected {filterName} enabled={enabled} with {expectedCount} visible spots, got enabled={applied} with {visible}.");
+            }
+        }
     }
 
     private static int CountRows(DependencyObject element) {
@@ -219,28 +255,6 @@ internal static class GuiBenchmark {
                         + $"Selected: {target.Value?.MasterAlignmentID}, lifetime entries: {disposables.Cast<object>().Count()}.");
                 }
             } while (ReferenceEquals(previous, Get(similarity, "OrderedFiles")));
-        }
-    }
-
-    private static void RunScenario(string name, Grid root, RenderTargetBitmap render, CheckBox checkbox,
-        ReactivePropertySlim<AlignmentSpotPropertyModel> target, AlignmentSpotPropertyModel[] spots,
-        ICollectionView view, DataGrid table = null) {
-        Draw(root, render);
-        Console.WriteLine(name);
-        using var activity = table is null ? null : new TableActivity(table, view);
-        for (var i = 0; i < 7; i++) {
-            var spot = spots[(i + 1) * (spots.Length - 1) / 8];
-            Measure("select", () => {
-                if (table is null) target.Value = spot;
-                else table.SetCurrentValue(DataGrid.SelectedItemProperty, spot);
-            }, root, render, activity);
-            if (target.Value != spot) throw new InvalidOperationException("The selected spot did not reach the model.");
-            Measure("filter on", () => checkbox.SetCurrentValue(CheckBox.IsCheckedProperty, true), root, render, activity);
-            var filtered = view.Cast<object>().Count();
-            if (filtered >= spots.Length) throw new InvalidOperationException("The filter did not reduce the view.");
-            Measure("filter off", () => checkbox.SetCurrentValue(CheckBox.IsCheckedProperty, false), root, render, activity);
-            if (view.Cast<object>().Count() != spots.Length) throw new InvalidOperationException("The filter did not restore the view.");
-            if (i == 0) Console.WriteLine("  Filtered spots: " + filtered);
         }
     }
 
