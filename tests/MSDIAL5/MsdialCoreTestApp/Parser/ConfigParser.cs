@@ -392,6 +392,10 @@ namespace CompMs.App.MsdialConsole.Parser
         private const string GcmsMs1AlignmentToleranceKey = "MS1 tolerance for alignment";
         private const string GcmsMs1AlignmentFactorKey = "MS1 factor for alignment";
 
+        // Read for every method type, but only LC-MS and GC-MS alignment use it.
+        private const string RefMatchedPeaksOnlyAlignmentKey = "Use reference matched peaks only for alignment";
+        private const string RefMatchedPeaksOnlyAlignmentNotRead = "only LC-MS and GC-MS alignment reads it; this alignment joins every peak";
+
         public static MsdialGcmsParameter ReadForGcms(string filepath) =>
             ReadAnalysisParameter(filepath, ReadGcmsMethodFile, out _);
 
@@ -1464,6 +1468,7 @@ namespace CompMs.App.MsdialConsole.Parser
                 }
             }
             ApplyGeneratedLipidLbmDefaults(param, keys);
+            keys.Override(RefMatchedPeaksOnlyAlignmentKey, RefMatchedPeaksOnlyAlignmentNotRead);
             keys.Report(filepath);
             ResolveFilePaths(param, filepath);
             return param;
@@ -1486,6 +1491,7 @@ namespace CompMs.App.MsdialConsole.Parser
                     }
                 }
             }
+            keys.Override(RefMatchedPeaksOnlyAlignmentKey, RefMatchedPeaksOnlyAlignmentNotRead);
             keys.Report(filepath);
             ResolveFilePaths(param, filepath);
             return param;
@@ -1508,6 +1514,7 @@ namespace CompMs.App.MsdialConsole.Parser
                     }
                 }
             }
+            keys.Override(RefMatchedPeaksOnlyAlignmentKey, RefMatchedPeaksOnlyAlignmentNotRead);
             keys.Report(filepath);
             ResolveFilePaths(param, filepath);
             return param;

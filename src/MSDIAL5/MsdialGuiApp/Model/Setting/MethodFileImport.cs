@@ -175,6 +175,9 @@ internal static class MethodFileImport
         }
 
         if (settings.AlignmentParameterSettingModel is AlignmentParameterSettingModel { IsReadOnly: false } alignment) {
+            if (parameter is MsdialLcmsParameter and not MsdialLcImMsParameter) {
+                Register(MethodParameterKeys.UseReferenceMatchedPeaksOnlyForAlignment, () => alignment.UseRefMatchedPeaksOnly = parameter.AlignmentBaseParam.UseRefMatchedPeaksOnly);
+            }
             Register(MethodParameterKeys.KeepSuggestedMetabolites, () => alignment.IsKeepSuggestedMetaboliteFeatures = parameter.IsKeepSuggestedMetaboliteFeatures);
             RegisterEqualitySettings(alignment.EqualityParameterSettings);
             Register(MethodParameterKeys.AlignmentReferenceFileId, () => ReferenceFile(alignment.AnalysisFiles, file => file.AnalysisFileId, file => alignment.ReferenceFile = file));
@@ -211,6 +214,7 @@ internal static class MethodFileImport
         }
         if (settings.AlignmentParameterSettingModel is GcmsAlignmentParameterSettingModel { IsReadOnly: false } gcAlignment
             && parameter is MsdialGcmsParameter gc) {
+            Register(MethodParameterKeys.UseReferenceMatchedPeaksOnlyForAlignment, () => gcAlignment.UseRefMatchedPeaksOnly = parameter.AlignmentBaseParam.UseRefMatchedPeaksOnly);
             Register(MethodParameterKeys.AlignmentReferenceFileId, () => ReferenceFile(gcAlignment.AnalysisFiles, file => file.AnalysisFileId, file => gcAlignment.ReferenceFile = file));
             RegisterEqualitySettings(new IPeakEqualityParameterSetting[] { gcAlignment.RtEqualityParameter, gcAlignment.RiEqualityParameter, gcAlignment.EiEqualityParameter });
             Register(MethodParameterKeys.AlignmentIndexType, () => gcAlignment.IndexType = gc.AlignmentIndexType);

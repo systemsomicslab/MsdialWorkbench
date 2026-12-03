@@ -861,6 +861,7 @@ namespace CompMs.MsdialIntegrate.Parser
                 case MethodParameterKeys.Ms1ToleranceForAlignment: return Number(valueLower, v => param.Ms1AlignmentTolerance = (float)v);
                 case MethodParameterKeys.Ms1FactorForAlignment: return Number(valueLower, v => param.Ms1AlignmentFactor = (float)v);
                 case MethodParameterKeys.ForceInsertPeaksInGapFilling: return TrueOrFalse(valueLower, v => param.IsForceInsertForGapFilling = v);
+                case MethodParameterKeys.UseReferenceMatchedPeaksOnlyForAlignment: return TrueOrFalse(valueLower, v => param.AlignmentBaseParam.UseRefMatchedPeaksOnly = v);
                 case MethodParameterKeys.TogetherWithAlignment: return TrueOrFalse(valueLower, v => param.TogetherWithAlignment = v);
 
                 //Filtering

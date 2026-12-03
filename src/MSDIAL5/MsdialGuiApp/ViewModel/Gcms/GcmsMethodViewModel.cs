@@ -40,8 +40,11 @@ namespace CompMs.App.Msdial.ViewModel.Gcms
             var batchMsfinder = model.InternalMsfinderSettingModel;
             var msfinderBatchSettingVM = new InternalMsfinderBatchSettingViewModel(model.MsfinderSettingParameter, batchMsfinder, broker).AddTo(Disposables);
             ShowMsfinderSettingViewCommand = new ReactiveCommand().WithSubscribe(() => _broker.Publish(msfinderBatchSettingVM)).AddTo(Disposables);
+            ExportParameterCommand = new AsyncReactiveCommand().WithSubscribe(model.ParameterExportModel.ExportAsync).AddTo(Disposables);
         }
         public ReactiveCommand ShowMsfinderSettingViewCommand { get; }
+
+        public AsyncReactiveCommand ExportParameterCommand { get; }
 
         protected override Task LoadAlignmentFileCoreAsync(AlignmentFileBeanViewModel alignmentFile, CancellationToken token) {
             if (alignmentFile?.File is null || alignmentFile.File == _model.AlignmentFile) {

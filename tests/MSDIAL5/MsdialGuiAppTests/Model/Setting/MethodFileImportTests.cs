@@ -19,6 +19,18 @@ namespace CompMs.App.Msdial.Model.Setting.Tests;
 public class MethodFileImportTests
 {
     [TestMethod]
+    public void TextImportAppliesReferenceMatchedOnlyAlignment() {
+        var broker = new MessageBroker();
+        var model = CreateModel(broker);
+        var alignment = (AlignmentParameterSettingModel)model.AlignmentParameterSettingModel!;
+        using var subscription = broker.Subscribe<MessageRequest>(request => Assert.Fail(request.Content + request.Details));
+
+        WithTextFile(new[] { "Use reference matched peaks only for alignment: True" }, model.LoadParameterFile);
+
+        Assert.IsTrue(alignment.UseRefMatchedPeaksOnly);
+    }
+
+    [TestMethod]
     public void TextImportUpdatesOnlyUsableExplicitSettingsAndReportsTheRest() {
         var broker = new MessageBroker();
         var model = CreateModel(broker);

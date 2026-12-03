@@ -118,6 +118,7 @@ namespace CompMs.App.Msdial.Model.Gcms
             var exportGroups = new List<IAlignmentResultExportModel> { peakGroup, spectraGroup, gnps, };
 
             AlignmentResultExportModel = new AlignmentResultExportModel(exportGroups, alignmentFilesForExport, peakSpotSupplyer, storage.Parameter.DataExportParam, broker);
+            ParameterExportModel = new ParameterExportModel(storage.DataBases, storage.Parameter, broker);
 
             AlignmentPeakSpotSupplyer peakSpotSupplyerForMsfinder = new AlignmentPeakSpotSupplyer(currentAlignmentResult, filter) {
                 UseFilter = true,
@@ -315,5 +316,7 @@ namespace CompMs.App.Msdial.Model.Gcms
         }
 
         public AlignmentResultExportModel AlignmentResultExportModel { get; }
+
+        public ParameterExportModel ParameterExportModel { get; }
     }
 }

@@ -2,6 +2,7 @@ namespace CompMs.MsdialIntegrate.Parser
 {
     public static class MethodParameterKeys
     {
+        public const string UseReferenceMatchedPeaksOnlyForAlignment = "use reference matched peaks only for alignment";
         public const string AccumulatedRtRange = "accumulated rt range";
         public const string AccuracyType = "accuracy type";
         public const string AlignmentIndexType = "alignment index type";
