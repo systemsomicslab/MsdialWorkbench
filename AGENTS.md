@@ -15,3 +15,7 @@ This repo uses a multi-context layout with `CONTEXT-MAP.md` at the root pointing
 ### GUI review
 
 When reviewing or validating GUI changes, see `docs/agents/gui-review.md`.
+
+### Analysis parameter files and adducts
+
+When changing or reviewing analysis parameter import/export or adduct selection, see `docs/agents/parameter-files.md`.
