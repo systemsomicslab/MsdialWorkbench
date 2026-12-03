@@ -82,7 +82,7 @@ namespace CompMs.App.Msdial.Model.Search
             var pred = CreateFilter(peakFilterModel, evaluator, TagSearchQueryBuilder);
             AttachFilterCore(pred.Invoke, view);
             if ((status & FilterEnableStatus.Amplitude) != FilterEnableStatus.None) {
-                AttachFilter(AmplitudeFilterModel, obj => ((IFilterable)obj)?.RelativeAmplitudeValue ?? 0d, view);
+                AttachAmplitudeFilter(obj => ((IFilterable)obj)?.RelativeAmplitudeValue ?? 0d, view);
             }
             foreach (var valueFilterManager in ValueFilterManagers) {
                 valueFilterManager.TryAttachFilter(this, view, status);
@@ -109,6 +109,17 @@ namespace CompMs.App.Msdial.Model.Search
                         filterModel.Minimum = view.SourceCollection.Cast<T>().DefaultIfEmpty().Min(convert);
                         filterModel.Maximum = view.SourceCollection.Cast<T>().DefaultIfEmpty().Max(convert);
                     }).AddTo(_viewToDisposables[view]);
+            }
+        }
+
+        // The relative amplitude is already on the 0-1 scale of the navigator's slider, so unlike a value filter, the
+        // amplitude filter keeps that range instead of taking the spots' lowest and highest: taking them would move the
+        // slider's thumbs in from its ends when spots are shown, and its percentage would no longer match what is shown.
+        private void AttachAmplitudeFilter(Func<T, double> convert, ICollectionView view) {
+            bool predicate(T filterable) => AmplitudeFilterModel.Contains(convert(filterable));
+            AttachFilterCore(predicate, view, AmplitudeFilterModel.ObserveProperty(m => m.IsEnabled, isPushCurrentValueAtFirst: false), AmplitudeFilterModel.IsEnabled);
+            if (!_viewToDisposables.ContainsKey(view)) {
+                _viewToDisposables[view] = new CompositeDisposable();
             }
         }
 
