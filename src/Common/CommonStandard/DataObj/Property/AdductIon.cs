@@ -69,12 +69,6 @@ namespace CompMs.Common.DataObj.Property
         [Key(9)]
         public bool IsIncluded { get; set; } // used for applications
 
-        public AdductIon WithInclusion(bool isIncluded) {
-            var copy = (AdductIon)MemberwiseClone();
-            copy.IsIncluded = isIncluded;
-            return copy;
-        }
-
         [IgnoreMember]
         public bool HasAdduct => !string.IsNullOrEmpty(AdductIonName);
         [IgnoreMember]

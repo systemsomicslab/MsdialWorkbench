@@ -88,9 +88,13 @@ namespace CompMs.App.Msdial.Model.Setting
         internal void LoadSearchedAdducts(IReadOnlyList<AdductIon> selected) {
             var selectedNames = new HashSet<string>(selected.Select(ion => ion.AdductIonName));
             var existingNames = new HashSet<string>(AdductIons.Select(ion => ion.AdductIonName));
-            var choices = AdductIons.Select(ion => ion.WithInclusion(selectedNames.Contains(ion.AdductIonName)))
-                .Concat(selected.Where(ion => !existingNames.Contains(ion.AdductIonName)).Select(ion => ion.WithInclusion(true)))
+            var choices = AdductIons.Select(ion => AdductIon.GetAdductIon(ion.AdductIonName))
+                .Concat(selected.Where(ion => !existingNames.Contains(ion.AdductIonName))
+                    .Select(ion => AdductIon.GetAdductIon(ion.AdductIonName)))
                 .ToArray();
+            foreach (var ion in choices) {
+                ion.IsIncluded = selectedNames.Contains(ion.AdductIonName);
+            }
             AdductIons.Clear();
             foreach (var ion in choices) {
                 AdductIons.Add(ion);

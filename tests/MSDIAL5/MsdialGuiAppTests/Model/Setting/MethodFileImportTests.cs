@@ -1,6 +1,7 @@
 using CompMs.App.Msdial.Model.DataObj;
 using CompMs.App.Msdial.Model.Service;
 using CompMs.Common.Enum;
+using CompMs.Common.DataObj.Property;
 using CompMs.MsdialCore.DataObj;
 using CompMs.MsdialLcMsApi.DataObj;
 using CompMs.MsdialLcmsApi.Parameter;
@@ -18,6 +19,38 @@ namespace CompMs.App.Msdial.Model.Setting.Tests;
 [TestClass]
 public class MethodFileImportTests
 {
+    [TestMethod]
+    public void TextImportUsesCachedAdductsAndUpdatesTheirSelection() {
+        var broker = new MessageBroker();
+        var model = CreateModel(broker);
+        var adducts = model.AdductIonSettingModel!;
+        var proton = AdductIon.GetAdductIon("[M+H]+");
+        var sodium = AdductIon.GetAdductIon("[M+Na]+");
+        var ammonium = AdductIon.GetAdductIon("[M+NH4]+");
+        var previous = adducts.AdductIons.Select(ion => (Ion: ion, ion.IsIncluded)).ToArray();
+        var sodiumIncluded = sodium.IsIncluded;
+        var ammoniumIncluded = ammonium.IsIncluded;
+        try {
+            using var subscription = broker.Subscribe<MessageRequest>(request => Assert.Fail(request.Content + request.Details));
+            WithTextFile(new[] { "Searched adduct ions: [M+H]+,[M+Na]+" }, model.LoadParameterFile);
+
+            Assert.AreSame(proton, adducts.AdductIons.Single(ion => ion.AdductIonName == "[M+H]+"));
+            Assert.AreSame(sodium, adducts.AdductIons.Single(ion => ion.AdductIonName == "[M+Na]+"));
+            Assert.IsTrue(proton.IsIncluded);
+            Assert.IsTrue(sodium.IsIncluded);
+            Assert.IsFalse(ammonium.IsIncluded);
+            Assert.IsTrue(adducts.TryCommit());
+            Assert.AreSame(sodium, model.Storage.Parameter.SearchedAdductIons.Single(ion => ion.AdductIonName == "[M+Na]+"));
+        }
+        finally {
+            foreach (var entry in previous) {
+                entry.Ion.IsIncluded = entry.IsIncluded;
+            }
+            sodium.IsIncluded = sodiumIncluded;
+            ammonium.IsIncluded = ammoniumIncluded;
+        }
+    }
+
     [TestMethod]
     public void TextImportAppliesReferenceMatchedOnlyAlignment() {
         var broker = new MessageBroker();
