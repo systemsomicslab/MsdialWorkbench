@@ -52,7 +52,19 @@ namespace CompMs.App.Msdial.View.PeakCuration
             IsRI = spotChromatograms.Select(s => s?.Spot.ChromXType == ChromXType.RI).ToReactiveProperty().AddTo(Disposables);
             IsDrift = spotChromatograms.Select(s => s?.Spot.ChromXType == ChromXType.Drift).ToReactiveProperty().AddTo(Disposables);
             Files = files;
-            ObservablePeakProperties = LoadPeakProperty(spotChromatograms, files, parameter, filePropertiesModel).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
+            _filePropertiesModel = filePropertiesModel;
+            Subset = new SampleSubsetLegacy(files);
+            ObservablePeakProperties = LoadPeakProperty(spotChromatograms, files, parameter, filePropertiesModel, Subset).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
+        }
+
+        private readonly FilePropertiesModel _filePropertiesModel;
+
+        /// <summary>The samples ticked for integration; kept while this model lives, across spots and window openings.</summary>
+        public SampleSubsetLegacy Subset { get; }
+
+        /// <summary>The groups of samples to tick at once, from the files' current class, type and batch.</summary>
+        public IReadOnlyList<SampleGroup> GetSampleGroups() {
+            return Subset.Groups(_filePropertiesModel.ClassProperties.OrderBy(p => p.Order).Select(p => p.Name));
         }
 
         public void UpdatePeakInfo() {
@@ -63,7 +75,7 @@ namespace CompMs.App.Msdial.View.PeakCuration
             ObservablePeakProperties.Value?.ClearRtAlignment();
         }
        
-        public static IObservable<PeakPropertiesLegacy?> LoadPeakProperty(IObservable<AlignedChromatograms?> spotChromatograms, List<AnalysisFileBean> files, ParameterBase parameter, FilePropertiesModel filePropertiesModel) {
+        public static IObservable<PeakPropertiesLegacy?> LoadPeakProperty(IObservable<AlignedChromatograms?> spotChromatograms, List<AnalysisFileBean> files, ParameterBase parameter, FilePropertiesModel filePropertiesModel, SampleSubsetLegacy subset) {
             var classnameToBytes = parameter.ClassnameToColorBytes;
             var classnameToBrushes = ChartBrushes.ConvertToSolidBrushDictionary(classnameToBytes);
             var handlers = (parameter as MsdialGcmsParameter)?.GetRIHandlers();
@@ -79,7 +91,7 @@ namespace CompMs.App.Msdial.View.PeakCuration
                     brush = Observable.Return(ChartBrushes.GetChartBrush(f.AnalysisFileId));
                 }
                 var handler = (handlers?.TryGetValue(f.AnalysisFileId, out var h) ?? false) ? h : null;
-                return new FileProp(f, brush, handler);
+                return new FileProp(f, brush, handler, subset.For(f));
             }).ToList();
             return spotChromatograms.DefaultIfNull(s => s.Chromatograms.CombineLatest(s.Spot.AlignedPeakPropertiesModelProperty, s.RtAxes, (chromatograms, peaks, rtAxes) => {
                 if (peaks is null) {
@@ -96,7 +108,7 @@ namespace CompMs.App.Msdial.View.PeakCuration
                         var offset = top - s.Spot.TimesCenter;
                         var speaks = smoothed.AsPeakArray();
                         return pair.Item1.Brush.Select(b => {
-                            var peakProp = new PeakPropertyLegacy(pair.Item2, b, speaks, pair.Item1.Handler) { RtAxis = rtAxis };
+                            var peakProp = new PeakPropertyLegacy(pair.Item2, b, speaks, pair.Item1.Handler, pair.Item1.Inclusion) { RtAxis = rtAxis };
                             peakProp.SetAlignOffSet(offset);
                             peakProp.AverageRt = s.Spot.TimesCenter;
                             return peakProp;
@@ -107,8 +119,9 @@ namespace CompMs.App.Msdial.View.PeakCuration
         }
     }
 
-    class FileProp(AnalysisFileBean file, IObservable<SolidColorBrush> brush, RetentionIndexHandler? handler)
+    class FileProp(AnalysisFileBean file, IObservable<SolidColorBrush> brush, RetentionIndexHandler? handler, SampleInclusion inclusion)
     {
+        public SampleInclusion Inclusion { get; } = inclusion;
         public AnalysisFileBean File { get; } = file;
         public IObservable<SolidColorBrush> Brush { get; } = brush;
         public RetentionIndexHandler? Handler { get; } = handler;
