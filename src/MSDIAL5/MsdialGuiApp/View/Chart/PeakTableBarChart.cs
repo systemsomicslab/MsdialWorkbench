@@ -10,9 +10,11 @@ using System.Linq;
 using System.Reactive.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace CompMs.App.Msdial.View.Chart;
 
@@ -57,7 +59,7 @@ public sealed class PeakTableBarChart : FrameworkElement
     private readonly List<(BarItem Item, Rect Bounds)> _bars = new();
     private bool _loading;
     private BarItem? _hoveredBar;
-    private ToolTip? _barToolTip;
+    private DispatcherTimer? _toolTipTimer;
 
     public PeakTableBarChart() {
         Loaded += (_, _) => {
@@ -150,7 +152,7 @@ public sealed class PeakTableBarChart : FrameworkElement
         }
         drawingContext.Pop();
         if (_hoveredBar is not null) {
-            SetHoveredBar(GetBarAt(Mouse.GetPosition(this)));
+            UpdateHoveredBar(Mouse.GetPosition(this));
         }
     }
 
@@ -204,13 +206,20 @@ public sealed class PeakTableBarChart : FrameworkElement
 
     protected override void OnMouseMove(MouseEventArgs e) {
         base.OnMouseMove(e);
-        SetHoveredBar(GetBarAt(e.GetPosition(this)));
+        UpdateHoveredBar(e.GetPosition(this));
     }
 
     protected override void OnMouseLeave(MouseEventArgs e) {
         base.OnMouseLeave(e);
         SetHoveredBar(null);
     }
+
+    protected override void OnPreviewMouseDown(MouseButtonEventArgs e) {
+        base.OnPreviewMouseDown(e);
+        SetHoveredBar(null);
+    }
+
+    internal void UpdateHoveredBar(Point point) => SetHoveredBar(GetBarAt(point));
 
     internal BarItem? GetBarAt(Point point) {
         foreach (var (item, bounds) in _bars) {
@@ -227,16 +236,45 @@ public sealed class PeakTableBarChart : FrameworkElement
         }
         _hoveredBar = item;
         if (item is null) {
-            if (_barToolTip is { } openToolTip) {
-                openToolTip.IsOpen = false;
+            _toolTipTimer?.Stop();
+            if (ToolTip is ToolTip toolTipToClose) {
+                toolTipToClose.IsOpen = false;
             }
-            ToolTip = null;
             return;
         }
 
-        var toolTip = _barToolTip ??= new ToolTip();
+        // WPF sees the whole chart as one input element, so start the delay when a bar is hit.
+        if (ToolTip is not ToolTip toolTip) {
+            ToolTipService.SetIsEnabled(this, false);
+            toolTip = new ToolTip {
+                PlacementTarget = this,
+                Placement = PlacementMode.Mouse,
+                IsHitTestVisible = false,
+            };
+            ToolTip = toolTip;
+        }
         toolTip.Content = string.Format(Language.GetSpecificCulture(), "Class: {0}    Height: {1}", item.Class, item.Height);
-        ToolTip = toolTip;
+        if (!toolTip.IsOpen) {
+            if (_toolTipTimer is null) {
+                _toolTipTimer = new DispatcherTimer(DispatcherPriority.Normal, Dispatcher);
+                _toolTipTimer.Tick += OnToolTipTimerTick;
+            }
+            _toolTipTimer.Stop();
+            _toolTipTimer.Interval = TimeSpan.FromMilliseconds(ToolTipService.GetInitialShowDelay(this));
+            _toolTipTimer.Start();
+        }
+    }
+
+    private void OnToolTipTimerTick(object? sender, EventArgs e) {
+        var timer = (DispatcherTimer)sender!;
+        timer.Stop();
+        if (ToolTip is ToolTip toolTip && _hoveredBar is not null) {
+            toolTip.IsOpen = !toolTip.IsOpen;
+            if (toolTip.IsOpen) {
+                timer.Interval = TimeSpan.FromMilliseconds(ToolTipService.GetShowDuration(this));
+                timer.Start();
+            }
+        }
     }
 
     private static Pen CreateOutline() {

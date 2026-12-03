@@ -56,6 +56,23 @@ public class PeakTableBarChartTests
             Assert.AreEqual(Colors.Red, PixelAt(50, 10));
             Assert.AreEqual(Colors.Blue, PixelAt(150, 35));
 
+            var gap = new Point(150, 10);
+            var bar = new Point(50, 10);
+            ToolTipService.SetInitialShowDelay(chart, 0);
+            chart.UpdateHoveredBar(gap);
+            chart.UpdateHoveredBar(bar);
+            var toolTip = (ToolTip)chart.ToolTip;
+            toolTip.Visibility = Visibility.Collapsed;
+            Draw();
+            Assert.IsTrue(toolTip.IsOpen, "Moving from the gap onto a bar must start the tooltip timer.");
+            Assert.AreEqual("Class: High    Height: 8", toolTip.Content);
+            chart.UpdateHoveredBar(gap);
+            Assert.IsFalse(toolTip.IsOpen);
+            chart.UpdateHoveredBar(bar);
+            chart.UpdateHoveredBar(gap);
+            Draw();
+            Assert.IsFalse(toolTip.IsOpen, "Leaving a bar must cancel a pending tooltip.");
+
             low.Order = -1;
             Draw();
             Assert.AreEqual("High", chart.GetBarAt(new Point(150, 35))?.Class);
