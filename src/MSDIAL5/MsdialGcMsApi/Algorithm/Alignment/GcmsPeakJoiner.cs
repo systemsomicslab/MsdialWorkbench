@@ -331,9 +331,27 @@ public abstract class GcmsPeakJoiner : IPeakJoiner
     /// or more splits most compounds; the GC-MS default is 0.5.
     /// </remarks>
     protected bool IsSimilarTo(SpectrumFeature x, SpectrumFeature y) {
+        if (!IsRetentionMatch(x, y)) {
+            return false;
+        }
         var result = CompareSpectra(x, y);
-        var isRetentionMatch = _indextype == AlignmentIndexType.RI ? result.IsRiMatch : result.IsRtMatch;
-        return isRetentionMatch && MsScanMatching.GetIntegratedSpectraSimilarity(result) > _alignmentParameter.SpectrumSimilarityAlignmentTolerance;
+        return MsScanMatching.GetIntegratedSpectraSimilarity(result) > _alignmentParameter.SpectrumSimilarityAlignmentTolerance;
+    }
+
+    // The retention test of CompareSpectra (IsRtMatch or IsRiMatch, set by MsScanMatching.GetGaussianSimilarity), made
+    // before the spectra are compared: most masters in the buckets a peak is looked up in are outside the tolerance, and
+    // comparing their spectra is the cost of the master list. The rule is the same: both retentions positive and at most
+    // the tolerance apart, the tolerance being the float the comparison receives.
+    private bool IsRetentionMatch(SpectrumFeature x, SpectrumFeature y) {
+        var xs = x.AnnotatedMSDecResult.MSDecResult.ChromXs;
+        var ys = y.AnnotatedMSDecResult.MSDecResult.ChromXs;
+        return _indextype == AlignmentIndexType.RI
+            ? IsWithinTolerance(xs.RI, ys.RI, _parameter.RetentionIndexAlignmentTolerance)
+            : IsWithinTolerance(xs.RT, ys.RT, _alignmentParameter.RetentionTimeAlignmentTolerance);
+    }
+
+    private static bool IsWithinTolerance(IChromX? x, IChromX? y, float tolerance) {
+        return x is not null && y is not null && x.Value > 0 && y.Value > 0 && Math.Abs(x.Value - y.Value) <= tolerance;
     }
 
     protected double GetSimilality(SpectrumFeature x, SpectrumFeature y) {

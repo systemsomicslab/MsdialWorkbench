@@ -226,6 +226,30 @@ namespace CompMs.MsdialGcMsApi.Algorithm.Alignment.Tests {
         }
 
         [TestMethod]
+        [DataRow(AlignmentIndexType.RI, 1010d, 1)]
+        [DataRow(AlignmentIndexType.RI, 1010.5d, 2)]
+        [DataRow(AlignmentIndexType.RT, 1010d, 1)]
+        [DataRow(AlignmentIndexType.RT, 1010.00000005d, 1)]
+        [DataRow(AlignmentIndexType.RT, 1010.5d, 2)]
+        public void TheRetentionToleranceIncludesItsBoundary(AlignmentIndexType indexType, double ri, int expectedSpots) {
+            // The joiner tests retention before it compares spectra, and must apply the rule of the comparison: at most
+            // the tolerance apart, the tolerance being the float the setting holds. 10 RI units (0.1 min) apart is
+            // within it. 0.1000000005 min apart is beyond 0.1 but within the float 0.1 (0.10000000149), so it is within.
+            // 10.5 RI units (0.105 min) apart is beyond it; with the join of spots split by retention drift off, the
+            // two peaks stay in two spots.
+            var data = new List<List<SpectrumFeature>>
+            {
+                new List<SpectrumFeature> { CreateFeature(scanId: 0, ri: 1000d, height: 1000d, SpectrumA), },
+                new List<SpectrumFeature> { CreateFeature(scanId: 0, ri: ri, height: 1000d, SpectrumA), },
+            };
+
+            var spots = Join(data, indexType, p => p.JoinSpotsSplitByRetentionDrift = false);
+
+            Assert.AreEqual(expectedSpots, spots.Count);
+            Assert.AreEqual(2, spots.Sum(s => s.AlignedPeakProperties.Count(p => p.MasterPeakID >= 0)));
+        }
+
+        [TestMethod]
         [DataRow(AlignmentIndexType.RI)]
         [DataRow(AlignmentIndexType.RT)]
         public void SpotsOfOneCompoundSplitByRetentionDriftAreJoined(AlignmentIndexType indexType) {
