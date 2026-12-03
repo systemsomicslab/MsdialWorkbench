@@ -46,9 +46,33 @@ namespace CompMs.App.Msdial.ViewModel.PeakCuration
         public DelegateCommand UpdateChromsCommand => _updateChromsCommand ??= new DelegateCommand(UpdateChroms);
         private DelegateCommand? _updateChromsCommand = null;
 
+        /// <summary>The groups of samples to tick or untick at once: all samples, each class, type and batch.</summary>
+        public IReadOnlyList<SampleGroup> SampleGroups { get; }
+
+        public SampleGroup? SelectedSampleGroup {
+            get => _selectedSampleGroup;
+            set => SetProperty(ref _selectedSampleGroup, value);
+        }
+        private SampleGroup? _selectedSampleGroup;
+
+        public DelegateCommand IncludeGroupCommand => _includeGroupCommand ??= new DelegateCommand(() => WithSelectedGroup(g => _model.Subset.Set(g, true)));
+        private DelegateCommand? _includeGroupCommand;
+        public DelegateCommand ExcludeGroupCommand => _excludeGroupCommand ??= new DelegateCommand(() => WithSelectedGroup(g => _model.Subset.Set(g, false)));
+        private DelegateCommand? _excludeGroupCommand;
+        public DelegateCommand OnlyGroupCommand => _onlyGroupCommand ??= new DelegateCommand(() => WithSelectedGroup(_model.Subset.Only));
+        private DelegateCommand? _onlyGroupCommand;
+
+        private void WithSelectedGroup(Action<SampleGroup> action) {
+            if (SelectedSampleGroup is { } group) {
+                action(group);
+            }
+        }
+
 
         public AlignedChromatogramModificationViewModelLegacy(AlignedChromatogramModificationModelLegacy model) {
             _model = model;
+            SampleGroups = model.GetSampleGroups();
+            _selectedSampleGroup = SampleGroups.FirstOrDefault();
             model.ObservablePeakProperties.ObserveOnDispatcher().Subscribe(peakProperties =>
             {
                 if (peakProperties is null) {
@@ -197,7 +221,17 @@ namespace CompMs.App.Msdial.ViewModel.PeakCuration
         public double PeakAreaAboveBaseline { get; set; }
         public double PeakHeight { get; set; }
         public Accessory? Accessory { get; set; }
-        public bool Include { get; set; } = true;
+
+        /// <summary>
+        /// Whether this sample is in the subset that is integrated. It is the file's, shared by the
+        /// file's peaks of every spot, so picking another spot keeps it.
+        /// </summary>
+        public SampleInclusion Inclusion { get; }
+
+        public bool Include {
+            get => Inclusion.Include;
+            set => Inclusion.Include = value;
+        }
 
         /// <summary>
         /// How the aligned peak (<see cref="Model"/>) moves between its file's measured RT axis, the
@@ -217,7 +251,8 @@ namespace CompMs.App.Msdial.ViewModel.PeakCuration
 
         private double ToChromatogramAxis(double value) => RtAxis.IsCorrected ? RtAxis.ToOriginal(value) : value;
 
-        public PeakPropertyLegacy(AlignmentChromPeakFeatureModel bean, Brush brush, List<ChromatogramPeak> speaks, RetentionIndexHandler? riHandler) {
+        public PeakPropertyLegacy(AlignmentChromPeakFeatureModel bean, Brush brush, List<ChromatogramPeak> speaks, RetentionIndexHandler? riHandler, SampleInclusion? inclusion = null) {
+            Inclusion = inclusion ?? new SampleInclusion();
             Model = bean;
             Brush = brush;
             SmoothedPeakList = speaks;
