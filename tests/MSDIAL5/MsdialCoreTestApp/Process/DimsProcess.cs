@@ -31,6 +31,9 @@ namespace CompMs.App.MsdialConsole.Process;
 
 public sealed class DimsProcess {
     public int Run(string inputFolder, string outputFolder, string methodFile, bool isProjectSaved, float targetMz) {
+        if (targetMz > 0) {
+            throw new NotSupportedException("Target mode is not implemented for DI-MS. Omit -t for full-spectrum detection.");
+        }
         var param = ConfigParser.ReadForDimsParameter(methodFile, out var textMethodFile);
         var isCorrectlyImported = CommonProcess.SetProjectProperty(param, inputFolder, out List<AnalysisFileBean> analysisFiles, out AlignmentFileBean alignmentFile);
         if (!isCorrectlyImported) {

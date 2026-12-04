@@ -176,7 +176,9 @@ namespace CompMs.App.MsdialConsole.Process
                 if (compoundsInTargetMode.IsEmptyOrNull()) {
                     compoundsInTargetMode = new List<MoleculeMsReference>();
                 }
-                compoundsInTargetMode.Add(new MoleculeMsReference() { Name = "Target", PrecursorMz = targetMz, MassTolerance = param.MassSliceWidth });
+                var target = new MoleculeMsReference() { Name = "Target", PrecursorMz = targetMz, MassTolerance = param.MassSliceWidth };
+                compoundsInTargetMode.Add(target);
+                param.CompoundListInTargetMode = new List<MoleculeMsReference> { target };
             }
         }
 
@@ -281,7 +283,9 @@ namespace CompMs.App.MsdialConsole.Process
                 if (compoundsInTargetMode.IsEmptyOrNull()) {
                     compoundsInTargetMode = new List<MoleculeMsReference>();
                 }
-                compoundsInTargetMode.Add(new MoleculeMsReference() { Name = "Target", PrecursorMz = targetMz, MassTolerance = param.MassSliceWidth });
+                var target = new MoleculeMsReference() { Name = "Target", PrecursorMz = targetMz, MassTolerance = param.MassSliceWidth };
+                compoundsInTargetMode.Add(target);
+                param.CompoundListInTargetMode = new List<MoleculeMsReference> { target };
             }
         }
 
