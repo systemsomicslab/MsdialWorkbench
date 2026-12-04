@@ -32,16 +32,17 @@ namespace CompMs.Graphics.Chart
             var chart = d as BarControl;
             if (chart == null) return;
 
-            chart.dataType = null;
-            chart.cv = null;
-
-            if (chart.ItemsSource == null) return;
-            chart.cv = CollectionViewSource.GetDefaultView(chart.ItemsSource) as CollectionView;
-
-            chart.SetDrawingVisuals();
             if (e.OldValue is INotifyCollectionChanged oldCollection) {
                 oldCollection.CollectionChanged -= chart.OnItemsSourceCollectionChanged;
             }
+
+            chart.dataType = null;
+            chart.hGetter = null;
+            chart.vPropertyReflection = null;
+            chart.cv = chart.ItemsSource is null ? null : CollectionViewSource.GetDefaultView(chart.ItemsSource) as CollectionView;
+            chart.SetDrawingVisuals();
+            if (chart.ItemsSource is null) return;
+
             if (e.NewValue is INotifyCollectionChanged newCollection) {
                 newCollection.CollectionChanged += chart.OnItemsSourceCollectionChanged;
             }
@@ -118,10 +119,9 @@ namespace CompMs.Graphics.Chart
 
         private readonly ConcurrentDictionary<object, AnnotatedDrawingVisual> _itemVisual = new ConcurrentDictionary<object, AnnotatedDrawingVisual>();
         private void SetDrawingVisuals() {
-            if (cv == null) return;
-
             visualChildren.Clear();
             _itemVisual.Clear();
+            if (cv == null) return;
             foreach (var o in cv) {
                 var visual = new AnnotatedDrawingVisual(o);
                 if (_itemVisual.TryAdd(o, visual)) {
