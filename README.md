@@ -1,73 +1,142 @@
-# MsdialWorkbench contents
+# MsdialWorkbench
 
-## MS-DIAL - software for untargeted metabolomics and lipidomics
-The program supports data processings for any type of chromatography / scan type mass spectrometry data, and the assembly is licensed under the CC-BY 4.0.
+MS-DIAL and MS-FINDER support untargeted metabolomics and lipidomics, from mass
+spectrometry raw data to aligned features, spectral annotation and structure
+elucidation.
 
-## MS-FINDER - software for structure elucidation of unknown spectra with hydrogen rearrangement (HR) rules
-The program supports molecular formula prediction, metabolie class prediction, and structure elucidation for EI-MS and MS/MS spectra, and the assembly is licensed under the CC-BY 4.0.
+## Applications
 
-## From e-mail to GitHub (for open science)
-If you would like to discuss with us (for feedback, bug reports, and questions),
-we would appreciate it if you could do it on
-https://github.com/systemsomicslab/MsdialWorkbench/issues
-or
-https://github.com/systemsomicslab/MsdialWorkbench/discussions
-(instead of e-mail).
+| Component | Purpose | Entry point |
+|---|---|---|
+| **MS-DIAL 5 GUI** | Interactive processing, annotation and visualization on Windows | [MsdialGuiApp](src/MSDIAL5/MsdialGuiApp) |
+| **MS-DIAL Console (`MSDIALCUI`)** | Scriptable processing for LC-MS, GC-MS, DI-MS, IM-MS and LC-IM-MS | [Console project](tests/MSDIAL5/MsdialCoreTestApp) |
+| **MS-FINDER** | Molecular formula prediction and structure elucidation from EI-MS and MS/MS spectra, using hydrogen rearrangement rules | [MS-FINDER source](src/MSFINDER) |
+| **MS-DIAL 4** | Earlier generation, in maintenance only; active development is in version 5 | [Version 4 source](src/MSDIAL4) |
 
-However, if the discussion is something that cannot be done openly by any means, please email msdial-jp@googlegroups.com.
+## Download and Learn
 
-# How to build MS-DIAL5 Desktop Application (for Windows)
+- Download packaged applications from [GitHub Releases](https://github.com/systemsomicslab/MsdialWorkbench/releases).
+  Choose the GUI or Console package for your operating system.
+- Start with the [MS-DIAL 5 tutorial](https://systemsomicslab.github.io/msdial5tutorial/),
+  including the [Console tutorial](https://systemsomicslab.github.io/msdial5tutorial/consoleapp.html).
+- The [MS-DIAL website](https://systemsomicslab.github.io/compms/msdial/main.html)
+  and [MS-FINDER website](https://systemsomicslab.github.io/compms/msfinder/main.html)
+  provide application background, libraries and publications.
 
-## Installing Visual Studio and cloning MsdialWorkbench source code
-1. Download and install [Visual Studio Community 2022](https://visualstudio.microsoft.com/). (In the `Workloads` selection, choose `.NET desktop development`. )
-2. Git clone this repo with `git clone https://github.com/mtbinfo-team/MsdialWorkbench`.
+Vendor raw readers are included in official release packages where supported.
+Availability depends on the vendor, format and operating system; a format supported
+by a Windows package is not necessarily supported by a Linux or macOS package.
+For public source builds, use the vendor-unsupported configuration and mzML inputs.
 
-## Building MsdialWorkbench with Visual Studio
-3. Double click `MsdialWorkbench.sln` in the cloned repo.
-4. Right-click on `MsdialWorkbench` in the Solution Explorer.
-5. Click `Manage NuGet Packages for Solution...`.
-6. Add the `Assemblies` folder in this repo to the **Package source:**.
-7. Select `Debug vendor unsupported` from the `Solution Configurations` pull-down menu.
-8. Select `MsdialGuiApp` from the `Startup Projects` pull-down menu.
-9. Click `▶ MsdialGuiApp` button on the right side of 8.
+## Console Quick Start
 
-By default, building the project does not download the large library files. To download missing library files during a build, pass the MSBuild property explicitly:
+Unpack a Console release, open a terminal in that folder, and generate a **method
+file** (a plain-text `Key: value` file):
 
-```powershell
-dotnet build .\src\MSDIAL5\MsdialGuiApp\MsdialGuiApp.csproj -p:DownloadLibraries=true
+```sh
+./MSDIALCUI template lcms --ionmode Negative -o method.txt
 ```
 
-### Important Note
-The 'Debug/Release vendor unsupported' version is a special configuration designed for the purpose of source code distribution.
-Due to licensing restrictions, this version cannot read proprietary data formats from mass spectrometry manufacturers.
-However, the [release versions](https://github.com/systemsomicslab/MsdialWorkbench/releases) distributed with official releases can read these proprietary formats.
-For the 'Debug/Release vendor unsupported' version, only the following formats are supported: **abf**(Reifycs), **cdf**(NetCDF), and **mzml**.
-If you convert your data into one of these formats, you can still analyze it using this configuration.
-Other than the data reading capability, there are no differences between this configuration and the release versions.
+On Windows use `.\MSDIALCUI.exe` instead of `./MSDIALCUI`. Edit `method.txt` for the
+data: ion mode, acquisition type, target omics, peak detection and library paths.
+The template contains built-in defaults, not settings optimized for every dataset.
+Library paths can be absolute or relative to the method file's folder.
 
-# Developers
-Lead developer: Hiroshi Tsugawa (TUAT/RIKEN) 
+```sh
+./MSDIALCUI lcms -i ./raw -o ./output -m ./method.txt -p
+```
 
-Current main developers: Hiroshi Tsugawa (TUAT/RIKEN), Mikiko Takahashi (RIKEN), Yuki Matsuzawa (TUAT) and Bujinlkham Buyantogtokh (TUAT)
+`-i` accepts a raw-data folder or an analysis-files CSV containing paths and sample
+metadata. `-o` receives text exports; `-p` additionally saves an MS-DIAL project.
+Use `MSDIALCUI --help` and `MSDIALCUI <command> --help` for options. See the
+[Console tutorial](https://systemsomicslab.github.io/msdial5tutorial/consoleapp.html)
+for the CSV format and mode-specific settings.
 
-Past developers: Diego Pedrosa (UC Davis), Ipputa Tada (SOKENDAI)
+### What Is Written Where?
 
-# Usage
-See the tutorial page: https://systemsomicslab.github.io/mtbinfo.github.io/
+| Location | Typical outputs |
+|---|---|
+| Output folder (`-o`) | Per-file `.mdpeak` and `.mdmsp` (GC-MS uses `.mdscan`); aligned `.mdalign` and `.mzTab` (mzTab-M); representative alignment `.mdmsp` for non-GC-MS modes; mode-dependent matrices; `.mdproject` with `-p` |
+| Beside each raw file | Working peak and deconvolution files, such as `.pai2`, `.dcl` and peak tags |
+| Folder holding the first raw file | Alignment working files, such as `.arf2`, alignment `.dcl` and `.EIC.aef` |
+| Beside the method file | `<method-name>.keys.json`, recording applied, ignored, unreadable and repeated keys |
 
-# About LBM file in MS-DIAL project
-The LBM (*.LBM2) file contains the in silico MS/MS spectra of lipids.
-There are currently three files named with 'FiehnO (Oliver Fiehn laboratory)', 'AritaM (Makoto Arita laboratory)', and 'SaitoK (Kazuki Saito laboratory)'.
-These files contain the same MS/MS spectra information but have different predicted retention times which were optimized for the indivisual method.
-One of the '.LBM' files which contains lipid's in silico MS/MS should be also in the same folder as 'MSDIAL.exe' for Lipidomics project. 
+Alignment is enabled by default (`Together with alignment: True`). mzTab-M is
+written when alignment runs; without alignment, no mzTab-M file is written.
+Development versions containing [PR #997](https://github.com/systemsomicslab/MsdialWorkbench/pull/997)
+also accept `Export as mztabM format: False` to suppress it; omitting the key keeps
+export enabled. This switch has **no effect in release 5.5.261105**.
 
-# Further
-MRMPROBS software suite is sutable for targeted metabolomics and lipidomics, and it also supports MRM/SRM data.
-http://prime.psc.riken.jp/compms/mrmprobs/main.html
+The raw-data folders must be writable even when `-o` points elsewhere. Keep the
+working files if you intend to reopen the saved project in the GUI. Project data
+(`.mddata`) are stored in the input folder (or the CSV's folder), while the
+`.mdproject` in `-o` points to them. Alignment-light mode intentionally omits some
+GUI working files; do not assume that its text-first outputs form a full GUI project.
 
+## Build From Public Source
 
-# Source code license
-The source code is licensed under GNU LESSER GENERAL PUBLIC LICENSE (LGPL) version 3.
-See LGPL.txt for full text of the license.
-This software uses third-party software.
-A full list of third-party software licenses in MsdialWorkbench is in the file THIRD-PARTY-LICENSE-README.txt.
+The repository contains `MsdialWorkbench.sln` and individual projects. Use the
+[CI build recipe](.github/workflows/dotnet_pr.yml) and
+[CONTRIBUTING.md](CONTRIBUTING.md) for the reproducible configuration and tests.
+The public configuration does not include proprietary vendor readers.
+
+Install the .NET 8 SDK. On Windows, building the WPF GUI or .NET Framework targets
+also requires the appropriate developer/targeting packs; Visual Studio 2022 with
+the **.NET desktop development** workload is the recommended GUI development setup.
+
+```powershell
+git clone https://github.com/systemsomicslab/MsdialWorkbench.git
+cd MsdialWorkbench
+dotnet nuget add source "$PWD/Assemblies" --name MsdialWorkbenchAssemblies
+
+# Console: .NET 8 (the project's target name is net8)
+dotnet build tests/MSDIAL5/MsdialCoreTestApp/MsdialCoreTestApp.csproj --configuration "Debug vendor unsupported" --framework net8 -m:4
+
+# Windows Console: .NET Framework 4.8
+dotnet build tests/MSDIAL5/MsdialCoreTestApp/MsdialCoreTestApp.csproj --configuration "Debug vendor unsupported" --framework net48 -m:4
+
+# Windows GUI: .NET Framework 4.8 / WPF
+dotnet build src/MSDIAL5/MsdialGuiApp/MsdialGuiApp.csproj --configuration "Debug vendor unsupported" --framework net48 -m:4
+```
+
+The Console executable is placed under the project's `bin/<configuration>/<framework>/`
+folder. In Visual Studio, open the solution, add `Assemblies` as a NuGet source,
+select **Debug vendor unsupported**, and set **MsdialGuiApp** as the startup project.
+Large GUI library downloads are opt-in: add `-p:DownloadLibraries=true` to its build
+only if you want them.
+
+## Cite the Software
+
+Please cite the publications relevant to your analysis:
+
+- Tsugawa et al. **MS-DIAL: data-independent MS/MS deconvolution for comprehensive metabolome analysis.**
+  *Nature Methods* **12**, 523-526 (2015). [doi:10.1038/nmeth.3393](https://doi.org/10.1038/nmeth.3393)
+- Tsugawa et al. **A lipidome atlas in MS-DIAL 4.**
+  *Nature Biotechnology* **38**, 1159-1163 (2020). [doi:10.1038/s41587-020-0531-2](https://doi.org/10.1038/s41587-020-0531-2)
+- For MS-FINDER: Tsugawa et al. **Hydrogen Rearrangement Rules: Computational MS/MS Fragmentation and Structure Elucidation Using MS-FINDER Software.**
+  *Analytical Chemistry* **88**, 7946-7958 (2016). [doi:10.1021/acs.analchem.6b00770](https://doi.org/10.1021/acs.analchem.6b00770)
+
+## Contribute, Ask and Report
+
+Report reproducible problems through [GitHub Issues](https://github.com/systemsomicslab/MsdialWorkbench/issues),
+and use [Discussions](https://github.com/systemsomicslab/MsdialWorkbench/discussions)
+for questions and ideas. Include the application version, platform, command or
+workflow, and a small shareable example; do not post credentials or private data.
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. Keep each PR
+focused and add tests for changed behavior. For dependent changes, stack PRs on
+their prerequisite branch and retarget them to `master` after that prerequisite
+merges. Report the exact build/test commands and results.
+
+Lead developer: Hiroshi Tsugawa (TUAT/RIKEN). Main developers include Hiroshi
+Tsugawa, Mikiko Takahashi, Yuki Matsuzawa and Bujinlkham Buyantogtokh; past
+developers include Diego Pedrosa and Ipputa Tada. See also the repository's
+contributors and commit history.
+
+## License
+
+The source code is licensed under **GNU LGPL version 3**; see [LGPL.txt](LGPL.txt).
+Third-party components have their own terms in
+[THIRD-PARTY-LICENSE-README.md](THIRD-PARTY-LICENSE-README.md).
+Release binaries, vendor readers and annotation libraries may carry separate
+licenses; check the notices distributed with the files you use.
