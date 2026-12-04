@@ -310,24 +310,26 @@ public sealed class GcmsProcess
                 ExportAlignmentMatrices(storage.MsdialGcmsParameter, outputFolder, alignmentFile.FileName, result.AlignmentSpotProperties, decResults, files, accessor, stats);
             }
 
-            var mztabm_filename = alignmentFile.FileName + ".mzTab";
-            var mztabm_outputfile = Path.Combine(outputFolder, mztabm_filename);
-            var spots = result.AlignmentSpotProperties; // TODO: cancellation
-            var msdecs = decResults;
-            var mztabM_exporter = new MztabFormatExporter(storage.DataBases);
+            if (storage.MsdialGcmsParameter.IsExportedAsMzTabM) {
+                var mztabm_filename = alignmentFile.FileName + ".mzTab";
+                var mztabm_outputfile = Path.Combine(outputFolder, mztabm_filename);
+                var spots = result.AlignmentSpotProperties; // TODO: cancellation
+                var msdecs = decResults;
+                var mztabM_exporter = new MztabFormatExporter(storage.DataBases);
 
-            using var tabmstream = File.Open(mztabm_outputfile, FileMode.Create, FileAccess.Write, FileShare.ReadWrite);
-            using (StageTiming.Measure(null, "console mztab export")) {
-                mztabM_exporter.MztabFormatExporterCore(
-                    tabmstream,
-                    spots,
-                    msdecs,
-                    files,
-                    accessor,
-                    quantAccessor,
-                    stats,
-                    mztabm_filename
-                );
+                using var tabmstream = File.Open(mztabm_outputfile, FileMode.Create, FileAccess.Write, FileShare.ReadWrite);
+                using (StageTiming.Measure(null, "console mztab export")) {
+                    mztabM_exporter.MztabFormatExporterCore(
+                        tabmstream,
+                        spots,
+                        msdecs,
+                        files,
+                        accessor,
+                        quantAccessor,
+                        stats,
+                        mztabm_filename
+                    );
+                }
             }
         }
 

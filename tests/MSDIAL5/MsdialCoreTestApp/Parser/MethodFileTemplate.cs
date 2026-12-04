@@ -42,7 +42,8 @@ public enum MethodFileMode
 /// the template back therefore changes nothing, and MethodFileTemplateTests hold it to that: a key
 /// written here that the reader does not claim, or claims and assigns somewhere else, fails a test.
 ///
-/// TWO VALUES ARE THE ONES A RUN USES RATHER THAN THE ONES THE OBJECT HOLDS. The ion mode is the one
+/// SOME VALUES ARE THE ONES A CONSOLE RUN USES RATHER THAN THE ONES THE GUI OBJECT HOLDS. mzTab-M
+/// export defaults to True in the Console. The ion mode is the one
 /// asked for, and the searched adducts are the proton adduct of that ion mode. The parameter starts
 /// with no adducts, and PeakCharacterEstimator falls back to [M+H]+ or [M-H]- when it finds none, so
 /// writing the fallback out states what the run would do and gives the analyst a line to extend.
@@ -73,6 +74,9 @@ public static class MethodFileTemplate
             case MethodFileMode.Lcimms: WriteLcimms(w, WithIonMode(new MsdialLcImMsParameter(), ionMode)); break;
             default: throw new ArgumentOutOfRangeException(nameof(mode), mode, null);
         }
+        w.Section("Result export");
+        w.Comment("Written only when the run aligns. False suppresses the mzTab-M file.");
+        w.Value("Export as mztabM format", "True");
         return w.ToString();
     }
 

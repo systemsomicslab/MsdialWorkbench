@@ -114,6 +114,8 @@ public sealed class MainProcessCommandTests
         StringAssert.Contains(output, "Together with alignment");
         StringAssert.Contains(output, "AlignResult-<timestamp>.mzTab (mzTab-M)");
         StringAssert.Contains(output, "'Export as mztabM format'");
+        StringAssert.Contains(output, "False suppresses .mzTab");
+        Assert.IsFalse(output.Contains("not read here and has no effect"));
         StringAssert.Contains(output, "Beside the raw data files, whatever -o says");
         StringAssert.Contains(output, "https://systemsomicslab.github.io/msdial5tutorial/consoleapp.html");
     }

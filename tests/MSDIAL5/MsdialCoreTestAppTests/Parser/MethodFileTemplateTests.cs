@@ -82,6 +82,7 @@ public sealed class MethodFileTemplateTests
         var defaults = CreateDefault(mode);
         Assert.AreEqual(ionMode, parsed.IonMode);
         defaults.IonMode = ionMode;
+        defaults.IsExportedAsMzTabM = true; // Console default, not the GUI default.
         if (mode != MethodFileMode.Gcms) {
 #pragma warning disable CS0618 // Type or member is obsolete
             // CommonProcess turns None into DDA before anything reads it; the template writes the DDA
