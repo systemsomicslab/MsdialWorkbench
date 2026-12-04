@@ -69,6 +69,16 @@ public static class MainProcess
             "Tutorial: https://systemsomicslab.github.io/msdial5tutorial/consoleapp.html",
             "",
         });
+        if (mode == "lcms" || mode == "lcimms" || mode == "imms") {
+            _helpNotes[command] += string.Join(Environment.NewLine, new[] {
+                "Target mode:",
+                "  -t / --target takes one finite positive m/z, not a list or a file.",
+                "  Peaks are detected in its EIC using Mass slice width as the +/- tolerance",
+                "  in Da. Per-target tolerances in a target-detection compound file are not used.",
+                "  This is targeted peak detection, not post-detection library annotation.",
+                "",
+            });
+        }
     }
 
     public static void SetGcmsCommand(Command root) {
@@ -130,6 +140,26 @@ public static class MainProcess
         root.Add(cmd);
     }
 
+    private static Option<float> CreateTargetOption(bool supported = true) {
+        var option = new Option<float>("--target", "-target", "-t") {
+            Description = supported
+                ? "Detect peaks at one target m/z. Mass slice width supplies the EIC tolerance in Da"
+                : "Not supported for DI-MS; supplying this option is an error",
+        };
+        option.Validators.Add(result => {
+            if (!supported) {
+                result.AddError("Target mode is not implemented for DI-MS. Omit -t for full-spectrum detection.");
+                return;
+            }
+            if (!float.TryParse(result.Tokens.FirstOrDefault()?.Value, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var mz)
+                    || float.IsNaN(mz) || float.IsInfinity(mz) || mz <= 0f) {
+                result.AddError("Target m/z must be one finite positive number.");
+            }
+        });
+        return option;
+    }
+
     public static void SetLcmsCommand(Command root) {
         var cmd = new Command("lcms", "Run LC-MS data processing");
         var inputOpt = new Option<FileSystemInfo>("--input", "-i") {
@@ -149,10 +179,7 @@ public static class MainProcess
         var projectOpt = new Option<bool>("--project", "-p") {
             Description = "Option to generate .mdproject file to be loaded in MSDIAL5 GUI application"
         };
-        var targetOpt = new Option<float>("--target", "-target", "-t")
-        {
-            Description = "Option to run as target mode. please set m/z",
-        };
+        var targetOpt = CreateTargetOption();
         inputOpt.Validators.Add(result => {
             var input = result.GetValueOrDefault<FileSystemInfo>();
             if (input is null || !input.Exists) {
@@ -215,10 +242,7 @@ public static class MainProcess
         var projectOpt = new Option<bool>("--project", "-p") {
             Description = "Option to generate .mdproject file to be loaded in MSDIAL5 GUI application"
         };
-        var targetOpt = new Option<float>("--target", "-target", "-t")
-        {
-            Description = "Option to run as target mode. please set m/z",
-        };
+        var targetOpt = CreateTargetOption();
         inputOpt.Validators.Add(result => {
             var input = result.GetValueOrDefault<FileSystemInfo>();
             if (input is null || !input.Exists) {
@@ -280,10 +304,7 @@ public static class MainProcess
         var projectOpt = new Option<bool>("--project", "-p") {
             Description = "Option to generate .mdproject file to be loaded in MSDIAL5 GUI application"
         };
-        var targetOpt = new Option<float>("--target", "-target", "-t")
-        {
-            Description = "Option to run as target mode. please set m/z",
-        };
+        var targetOpt = CreateTargetOption(supported: false);
         inputOpt.Validators.Add(result => {
             var input = result.GetValueOrDefault<FileSystemInfo>();
             if (input is null || !input.Exists) {
@@ -345,10 +366,7 @@ public static class MainProcess
         var projectOpt = new Option<bool>("--project", "-p") {
             Description = "Option to generate .mdproject file to be loaded in MSDIAL5 GUI application"
         };
-        var targetOpt = new Option<float>("--target", "-target", "-t")
-        {
-            Description = "Option to run as target mode. please set m/z",
-        };
+        var targetOpt = CreateTargetOption();
         inputOpt.Validators.Add(result => {
             var input = result.GetValueOrDefault<FileSystemInfo>();
             if (input is null || !input.Exists) {

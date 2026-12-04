@@ -130,6 +130,60 @@ public sealed class MainProcessCommandTests
     }
 
     [TestMethod]
+    [DataRow("lcms", "0")]
+    [DataRow("lcms", "-2")]
+    [DataRow("lcms", "NaN")]
+    [DataRow("lcms", "Infinity")]
+    [DataRow("lcms", "200.1,300.2")]
+    [DataRow("imms", "0")]
+    [DataRow("lcimms", "NaN")]
+    public void TargetOptionRejectsInvalidMassesInsteadOfSilentlyRunningUntargeted(string mode, string mass) {
+        var method = Path.GetTempFileName();
+        try {
+            var root = BuildProcessingRoot(withNotes: false);
+            var result = root.Parse(new[] { mode, "-i", Path.GetTempPath(), "-o", Path.GetTempPath(), "-m", method, "-t", mass });
+            Assert.IsTrue(result.Errors.Count > 0, mass);
+        }
+        finally {
+            File.Delete(method);
+        }
+    }
+
+    [TestMethod]
+    [DataRow("lcms", "")]
+    [DataRow("imms", "")]
+    [DataRow("lcimms", "")]
+    [DataRow("dims", "")]
+    [DataRow("lcms", "200.1")]
+    public void TargetOptionIsOptionalAndAcceptsOnePositiveMass(string mode, string mass) {
+        var method = Path.GetTempFileName();
+        try {
+            var arguments = new[] { mode, "-i", Path.GetTempPath(), "-o", Path.GetTempPath(), "-m", method };
+            if (mass.Length > 0) {
+                arguments = arguments.Concat(new[] { "-t", mass }).ToArray();
+            }
+            Assert.AreEqual(0, BuildProcessingRoot(withNotes: false).Parse(arguments).Errors.Count);
+        }
+        finally {
+            File.Delete(method);
+        }
+    }
+
+    [TestMethod]
+    public void DimsRejectsAnUnsupportedTargetRatherThanSilentlyIgnoringIt() {
+        var method = Path.GetTempFileName();
+        try {
+            var root = BuildProcessingRoot(withNotes: false);
+            var parsed = root.Parse(new[] { "dims", "-i", Path.GetTempPath(), "-o", Path.GetTempPath(), "-m", method, "-t", "200.1" });
+            Assert.IsTrue(parsed.Errors.Any(error => error.Message.Contains("not implemented for DI-MS")));
+            Assert.ThrowsException<System.NotSupportedException>(() => new DimsProcess().Run("unused", "unused", method, false, 200.1f));
+        }
+        finally {
+            File.Delete(method);
+        }
+    }
+
+    [TestMethod]
     public void Imms_IsDescribedAsIonMobility() {
         var root = BuildProcessingRoot(withNotes: false);
 
