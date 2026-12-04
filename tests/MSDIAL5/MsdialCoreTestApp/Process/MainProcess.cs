@@ -34,11 +34,10 @@ public static class MainProcess
     /// </summary>
     /// <remarks>
     /// WHY THIS IS HERE. The published tutorial showed one command line, and readers could not tell
-    /// from it or from this help when the mzTab-M file is written, that the GUI's "Export as mztabM
-    /// format" key does nothing here, or that the intermediates land beside the raw data whatever -o
-    /// says. Each statement below follows the code: every processing command writes
-    /// AlignResult-&lt;timestamp&gt;.mzTab inside its "Together with alignment" branch and checks no
-    /// export key for it; AnalysisFilesParser and AlignmentResultParser put the .dcl, .pai(2) and
+    /// from it or from this help when the mzTab-M file is written, or that the intermediates land
+    /// beside the raw data whatever -o says. Every processing command writes
+    /// AlignResult-&lt;timestamp&gt;.mzTab when alignment and its export switch are enabled;
+    /// AnalysisFilesParser and AlignmentResultParser put the .dcl, .pai(2) and
     /// .arf(2) paths in the raw data folder.
     ///
     /// Not in the command's description, because the root help lists every command's description
@@ -60,8 +59,8 @@ public static class MainProcess
             "    when the run aligns (key 'Together with alignment', True by default),",
             "    the alignment exports, including AlignResult-<timestamp>.mzTab (mzTab-M);",
             "    with -p, Project-<timestamp>.mdproject, which the MS-DIAL 5 GUI opens.",
-            "  mzTab-M is written whenever the run aligns. The key 'Export as mztabM format',",
-            "  which a GUI parameter export contains, is not read here and has no effect.",
+            "  When the run aligns, 'Export as mztabM format' controls mzTab-M output.",
+            "  It defaults to True in a Console text method file; False suppresses .mzTab.",
             "",
             "  Beside the raw data files, whatever -o says: each file's intermediates (such as",
             "  .dcl and .pai2) and the alignment result (AlignResult-<timestamp>.arf2 and its",

@@ -41,6 +41,7 @@ namespace CompMs.MsdialIntegrate.Parser
         public const string ExecuteAnnotationProcessOnlyForAlignmentFile = "execute annotation process only for alignment file";
         public const string ExecuteAutomaticRtCorrectionForAlignment = "execute automatic rt correction for alignment";
         public const string ExecuteRtCorrection = "execute rt correction";
+        public const string ExportAsMztabMFormat = "export as mztabm format";
         public const string FoldChangeForBlankFiltering = "fold change for blank filtering";
         public const string ForceInsertPeaksInGapFilling = "force insert peaks in gap filling";
         public const string IonMobilityType = "ion mobility type";

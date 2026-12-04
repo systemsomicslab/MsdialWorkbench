@@ -54,6 +54,9 @@ namespace CompMs.App.MsdialConsole.Parser
         private static T ReadBinaryParameter<T>(string filepath) where T : ParameterBase, new() {
             var defaults = new T();
             var parameter = BinaryAnalysisParameterFile.Read<T>(filepath, defaults.MachineCategory);
+            // The GUI's binary export preference never controlled Console output. Preserve that
+            // behaviour; the text method-file key is the Console's explicit opt-out.
+            parameter.IsExportedAsMzTabM = true;
             if (parameter.TogetherWithAlignment && parameter.ProcessOption.HasFlag(ProcessOption.Alignment)) {
                 Console.Error.WriteLine($"Alignment reference file ID ({parameter.AlignmentReferenceFileID}): file IDs belong to the saved dataset. The first input file is used.");
             }
@@ -413,7 +416,7 @@ namespace CompMs.App.MsdialConsole.Parser
 
         private static MsdialGcmsParameter ReadGcmsMethodFile(string filepath) {
 
-            var param = new MsdialGcmsParameter();
+            var param = new MsdialGcmsParameter { IsExportedAsMzTabM = true };
             var keys = new MethodFileKeys();
             using (var sr = new StreamReader(filepath, Encoding.UTF8, detectEncodingFromByteOrderMarks: true))
             {
@@ -487,7 +490,7 @@ namespace CompMs.App.MsdialConsole.Parser
 
         private static MsdialLcmsParameter ReadLcmsMethodFile(string filepath, out IReadOnlyList<string> unusableKeys) {
 
-            var param = new MsdialLcmsParameter();
+            var param = new MsdialLcmsParameter { IsExportedAsMzTabM = true };
             var keys = new MethodFileKeys();
             using (var sr = new StreamReader(filepath, Encoding.ASCII)) {
                 while (sr.Peek() > -1) {
@@ -1485,7 +1488,7 @@ namespace CompMs.App.MsdialConsole.Parser
 
         private static MsdialDimsParameter ReadDimsMethodFile(string filepath) {
 
-            var param = new MsdialDimsParameter();
+            var param = new MsdialDimsParameter { IsExportedAsMzTabM = true };
             var keys = new MethodFileKeys();
             using (var sr = new StreamReader(filepath, Encoding.ASCII)) {
                 while (sr.Peek() > -1) {
@@ -1511,7 +1514,7 @@ namespace CompMs.App.MsdialConsole.Parser
 
         private static MsdialLcImMsParameter ReadLcImMsMethodFile(string filepath) {
 
-            var param = new MsdialLcImMsParameter();
+            var param = new MsdialLcImMsParameter { IsExportedAsMzTabM = true };
             var keys = new MethodFileKeys();
             using (var sr = new StreamReader(filepath, Encoding.ASCII)) {
                 while (sr.Peek() > -1) {
@@ -1534,7 +1537,7 @@ namespace CompMs.App.MsdialConsole.Parser
 
         private static MsdialImmsParameter ReadImmsMethodFile(string filepath) {
 
-            var param = new MsdialImmsParameter();
+            var param = new MsdialImmsParameter { IsExportedAsMzTabM = true };
             var keys = new MethodFileKeys();
             using (var sr = new StreamReader(filepath, Encoding.ASCII)) {
                 while (sr.Peek() > -1) {

@@ -97,6 +97,7 @@ public class BinaryParameterFileTests
                 await storage.SaveParameterAsync(stream);
             }
             var loaded = read(path);
+            Assert.IsTrue(loaded.IsExportedAsMzTabM, "Binary imports retain the Console's previous always-on export; text methods can opt out.");
             Assert.AreEqual(1234d, loaded.MinimumAmplitude);
             Assert.AreEqual(storage.Parameter.MachineCategory, loaded.MachineCategory);
         }

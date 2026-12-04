@@ -966,6 +966,7 @@ namespace CompMs.MsdialIntegrate.Parser
                 case MethodParameterKeys.ForceInsertPeaksInGapFilling: return TrueOrFalse(valueLower, v => param.IsForceInsertForGapFilling = v);
                 case MethodParameterKeys.UseReferenceMatchedPeaksOnlyForAlignment: return TrueOrFalse(valueLower, v => param.AlignmentBaseParam.UseRefMatchedPeaksOnly = v);
                 case MethodParameterKeys.TogetherWithAlignment: return TrueOrFalse(valueLower, v => param.TogetherWithAlignment = v);
+                case MethodParameterKeys.ExportAsMztabMFormat: return TrueOrFalse(valueLower, v => param.IsExportedAsMzTabM = v);
 
                 //Filtering
                 case MethodParameterKeys.PeakCountFilter: return Number(valueLower, v => param.PeakCountFilter = (float)v);

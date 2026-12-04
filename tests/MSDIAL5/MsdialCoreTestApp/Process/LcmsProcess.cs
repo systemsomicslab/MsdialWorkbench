@@ -1057,25 +1057,27 @@ public sealed class LcmsProcess
             }
             CollectAlignmentLightExportGarbage(isAlignmentLightMode);
 
-            var mztabm_filename = alignmentFile.FileName + ".mzTab";
-            var mztabm_outputfile = Path.Combine(outputFolder, mztabm_filename);
-            var spots = result.AlignmentSpotProperties; // TODO: cancellation
-            var msdecs = align_decResults;
-            var accessor = align_accessor;
-            var mztabM_exporter = new MztabFormatExporter(storage.DataBases, alignmentLightPeakStore) { RetentionTimeAxisNote = rtAxisNote };
+            if (storage.Parameter.IsExportedAsMzTabM) {
+                var mztabm_filename = alignmentFile.FileName + ".mzTab";
+                var mztabm_outputfile = Path.Combine(outputFolder, mztabm_filename);
+                var spots = result.AlignmentSpotProperties; // TODO: cancellation
+                var msdecs = align_decResults;
+                var accessor = align_accessor;
+                var mztabM_exporter = new MztabFormatExporter(storage.DataBases, alignmentLightPeakStore) { RetentionTimeAxisNote = rtAxisNote };
 
-            using var tabmstream = File.Open(mztabm_outputfile, FileMode.Create, FileAccess.Write, FileShare.ReadWrite);
-            using (StageTiming.Measure(null, "console mztab export")) {
-                mztabM_exporter.MztabFormatExporterCore(
-                    tabmstream,
-                    spots,
-                    msdecs,
-                    files,
-                    accessor,
-                    align_quantAccessor,
-                    align_stats,
-                    mztabm_filename
-                );
+                using var tabmstream = File.Open(mztabm_outputfile, FileMode.Create, FileAccess.Write, FileShare.ReadWrite);
+                using (StageTiming.Measure(null, "console mztab export")) {
+                    mztabM_exporter.MztabFormatExporterCore(
+                        tabmstream,
+                        spots,
+                        msdecs,
+                        files,
+                        accessor,
+                        align_quantAccessor,
+                        align_stats,
+                        mztabm_filename
+                    );
+                }
             }
             CollectAlignmentLightExportGarbage(isAlignmentLightMode);
             alignmentLightMsdecResults?.Dispose();
