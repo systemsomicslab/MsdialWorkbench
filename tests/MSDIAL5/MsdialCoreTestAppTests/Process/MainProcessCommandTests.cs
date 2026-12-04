@@ -1,6 +1,9 @@
+using CompMs.App.MsdialConsole;
 using CompMs.App.MsdialConsole.Process;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System.CommandLine;
+using System.CommandLine.Invocation;
+using System.IO;
 using System.Linq;
 
 namespace MsdialCoreTestAppTests.Process;
@@ -92,6 +95,67 @@ public sealed class MainProcessCommandTests
         StringAssert.Contains(descriptions["alignment"], "Ignored when --analysis-file is specified");
         StringAssert.Contains(descriptions["all-edge-export"], "[default: false]");
         Assert.IsFalse(descriptions["ionmode"].Contains("Default:"));
+    }
+
+    [TestMethod]
+    [DataRow("gcms")]
+    [DataRow("lcms")]
+    [DataRow("lcimms")]
+    [DataRow("dims")]
+    [DataRow("imms")]
+    public void ProcessingCommandHelp_SaysWhatIsWrittenWhere(string command) {
+        var root = BuildProcessingRoot(withNotes: true);
+
+        var (exitCode, output) = Help(root, command);
+
+        Assert.AreEqual(0, exitCode);
+        StringAssert.Contains(output, "Usage:");
+        StringAssert.Contains(output, $"MSDIALCUI template {command}");
+        StringAssert.Contains(output, "Together with alignment");
+        StringAssert.Contains(output, "AlignResult-<timestamp>.mzTab (mzTab-M)");
+        StringAssert.Contains(output, "'Export as mztabM format'");
+        StringAssert.Contains(output, "Beside the raw data files, whatever -o says");
+        StringAssert.Contains(output, "https://systemsomicslab.github.io/msdial5tutorial/consoleapp.html");
+    }
+
+    [TestMethod]
+    public void TemplateHelp_IsTheStandardHelp() {
+        var (_, standard) = Help(BuildProcessingRoot(withNotes: false), "template");
+        var (exitCode, withNotes) = Help(BuildProcessingRoot(withNotes: true), "template");
+
+        Assert.AreEqual(0, exitCode);
+        Assert.AreEqual(standard, withNotes);
+    }
+
+    [TestMethod]
+    public void Imms_IsDescribedAsIonMobility() {
+        var root = BuildProcessingRoot(withNotes: false);
+
+        var imms = root.Subcommands.Single(command => command.Name == "imms");
+
+        StringAssert.Contains(imms.Description, "ion mobility");
+        Assert.IsFalse(imms.Description!.Contains("IC-MS"));
+    }
+
+    private static RootCommand BuildProcessingRoot(bool withNotes) {
+        var root = new RootCommand("test");
+        MainProcess.SetGcmsCommand(root);
+        MainProcess.SetLcmsCommand(root);
+        MainProcess.SetLcimmsCommand(root);
+        MainProcess.SetDimsCommand(root);
+        MainProcess.SetImmsCommand(root);
+        MainProcess.SetTemplateCommand(root);
+        if (withNotes) {
+            var help = root.Options.OfType<System.CommandLine.Help.HelpOption>().Single();
+            help.Action = new Program.HelpWithNotesAction((SynchronousCommandLineAction)help.Action!);
+        }
+        return root;
+    }
+
+    private static (int ExitCode, string Output) Help(RootCommand root, string command) {
+        var output = new StringWriter();
+        var exitCode = root.Parse([command, "--help"]).Invoke(new InvocationConfiguration { Output = output });
+        return (exitCode, output.ToString());
     }
 
     private static RootCommand BuildRoot() {

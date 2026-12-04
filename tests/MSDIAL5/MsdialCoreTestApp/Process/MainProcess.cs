@@ -19,15 +19,68 @@ public static class MainProcess
         return 1;
     }
 
+    private static readonly Dictionary<Command, string> _helpNotes = new Dictionary<Command, string>();
+
+    /// <summary>
+    /// The text printed after a command's standard help, or null when it has none.
+    /// </summary>
+    internal static string? HelpNotesFor(Command command) {
+        return _helpNotes.TryGetValue(command, out var notes) ? notes : null;
+    }
+
+    /// <summary>
+    /// Says, under a processing command's help, which file decides the run, what is written where,
+    /// and where the full description is.
+    /// </summary>
+    /// <remarks>
+    /// WHY THIS IS HERE. The published tutorial showed one command line, and readers could not tell
+    /// from it or from this help when the mzTab-M file is written, that the GUI's "Export as mztabM
+    /// format" key does nothing here, or that the intermediates land beside the raw data whatever -o
+    /// says. Each statement below follows the code: every processing command writes
+    /// AlignResult-&lt;timestamp&gt;.mzTab inside its "Together with alignment" branch and checks no
+    /// export key for it; AnalysisFilesParser and AlignmentResultParser put the .dcl, .pai(2) and
+    /// .arf(2) paths in the raw data folder.
+    ///
+    /// Not in the command's description, because the root help lists every command's description
+    /// and these notes are too long for that list.
+    /// </remarks>
+    private static void AddProcessingHelpNotes(Command command, string peakFiles) {
+        var mode = command.Name;
+        _helpNotes[command] = string.Join(Environment.NewLine, new[] {
+            "Method file:",
+            "  The method file decides what is processed and exported. Write one that holds",
+            "  the built-in defaults with",
+            $"    MSDIALCUI template {mode} --ionmode Positive -o method.txt",
+            "  A key the Console does not read is reported as having NO EFFECT, and what",
+            "  happened to every key is written beside the method file as <name>.keys.json.",
+            "",
+            "Outputs:",
+            "  In the output folder (-o):",
+            $"    for each raw data file, {peakFiles};",
+            "    when the run aligns (key 'Together with alignment', True by default),",
+            "    the alignment exports, including AlignResult-<timestamp>.mzTab (mzTab-M);",
+            "    with -p, Project-<timestamp>.mdproject, which the MS-DIAL 5 GUI opens.",
+            "  mzTab-M is written whenever the run aligns. The key 'Export as mztabM format',",
+            "  which a GUI parameter export contains, is not read here and has no effect.",
+            "",
+            "  Beside the raw data files, whatever -o says: each file's intermediates (such as",
+            "  .dcl and .pai2) and the alignment result (AlignResult-<timestamp>.arf2 and its",
+            "  .dcl). The folder holding the raw data must be writable.",
+            "",
+            "Tutorial: https://systemsomicslab.github.io/msdial5tutorial/consoleapp.html",
+            "",
+        });
+    }
+
     public static void SetGcmsCommand(Command root) {
         var cmd = new Command("gcms", "Run GC-MS data processing");
         var inputOpt = new Option<FileSystemInfo>("--input", "-i") {
-            Description = "Input folder containing the files to be processed",
+            Description = "Input folder holding the raw data files, or a CSV file listing them with their metadata",
             Required = true,
         };
         var outputOpt = new Option<DirectoryInfo>("--output", "-o")
         {
-            Description = "Output folder to save results",
+            Description = "Output folder for the exported results. Intermediates are written beside the raw data files",
             Required = true,
         };
         var methodOpt = new Option<FileInfo>("--method", "-m")
@@ -74,18 +127,19 @@ public static class MainProcess
                 return 1;
             }
         });
+        AddProcessingHelpNotes(cmd, "<file>.mdscan");
         root.Add(cmd);
     }
 
     public static void SetLcmsCommand(Command root) {
         var cmd = new Command("lcms", "Run LC-MS data processing");
         var inputOpt = new Option<FileSystemInfo>("--input", "-i") {
-            Description = "Input folder containing the files to be processed",
+            Description = "Input folder holding the raw data files, or a CSV file listing them with their metadata",
             Required = true,
         };
         var outputOpt = new Option<DirectoryInfo>("--output", "-o")
         {
-            Description = "Output folder to save results",
+            Description = "Output folder for the exported results. Intermediates are written beside the raw data files",
             Required = true,
         };
         var methodOpt = new Option<FileInfo>("--method", "-m")
@@ -138,6 +192,7 @@ public static class MainProcess
                 return 1;
             }
         });
+        AddProcessingHelpNotes(cmd, "<file>.mdpeak and <file>.mdmsp");
         root.Add(cmd);
     }
 
@@ -145,12 +200,12 @@ public static class MainProcess
     public static void SetLcimmsCommand(Command root) {
         var cmd = new Command("lcimms", "Run LC-IM-MS data processing");
         var inputOpt = new Option<FileSystemInfo>("--input", "-i") {
-            Description = "Input folder containing the files to be processed",
+            Description = "Input folder holding the raw data files, or a CSV file listing them with their metadata",
             Required = true,
         };
         var outputOpt = new Option<DirectoryInfo>("--output", "-o")
         {
-            Description = "Output folder to save results",
+            Description = "Output folder for the exported results. Intermediates are written beside the raw data files",
             Required = true,
         };
         var methodOpt = new Option<FileInfo>("--method", "-m")
@@ -203,18 +258,19 @@ public static class MainProcess
                 return 1;
             }
         });
+        AddProcessingHelpNotes(cmd, "<file>.mdpeak and <file>.mdmsp");
         root.Add(cmd);
     }
 
     public static void SetDimsCommand(Command root) {
         var cmd = new Command("dims", "Run DI-MS data processing");
         var inputOpt = new Option<FileSystemInfo>("--input", "-i") {
-            Description = "Input folder containing the files to be processed",
+            Description = "Input folder holding the raw data files, or a CSV file listing them with their metadata",
             Required = true,
         };
         var outputOpt = new Option<DirectoryInfo>("--output", "-o")
         {
-            Description = "Output folder to save results",
+            Description = "Output folder for the exported results. Intermediates are written beside the raw data files",
             Required = true,
         };
         var methodOpt = new Option<FileInfo>("--method", "-m")
@@ -267,18 +323,19 @@ public static class MainProcess
                 return 1;
             }
         });
+        AddProcessingHelpNotes(cmd, "<file>.mdpeak and <file>.mdmsp");
         root.Add(cmd);
     }
 
     public static void SetImmsCommand(Command root) {
-        var cmd = new Command("imms", "Run IC-MS data processing");
+        var cmd = new Command("imms", "Run IM-MS (ion mobility MS) data processing");
         var inputOpt = new Option<FileSystemInfo>("--input", "-i") {
-            Description = "Input folder containing the files to be processed",
+            Description = "Input folder holding the raw data files, or a CSV file listing them with their metadata",
             Required = true,
         };
         var outputOpt = new Option<DirectoryInfo>("--output", "-o")
         {
-            Description = "Output folder to save results",
+            Description = "Output folder for the exported results. Intermediates are written beside the raw data files",
             Required = true,
         };
         var methodOpt = new Option<FileInfo>("--method", "-m")
@@ -331,6 +388,7 @@ public static class MainProcess
                 return 1;
             }
         });
+        AddProcessingHelpNotes(cmd, "<file>.mdpeak and <file>.mdmsp");
         root.Add(cmd);
     }
 
