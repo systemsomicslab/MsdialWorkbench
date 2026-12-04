@@ -32,6 +32,10 @@ namespace CompMs.MsdialIntegrate.Parser
         public const string DriftTimeAlignmentTolerance = "drift time alignment tolerance";
         public const string DriftTimeBegin = "drift time begin";
         public const string DriftTimeEnd = "drift time end";
+        // The GC-MS alignment's EI similarity threshold and weight. Not MS-DIAL 4's "EI similarity tolerance for
+        // alignment", which is in percent and thresholds another score.
+        public const string EiSimilarityFactorForGcmsAlignment = "ei similarity factor for gc-ms alignment";
+        public const string EiSimilarityToleranceForGcmsAlignment = "ei similarity tolerance for gc-ms alignment";
         public const string ExcludeAfterPrecursor = "exclude after precursor";
         public const string ExcludeMassList = "exclude mass list";
         public const string ExecuteAnnotationProcessOnlyForAlignmentFile = "execute annotation process only for alignment file";

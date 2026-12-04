@@ -143,9 +143,10 @@ public static class MethodFileTemplate
         w.Value("Retention time tolerance for alignment", F(p.RetentionTimeAlignmentTolerance));
         w.Value("Retention index tolerance for alignment", F(p.RetentionIndexAlignmentTolerance));
         w.Value("Retention time factor for alignment", F(p.RetentionTimeAlignmentFactor));
-        // GC-MS alignment compares EI spectra; it reads no MS1 alignment setting.
-        w.Value("Spectrum similarity tolerance for alignment", F(p.SpectrumSimilarityAlignmentTolerance));
-        w.Value("Spectrum similarity factor for alignment", F(p.SpectrumSimilarityAlignmentFactor));
+        w.Comment("GC-MS alignment reads its EI similarity threshold and weight from these two keys, not from the MS1 or the");
+        w.Comment("'Spectrum similarity' alignment keys that parameter files written by MS-DIAL 5 releases carry.");
+        w.Value("EI similarity tolerance for GC-MS alignment", F(p.SpectrumSimilarityAlignmentTolerance));
+        w.Value("EI similarity factor for GC-MS alignment", F(p.SpectrumSimilarityAlignmentFactor));
         w.Value("Force insert peaks in gap filling", B(p.IsForceInsertForGapFilling));
         RefMatchedPeaksOnly(w, p);
         w.Value("Replace quant mass by user defined value", B(p.IsReplaceQuantmassByUserDefinedValue));

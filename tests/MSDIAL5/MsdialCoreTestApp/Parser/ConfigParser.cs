@@ -164,6 +164,9 @@ namespace CompMs.App.MsdialConsole.Parser
                 public string Key { get; }
                 public int Count { get; set; }
                 public string? Used { get; set; }
+
+                /// <summary>True when another setting replaces the value a reader accepted (<see cref="Override"/>).</summary>
+                public bool Overridden { get; set; }
             }
 
             public void Read(string method, string value, Func<MethodKeyOutcome> apply) {
@@ -206,6 +209,10 @@ namespace CompMs.App.MsdialConsole.Parser
                     ["value"] = written?.Used,
                     ["reason"] = reason,
                 });
+                // So that a key written on several lines is not also reported as used.
+                if (written is not null) {
+                    written.Overridden = true;
+                }
             }
 
             /// <summary>The keys, as written, whose values a reader claimed and could not read.</summary>
@@ -235,6 +242,9 @@ namespace CompMs.App.MsdialConsole.Parser
             /// spelling, ignoring letter case. Two aliases of one setting -- "LBM annotator
             /// priority" and "LBM annotation priority" -- are different spellings and are not
             /// matched here, because only the readers know which spellings are one setting.
+            ///
+            /// An overridden key has no used value: the run uses none of its lines, and "overridden"
+            /// gives the last one read.
             /// </remarks>
             public IEnumerable<Dictionary<string, object?>> Repeated =>
                 _occurrenceOrder
@@ -242,7 +252,7 @@ namespace CompMs.App.MsdialConsole.Parser
                     .Select(occurrences => new Dictionary<string, object?> {
                         ["key"] = occurrences.Key,
                         ["lines"] = occurrences.Count,
-                        ["used"] = occurrences.Used,
+                        ["used"] = occurrences.Overridden ? null : occurrences.Used,
                     });
 
             /// <summary>
@@ -356,9 +366,11 @@ namespace CompMs.App.MsdialConsole.Parser
                     Console.WriteLine($"Method file '{name}': left blank, so the default applies: {string.Join(", ", _blank)}");
                 }
                 foreach (var repeated in _occurrenceOrder.Where(occurrences => occurrences.Count > 1)) {
-                    var used = repeated.Used is null
-                        ? "no line was applied"
-                        : $"the last line applied was used: '{repeated.Used}'";
+                    var used = repeated.Overridden
+                        ? "the run uses none of them, as reported below"
+                        : repeated.Used is null
+                            ? "no line was applied"
+                            : $"the last line applied was used: '{repeated.Used}'";
                     Console.WriteLine($"Method file '{name}': the parameter '{repeated.Key}' is written on {repeated.Count} lines; {used}.");
                 }
                 foreach (var (key, _) in _notApplicable) {
@@ -409,20 +421,40 @@ namespace CompMs.App.MsdialConsole.Parser
                 {
                     ReadFieldValues(sr.ReadLine(), out string method, out string value, out bool isReadable);
                     if (isReadable) {
-                        keys.Read(method, value, () => Either(ReadCommonParameter(param, method, value),
-                            () => Either(ReadModeParameter(param, method, value),
-                                () => Either(GcmsAlignmentExportLine(param, method, value),
-                                    () => AutomaticRtCorrectionLineOutsideLcms(method)))));
+                        // A generic spectrum similarity line is checked and recorded, never assigned, and reported below.
+                        keys.Read(method, value, () => IsGcmsLegacySpectrumSimilarityKey(param, method)
+                            ? Number(value, _ => { })
+                            : Either(ReadCommonParameter(param, method, value),
+                                () => Either(ReadModeParameter(param, method, value),
+                                    () => Either(GcmsAlignmentExportLine(param, method, value),
+                                        () => AutomaticRtCorrectionLineOutsideLcms(method)))));
                     }
                 }
             }
-            // GC-MS alignment compares EI spectra by the spectrum similarity settings (GcmsPeakJoiner); the MS1
-            // alignment settings, which an older GC-MS template and LC-MS-style method files write, have no effect
-            // on it. The tolerance is still the m/z tolerance of isotope label tracking, when that is on.
-            if (!param.TrackingIsotopeLabels) {
-                keys.Override(GcmsMs1AlignmentToleranceKey, "GC-MS alignment does not read it; it compares EI spectra by 'Spectrum similarity tolerance for alignment'");
+            // GC-MS alignment compares EI spectra by "EI similarity tolerance / factor for GC-MS alignment"
+            // (GcmsPeakJoiner). It applies neither the generic spectrum similarity keys, which every MS-DIAL 5 release
+            // wrote into parameter files without applying them to GC-MS, nor the MS1 alignment settings, which the
+            // releases' GC-MS alignment read as its threshold and weight. The MS1 tolerance is still the m/z tolerance
+            // of isotope label tracking, when that is on.
+            // The report names the GC-MS key's value when the file set it, and otherwise asks for that key and gives
+            // the value the run uses.
+            var alignment = param.AlignmentBaseParam;
+            string NotUsedReason(string key, float used) {
+                var value = used.ToString(CultureInfo.InvariantCulture);
+                return keys.WasApplied(GcmsEiSimilarityKeyReplacing(key))
+                    ? GcmsLegacyEiSimilarityReason(key, value)
+                    : $"{GcmsLegacyEiSimilarityReason(key, null)} ({value} in this run)";
             }
-            keys.Override(GcmsMs1AlignmentFactorKey, "GC-MS alignment does not read it; the EI weight is 'Spectrum similarity factor for alignment'");
+            keys.Override(MethodParameterKeys.SpectrumSimilarityToleranceForAlignment,
+                NotUsedReason(MethodParameterKeys.SpectrumSimilarityToleranceForAlignment, alignment.SpectrumSimilarityAlignmentTolerance));
+            keys.Override(MethodParameterKeys.SpectrumSimilarityFactorForAlignment,
+                NotUsedReason(MethodParameterKeys.SpectrumSimilarityFactorForAlignment, alignment.SpectrumSimilarityAlignmentFactor));
+            if (!param.TrackingIsotopeLabels) {
+                keys.Override(GcmsMs1AlignmentToleranceKey,
+                    NotUsedReason(GcmsMs1AlignmentToleranceKey, alignment.SpectrumSimilarityAlignmentTolerance));
+            }
+            keys.Override(GcmsMs1AlignmentFactorKey,
+                NotUsedReason(GcmsMs1AlignmentFactorKey, alignment.SpectrumSimilarityAlignmentFactor));
             keys.Report(filepath);
             if (param.AccuracyType == AccuracyType.IsNominal) {
                 param.MassSliceWidth = 0.5F;

@@ -135,8 +135,8 @@ namespace CompMs.App.Msdial.Model.Setting
 
     /// <summary>
     /// The EI spectrum similarity threshold and weight of the GC-MS alignment: "EI similarity
-    /// tolerance" and "EI similarity factor" in the dialog, "Spectrum similarity tolerance / factor
-    /// for alignment" in a method file. GC-MS alignment reads no MS1 alignment setting.
+    /// tolerance" and "EI similarity factor" in the dialog, "EI similarity tolerance / factor for
+    /// GC-MS alignment" in a method file. GC-MS alignment reads no MS1 alignment setting.
     /// </summary>
     public class SpectrumSimilarityEqualityParameterSetting : PeakEqualityParameterSetting, IPeakEqualityParameterSetting
     {

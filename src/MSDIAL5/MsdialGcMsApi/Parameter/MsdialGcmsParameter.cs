@@ -108,6 +108,14 @@ namespace CompMs.MsdialGcMsApi.Parameter {
 
         public override List<string> ParametersAsText() {
             var pStrings = base.ParametersAsText();
+            string F(float value) => value.ToString(CultureInfo.InvariantCulture);
+
+            // The alignment's EI similarity threshold and weight are written under the GC-MS keys below, not under the
+            // generic "Spectrum similarity tolerance / factor for alignment" that the base writes. Every parameter file
+            // of an MS-DIAL 5 release carries the generic lines with values no release applied to GC-MS, so a GC-MS
+            // reader does not apply them (MethodParameterReader.IsGcmsLegacySpectrumSimilarityKey).
+            pStrings.RemoveAll(line => line.StartsWith("Spectrum similarity tolerance for alignment:", StringComparison.Ordinal)
+                || line.StartsWith("Spectrum similarity factor for alignment:", StringComparison.Ordinal));
 
             pStrings.Add("\r\n");
             pStrings.Add("# GCMS specific parameters");
@@ -116,6 +124,8 @@ namespace CompMs.MsdialGcMsApi.Parameter {
             pStrings.Add(String.Join(": ", new string[] { "Retention type", RetentionType.ToString() }));
             pStrings.Add(String.Join(": ", new string[] { "Alignment index type", AlignmentIndexType.ToString() }));
             pStrings.Add(String.Join(": ", new string[] { "Retention index alignment tolerance", RetentionIndexAlignmentTolerance.ToString(CultureInfo.InvariantCulture) }));
+            pStrings.Add(String.Join(": ", new string[] { "EI similarity tolerance for GC-MS alignment", F(AlignmentBaseParam.SpectrumSimilarityAlignmentTolerance) }));
+            pStrings.Add(String.Join(": ", new string[] { "EI similarity factor for GC-MS alignment", F(AlignmentBaseParam.SpectrumSimilarityAlignmentFactor) }));
             pStrings.Add(String.Join(": ", new string[] { "Replace quant mass by user defined value", IsReplaceQuantmassByUserDefinedValue.ToString() }));
             pStrings.Add(String.Join(": ", new string[] { "Is quant mass based on base peak mz", IsRepresentativeQuantMassBasedOnBasePeakMz.ToString() }));
             pStrings.Add(String.Join(": ", new string[] { "Join spots split by retention drift", JoinSpotsSplitByRetentionDrift.ToString() }));
@@ -126,7 +136,6 @@ namespace CompMs.MsdialGcMsApi.Parameter {
             // are written as plain cosines with the "Square root of" keys, as the Console's method template does; the
             // keys without that prefix are read as squared values.
             var msp = MspSearchParam;
-            string F(float value) => value.ToString(CultureInfo.InvariantCulture);
             pStrings.Add("\r\n");
             pStrings.Add("# MSP-based annotation");
             pStrings.Add(String.Join(": ", new string[] { "RT tolerance for MSP-based annotation", F(msp.RtTolerance) }));

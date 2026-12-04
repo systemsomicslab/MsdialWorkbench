@@ -503,6 +503,12 @@ namespace CompMs.MsdialIntegrate.Parser
                     return Named<AlignmentIndexType>(value, v => param.AlignmentIndexType = v);
                 case MethodParameterKeys.RetentionIndexToleranceForAlignment:
                     return Number(valueLower, v => param.RetentionIndexAlignmentTolerance = (float)v);
+                // The generic "Spectrum similarity tolerance / factor for alignment" is not read for GC-MS; see
+                // IsGcmsLegacySpectrumSimilarityKey.
+                case MethodParameterKeys.EiSimilarityToleranceForGcmsAlignment:
+                    return Number(valueLower, v => param.AlignmentBaseParam.SpectrumSimilarityAlignmentTolerance = (float)v);
+                case MethodParameterKeys.EiSimilarityFactorForGcmsAlignment:
+                    return Number(valueLower, v => param.AlignmentBaseParam.SpectrumSimilarityAlignmentFactor = (float)v);
                 case "replace quant mass by user defined value":
                     return TrueOrFalse(valueLower, v => param.IsReplaceQuantmassByUserDefinedValue = v);
                 case MethodParameterKeys.IsQuantMassBasedOnBasePeakMz:
@@ -513,6 +519,94 @@ namespace CompMs.MsdialIntegrate.Parser
                     return Number(valueLower, v => param.SplitSpotJoinWindow = (float)v);
                 default: return false;
             }
+        }
+
+        /// <summary>The GC-MS alignment's EI similarity threshold, as a method file writes its key.</summary>
+        public const string GcmsEiSimilarityToleranceKey = "EI similarity tolerance for GC-MS alignment";
+
+        /// <summary>The GC-MS alignment's EI similarity weight, as a method file writes its key.</summary>
+        public const string GcmsEiSimilarityFactorKey = "EI similarity factor for GC-MS alignment";
+
+        /// <summary>
+        /// True for a "Spectrum similarity tolerance for alignment" or "Spectrum similarity factor for
+        /// alignment" line read for GC-MS. A reader records such a line and reports it, and does not
+        /// assign it.
+        /// </summary>
+        /// <remarks>
+        /// In every MS-DIAL 5 release, ParameterBase.ParametersAsText wrote both keys, with
+        /// AlignmentBaseParameter's 0.8 and 0.5, into every parameter text file the GUI wrote (after each
+        /// processing, and by Export > Parameter), GC-MS projects' files included. No release applied either
+        /// to GC-MS: the GC-MS alignment dialog wrote its EI similarity tolerance and factor into the MS1
+        /// alignment settings, and those are what the releases' GC-MS alignment read. A value under these keys
+        /// in a GC-MS file therefore does not say what its author chose, and the 0.8 splits most compounds of a
+        /// GC-MS run over several spots. The GC-MS alignment reads <see cref="GcmsEiSimilarityToleranceKey"/>
+        /// and <see cref="GcmsEiSimilarityFactorKey"/> instead, which no release wrote and which a GC-MS
+        /// parameter export now writes in place of the generic keys. The other modes read the generic keys as
+        /// before.
+        /// </remarks>
+        public static bool IsGcmsLegacySpectrumSimilarityKey(ParameterBase parameter, string key) {
+            if (!(parameter is MsdialGcmsParameter) || key.IsEmptyOrNull()) {
+                return false;
+            }
+            var canonical = CanonicalKey(key);
+            return canonical == MethodParameterKeys.SpectrumSimilarityToleranceForAlignment
+                || canonical == MethodParameterKeys.SpectrumSimilarityFactorForAlignment;
+        }
+
+        /// <summary>
+        /// True for an "MS1 tolerance for alignment" or "MS1 factor for alignment" line read for GC-MS. The
+        /// GC-MS alignment of MS-DIAL 5 releases read these as its EI similarity threshold and weight; it now
+        /// reads <see cref="GcmsEiSimilarityToleranceKey"/> and <see cref="GcmsEiSimilarityFactorKey"/>. The
+        /// MS1 tolerance is still the m/z tolerance of isotope label tracking, so a reader that applies it to
+        /// that decides itself whether to report the line.
+        /// </summary>
+        public static bool IsGcmsReleaseEiSimilarityKey(ParameterBase parameter, string key) {
+            if (!(parameter is MsdialGcmsParameter) || key.IsEmptyOrNull()) {
+                return false;
+            }
+            var canonical = CanonicalKey(key);
+            return canonical == MethodParameterKeys.Ms1ToleranceForAlignment
+                || canonical == MethodParameterKeys.Ms1FactorForAlignment;
+        }
+
+        /// <summary>
+        /// The GC-MS key that holds the setting a line <see cref="IsGcmsLegacySpectrumSimilarityKey"/> or
+        /// <see cref="IsGcmsReleaseEiSimilarityKey"/> accepts was meant for: the weight for a factor key, the
+        /// threshold otherwise.
+        /// </summary>
+        public static string GcmsEiSimilarityKeyReplacing(string key) {
+            var canonical = CanonicalKey(key);
+            return canonical == MethodParameterKeys.SpectrumSimilarityFactorForAlignment
+                || canonical == MethodParameterKeys.Ms1FactorForAlignment
+                ? GcmsEiSimilarityFactorKey
+                : GcmsEiSimilarityToleranceKey;
+        }
+
+        /// <summary>
+        /// Why the GC-MS alignment does not use a line <see cref="IsGcmsLegacySpectrumSimilarityKey"/> or
+        /// <see cref="IsGcmsReleaseEiSimilarityKey"/> accepts, and what it uses instead.
+        /// </summary>
+        /// <param name="key">The key of the line.</param>
+        /// <param name="gcmsValue">
+        /// The value the file gives the key <see cref="GcmsEiSimilarityKeyReplacing"/> names, or null when the
+        /// file does not set it.
+        /// </param>
+        public static string GcmsLegacyEiSimilarityReason(string key, string gcmsValue) {
+            var canonical = CanonicalKey(key);
+            var replacement = GcmsEiSimilarityKeyReplacing(key);
+            string why;
+            if (canonical == MethodParameterKeys.Ms1ToleranceForAlignment) {
+                why = "MS-DIAL 5 releases used it as the GC-MS EI similarity threshold";
+            }
+            else if (canonical == MethodParameterKeys.Ms1FactorForAlignment) {
+                why = "MS-DIAL 5 releases used it as the GC-MS EI similarity weight";
+            }
+            else {
+                why = "written by MS-DIAL 5 releases without effect on GC-MS";
+            }
+            return gcmsValue is null
+                ? $"{why}; set '{replacement}' instead"
+                : $"{why}; this file's '{replacement}: {gcmsValue}' applies instead";
         }
 
         private static MethodKeyOutcome ReadLcImMsSpecificParameter(MsdialLcImMsParameter param, string method, string value) {
@@ -856,8 +950,17 @@ namespace CompMs.MsdialIntegrate.Parser
                 case MethodParameterKeys.AlignmentReferenceFileId: return Count(valueLower, v => param.AlignmentReferenceFileID = v);
                 case MethodParameterKeys.RetentionTimeToleranceForAlignment: return Number(valueLower, v => param.RetentionTimeAlignmentTolerance = (float)v);
                 case MethodParameterKeys.RetentionTimeFactorForAlignment: return Number(valueLower, v => param.RetentionTimeAlignmentFactor = (float)v);
-                case MethodParameterKeys.SpectrumSimilarityToleranceForAlignment: return Number(valueLower, v => param.SpectrumSimilarityAlignmentTolerance = (float)v);
-                case MethodParameterKeys.SpectrumSimilarityFactorForAlignment: return Number(valueLower, v => param.SpectrumSimilarityAlignmentFactor = (float)v);
+                // Never assigned for GC-MS, whose alignment reads its own keys. A caller reports these lines by
+                // IsGcmsLegacySpectrumSimilarityKey before it gets here; one that does not is told the key is
+                // unknown rather than given the legacy value.
+                case MethodParameterKeys.SpectrumSimilarityToleranceForAlignment:
+                    return param is MsdialGcmsParameter
+                        ? MethodKeyOutcome.UnknownKey
+                        : Number(valueLower, v => param.SpectrumSimilarityAlignmentTolerance = (float)v);
+                case MethodParameterKeys.SpectrumSimilarityFactorForAlignment:
+                    return param is MsdialGcmsParameter
+                        ? MethodKeyOutcome.UnknownKey
+                        : Number(valueLower, v => param.SpectrumSimilarityAlignmentFactor = (float)v);
                 case MethodParameterKeys.Ms1ToleranceForAlignment: return Number(valueLower, v => param.Ms1AlignmentTolerance = (float)v);
                 case MethodParameterKeys.Ms1FactorForAlignment: return Number(valueLower, v => param.Ms1AlignmentFactor = (float)v);
                 case MethodParameterKeys.ForceInsertPeaksInGapFilling: return TrueOrFalse(valueLower, v => param.IsForceInsertForGapFilling = v);

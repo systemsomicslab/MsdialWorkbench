@@ -143,9 +143,11 @@ internal static class MethodFileImport
                         Register(MethodParameterKeys.Ms1ToleranceForAlignment, () => ms1.Tolerance = parameter.Ms1AlignmentTolerance);
                         Register(MethodParameterKeys.Ms1FactorForAlignment, () => ms1.Factor = parameter.Ms1AlignmentFactor);
                         break;
-                    case SpectrumSimilarityEqualityParameterSetting ei:
-                        Register(MethodParameterKeys.SpectrumSimilarityToleranceForAlignment, () => ei.Tolerance = parameter.SpectrumSimilarityAlignmentTolerance);
-                        Register(MethodParameterKeys.SpectrumSimilarityFactorForAlignment, () => ei.Factor = parameter.SpectrumSimilarityAlignmentFactor);
+                    // The GC-MS alignment's EI similarity. A GC-MS file's generic spectrum similarity lines are
+                    // skipped below (IsGcmsLegacySpectrumSimilarityKey).
+                    case SpectrumSimilarityEqualityParameterSetting ei when parameter is MsdialGcmsParameter:
+                        Register(MethodParameterKeys.EiSimilarityToleranceForGcmsAlignment, () => ei.Tolerance = parameter.SpectrumSimilarityAlignmentTolerance);
+                        Register(MethodParameterKeys.EiSimilarityFactorForGcmsAlignment, () => ei.Factor = parameter.SpectrumSimilarityAlignmentFactor);
                         break;
                     case RetentionIndexEqualityParameterSetting ri when parameter is MsdialGcmsParameter gcms:
                         Register(MethodParameterKeys.RetentionIndexToleranceForAlignment, () => ri.Tolerance = gcms.RetentionIndexAlignmentTolerance);
@@ -232,6 +234,14 @@ internal static class MethodFileImport
             Register(SampleAverageOverBlankAverageKey, ApplyBlankRatio);
         }
 
+        // GC-MS lines of the keys MS-DIAL 5 releases wrote for the alignment's EI similarity. Their messages name the
+        // GC-MS key's value when the file sets it, possibly on a later line, so they are completed after the file.
+        var legacyEiLines = new List<(int Index, string Name, int LineNumber, string Key)>();
+        void SkipLegacyEiLine(string name, int number, string key) {
+            legacyEiLines.Add((skipped.Count, name, number, key));
+            skipped.Add(string.Empty);
+        }
+
         using var reader = new StreamReader(path);
         int lineNumber = 0;
         while (reader.ReadLine() is { } line) {
@@ -254,8 +264,17 @@ internal static class MethodFileImport
                 skipped.Add($"{name} (line {lineNumber}): no value was supplied.");
                 continue;
             }
+            if (IsGcmsLegacySpectrumSimilarityKey(parameter, key)) {
+                SkipLegacyEiLine(name, lineNumber, key);
+                continue;
+            }
             if (!bindings.TryGetValue(key, out var update)) {
-                skipped.Add($"{name} (line {lineNumber}): this setting is unavailable or read-only for the current analysis.");
+                if (IsGcmsReleaseEiSimilarityKey(parameter, key)) {
+                    SkipLegacyEiLine(name, lineNumber, key);
+                }
+                else {
+                    skipped.Add($"{name} (line {lineNumber}): this setting is unavailable or read-only for the current analysis.");
+                }
                 continue;
             }
 
@@ -277,6 +296,11 @@ internal static class MethodFileImport
             }
             values[key] = value;
             updates.Add((key, update));
+        }
+        foreach (var legacy in legacyEiLines) {
+            var gcmsKey = CanonicalKey(GcmsEiSimilarityKeyReplacing(legacy.Key));
+            var gcmsValue = values.TryGetValue(gcmsKey, out var applied) ? applied : null;
+            skipped[legacy.Index] = $"{legacy.Name} (line {legacy.LineNumber}): {GcmsLegacyEiSimilarityReason(legacy.Key, gcmsValue)}.";
         }
 
         if (BlankFilteringConflict(key => values.TryGetValue(key, out var value) ? value : null) is { } conflict) {
