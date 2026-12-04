@@ -1128,7 +1128,25 @@ namespace CompMs.MsdialCore.MSDec {
 
        
        
-        private static ModelChromVector getModelChromatogramVector(int modelID, List<ModelChromatogram> modelChromatograms, MsDecBin[] msdecBins) {
+        /// <summary>
+        /// GC-MS MS1Dec: the model chromatogram vector of the target model <paramref name="modelID"/> and its neighbouring
+        /// models, with the least-squares pattern that fits them.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// The neighbours are the models i-2, i-1, i+1 and i+2 in peak-top order. A neighbour whose range overlaps the
+        /// target's widens the window to its own range. When the second model on a side overlaps, the window reaches it,
+        /// and the first model on that side, which lies between the two, is filled and fitted as well, whether or not it
+        /// overlaps the target itself. The pattern is chosen from the same flags that decide which arrays are filled, so
+        /// every model filled into the vector is fitted and the pattern reads no empty array.
+        /// </para>
+        /// <para>
+        /// Only these four neighbours are filled. A window widened for one model can still hold a model that is not
+        /// fitted: a second model that does not overlap the target but lies inside a window widened for a broad first
+        /// model, or a model i-3 or i+3.
+        /// </para>
+        /// </remarks>
+        internal static ModelChromVector getModelChromatogramVector(int modelID, List<ModelChromatogram> modelChromatograms, MsDecBin[] msdecBins) {
             var modelChromLeft = modelChromatograms[modelID].ChromScanOfPeakLeft;
             var modelChromRight = modelChromatograms[modelID].ChromScanOfPeakRight;
             var estimatedNoise = modelChromatograms[modelID].EstimatedNoise;
@@ -1141,6 +1159,11 @@ namespace CompMs.MsdialCore.MSDec {
             if (modelID > 0 && modelChromatograms[modelID - 1].ChromScanOfPeakRight > modelChromLeft) { isOneLeftModel = true; }
             if (modelID < modelChromatograms.Count - 2 && modelChromatograms[modelID + 2].ChromScanOfPeakLeft < modelChromRight) { isTwoRightModel = true; }
             if (modelID < modelChromatograms.Count - 1 && modelChromatograms[modelID + 1].ChromScanOfPeakLeft < modelChromRight) { isOneRightModel = true; }
+
+            // The first model on a side lies between the target and the second model on that side, so it is filled and
+            // fitted whenever either of them overlaps the target. These two flags decide both.
+            var fitOneLeftModel = isOneLeftModel || isTwoLeftModel;
+            var fitOneRightModel = isOneRightModel || isTwoRightModel;
 
             if (isTwoLeftModel) modelChromLeft = Math.Min(modelChromatograms[modelID].ChromScanOfPeakLeft, Math.Min(modelChromatograms[modelID - 2].ChromScanOfPeakLeft, modelChromatograms[modelID - 1].ChromScanOfPeakLeft));
             else if (isOneLeftModel) modelChromLeft = Math.Min(modelChromatograms[modelID].ChromScanOfPeakLeft, modelChromatograms[modelID - 1].ChromScanOfPeakLeft);
@@ -1164,7 +1187,7 @@ namespace CompMs.MsdialCore.MSDec {
                     else modelVector.TwoLeftIntensityArray.Add((float)modelChromatograms[modelID - 2].Peaks[i - modelChromatograms[modelID - 2].ChromScanOfPeakLeft].Intensity);
                 }
 
-                if (isOneLeftModel || isTwoLeftModel) {
+                if (fitOneLeftModel) {
                     if (modelChromatograms[modelID - 1].ChromScanOfPeakLeft > i || modelChromatograms[modelID - 1].ChromScanOfPeakRight < i) modelVector.OneLeftIntensityArray.Add(0);
                     else modelVector.OneLeftIntensityArray.Add((float)modelChromatograms[modelID - 1].Peaks[i - modelChromatograms[modelID - 1].ChromScanOfPeakLeft].Intensity);
                 }
@@ -1174,12 +1197,15 @@ namespace CompMs.MsdialCore.MSDec {
                     else modelVector.TwoRightInetnsityArray.Add((float)modelChromatograms[modelID + 2].Peaks[i - modelChromatograms[modelID + 2].ChromScanOfPeakLeft].Intensity);
                 }
 
-                if (isOneRightModel || isTwoRightModel) {
+                if (fitOneRightModel) {
                     if (modelChromatograms[modelID + 1].ChromScanOfPeakLeft > i || modelChromatograms[modelID + 1].ChromScanOfPeakRight < i) modelVector.OneRightIntensityArray.Add(0);
                     else modelVector.OneRightIntensityArray.Add((float)modelChromatograms[modelID + 1].Peaks[i - modelChromatograms[modelID + 1].ChromScanOfPeakLeft].Intensity);
                 }
             }
-            modelVector.Ms1DecPattern = getMsDecPattern(isOneLeftModel, isTwoLeftModel, isOneRightModel, isTwoRightModel);
+            // Mapping the overlap flags as they are would send a second model that overlaps without the first (or the
+            // mirror case on the right) to the single-model pattern C, which leaves the filled models out of the fit and
+            // attributes their signal in the window to the target.
+            modelVector.Ms1DecPattern = getMsDecPattern(fitOneLeftModel, isTwoLeftModel, fitOneRightModel, isTwoRightModel);
             modelVector.TargetScanLeftInModelChromVector = modelChromatograms[modelID].ChromScanOfPeakLeft - modelChromLeft;
             modelVector.TargetScanTopInModelChromVector = modelVector.TargetScanLeftInModelChromVector + modelChromatograms[modelID].ChromScanOfPeakTop - modelChromatograms[modelID].ChromScanOfPeakLeft;
             modelVector.TargetScanRightInModelChromVector = modelVector.TargetScanLeftInModelChromVector + modelChromatograms[modelID].ChromScanOfPeakRight - modelChromatograms[modelID].ChromScanOfPeakLeft;
