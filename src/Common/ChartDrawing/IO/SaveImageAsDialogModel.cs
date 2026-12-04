@@ -26,21 +26,23 @@ namespace CompMs.Graphics.IO
             get => _dpiX;
             set => SetProperty(ref _dpiX, value);
         }
-        private double _dpiX = 96d;
+        private double _dpiX = PngEncoder.DefaultDpi;
 
         public double DpiY {
             get => _dpiY;
             set => SetProperty(ref _dpiY, value);
         }
-        private double _dpiY = 96d;
+        private double _dpiY = PngEncoder.DefaultDpi;
 
         public async Task ExportAsync() {
             if (!(Element is null)) {
                 var encoder = GetEncoder();
-                using (await Formatter.Format(Element))
-                using (var fs = File.Open(Path, FileMode.Create)) {
-                    encoder.Save(Element, fs);
+                var path = Path;
+                Task<byte[]> encoding;
+                using (await Formatter.Format(Element)) {
+                    encoding = encoder.EncodeAsync(Element);
                 }
+                File.WriteAllBytes(path, await encoding);
             }
         }
 
