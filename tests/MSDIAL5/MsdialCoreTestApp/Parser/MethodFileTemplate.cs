@@ -521,7 +521,7 @@ public static class MethodFileTemplate
         w.Comment("the MSP and LBM libraries above with wide m/z windows. MS1 errors are those of the matched precursors against their formula");
         w.Comment("and adduct, or the record's own precursor m/z when it has no usable formula or adduct; MS2 errors those of their product");
         w.Comment("ions, against the computed fragment m/z of an LBM lipid or an in silico MSP or, for an MSP of acquired spectra or the");
-        w.Comment("acquired records of an LBM, against the one subformula of the record's formula and singly charged adduct within 10 ppm of");
+        w.Comment("acquired records of an LBM, against the nearest subformula of the record's formula and singly charged adduct within 10 ppm of");
         w.Comment("each library fragment (records or libraries whose fragment m/z disagree with their subformulas are not used). An MS1 or");
         w.Comment("MS2 error model (offset, 1/sqrt(m/z), a curve bent at up to four m/z, retention time, isolation window) is chosen by");
         w.Comment("cross-validation and taken out of the file's spectra when it improves the held-out points, its error reaches the minimum");
