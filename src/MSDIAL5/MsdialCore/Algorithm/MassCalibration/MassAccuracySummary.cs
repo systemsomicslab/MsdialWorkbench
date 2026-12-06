@@ -83,7 +83,13 @@ public static class MassAccuracySummary
     }
 
     internal static string Format(double value, string format) {
-        return double.IsNaN(value) || double.IsInfinity(value) ? string.Empty : value.ToString(format, CultureInfo.InvariantCulture);
+        return double.IsNaN(value) || double.IsInfinity(value) ? string.Empty : WithoutNegativeZero(value.ToString(format, CultureInfo.InvariantCulture));
+    }
+
+    // A number written as zero is written without a sign: a value a few 1e-9 below zero, as a weighted centre that is
+    // zero but for rounding may be, would otherwise read "-0.00".
+    internal static string WithoutNegativeZero(string text) {
+        return text.Length > 1 && text[0] == '-' && text.Skip(1).All(c => c == '0' || c == '.') ? text.Substring(1) : text;
     }
 }
 

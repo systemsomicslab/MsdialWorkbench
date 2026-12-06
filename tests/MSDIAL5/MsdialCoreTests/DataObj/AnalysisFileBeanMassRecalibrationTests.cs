@@ -43,7 +43,7 @@ namespace CompMs.MsdialCore.DataObj.Tests
             Assert.AreEqual(MassErrorTerms.Offset | MassErrorTerms.InverseSqrtMz | MassErrorTerms.Window, read.MassRecalibration.Ms2!.Terms);
             Assert.AreEqual(600d, read.MassRecalibration.Ms2.InverseSqrtMzCoefficient);
             Assert.AreEqual(12.5d, read.MassRecalibration.Ms2.Windows.Single().OffsetPpm);
-            Assert.AreEqual("1", read.MassRecalibration.AlgorithmVersion);
+            Assert.AreEqual(MassCalibrationDecision.AlgorithmVersion, read.MassRecalibration.AlgorithmVersion);
             Assert.AreEqual(RawFileFormat.MzML, read.RawFileFormat);
         }
 

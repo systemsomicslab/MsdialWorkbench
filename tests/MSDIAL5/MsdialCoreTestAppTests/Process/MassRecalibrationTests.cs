@@ -71,17 +71,54 @@ public sealed class MassRecalibrationTests
         return text.ToString();
     }
 
+    // Fragments that are subformulas of every compound's [M+H]+: the losses of H2O, CO and HCOOH.
+    private static readonly double[] Losses = { 18.0105646863d, 27.9949146200d, 46.0054792863d };
+
+    private static List<(double Mz, double Relative)> LossFragments(double precursorMz) {
+        return Losses.Select((loss, i) => (Math.Round(precursorMz - loss, 5), FragmentShape[i].Relative)).ToList();
+    }
+
+    // An MSP of acquired spectra: each compound with its losses and its own precursor-ion peak, and records of
+    // C(n)H(2n)O2, n = 60 to 79, above the m/z of every feature, so that 32 records carry a precursor-ion peak and the
+    // library is judged by them.
+    private static string AcquiredLibrary() {
+        var text = new StringBuilder();
+        void Record(string name, string formula) {
+            var mz = ProtonatedMz(formula);
+            var peaks = LossFragments(mz).Append((Math.Round(mz, 5), 0.5d)).ToList();
+            text.Append("NAME: ").AppendLine(name);
+            text.Append("PRECURSORMZ: ").AppendLine(mz.ToString("0.00000", CultureInfo.InvariantCulture));
+            text.AppendLine("PRECURSORTYPE: [M+H]+");
+            text.Append("FORMULA: ").AppendLine(formula);
+            text.AppendLine("IONMODE: Positive");
+            text.AppendLine($"Num Peaks: {peaks.Count}");
+            foreach (var (fragment, relative) in peaks) {
+                text.AppendLine($"{fragment.ToString("0.00000", CultureInfo.InvariantCulture)}\t{(relative * 1000d).ToString("0", CultureInfo.InvariantCulture)}");
+            }
+            text.AppendLine();
+        }
+        foreach (var compound in Compounds) {
+            Record(compound.Name, compound.Formula);
+        }
+        for (var n = 60; n < 80; n++) {
+            Record($"Filler C{n}", $"C{n}H{2 * n}O2");
+        }
+        return text.ToString();
+    }
+
     // A computed library searched with 1 mDa in MS1 and 2 mDa in MS2: an 8 ppm MS1 error puts every precursor below
-    // m/z 125 outside, and a 25 ppm MS2 error every fragment above m/z 80.
-    private static (string Input, string Output, string MethodFile) Prepare(ScratchDirectory directory, string name, double ms1Shift, double ms2Shift, string recalibration) {
+    // m/z 125 outside, and a 25 ppm MS2 error every fragment above m/z 80. With acquired true, an MSP of acquired spectra
+    // whose fragments are the losses of LossFragments instead.
+    private static (string Input, string Output, string MethodFile) Prepare(ScratchDirectory directory, string name, double ms1Shift, double ms2Shift, string recalibration, bool acquired = false) {
         var input = directory.Folder(name + "_raw");
         var output = directory.Folder(name + "_output");
         var compounds = Compounds.Select(compound => (ProtonatedMz(compound.Formula), compound.Rt, compound.Height)).ToList();
-        var fragments = compounds.Select(compound => (IReadOnlyList<(double, double)>)Fragments(compound.Item1)).ToList();
+        var fragments = compounds.Select(compound => (IReadOnlyList<(double, double)>)(acquired ? LossFragments(compound.Item1) : Fragments(compound.Item1))).ToList();
         SyntheticLcmsMzml.WriteSwath(Path.Combine(input, "s1.mzML"), compounds, Windows, ms2Shift, ms1ShiftPpm: ms1Shift, fragments: fragments);
-        var library = directory.File("computed.msp", Library());
+        var library = acquired ? directory.File("acquired.msp", AcquiredLibrary()) : directory.File("computed.msp", Library());
         var annotators = directory.File(name + "_msp_annotators.tsv",
-            "annotator_id\tmsp_file_path\tlibrary_kind\tms1_tolerance\tms2_tolerance\n" + $"Computed\t{library}\tpredicted\t0.001\t0.002\n");
+            "annotator_id\tmsp_file_path\tlibrary_kind\tms1_tolerance\tms2_tolerance\n"
+            + (acquired ? $"Acquired\t{library}\tacquired\t0.001\t0.002\n" : $"Computed\t{library}\tpredicted\t0.001\t0.002\n"));
         var methodFile = directory.File(
             name + "_method.txt",
             $"""
@@ -118,6 +155,8 @@ public sealed class MassRecalibrationTests
         Assert.AreEqual(Ms1Shift, Number(models[0]["Error at reference (ppm)"]), 0.1d);
         Assert.AreEqual(Ms2Shift, Number(models[1]["Error at reference (ppm)"]), 0.1d);
         Assert.AreEqual(Compounds.Length * (1 + FragmentShape.Length), ReadTsv(Path.Combine(output, "mass_recalibration", "s1.annotation_calibrants.tsv")).Count);
+        Assert.AreEqual(0, ReadTsv(Path.Combine(output, "mass_recalibration", "acquired_library_accuracy.tsv")).Count, "a library of computed spectra is not judged");
+        Assert.IsFalse(stdout.Contains("Mass recalibration: acquired library"), stdout);
 
         var peaks = ReadTsv(Path.Combine(output, "s1.mdpeak"));
         var offPeaks = ReadTsv(Path.Combine(offOutput, "s1.mdpeak"));
@@ -136,6 +175,42 @@ public sealed class MassRecalibrationTests
         }
         Assert.IsTrue(offPeaks.Count(row => Compounds.Any(compound => compound.Name == row["Name"] && row["MS/MS matched"] == "True")) < Compounds.Length,
             "off, the narrow windows miss what the error moved out of them");
+    }
+
+    [TestMethod]
+    public void Run_RecalibratesAgainstTheSubformulasOfAnAcquiredLibraryJudgedBeforeTheRun()
+    {
+        using var directory = new ScratchDirectory();
+        var (input, output, methodFile) = Prepare(directory, "acquired", Ms1Shift, Ms2Shift, "Mass recalibration: True", acquired: true);
+
+        var (result, stdout, stderr) = RunLcms(input, output, methodFile);
+
+        Assert.AreEqual(0, result, stderr + stdout);
+        // The library is judged once, before any file is read, from its own records.
+        var judged = stdout.IndexOf("Mass recalibration: acquired library Acquired: 32 of its 32 records sampled, ", StringComparison.Ordinal);
+        Assert.IsTrue(judged >= 0, stdout);
+        Assert.IsTrue(judged < stdout.IndexOf("Start processing", StringComparison.Ordinal), stdout);
+        StringAssert.Contains(stdout, ": kept (precursor-ion peaks within 5.0 ppm of zero).");
+        StringAssert.Contains(stdout, "does not widen the scatter of the errors as read and leaves their bulk centred on zero");
+
+        var library = ReadTsv(Path.Combine(output, "mass_recalibration", "acquired_library_accuracy.tsv")).Single();
+        Assert.AreEqual("Acquired", library["Library"]);
+        Assert.AreEqual("32", library["Records sampled"]);
+        Assert.AreEqual("32", library["Records with precursor peak"]);
+        Assert.AreEqual("Kept", library["Verdict"]);
+        Assert.AreEqual("precursor-ion peaks within 5.0 ppm of zero", library["Reason"]);
+        Assert.AreEqual(0d, Number(library["Precursor peak median (ppm)"]), 0.05d);
+
+        var calibrants = ReadTsv(Path.Combine(output, "mass_recalibration", "s1.annotation_calibrants.tsv"));
+        var ms2 = calibrants.Where(row => row["MS level"] == "2").ToList();
+        Assert.IsTrue(ms2.Count >= Compounds.Length * Losses.Length * 3 / 4, $"most fragments are given their subformula ({ms2.Count})");
+        Assert.IsTrue(ms2.All(row => row["Reference m/z from"] == "Fragment subformula"));
+        var models = ReadTsv(Path.Combine(output, "mass_recalibration", "mass_recalibration_models.tsv"));
+        CollectionAssert.AreEqual(new[] { "MS1 precursor", "MS2 product ion" }, models.Select(row => row["Points"]).ToArray());
+        Assert.IsTrue(models.All(row => row["Decision"] == "Apply"), string.Join(" | ", models.Select(row => row["Reason"])));
+        Assert.AreEqual(Ms1Shift, Number(models[0]["Error at reference (ppm)"]), 0.1d);
+        Assert.AreEqual(Ms2Shift, Number(models[1]["Error at reference (ppm)"]), 0.1d);
+        StringAssert.Contains(stdout, "Mass recalibration: 1 of 1 file(s) recalibrated (MS1 in 1, MS2 in 1)");
     }
 
     [TestMethod]
@@ -171,11 +246,12 @@ public sealed class MassRecalibrationTests
         var folder = Directory.CreateDirectory(Path.Combine(output, "mass_recalibration")).FullName;
         File.WriteAllText(Path.Combine(folder, "mass_recalibration_models.tsv"), "from an earlier run");
         File.WriteAllText(Path.Combine(folder, "old.annotation_calibrants.tsv"), "from an earlier run");
+        File.WriteAllText(Path.Combine(folder, "acquired_library_accuracy.tsv"), "from an earlier run");
 
         var (result, stdout, stderr) = RunLcms(input, output, methodFile);
 
         Assert.AreEqual(0, result, stderr + stdout);
-        StringAssert.Contains(stdout, "Removed 2 mass recalibration file(s) of an earlier run");
+        StringAssert.Contains(stdout, "Removed 3 mass recalibration file(s) of an earlier run");
         Assert.AreEqual(0, Directory.GetFiles(folder).Length);
     }
 
