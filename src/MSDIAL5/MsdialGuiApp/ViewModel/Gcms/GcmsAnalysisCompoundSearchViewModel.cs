@@ -13,9 +13,12 @@ namespace CompMs.App.Msdial.ViewModel.Gcms
 {
     internal sealed class GcmsAnalysisCompoundSearchViewModel : CompoundSearchVM<Ms1BasedSpectrumFeature>
     {
+        public bool? IsNominalMass { get; }
+
         private readonly ReadOnlyReactivePropertySlim<bool> _parameterHasErrors;
 
-        public GcmsAnalysisCompoundSearchViewModel(CompoundSearchModel<Ms1BasedSpectrumFeature> model) : base(model) {
+        public GcmsAnalysisCompoundSearchViewModel(CompoundSearchModel<Ms1BasedSpectrumFeature> model, bool? isNominalMass = null) : base(model) {
+            IsNominalMass = isNominalMass;
             _parameterHasErrors = Observable.Create<MsRefSearchParameterBaseViewModel?>(observer => {
                 observer.OnNext(ParameterViewModel.Value);
                 observer.OnCompleted();

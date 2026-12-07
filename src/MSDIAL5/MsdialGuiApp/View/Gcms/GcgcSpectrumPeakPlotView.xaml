@@ -1,6 +1,7 @@
 ﻿<UserControl x:Class="CompMs.App.Msdial.View.Gcms.GcgcSpectrumPeakPlotView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mass="clr-namespace:CompMs.App.Msdial.View.Converter"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
              xmlns:local="clr-namespace:CompMs.App.Msdial.View.Gcms"
@@ -68,7 +69,7 @@
                         <StackPanel Orientation="Vertical">
                             <TextBlock Text="{Binding Path=(chart:ScatterControlSlim.FocusedItem).(do:Ms1BasedSpectrumFeature.Molecule).Name, StringFormat=Name: {0}}"/>
                             <TextBlock Text="{Binding Path=(chart:ScatterControlSlim.FocusedItem).(do:Ms1BasedSpectrumFeature.QuantifiedChromatogramPeak).PeakFeature.ChromXsTop.RT.Value, StringFormat=Time: {0:F3}}"/>
-                            <TextBlock Text="{Binding Path=(chart:ScatterControlSlim.FocusedItem).(do:Ms1BasedSpectrumFeature.QuantifiedChromatogramPeak).PeakFeature.Mass, StringFormat=m/z: {0:F4}}"/>
+                            <TextBlock Text="{mass:MassBinding (chart:ScatterControlSlim.FocusedItem).(do:Ms1BasedSpectrumFeature.QuantifiedChromatogramPeak).PeakFeature.Mass, Format=F4, Prefix='m/z: '}"/>
                             <TextBlock Text="{Binding Path=(chart:ScatterControlSlim.FocusedItem).(do:Ms1BasedSpectrumFeature.QuantifiedChromatogramPeak).PeakFeature.PeakHeightTop, StringFormat=Height: {0:F0}}"/>
                             <TextBlock Text="{Binding Path=(chart:ScatterControlSlim.FocusedItem).(do:Ms1BasedSpectrumFeature.QuantifiedChromatogramPeak).PeakFeature.PeakAreaAboveZero, StringFormat=Area: {0:F0}}"/>
                         </StackPanel>

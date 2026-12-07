@@ -46,6 +46,7 @@ namespace CompMs.App.Msdial.Model.Gcms
         private static readonly double RT_TOL = .5, MZ_TOL = 20d;
 
         private bool _disposedValue;
+        public bool IsNominalMass { get; }
         private readonly ProjectBaseParameter _projectParameter;
         private readonly PeakPickBaseParameter _peakPickParameter;
         private CompositeDisposable? _disposables;
@@ -62,6 +63,7 @@ namespace CompMs.App.Msdial.Model.Gcms
             var peakPickParameter = parameter.PeakPickBaseParam;
             var chromDecParameter = parameter.ChromDecBaseParam;
             _projectParameter = projectParameter;
+            IsNominalMass = parameter.AccuracyType == AccuracyType.IsNominal;
             _peakPickParameter = peakPickParameter;
             _disposables = new CompositeDisposable();
             _spectrumFeatures = file.LoadMs1BasedSpectrumFeatureCollection().AddTo(_disposables);
@@ -83,7 +85,7 @@ namespace CompMs.App.Msdial.Model.Gcms
             var label = PeakSpotNavigatorModel.ObserveProperty(m => m.SelectedAnnotationLabel).ToReadOnlyReactivePropertySlim().AddTo(_disposables);
 
             var brushMapDataSelector = BrushMapDataSelectorFactory.CreatePeakFeatureBrushes(projectParameter.TargetOmics);
-            PeakPlotModel = new SpectrumFeaturePlotModel(_spectrumFeatures, _peaks, brushMapDataSelector, label).AddTo(_disposables);
+            PeakPlotModel = new SpectrumFeaturePlotModel(_spectrumFeatures, _peaks, brushMapDataSelector, label, IsNominalMass).AddTo(_disposables);
 
             var mzGradientAxis = new ContinuousAxisManager<double>(0d, 200d).AddTo(_disposables);
             var gcgcBrushes = new List<BrushMapData<Ms1BasedSpectrumFeature>> {
@@ -113,9 +115,9 @@ namespace CompMs.App.Msdial.Model.Gcms
             _rawSpectra = new RawSpectra(provider, parameter.IonMode, file.File.AcquisitionType);
 
             // Eic chart
-            var eicLoader = new QuantMassEicLoader(file.File, provider, peakPickParameter, projectParameter.IonMode, ChromXType.RT, ChromXUnit.Min, peakPickParameter.RetentionTimeBegin, peakPickParameter.RetentionTimeEnd, isConstantRange: true);
-            var eicLoader2 = Loader.EicLoader.BuildForAllRange(file.File, provider, parameter, ChromXType.RT, ChromXUnit.Min, parameter.RetentionTimeBegin, parameter.RetentionTimeEnd);
-            var tableEicLoader = new QuantMassEicLoader(file.File, provider, peakPickParameter, projectParameter.IonMode, ChromXType.RT, ChromXUnit.Min, peakPickParameter.RetentionTimeBegin, peakPickParameter.RetentionTimeEnd, isConstantRange: false);
+            var eicLoader = new QuantMassEicLoader(file.File, provider, peakPickParameter, projectParameter.IonMode, ChromXType.RT, ChromXUnit.Min, peakPickParameter.RetentionTimeBegin, peakPickParameter.RetentionTimeEnd, isConstantRange: true, isNominalMass: IsNominalMass);
+            var eicLoader2 = Loader.EicLoader.BuildForAllRange(file.File, provider, parameter, ChromXType.RT, ChromXUnit.Min, parameter.RetentionTimeBegin, parameter.RetentionTimeEnd, IsNominalMass);
+            var tableEicLoader = new QuantMassEicLoader(file.File, provider, peakPickParameter, projectParameter.IonMode, ChromXType.RT, ChromXUnit.Min, peakPickParameter.RetentionTimeBegin, peakPickParameter.RetentionTimeEnd, isConstantRange: false, isNominalMass: IsNominalMass);
             EicLoader = tableEicLoader;
             EicModel = EicModel.CreateBuilder(string.Empty, string.Empty, string.Empty)
                 .Append(selectedSpectrum, eicLoader)
@@ -167,7 +169,7 @@ namespace CompMs.App.Msdial.Model.Gcms
                 .Select(chromatograms => chromatograms.Select(chromatogram => chromatogram.ChromatogramSmoothing(SmoothingMethod.LinearWeightedMovingAverage, peakPickParameter.SmoothingLevel)))
                 .Select(chromatograms => new ChromatogramsModel(
                     "EI chromatograms",
-                    chromatograms.Zip(ChartBrushes.GetSolidColorPenList(1d, DashStyles.Dash), (chromatogram, pen) => new DisplayChromatogram(chromatogram, linePen: pen, name: chromatogram.ExtractedMz.ToString("F2"))).ToList(),
+                    chromatograms.Zip(ChartBrushes.GetSolidColorPenList(1d, DashStyles.Dash), (chromatogram, pen) => new DisplayChromatogram(chromatogram, linePen: pen, name: chromatogram.ExtractedMz.ToString("F2"), displayName: IsNominalMass ? MassDisplayFormat.Format(chromatogram.ExtractedMz, true, "F2") : null)).ToList(),
                     "EI chromatograms",
                     "Retention time [min]",
                     "Abundance"));
@@ -177,7 +179,7 @@ namespace CompMs.App.Msdial.Model.Gcms
                 .CombineLatest(numberOfChromatograms, (result, number) => result.DecChromPeaks(number))
                 .Select(chromatograms => new ChromatogramsModel(
                     "EI chromatograms",
-                    chromatograms.Zip(ChartBrushes.GetSolidColorPenList(1d, DashStyles.Solid), (chromatogram, pen) => new DisplayChromatogram(chromatogram, linePen: pen, name: chromatogram.ExtractedMz.ToString("F2") ?? "NA")).ToList(),
+                    chromatograms.Zip(ChartBrushes.GetSolidColorPenList(1d, DashStyles.Solid), (chromatogram, pen) => new DisplayChromatogram(chromatogram, linePen: pen, name: chromatogram.ExtractedMz.ToString("F2") ?? "NA", displayName: IsNominalMass ? MassDisplayFormat.Format(chromatogram.ExtractedMz, true, "F2") : null)).ToList(),
                     "EI chromatograms",
                     "Retention time [min]",
                     "Abundance"));
@@ -207,7 +209,7 @@ namespace CompMs.App.Msdial.Model.Gcms
             if (parameter.RefSpecMatchBaseParam.MayRiDictionaryImported) {
                 peakInformationModel.Add(t => new RiPoint(t?.QuantifiedChromatogramPeak.PeakFeature.ChromXsTop.RI.Value ?? 0d, dbMapper.MoleculeMsRefer(t?.MatchResults.Representative)?.ChromXs.RI.Value));
             }
-            peakInformationModel.Add(t => new QuantMassPoint(t?.QuantifiedChromatogramPeak.PeakFeature.Mass ?? 0d, dbMapper.MoleculeMsRefer(t?.MatchResults.Representative)?.PrecursorMz));
+            peakInformationModel.Add(t => new QuantMassPoint(t?.QuantifiedChromatogramPeak.PeakFeature.Mass ?? 0d, dbMapper.MoleculeMsRefer(t?.MatchResults.Representative)?.PrecursorMz, nominal: IsNominalMass));
             peakInformationModel.Add(
                 t => new HeightAmount(t?.QuantifiedChromatogramPeak.PeakFeature.PeakHeightTop ?? 0d),
                 t => new AreaAmount(t?.QuantifiedChromatogramPeak.PeakFeature.PeakAreaAboveZero ?? 0d));
@@ -240,7 +242,7 @@ namespace CompMs.App.Msdial.Model.Gcms
             PeakTableModel = new GcmsAnalysisPeakTableModel(_spectrumFeatures.Items, selectedSpectrum, PeakSpotNavigatorModel, UndoManager);
 
             var rtSpotFocus = new ChromSpotFocus(PeakPlotModel.HorizontalAxis, RT_TOL, selectedSpectrum.Select(s => s?.QuantifiedChromatogramPeak.PeakFeature.ChromXsTop.RT.Value ?? 0d), "F2", "RT(min)", isItalic: false).AddTo(_disposables);
-            var mzSpotFocus = new ChromSpotFocus(PeakPlotModel.VerticalAxis, MZ_TOL, selectedSpectrum.Select(s => s?.QuantifiedChromatogramPeak.PeakFeature.Mass ?? 0d), "F3", "m/z", isItalic: true).AddTo(_disposables);
+            var mzSpotFocus = new ChromSpotFocus(PeakPlotModel.VerticalAxis, MZ_TOL, selectedSpectrum.Select(s => s?.QuantifiedChromatogramPeak.PeakFeature.Mass ?? 0d), IsNominalMass ? "0.#" : "F3", "m/z", isItalic: true).AddTo(_disposables);
             var idSpotFocus = new IdSpotFocus<Ms1BasedSpectrumFeature>(
                 selectedSpectrum,
                 id => _spectrumFeatures.Items.Argmin(s => Math.Abs(s.Scan.ScanID - id)),
@@ -285,7 +287,7 @@ namespace CompMs.App.Msdial.Model.Gcms
 
         public LoadChromatogramsUsecase LoadChromatogramsUsecase() {
             var chromatogramRange = new ChromatogramRange(_peakPickParameter.RetentionTimeBegin, _peakPickParameter.RetentionTimeEnd, ChromXType.RT, ChromXUnit.Min);
-            return new LoadChromatogramsUsecase(_rawSpectra, chromatogramRange, _peakPickParameter, _projectParameter.IonMode, _peaks);
+            return new LoadChromatogramsUsecase(_rawSpectra, chromatogramRange, _peakPickParameter, _projectParameter.IonMode, _peaks, IsNominalMass);
         }
 
         public AccumulateSpectraUsecase AccumulateSpectraUsecase { get; }

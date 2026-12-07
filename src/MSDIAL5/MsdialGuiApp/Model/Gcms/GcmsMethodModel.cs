@@ -33,6 +33,7 @@ namespace CompMs.App.Msdial.Model.Gcms
 {
     internal sealed class GcmsMethodModel : MethodModelBase
     {
+        public bool IsNominalMass => _storage.Parameter.AccuracyType == AccuracyType.IsNominal;
         private readonly IMsdialDataStorage<MsdialGcmsParameter> _storage;
         private readonly FilePropertiesModel _fileProperties;
         private readonly StudyContextModel _studyContext;
@@ -264,7 +265,7 @@ namespace CompMs.App.Msdial.Model.Gcms
             loadChromatogramsUsecase.InsertTic = tic;
             loadChromatogramsUsecase.InsertBpc = bpc;
             loadChromatogramsUsecase.InsertHighestEic = highestEic;
-            var model = new CheckChromatogramsModel(loadChromatogramsUsecase, analysisModel.AccumulateSpectraUsecase, null, _storage.Parameter.AdvancedProcessOptionBaseParam, analysisModel.AnalysisFileModel, _broker);
+            var model = new CheckChromatogramsModel(loadChromatogramsUsecase, analysisModel.AccumulateSpectraUsecase, null, _storage.Parameter.AdvancedProcessOptionBaseParam, analysisModel.AnalysisFileModel, _broker, isNominalMass: IsNominalMass);
             model.Update();
             return model;
         }

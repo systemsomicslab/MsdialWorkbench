@@ -42,6 +42,7 @@ namespace CompMs.App.Msdial.Model.Gcms
     internal sealed class GcmsAlignmentModel : AlignmentModelBase
     {
         private static readonly double _rt_tol = .5, _ri_tol = 20d, _mz_tol = 20d;
+        public bool IsNominalMass { get; }
         private readonly ProjectBaseParameter _projectParameter;
         private readonly AnalysisFileBeanModelCollection _fileCollection;
         private readonly CalculateMatchScore? _calculateMatchScore;
@@ -68,6 +69,7 @@ namespace CompMs.App.Msdial.Model.Gcms
             IMessageBroker broker)
             : base(alignmentFileBean, peakSpotFiltering, peakFilterModel, evaluator.Contramap((AlignmentSpotPropertyModel spot) => spot.ScanMatchResult), broker) {
             _projectParameter = parameter.ProjectParam;
+            IsNominalMass = parameter.AccuracyType == AccuracyType.IsNominal;
             _fileCollection = fileCollection ?? throw new ArgumentNullException(nameof(fileCollection));
             _calculateMatchScore = calculateMatchScore;
             _broker = broker;
@@ -157,7 +159,8 @@ namespace CompMs.App.Msdial.Model.Gcms
                 Observable.Return(spectraExporter),
                 Observable.Return(referenceExporter),
                 null,
-                spectraLoader).AddTo(Disposables);
+                spectraLoader,
+                isNominalMass: IsNominalMass).AddTo(Disposables);
 
             // Class intensity bar chart
             var classBrush = projectBaseParameter.ClassProperties
@@ -213,7 +216,7 @@ namespace CompMs.App.Msdial.Model.Gcms
             AlignmentSpotTableModel = new GcmsAlignmentSpotTableModel(spotsSource.Spots!.Items, target, barBrush, projectBaseParameter.ClassProperties, barItemsLoaderProperty, filter, spectraLoader, UndoManager).AddTo(Disposables);
 
             var peakInformationModel = new PeakInformationAlignmentModel(target).AddTo(Disposables);
-            peakInformationModel.Add(t => new QuantMassPoint(t?.QuantMass ?? 0d, t.Refer<MoleculeMsReference>(mapper)?.PrecursorMz));
+            peakInformationModel.Add(t => new QuantMassPoint(t?.QuantMass ?? 0d, t.Refer<MoleculeMsReference>(mapper)?.PrecursorMz, nominal: IsNominalMass));
             switch (parameter.AlignmentIndexType) {
                 case AlignmentIndexType.RI:
                     peakInformationModel.Add(t => new RiPoint(t?.innerModel.TimesCenter.RI.Value ?? 0d, t.Refer<MoleculeMsReference>(mapper)?.ChromXs.RI.Value));
@@ -263,7 +266,7 @@ namespace CompMs.App.Msdial.Model.Gcms
                     timeSpotFocus = new ChromSpotFocus(PlotModel.HorizontalAxis, _rt_tol, target.DefaultIfNull(t => t.TimesCenter), "F2", "RT(min)", isItalic: false).AddTo(Disposables);
                     break;
             }
-            var mzSpotFocus = new ChromSpotFocus(PlotModel.VerticalAxis, _mz_tol, target.DefaultIfNull(t => t.QuantMass), "F3", "Quant mass", isItalic: true).AddTo(Disposables);
+            var mzSpotFocus = new ChromSpotFocus(PlotModel.VerticalAxis, _mz_tol, target.DefaultIfNull(t => t.QuantMass), IsNominalMass ? "0.#" : "F3", "Quant mass", isItalic: true).AddTo(Disposables);
             var idSpotFocus = new IdSpotFocus<AlignmentSpotPropertyModel>(
                 target,
                 id => spotsSource.Spots!.Items.Argmin(spot => Math.Abs(spot.MasterAlignmentID - id)),
