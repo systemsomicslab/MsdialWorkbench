@@ -100,16 +100,20 @@ namespace CompMs.Common.Lipidomics
         {
 
             var hydroxyString1 = hydroxyString;
+            var sphHydroxyCount = 0;
             switch (hydroxyString)
             {
                 case "m":
                     hydroxyString1 = ";O";
+                    sphHydroxyCount = 1;
                     break;
                 case "d":
                     hydroxyString1 = ";O2";
+                    sphHydroxyCount = 2;
                     break;
                 case "t":
                     hydroxyString1 = ";O3";
+                    sphHydroxyCount = 3;
                     break;
             }
 
@@ -137,7 +141,9 @@ namespace CompMs.Common.Lipidomics
                 Sn1AcylChainString = sphChainString,
                 Sn2CarbonCount = acylCarbon,
                 Sn2DoubleBondCount = acylDouble,
-                Sn2AcylChainString = acylChainString
+                Sn2AcylChainString = acylChainString,
+                Sn1Oxidizedount = sphHydroxyCount,
+                Sn2Oxidizedount = 0,
             };
         }
 
@@ -1799,8 +1805,9 @@ namespace CompMs.Common.Lipidomics
                 Sn1AcylChainString = sphChainString,
                 Sn2CarbonCount = acylCarbon,
                 Sn2DoubleBondCount = acylDouble,
-                Sn2Oxidizedount = acylOxidized,
-                Sn2AcylChainString = acylChainString
+                Sn2AcylChainString = acylChainString,
+                Sn1Oxidizedount = sphHydroxyCount,
+                Sn2Oxidizedount = acylOxidized, 
             };
         }
 
