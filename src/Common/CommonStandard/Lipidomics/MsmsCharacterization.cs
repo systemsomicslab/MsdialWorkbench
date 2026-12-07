@@ -1623,8 +1623,9 @@ namespace CompMs.Common.Lipidomics
         {
 
             var totalCarbon = sn1Carbon + sn2Carbon;
-            var totalDB = sn1Double + sn2Double + 1;
-            var totalString = totalCarbon + ":" + totalDB + ";O2";
+            var totalDB = sn1Double + sn2Double;
+
+            var totalString = totalCarbon + ":" + (totalDB + 1) + ";O2";
             var totalName = lipidClass + " " + totalString;
 
             var acyls = new List<int[]>() {
@@ -1649,10 +1650,12 @@ namespace CompMs.Common.Lipidomics
                 LipidName = lipidName,
                 TotalCarbonCount = totalCarbon,
                 TotalDoubleBondCount = totalDB,
+                TotalOxidizedCount = 1,
                 TotalChainString = totalString,
                 Score = score,
                 Sn1CarbonCount = sn1CarbonCount,
                 Sn1DoubleBondCount = sn1DbCount,
+                Sn1Oxidizedount = 1,
                 Sn1AcylChainString = sn1ChainString,
                 Sn2CarbonCount = sn2CarbonCount,
                 Sn2DoubleBondCount = sn2DbCount,
@@ -16752,6 +16755,7 @@ AdductIon adduct)
                         }
                     }
                     //if ((isClassIon1Found == !true || isClassIon2Found == !true) && candidates.Count == 0) return null;
+                    if (candidates.Count == 0) return null;
                     return LipidMsmsCharacterizationUtility.returnAnnotationResult("NAOrn", LbmClass.NAOrn, "", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
@@ -20472,94 +20476,23 @@ AdductIon adduct)
                     var isClassIonFound = LipidMsmsCharacterizationUtility.isDiagnosticFragmentExist(spectrum, ms2Tolerance, diagnosticMz, threshold);
                     if (isClassIonFound == false) return null;
                     var candidates = new List<LipidMolecule>();
-                    if (minSnCarbon == totalCarbon)
-                    {
-                        return LipidMsmsCharacterizationUtility.returnAnnotationResult("NATryA", LbmClass.NATryA, "", theoreticalMz, adduct,
-                        totalCarbon, totalDoubleBond, totalOxidized, candidates, 1);
-                    }
-                    else
-                    {
-                        for (int sn1Carbon = minSnCarbon; sn1Carbon <= maxSnCarbon; sn1Carbon++)
-                        {
-                            for (int sn1Double = minSnDoubleBond; sn1Double <= maxSnDoubleBond; sn1Double++)
-                            {
-                                var sn2Carbon = totalCarbon - sn1Carbon;
-                                var sn2Double = totalDoubleBond - sn1Double - 1;
-                                if (sn2Carbon <= 0 || sn2Double < 0) continue;
-                                var sn2Loss = theoreticalMz - LipidMsmsCharacterizationUtility.fattyacidProductIon(sn2Carbon, sn2Double) + H2O - MassDiffDictionary.ProtonMass;
 
-                                var query = new List<SpectrumPeak> {
-                                new SpectrumPeak() { Mass = sn2Loss, Intensity = 0.1 },
-                            };
-
-                                var foundCount = 0;
-                                var averageIntensity = 0.0;
-                                LipidMsmsCharacterizationUtility.countFragmentExistence(spectrum, query, ms2Tolerance, out foundCount, out averageIntensity);
-
-                                if (foundCount == 1)
-                                {
-                                    var molecule = LipidMsmsCharacterizationUtility.getFahfamideMoleculeObjAsLevel2("NATryA", LbmClass.NATryA, "", sn1Carbon, sn1Double,
-                                        sn2Carbon, sn2Double, averageIntensity);
-                                    candidates.Add(molecule);
-                                }
-                            }
-                        }
-                        if (candidates.Count == 0) return null;
-                        return LipidMsmsCharacterizationUtility.returnAnnotationResult("NATryA", LbmClass.NATryA, "", theoreticalMz, adduct,
-                            totalCarbon, totalDoubleBond, totalOxidized, candidates, 2);
-                    }
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("NATryA", LbmClass.NATryA, "", theoreticalMz, adduct,
+                    totalCarbon, totalDoubleBond, totalOxidized, candidates, 1);
                 }
             }
             else if (adduct.IonMode == IonMode.Negative)//Negative
             {
                 var candidates = new List<LipidMolecule>();
-                if (minSnCarbon == totalCarbon)
-                {
-                    // 
-                    var threshold = 0.5;
-                    var diagnosticMz1 = MassDiffDictionary.CarbonMass * 10 + MassDiffDictionary.HydrogenMass * 11 + MassDiffDictionary.NitrogenMass * 2 + Electron;
-                    var diagnosticMz2 = diagnosticMz1 - (MassDiffDictionary.CarbonMass + MassDiffDictionary.NitrogenMass + MassDiffDictionary.HydrogenMass * 3);
+                var threshold = 0.5;
+                var diagnosticMz1 = MassDiffDictionary.CarbonMass * 10 + MassDiffDictionary.HydrogenMass * 11 + MassDiffDictionary.NitrogenMass * 2 + Electron;
+                var diagnosticMz2 = diagnosticMz1 - (MassDiffDictionary.CarbonMass + MassDiffDictionary.NitrogenMass + MassDiffDictionary.HydrogenMass * 3);
 
-                    var isClassIonFound1 = LipidMsmsCharacterizationUtility.isDiagnosticFragmentExist(spectrum, ms2Tolerance, diagnosticMz1, threshold);
-                    var isClassIonFound2 = LipidMsmsCharacterizationUtility.isDiagnosticFragmentExist(spectrum, ms2Tolerance, diagnosticMz2, threshold);
-                    if (isClassIonFound1 == false || isClassIonFound2 == false) return null;
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("NATryA", LbmClass.NATryA, "", theoreticalMz, adduct,
-                    totalCarbon, totalDoubleBond, totalOxidized, candidates, 1);
-                }
-                else
-                {
-                    for (int sn1Carbon = minSnCarbon; sn1Carbon <= maxSnCarbon; sn1Carbon++)
-                    {
-                        for (int sn1Double = minSnDoubleBond; sn1Double <= maxSnDoubleBond; sn1Double++)
-                        {
-                            var sn2Carbon = totalCarbon - sn1Carbon;
-                            var sn2Double = totalDoubleBond - sn1Double - 1;
-                            if (sn2Carbon <= 0 || sn2Double < 0) continue;
-                            var sn2Loss = theoreticalMz - LipidMsmsCharacterizationUtility.fattyacidProductIon(sn2Carbon, sn2Double) + H2O - MassDiffDictionary.ProtonMass;
-                            var sn2Fragment = LipidMsmsCharacterizationUtility.fattyacidProductIon(sn2Carbon, sn2Double);
-
-                            var query = new List<SpectrumPeak> {
-                                new SpectrumPeak() { Mass = sn2Loss, Intensity = 20 },
-                                new SpectrumPeak() { Mass = sn2Fragment, Intensity = 20 }
-                            };
-
-                            var foundCount = 0;
-                            var averageIntensity = 0.0;
-                            LipidMsmsCharacterizationUtility.countFragmentExistence(spectrum, query, ms2Tolerance, out foundCount, out averageIntensity);
-
-                            if (foundCount == 2)
-                            {
-                                var molecule = LipidMsmsCharacterizationUtility.getFahfamideMoleculeObjAsLevel2("NATryA", LbmClass.NATryA, "", sn1Carbon, sn1Double,
-                                    sn2Carbon, sn2Double, averageIntensity);
-                                candidates.Add(molecule);
-                            }
-                        }
-                    }
-                    if (candidates.Count == 0) return null;
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("NATryA", LbmClass.NATryA, "", theoreticalMz, adduct,
-                        totalCarbon, totalDoubleBond, totalOxidized, candidates, 2);
-                }
-
+                var isClassIonFound1 = LipidMsmsCharacterizationUtility.isDiagnosticFragmentExist(spectrum, ms2Tolerance, diagnosticMz1, threshold);
+                var isClassIonFound2 = LipidMsmsCharacterizationUtility.isDiagnosticFragmentExist(spectrum, ms2Tolerance, diagnosticMz2, threshold);
+                if (isClassIonFound1 == false || isClassIonFound2 == false) return null;
+                return LipidMsmsCharacterizationUtility.returnAnnotationResult("NATryA", LbmClass.NATryA, "", theoreticalMz, adduct,
+                totalCarbon, totalDoubleBond, totalOxidized, candidates, 1);
             }
             return null;
         }
@@ -20927,7 +20860,7 @@ AdductIon adduct)
                             }
                         }
                     }
-                    if (candidates == null) { return null; }
+                    if (candidates == null || candidates.Count == 0) { return null; }
                     return LipidMsmsCharacterizationUtility.returnAnnotationResult("NATryA", LbmClass.NATryA, "", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
