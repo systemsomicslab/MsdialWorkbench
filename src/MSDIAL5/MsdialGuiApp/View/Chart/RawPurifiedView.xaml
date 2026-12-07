@@ -1,6 +1,7 @@
 ﻿<UserControl x:Class="CompMs.App.Msdial.View.Chart.RawPurifiedView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mass="clr-namespace:CompMs.App.Msdial.View.Converter"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
              xmlns:i="http://schemas.microsoft.com/xaml/behaviors"
@@ -11,7 +12,7 @@
              xmlns:behavior="clr-namespace:CompMs.Graphics.Behavior;assembly=ChartDrawing"
              xmlns:com="clr-namespace:CompMs.Common.Components;assembly=Common"
              xmlns:mvvm="clr-namespace:CompMs.CommonMVVM;assembly=CommonMVVM"
-             mc:Ignorable="d" 
+             mc:Ignorable="d"
              Name="RawPurePlot"
              d:DataContext="{d:DesignInstance vm:RawPurifiedSpectrumsViewModel}"
              d:Background="White"
@@ -71,7 +72,7 @@
                                     <ToolTip DataContext="{Binding PlacementTarget, RelativeSource={RelativeSource Self}}">
                                         <StackPanel Orientation="Horizontal">
                                             <TextBlock Text="m/z: "/>
-                                            <TextBlock Text="{Binding (chart:LineSpectrumControlSlim.FocusedItem).(com:SpectrumPeak.Mass)}"/>
+                                            <TextBlock Text="{mass:MassBinding (chart:LineSpectrumControlSlim.FocusedItem).(com:SpectrumPeak.Mass), Format=G}"/>
                                             <TextBlock Text=" Intensity: "/>
                                             <TextBlock Text="{Binding (chart:LineSpectrumControlSlim.FocusedItem).(com:SpectrumPeak.Intensity)}"/>
                                         </StackPanel>
@@ -86,7 +87,7 @@
                                              Brush="Black"
                                              MinimumOrder="{Binding MinimumAnnotationOrder.Value}"
                                              LabelPlacement="{StaticResource SpectrumLabelPlacement}"
-                                             ClipToBounds="True"/>
+                                             ClipToBounds="True" Format="{mass:MassLabelFormat Accurate=N5, Property=Labels.AnnotationLabelProperty}"/>
                         </Grid>
                     </Border>
                     <chart:VerticalAxisControl HorizontalAxis="{x:Null}"
@@ -141,7 +142,7 @@
                                              Brush="Black"
                                              MinimumOrder="{Binding MinimumAnnotationOrder.Value}"
                                              LabelPlacement="{StaticResource SpectrumLabelPlacement}"
-                                             FontSize="17"/>
+                                             FontSize="17" Format="{mass:MassLabelFormat Accurate=N5, Property=Labels.AnnotationLabelProperty}"/>
                         </Grid>
                     </Border>
                     <chart:VerticalAxisControl HorizontalAxis="{x:Null}"

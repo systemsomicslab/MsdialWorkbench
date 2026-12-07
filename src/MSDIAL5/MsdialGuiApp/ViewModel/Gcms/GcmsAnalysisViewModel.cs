@@ -122,7 +122,7 @@ namespace CompMs.App.Msdial.ViewModel.Gcms
             if (csm is null) {
                 return;
             }
-            using var vm = new GcmsAnalysisCompoundSearchViewModel(csm);
+            using var vm = new GcmsAnalysisCompoundSearchViewModel(csm, _model.IsNominalMass);
             _broker.Publish((ICompoundSearchViewModel)vm);
         }
 

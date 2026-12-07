@@ -280,8 +280,8 @@
                                                         <CheckBox IsChecked="{Binding Visible, Mode=TwoWay}"
                                                                   VerticalContentAlignment="Center"
                                                                   Margin="8,1"
-                                                                  ToolTip="{Binding Name}">
-                                                            <TextBlock Text="{Binding Name}" Foreground="{Binding LineBrush}" TextTrimming="CharacterEllipsis"/>
+                                                                  ToolTip="{Binding DisplayName}">
+                                                            <TextBlock Text="{Binding DisplayName}" Foreground="{Binding LineBrush}" TextTrimming="CharacterEllipsis"/>
                                                         </CheckBox>
                                                     </DataTemplate>
                                                 </ItemsControl.ItemTemplate>
@@ -491,7 +491,7 @@
                                         <ItemsControl ItemsSource="{Binding ChromatogramsViewModel.Value.DisplayChromatograms}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate DataType="{x:Type do:DisplayChromatogram}">
-                                                    <Expander Header="{Binding Name, Mode=OneTime}">
+                                                    <Expander Header="{Binding DisplayName, Mode=OneTime}">
                                                         <ListBox ItemsSource="{Binding Peaks, Mode=OneTime}"
                                                                  ScrollViewer.VerticalScrollBarVisibility="Auto">
                                                             <ItemsControl.ItemTemplate>

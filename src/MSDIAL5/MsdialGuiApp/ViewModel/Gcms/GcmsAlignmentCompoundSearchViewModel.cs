@@ -13,9 +13,12 @@ namespace CompMs.App.Msdial.ViewModel.Gcms
 {
     internal sealed class GcmsAlignmentCompoundSearchViewModel : CompoundSearchVM<PeakSpotModel>
     {
+        public bool? IsNominalMass { get; }
+
         private readonly ReadOnlyReactivePropertySlim<bool> _parameterHasErrors;
 
-        public GcmsAlignmentCompoundSearchViewModel(CompoundSearchModel<PeakSpotModel> model) : base(model) {
+        public GcmsAlignmentCompoundSearchViewModel(CompoundSearchModel<PeakSpotModel> model, bool? isNominalMass = null) : base(model) {
+            IsNominalMass = isNominalMass;
             _parameterHasErrors = Observable.Create<MsRefSearchParameterBaseViewModel?>(observer => {
                 observer.OnNext(ParameterViewModel.Value);
                 observer.OnCompleted();

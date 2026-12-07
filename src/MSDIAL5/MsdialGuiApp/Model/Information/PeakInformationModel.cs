@@ -430,12 +430,14 @@ namespace CompMs.App.Msdial.Model.Information
     {
         private const string QUANTMASS_LABEL = "Quant mass";
 
-        public QuantMassPoint(double mz, double? reference = null) {
+        public QuantMassPoint(double mz, double? reference = null, bool? nominal = null) {
+            const string format = "F2";
             if (reference is null) {
-                Point = mz.ToString("F2");
+                Point = Utility.MassDisplayFormat.Format(mz, nominal, format);
             }
             else {
-                Point = $"{mz:F2}|ref={reference:F2}";
+                Point = Utility.MassDisplayFormat.Format(mz, nominal, format) + "|ref="
+                    + Utility.MassDisplayFormat.Format(reference.Value, nominal, format);
             }
         }
 

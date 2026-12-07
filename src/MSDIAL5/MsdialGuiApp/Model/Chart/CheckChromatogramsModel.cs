@@ -26,6 +26,7 @@ internal sealed class CheckChromatogramsModel : BindableBase
     /// <summary>Mass tolerance [Da] of an empty EIC row.</summary>
     public const double DefaultEicMassTolerance = 0.01d;
 
+    private readonly bool? _isNominalMass;
     private readonly AccumulateSpectraUsecase _accumulateSpectra;
     private readonly ICompoundSearchUsecase<ICompoundResult, PeakSpotModel>? _compoundSearch;
     private readonly AdvancedProcessOptionBaseParameter _advancedProcessParameter;
@@ -34,7 +35,8 @@ internal sealed class CheckChromatogramsModel : BindableBase
     private readonly ObservableCollection<PeakFeatureSearchValueModel> _displaySettingValues;
     private readonly MsScanCompoundSearchUsecase _scanCompoundSearchUsecase;
 
-    public CheckChromatogramsModel(LoadChromatogramsUsecase loadingChromatograms, AccumulateSpectraUsecase accumulateSpectra, ICompoundSearchUsecase<ICompoundResult, PeakSpotModel>? compoundSearch, AdvancedProcessOptionBaseParameter advancedProcessParameter, AnalysisFileBeanModel file, IMessageBroker broker) {
+    public CheckChromatogramsModel(LoadChromatogramsUsecase loadingChromatograms, AccumulateSpectraUsecase accumulateSpectra, ICompoundSearchUsecase<ICompoundResult, PeakSpotModel>? compoundSearch, AdvancedProcessOptionBaseParameter advancedProcessParameter, AnalysisFileBeanModel file, IMessageBroker broker, bool? isNominalMass = null) {
+        _isNominalMass = isNominalMass;
         LoadChromatogramsUsecase = loadingChromatograms ?? throw new ArgumentNullException(nameof(loadingChromatograms));
         _accumulateSpectra = accumulateSpectra;
         _compoundSearch = compoundSearch;
@@ -152,7 +154,7 @@ internal sealed class CheckChromatogramsModel : BindableBase
         if (Chromatograms.AbundanceAxisItemSelector.SelectedAxisItem?.AxisManager is BaseAxisManager<double> axis) {
             axis.ChartMargin = new ConstantMargin(0, 60);
         }
-        AccumulatedMs1SpectrumModel = new AccumulatedMs1SpectrumModel(_accumulateSpectra, _scanCompoundSearchUsecase, LoadChromatogramsUsecase, File, _broker);
+        AccumulatedMs1SpectrumModel = new AccumulatedMs1SpectrumModel(_accumulateSpectra, _scanCompoundSearchUsecase, LoadChromatogramsUsecase, File, _broker, _isNominalMass);
         AccumulatedMs2SpectrumModel = new AccumulatedMs2SpectrumModel(_accumulateSpectra, _scanCompoundSearchUsecase, LoadChromatogramsUsecase, File, _broker);
 
         RangeSelectableChromatogramModel = new RangeSelectableChromatogramModel(Chromatograms);

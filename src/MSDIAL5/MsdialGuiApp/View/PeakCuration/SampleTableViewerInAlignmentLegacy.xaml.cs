@@ -170,6 +170,7 @@ namespace CompMs.App.Msdial.View.PeakCuration
             Parameter = parameter;
             switch (parameter) {
                 case MsdialGcMsApi.Parameter.MsdialGcmsParameter gcparameter:
+                    IsNominalMass = gcparameter.AccuracyType == CompMs.Common.Enum.AccuracyType.IsNominal;
                     if (gcparameter.AlignmentIndexType == CompMs.Common.Enum.AlignmentIndexType.RI) {
                         ViewType = SampleChromatogramType.RI;
                     }
@@ -185,6 +186,7 @@ namespace CompMs.App.Msdial.View.PeakCuration
 
         public ReadOnlyReactivePropertySlim<SampleTableRows?> Source { get; }
         public ParameterBase Parameter { get; }
+        public bool? IsNominalMass { get; }
         public SampleChromatogramType ViewType { get; } 
 
         public void UpdateCentralRetentionInformation() {
@@ -279,6 +281,7 @@ namespace CompMs.App.Msdial.View.PeakCuration
 
         #region member variables and properties
         public ParameterBase Parameter => _model.Parameter;
+        public bool? IsNominalMass => _model.IsNominalMass;
 
         public SampleTableRow? SelectedData {
             get => _selectedData;

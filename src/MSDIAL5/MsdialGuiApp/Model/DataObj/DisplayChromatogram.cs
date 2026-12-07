@@ -12,7 +12,7 @@ using System.Windows.Media;
 namespace CompMs.App.Msdial.Model.DataObj;
 
 public class DisplayChromatogram : BindableBase {
-    public DisplayChromatogram(Chromatogram chromatogram, Pen? linePen = null, string name = "na") {
+    public DisplayChromatogram(Chromatogram chromatogram, Pen? linePen = null, string name = "na", string? displayName = null) {
         Chromatogram = chromatogram ?? throw new System.ArgumentNullException(nameof(chromatogram));
         ChromatogramPeaks = chromatogram.AsPeakArray().Select(p => new PeakItem(p)).ToList();
         if (linePen is null) {
@@ -21,6 +21,7 @@ public class DisplayChromatogram : BindableBase {
         }
         _linePen = linePen;
         _name = name;
+        _displayName = displayName;
     }
 
     public Chromatogram Chromatogram { get; }
@@ -31,9 +32,19 @@ public class DisplayChromatogram : BindableBase {
 
     public string Name {
         get => _name;
-        set => SetProperty(ref _name, value);
+        set {
+            if (SetProperty(ref _name, value)) {
+                OnPropertyChanged(nameof(DisplayName));
+            }
+        }
     }
     private string _name;
+
+    public string DisplayName {
+        get => _displayName ?? Name;
+        set => SetProperty(ref _displayName, value);
+    }
+    private string? _displayName;
 
     public bool Visible {
         get => _visible;

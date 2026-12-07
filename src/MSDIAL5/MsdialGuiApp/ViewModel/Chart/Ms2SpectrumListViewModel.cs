@@ -87,6 +87,7 @@ internal sealed class Ms2SpectrumListViewModel : ViewModelBase, IDialogPropertie
     }
 
     public string Title { get; }
+    public bool? IsNominalMass => _model.IsNominalMass;
     string? IDialogPropertiesViewModel.Title => Title;
     double? IDialogPropertiesViewModel.Width => 1640d;
     double? IDialogPropertiesViewModel.Height => 900d;

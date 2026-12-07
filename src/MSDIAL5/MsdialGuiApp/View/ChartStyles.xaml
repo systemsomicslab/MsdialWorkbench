@@ -1,5 +1,6 @@
 ﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:mass="clr-namespace:CompMs.App.Msdial.View.Converter"
                     xmlns:core="clr-namespace:CompMs.Graphics.Core.Base;assembly=ChartDrawing"
                     xmlns:chart="clr-namespace:CompMs.Graphics.Chart;assembly=ChartDrawing"
                     xmlns:behavior="clr-namespace:CompMs.Graphics.Behavior;assembly=ChartDrawing"
@@ -23,7 +24,7 @@
                              MinimumOrder="{Binding MinimumAnnotationOrder.Value}"
                              Brush="Black"
                              LabelPlacement="{StaticResource SpectrumLabelPlacement}"
-                             Format="F4"
+                             Format="{mass:MassLabelFormat Accurate=F4, Property=Labels.AnnotationLabelProperty}"
                              ClipToBounds="True"
                              Visibility="{Binding IsAnnotationVisible.Value, Converter={StaticResource BooleanToVisibility}}"/>
         </Grid>

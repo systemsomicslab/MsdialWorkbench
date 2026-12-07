@@ -1,6 +1,7 @@
 ﻿using CompMs.App.Msdial.Common;
 using CompMs.App.Msdial.Model.DataObj;
 using CompMs.App.Msdial.Model.Loader;
+using CompMs.App.Msdial.Utility;
 using CompMs.Common.DataObj;
 using CompMs.Common.Enum;
 using CompMs.Common.Extension;
@@ -27,11 +28,13 @@ namespace CompMs.App.Msdial.Model.Chart
         private readonly IWholeChromatogramLoader<(int, MzRange)> _productExperimentEicLoader;
         private readonly IWholeChromatogramLoader<(double, double)> _eicLoader;
         private readonly IWholeChromatogramLoader<(MzRange, MzRange)> _productEicLoader;
+        private readonly bool? _isNominalMass;
 
-        public LoadChromatogramsUsecase(RawSpectra rawSpectra, ChromatogramRange chromatogramRange, PeakPickBaseParameter parameter, IonMode ionMode, ObservableCollection<ChromatogramPeakFeatureModel> peaks)
+        public LoadChromatogramsUsecase(RawSpectra rawSpectra, ChromatogramRange chromatogramRange, PeakPickBaseParameter parameter, IonMode ionMode, ObservableCollection<ChromatogramPeakFeatureModel> peaks, bool? isNominalMass = null)
         {
             _ticLoader = new TicLoader(rawSpectra, chromatogramRange, parameter);
             _bpcLoader = new BpcLoader(rawSpectra, chromatogramRange, parameter);
+            _isNominalMass = isNominalMass;
             _eicLoader = new EicLoader(rawSpectra, parameter, ionMode, chromatogramRange);
             _productTicLoader = new MS2TicLoader(rawSpectra, chromatogramRange, parameter);
             _productEicLoader = new ProductIonChromatogramLoader(rawSpectra, ionMode, chromatogramRange);
@@ -108,11 +111,15 @@ namespace CompMs.App.Msdial.Model.Chart
         public ChromatogramsModel LoadEic(MzRange mzRange) {
             var displayChromatogram = _eicLoader.LoadChromatogram((mzRange.Mz, mzRange.Tolerance));
             displayChromatogram.Name = $"m/z: {mzRange.Mz:F5}±{Math.Round(mzRange.Tolerance, 5)}";
-            return new ChromatogramsModel(string.Empty, displayChromatogram, displayChromatogram.Name, "Time", "Abundance");
+            if (_isNominalMass == true) {
+                var mass = MassDisplayFormat.Format(mzRange.Mz, _isNominalMass, "F5");
+                displayChromatogram.DisplayName = $"m/z: {mass}±{Math.Round(mzRange.Tolerance, 5)}";
+            }
+            return new ChromatogramsModel(string.Empty, displayChromatogram, displayChromatogram.DisplayName, "Time", "Abundance");
         }
 
         public ChromatogramsModel Load(List<PeakFeatureSearchValue> displayEICs) {
-            var builder = new ChromatogramsBuilder(_ticLoader, _bpcLoader, _eicLoader, _peaks, _peakPickParameter);
+            var builder = new ChromatogramsBuilder(_ticLoader, _bpcLoader, _eicLoader, _peaks, _peakPickParameter, _isNominalMass);
             if (InsertTic) {
                 builder.AddTic();
             }
@@ -146,8 +153,9 @@ namespace CompMs.App.Msdial.Model.Chart
             private readonly IWholeChromatogramLoader<(double, double)> _eicLoader;
             private readonly IReadOnlyList<ChromatogramPeakFeatureModel> _peaks;
             private readonly PeakPickBaseParameter _peakPickParameter;
+            private readonly bool? _isNominalMass;
 
-            public ChromatogramsBuilder(IWholeChromatogramLoader ticLoader, IWholeChromatogramLoader bpcLoader, IWholeChromatogramLoader<(double, double)> eicLoader, IReadOnlyList<ChromatogramPeakFeatureModel> peaks, PeakPickBaseParameter peakPickParameter)
+            public ChromatogramsBuilder(IWholeChromatogramLoader ticLoader, IWholeChromatogramLoader bpcLoader, IWholeChromatogramLoader<(double, double)> eicLoader, IReadOnlyList<ChromatogramPeakFeatureModel> peaks, PeakPickBaseParameter peakPickParameter, bool? isNominalMass)
             {
                 _displayChroms = new List<DisplayChromatogram>();
                 _contents = new List<string>();
@@ -156,6 +164,7 @@ namespace CompMs.App.Msdial.Model.Chart
                 _eicLoader = eicLoader;
                 _peaks = peaks;
                 _peakPickParameter = peakPickParameter;
+                _isNominalMass = isNominalMass;
             }
 
             public ChromatogramsModel? ChromatogramsModel { get; private set; }
@@ -187,6 +196,9 @@ namespace CompMs.App.Msdial.Model.Chart
                 var pen = eic.LinePen = new Pen(Brushes.Blue, 1.0);
                 pen.Freeze();
                 eic.Name = "EIC of m/z " + Math.Round(maxPeakMz.Value, 5).ToString();
+                if (_isNominalMass == true) {
+                    eic.DisplayName = "EIC of m/z " + MassDisplayFormat.Format(maxPeakMz.Value, _isNominalMass, "F5");
+                }
                 _displayChroms.Add(eic);
                 _contents.Add("most abundant ion's EIC");
             }
@@ -213,12 +225,13 @@ namespace CompMs.App.Msdial.Model.Chart
                 var counter = 0;
                 foreach (var set in displayEICs) {
                     var eic = _eicLoader.LoadChromatogram((set.Mass, set.MassTolerance));
-                    var title = set.Title;
-                    if (!string.IsNullOrEmpty(title)) {
-                        title += "; ";
+                    var prefix = string.IsNullOrEmpty(set.Title) ? string.Empty : set.Title + "; ";
+                    eic.Name = $"{prefix}[{Math.Round(set.Mass - set.MassTolerance, 4)}-{Math.Round(set.Mass + set.MassTolerance, 4)}]";
+                    if (_isNominalMass == true) {
+                        var low = MassDisplayFormat.Format(set.Mass - set.MassTolerance, true, "F4");
+                        var high = MassDisplayFormat.Format(set.Mass + set.MassTolerance, true, "F4");
+                        eic.DisplayName = $"{prefix}[{low}-{high}]";
                     }
-                    title += $"[{Math.Round(set.Mass - set.MassTolerance, 4)}-{Math.Round(set.Mass + set.MassTolerance, 4)}]";
-                    eic.Name = title;
                     var pen = eic.LinePen = new Pen(ChartBrushes.GetChartBrush(counter), 1.0);
                     pen.Freeze();
                     counter++;
