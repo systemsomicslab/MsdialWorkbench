@@ -1,7 +1,9 @@
-﻿using CompMs.Common.Components;
+﻿using CompMs.Common.Algorithm.Scoring;
+using CompMs.Common.Components;
 using CompMs.Common.DataObj.Property;
 using CompMs.Common.DataObj.Result;
 using CompMs.Common.Enum;
+using CompMs.Common.FormulaGenerator.Function;
 using CompMs.Common.Interfaces;
 using CompMs.Common.Parameter;
 using CompMs.Common.Parser;
@@ -12,6 +14,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using static NCDK.FaulonSignatures.DAG;
 
 namespace CompMs.Common.Lipidomics.Tests
 {
@@ -3007,6 +3010,57 @@ namespace CompMs.Common.Lipidomics.Tests
             Assert.AreEqual(1, result.TotalDoubleBondCount);
         }
 
-    }
+        [TestMethod()]
+        public void NATryAFahfaTest()
+        {
+            // NATryA 18:1;O(FA 20:4)
+            var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2("NATryA 18:1;O(FA 20:4)", "NATryA");
 
+            
+            var PRECURSORTYPE = "[M-H]-";
+            var target = new MSScanProperty
+            {
+                PrecursorMz = 725.5627,
+                Spectrum = new List<SpectrumPeak>
+        {
+            new SpectrumPeak { Mass = 725.562668, Intensity = 500, },
+            new SpectrumPeak { Mass = 439.333002, Intensity = 999, },
+            new SpectrumPeak { Mass = 303.232954, Intensity = 800, },
+        }
+            };
+            molecule.Adduct = AdductIon.GetAdductIon(PRECURSORTYPE);
+            molecule.Mz = (float)target.PrecursorMz;
+            var result1 = MsScanMatching.GetLipidMoleculeAnnotationResult(target, molecule, 0.025);
+            Assert.IsNotNull(result1);
+            // NATryA 18:1;O(FA 20:4)
+            var PRECURSORTYPE2 = "[M+H]+";
+            var target2 = new MSScanProperty
+            {
+                PrecursorMz = 727.5772,
+                Spectrum = new List<SpectrumPeak>
+        {
+            new SpectrumPeak { Mass = 727.577221, Intensity = 200, },
+            new SpectrumPeak { Mass = 441.347555, Intensity = 200, },
+            new SpectrumPeak { Mass = 144.080776, Intensity = 999, },
+        }
+            };
+            molecule.Adduct = AdductIon.GetAdductIon(PRECURSORTYPE2);
+            molecule.Mz = (float)target2.PrecursorMz;
+            var result2 = MsScanMatching.GetLipidMoleculeAnnotationResult(target2, molecule, 0.025);
+            Assert.IsNotNull(result2);
+
+            Console.WriteLine("NATryA Fahfa type test (NATryA 18:1;O(FA 20:4))");
+            Console.WriteLine(PRECURSORTYPE);
+            Assert.AreEqual("NATryA 18:1;O(FA 20:4)", result1.LipidName);
+
+            Console.WriteLine($"LipidName:{result1.LipidName}");
+            Console.WriteLine($"AnnotationLevel:{result1.AnnotationLevel}");
+
+            Console.WriteLine(PRECURSORTYPE2);
+            Assert.AreEqual("NATryA 18:1;O(FA 20:4)", result2.LipidName);
+            Console.WriteLine($"LipidName:{result2.LipidName}");
+            Console.WriteLine($"AnnotationLevel:{result2.AnnotationLevel}");
+            Assert.AreEqual(2, result2.AnnotationLevel);
+        }
+    }
 }
