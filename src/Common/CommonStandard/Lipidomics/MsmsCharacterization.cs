@@ -12460,7 +12460,7 @@ AdductIon adduct)
 
                         var sph1 = LipidMsmsCharacterizationUtility.SphingoChainMass(sphCarbon + 2, sphDouble) + MassDiffDictionary.OxygenMass + MassDiffDictionary.HydrogenMass - Proton; // [Sph+C2H2O-H]- suggest beta-OH-FA fragment 
                         var sphFragment1 = LipidMsmsCharacterizationUtility.SphingoChainMass(sphCarbon - 2, sphDouble) - MassDiffDictionary.OxygenMass - MassDiffDictionary.NitrogenMass - Proton; // [Sph-NCC-3H]-
-                        var sphFragment2 = diagnosticMz - LipidMsmsCharacterizationUtility.fattyacidProductIon(acylCarbon, acylDouble) - MassDiffDictionary.HydrogenMass + MassDiffDictionary.CarbonMass; // ([Sph+C=O-CO-3H]- on Excel sheet)
+                        var sphFragment2 = diagnosticMz - LipidMsmsCharacterizationUtility.fattyacidProductIon(acylCarbon, acylDouble) - Proton + MassDiffDictionary.CarbonMass; // ([Sph+C=O-CO-3H]- on Excel sheet)
 
                         var mustQuery = new List<SpectrumPeak> {
                                     new SpectrumPeak() { Mass = sph1, Intensity = 50 },
