@@ -14,10 +14,11 @@
     </Window.Resources>
     <Grid>
         <Grid.RowDefinitions>
+            <!-- The splitter trades height between the chart and the sample list; the buttons stay below. -->
             <RowDefinition Height="*" MinHeight="250" />
-            <RowDefinition Height="60" />
             <RowDefinition Height="Auto" />
             <RowDefinition x:Name="SampleListRow" Height="170" MinHeight="70" />
+            <RowDefinition Height="60" />
         </Grid.RowDefinitions>
 
         <Grid Grid.Row="0" DataContext="{Binding Edit}">
@@ -156,7 +157,7 @@
 
 
         </Grid>
-        <Grid Grid.Row="1">
+        <Grid Grid.Row="3">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -188,10 +189,10 @@
             </StackPanel>
         </Grid>
 
-        <GridSplitter Grid.Row="2" Height="5" HorizontalAlignment="Stretch" ResizeDirection="Rows"
+        <GridSplitter Grid.Row="1" Height="5" HorizontalAlignment="Stretch" ResizeDirection="Rows"
                       Background="LightGray" Focusable="False"/>
 
-        <DataGrid Grid.Row="3" Name="DataGrid_Samples"
+        <DataGrid Grid.Row="2" Name="DataGrid_Samples"
                   ItemsSource="{Binding Samples}"
                   SelectionChanged="DataGrid_Samples_SelectionChanged"
                   SelectionMode="Single" SelectionUnit="FullRow"

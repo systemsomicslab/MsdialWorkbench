@@ -209,6 +209,10 @@ namespace CompMs.App.Msdial.View.PeakCuration
                     e.Handled = true;
                     break;
                 case Key.Enter:
+                    if (Keyboard.FocusedElement is System.Windows.Controls.Primitives.ButtonBase) {
+                        // Enter presses the focused button (Close, Back, ...), as it does anywhere else.
+                        break;
+                    }
                     UpdateAndNext();
                     e.Handled = true;
                     break;
