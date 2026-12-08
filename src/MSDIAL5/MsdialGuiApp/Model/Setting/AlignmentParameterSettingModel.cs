@@ -22,7 +22,16 @@ using System.Windows;
 namespace CompMs.App.Msdial.Model.Setting
 {
     public interface IAlignmentParameterSettingModel {
-        bool ShouldRunAlignment { get; }
+        bool IsReadOnly { get; }
+        bool ShouldRunAlignment { get; set; }
+        bool IsForceInsertForGapFilling { get; set; }
+        float PeakCountFilter { get; set; }
+        float NPercentDetectedInOneGroup { get; set; }
+        BlankFiltering BlankFiltering { get; set; }
+        float FoldChangeForBlankFiltering { get; set; }
+        bool IsRemoveFeatureBasedOnBlankPeakHeightFoldChange { get; set; }
+        bool IsKeepRefMatchedMetaboliteFeatures { get; set; }
+        bool IsKeepRemovableFeaturesAndAssignedTagForChecking { get; set; }
         bool TryCommit();
         void LoadParameter(ParameterBase parameter);
     }
@@ -228,7 +237,7 @@ namespace CompMs.App.Msdial.Model.Setting
             IsKeepRemovableFeaturesAndAssignedTagForChecking = parameter.PostProcessBaseParam.IsKeepRemovableFeaturesAndAssignedTagForChecking;
             IsForceInsertForGapFilling = parameter.PostProcessBaseParam.IsForceInsertForGapFilling;
             UseRefMatchedPeaksOnly = parameter.AlignmentBaseParam.UseRefMatchedPeaksOnly;
-            AutomaticRtCorrection.LoadParameter(parameter);
+            AutomaticRtCorrection.LoadParameter(parameter, preserveReference: true);
         }
 
         private static List<IPeakEqualityParameterSetting> PrepareEqualityParameterSettings(ParameterBase parameter) {

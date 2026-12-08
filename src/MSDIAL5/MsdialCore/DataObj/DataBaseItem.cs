@@ -65,7 +65,7 @@ namespace CompMs.MsdialCore.DataObj
 
         private bool TryOldLoad(ZipArchive archive_, string entryPath, ILoadAnnotatorVisitor visitor, IAnnotationQueryFactoryGenerationVisitor factoryGenerationVisitor, string projectFolderPath) {
             string dataBaseItemPath = Path.Combine(entryPath, DataBaseID);
-            var dataBaseItemEntry = archive_.GetEntry(dataBaseItemPath);
+            var dataBaseItemEntry = GetEntry(archive_, dataBaseItemPath);
             if (dataBaseItemEntry is null) {
                 return false;
             }
@@ -91,7 +91,7 @@ namespace CompMs.MsdialCore.DataObj
         private bool TryCurrentLoad(ZipArchive archive, string entryPath, ILoadAnnotatorVisitor visitor, IAnnotationQueryFactoryGenerationVisitor factoryGenerationVisitor, string projectFolderPath) {
             string itemPath = Path.Combine(entryPath, DataBaseID);
             string dataBaseEntryPath = Path.Combine(itemPath, DataBasePath);
-            ZipArchiveEntry dataBaseEntry = archive.GetEntry(dataBaseEntryPath);
+            ZipArchiveEntry dataBaseEntry = GetEntry(archive, dataBaseEntryPath);
             if (dataBaseEntry is null) {
                 return false;
             }
@@ -104,6 +104,15 @@ namespace CompMs.MsdialCore.DataObj
                 container.Load(archive, annotatorEntryPath, visitor, factoryGenerationVisitor, DataBase);
             }
             return true;
+        }
+
+        // Entry names are built with Path.Combine, so they carry the separator of the platform that saved the project:
+        // "MetabolomicsDB/MspDB/DataBase" from Linux, "MetabolomicsDB\MspDB\DataBase" from Windows.
+        // ZipArchive.GetEntry matches names exactly, so the entry is also looked up under the other separator.
+        private static ZipArchiveEntry? GetEntry(ZipArchive archive, string entryName) {
+            return archive.GetEntry(entryName)
+                ?? archive.GetEntry(entryName.Replace('\\', '/'))
+                ?? archive.GetEntry(entryName.Replace('/', '\\'));
         }
 
         public List<IAnnotationQueryFactory<MsScanMatchResult>> CreateQueryFactories() {

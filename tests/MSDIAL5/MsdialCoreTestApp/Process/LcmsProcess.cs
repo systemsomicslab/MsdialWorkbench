@@ -11,12 +11,13 @@ using CompMs.MsdialCore.Algorithm;
 using CompMs.MsdialCore.Algorithm.Alignment;
 using CompMs.MsdialCore.Algorithm.Annotation;
 using CompMs.MsdialCore.Algorithm.Annotation.LipidRt;
+using CompMs.MsdialCore.Algorithm.MassCalibration;
 using CompMs.MsdialCore.DataObj;
 using CompMs.MsdialCore.Export;
 using CompMs.MsdialCore.MSDec;
 using CompMs.MsdialCore.Parameter;
 using CompMs.MsdialCore.Parser;
-using CompMs.MsdialIntegrate.Parser;
+using CompMs.MsdialCore.Utility;
 using CompMs.MsdialLcmsApi.Parameter;
 using CompMs.MsdialLcMsApi.Algorithm.Alignment;
 using CompMs.MsdialLcMsApi.Algorithm.Annotation;
@@ -77,10 +78,10 @@ public sealed class LcmsProcess
 
     public int Run(string inputFolder, string outputFolder, string methodFile, bool isProjectSaved, float targetMz)
     {
-        var param = ConfigParser.ReadForLcmsParameter(methodFile, out var unusableKeys);
-        var isAlignmentLightMode = ConfigParser.ReadAlignmentLightMode(methodFile);
-        var exportDetailedAlignmentProvenance = ConfigParser.ReadDetailedAlignmentProvenance(methodFile);
-        var exportAnnotationCandidates = ConfigParser.ReadAnnotationCandidateExport(methodFile);
+        var param = ConfigParser.ReadForLcmsParameter(methodFile, out var unusableKeys, out var textMethodFile);
+        var isAlignmentLightMode = ConfigParser.ReadAlignmentLightMode(textMethodFile);
+        var exportDetailedAlignmentProvenance = ConfigParser.ReadDetailedAlignmentProvenance(textMethodFile);
+        var exportAnnotationCandidates = ConfigParser.ReadAnnotationCandidateExport(textMethodFile);
         var automaticAlignmentRtCorrection = param.AlignmentBaseParam.AutomaticRtCorrection;
         if (RefuseUnreadableAutomaticRtCorrectionKeys(unusableKeys, automaticAlignmentRtCorrection.Execute) is { } unreadable) {
             Console.Error.WriteLine(unreadable);
@@ -94,7 +95,7 @@ public sealed class LcmsProcess
             Console.Error.WriteLine("Automatic alignment RT correction requires Together with alignment: True.");
             return -1;
         }
-        var automaticRtCorrectionPreviewOnly = ConfigParser.ReadAutomaticRtCorrectionPreviewOnly(methodFile, out var unusablePreviewValue);
+        var automaticRtCorrectionPreviewOnly = ConfigParser.ReadAutomaticRtCorrectionPreviewOnly(textMethodFile, out var unusablePreviewValue);
         if (unusablePreviewValue is not null) {
             // Read as False, as an unusable value of any other setting is, this would turn the
             // preview someone asked for into the production run they meant to review first.
@@ -103,6 +104,56 @@ public sealed class LcmsProcess
         }
         if (automaticRtCorrectionPreviewOnly && !automaticAlignmentRtCorrection.Execute) {
             Console.Error.WriteLine("Automatic RT correction preview only requires Execute automatic RT correction for alignment: True.");
+            return -1;
+        }
+        var ms2MassAccuracyPreviewOnly = ConfigParser.ReadMs2MassAccuracyPreviewOnly(textMethodFile, out var unusableMs2PreviewValue);
+        if (unusableMs2PreviewValue is not null) {
+            Console.Error.WriteLine($"'MS2 mass accuracy preview only: {unusableMs2PreviewValue}' is neither True nor False; the run is refused rather than run in full.");
+            return -1;
+        }
+        var annotationMassAccuracyPreviewOnly = ConfigParser.ReadAnnotationMassAccuracyPreviewOnly(textMethodFile, out var unusableAnnotationPreviewValue);
+        if (unusableAnnotationPreviewValue is not null) {
+            Console.Error.WriteLine($"'Annotation mass accuracy preview only: {unusableAnnotationPreviewValue}' is neither True nor False; the run is refused rather than run in full.");
+            return -1;
+        }
+        var annotationSearchPpm = ConfigParser.ReadAnnotationMassAccuracySearchWindow(textMethodFile, out var unusableSearchWindow);
+        if (annotationMassAccuracyPreviewOnly && unusableSearchWindow is not null) {
+            Console.Error.WriteLine($"'Annotation mass accuracy search window (ppm): {unusableSearchWindow}' is not a positive number; the run is refused rather than run with another window.");
+            return -1;
+        }
+        if (textMethodFile is not null) {
+            var massRecalibration = ConfigParser.ReadMassRecalibration(textMethodFile, out var unusableRecalibrationValue);
+            if (unusableRecalibrationValue is not null) {
+                // Either reading would run another analysis than the one asked for: one whose m/z are recalibrated, or not.
+                Console.Error.WriteLine($"'Mass recalibration: {unusableRecalibrationValue}' is neither True nor False; the run is refused rather than run with or without recalibration on a guess.");
+                return -1;
+            }
+            var recalibrationSearchPpm = ConfigParser.ReadMassRecalibrationSearchWindow(textMethodFile, out var unusableRecalibrationWindow);
+            if (massRecalibration && unusableRecalibrationWindow is not null) {
+                Console.Error.WriteLine($"'Mass recalibration search window (ppm): {unusableRecalibrationWindow}' is not a positive number; the run is refused rather than run with another window.");
+                return -1;
+            }
+            var recalibrationMinimumPpm = ConfigParser.ReadMassRecalibrationMinimumCorrection(textMethodFile, out var unusableRecalibrationMinimum);
+            if (massRecalibration && unusableRecalibrationMinimum is not null) {
+                Console.Error.WriteLine($"'Mass recalibration minimum correction (ppm): {unusableRecalibrationMinimum}' is not a number of ppm, zero or more; the run is refused rather than run with another minimum.");
+                return -1;
+            }
+            // Recorded in the project's parameter, as the GUI records its own, so a saved project says how it was run and
+            // its parameter text reads back as these keys.
+            param.MassRecalibrationParam = new MassRecalibrationParameter
+            {
+                IsEnabled = massRecalibration,
+                SearchPpm = recalibrationSearchPpm,
+                MinimumCorrectionPpm = recalibrationMinimumPpm,
+            };
+        }
+        var previews = new[] {
+            (automaticRtCorrectionPreviewOnly, "Automatic RT correction preview only"),
+            (ms2MassAccuracyPreviewOnly, "MS2 mass accuracy preview only"),
+            (annotationMassAccuracyPreviewOnly, "Annotation mass accuracy preview only"),
+        }.Where(preview => preview.Item1).Select(preview => $"'{preview.Item2}'").ToList();
+        if (previews.Count > 1) {
+            Console.Error.WriteLine($"{string.Join(" and ", previews)} are {(previews.Count == 2 ? "both" : "all")} True; run them one at a time.");
             return -1;
         }
         // The settings and the anchor library are checked before anything heavy is read, as the
@@ -132,11 +183,12 @@ public sealed class LcmsProcess
         }
         // The MSP annotator table is read here for the same reason: a value it refuses should stop
         // the run before the analysis files and the raw data are read. The libraries it names are
-        // read later, with the others. A preview searches no library, so it does not read the table.
+        // read later, with the others. The RT correction and MS2 mass accuracy previews search no
+        // library, so they do not read the table; the annotation mass accuracy preview does.
         List<MspAnnotatorSetting> mspAnnotatorSettings = [];
-        if (!automaticRtCorrectionPreviewOnly) {
+        if (!automaticRtCorrectionPreviewOnly && !ms2MassAccuracyPreviewOnly) {
             try {
-                mspAnnotatorSettings = ConfigParser.ReadMspAnnotatorSettings(methodFile, param);
+                mspAnnotatorSettings = ConfigParser.ReadMspAnnotatorSettings(textMethodFile, param);
             }
             catch (FormatException ex) {
                 Console.Error.WriteLine($"MSP annotator settings cannot be used: {ex.Message}");
@@ -171,6 +223,18 @@ public sealed class LcmsProcess
             return -1;
         }
 
+        if (ms2MassAccuracyPreviewOnly) {
+            var ms2PreviewStorage = new MsdialLcmsDataStorage() {
+                AnalysisFiles = analysisFiles,
+                AlignmentFiles = [alignmentFile],
+                IsotopeTextDB = [],
+                IupacDatabase = CompMs.Common.Parser.IupacResourceParser.GetIUPACDatabase(),
+                MsdialLcmsParameter = param
+            };
+            Console.WriteLine("MS2 mass accuracy preview: peak picking, then each feature's ion in its product-ion scan against its MS1 m/z; no deconvolution, annotation or alignment, no m/z is corrected, and nothing is saved beside the raw data.");
+            return PreviewMs2MassAccuracy(ms2PreviewStorage, outputFolder);
+        }
+
         if (automaticRtCorrectionPreviewOnly) {
             // The anchors come from the picked peaks and the raw data alone, so the preview neither
             // reads nor searches the annotation libraries.
@@ -185,12 +249,29 @@ public sealed class LcmsProcess
             return PreviewAutomaticRtCorrection(previewStorage, outputFolder, automaticRtCorrectionInputs);
         }
 
-        var textAnnotatorSettings = ConfigParser.ReadTextAnnotatorSettings(methodFile, param);
-        var lbmAnnotatorPriority = ConfigParser.ReadLbmAnnotatorPriority(methodFile);
+        var textAnnotatorSettings = ConfigParser.ReadTextAnnotatorSettings(textMethodFile, param);
+        var lbmAnnotatorPriority = ConfigParser.ReadLbmAnnotatorPriority(textMethodFile);
         CommonProcess.ParseLibraries(param, targetMz, mspAnnotatorSettings, textAnnotatorSettings, out IupacDatabase iupacDB,
             out var mspDBs, out var textDBs,
             out List<MoleculeMsReference> isotopeTextDB, out List<MoleculeMsReference> compoundsInTargetMode,
             out var lbmDB);
+
+        if (annotationMassAccuracyPreviewOnly) {
+            var libraries = CalibrationLibraries(param, mspDBs, lbmDB, lbmAnnotatorPriority);
+            if (libraries.Count == 0) {
+                Console.Error.WriteLine("The annotation mass accuracy preview needs an MSP or LBM library with MS/MS spectra, and none was read.");
+                return -1;
+            }
+            var annotationPreviewStorage = new MsdialLcmsDataStorage() {
+                AnalysisFiles = analysisFiles,
+                AlignmentFiles = [alignmentFile],
+                IsotopeTextDB = isotopeTextDB,
+                IupacDatabase = iupacDB,
+                MsdialLcmsParameter = param
+            };
+            Console.WriteLine($"Annotation mass accuracy preview: peak picking and deconvolution, then each feature annotated once more against {string.Join(", ", libraries.Select(library => library.Id))} with ±{annotationSearchPpm.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)} ppm m/z windows and without the precursor m/z in the score, and its m/z measured against what it matched; nothing is aligned, no m/z is corrected, no annotation is kept, and nothing is saved beside the raw data.");
+            return PreviewAnnotationMassAccuracy(annotationPreviewStorage, libraries, outputFolder, annotationSearchPpm);
+        }
 
         var container = new MsdialLcmsDataStorage() {
             AnalysisFiles = analysisFiles,
@@ -200,12 +281,64 @@ public sealed class LcmsProcess
             MsdialLcmsParameter = param
         };
 
+        // Created before the libraries: the generated lipid annotator looks up the molecule
+        // library's match through it, and SetDataBaseMapper fills it once they are all added.
+        var dataBaseMapper = new DataBaseMapper();
+        var dbStorage = CreateDataBaseStorage(param, mspDBs, lbmDB, lbmAnnotatorPriority, textDBs, ConfigParser.ReadGeneratedLipidAnnotatorSetting(textMethodFile), dataBaseMapper);
+        container.DataBaseMapper = dataBaseMapper;
+        container.DataBases = dbStorage;
+        container.DataBases.SetDataBaseMapper(container.DataBaseMapper);
+
+        if (textMethodFile is null && param.MassRecalibrationParam.IsEnabled) {
+            Console.Error.WriteLine("Mass recalibration: binary import does not supply the annotation libraries needed for calibration. Use a text method file to configure both.");
+            param.MassRecalibrationParam.IsEnabled = false;
+        }
+        // Built from the run's own MSP and LBM annotators, as the GUI builds it from the project's.
+        var recalibrationProcess = MassRecalibrationProcess.FromParameter(param.MassRecalibrationParam, dbStorage, param.TargetOmics, out var recalibrationRefusal);
+        if (recalibrationRefusal is not null) {
+            Console.Error.WriteLine(recalibrationRefusal);
+            return -1;
+        }
+        if (recalibrationProcess is not null) {
+            Console.WriteLine($"Mass recalibration: {recalibrationProcess.Describe()}");
+            // Each acquired library is judged here, once for the run, before any file is read, so that the audit written
+            // after the run, which judges none, holds every library's verdict.
+            foreach (var library in recalibrationProcess.DescribeLibraries()) {
+                Console.WriteLine($"Mass recalibration: {library}");
+            }
+        }
+
+        Console.WriteLine("Start processing..");
+        return ExecuteAsync(container, outputFolder, isProjectSaved, isAlignmentLightMode, exportDetailedAlignmentProvenance, exportAnnotationCandidates, automaticRtCorrectionInputs, recalibrationProcess).Result;
+    }
+
+    /// <summary>
+    /// The libraries and annotators of an LC-MS run.
+    /// </summary>
+    /// <remarks>
+    /// THE MSP AND LBM ANNOTATORS TAKE THE PROJECT'S COLLISION TYPE, as the GUI's
+    /// LcmsLoadAnnotatorVisitor builds them. They used to be built without it, which is CID: an
+    /// EAD run then scored its LBM matches with the CID matched-peak scores and judged them with
+    /// the CID lipid rules, and since the generated lipid library expands exactly those matches,
+    /// the run's lipid names differed from the GUI's on the same data. A project the Console saves
+    /// is rebuilt through that visitor when the GUI opens it, so the two must agree.
+    /// LcmsProcessAnnotationParityTests checks that they do.
+    /// </remarks>
+    internal static DataBaseStorage CreateDataBaseStorage(
+        MsdialLcmsParameter param,
+        IReadOnlyList<MspDataBaseAnnotatorSetting> mspDBs,
+        MoleculeDataBase? lbmDB,
+        int lbmAnnotatorPriority,
+        IReadOnlyList<TextDataBaseAnnotatorSetting> textDBs,
+        GeneratedLipidAnnotatorSetting generatedLipidSetting,
+        DataBaseMapper dataBaseMapper) {
+
         var dbStorage = DataBaseStorage.CreateEmpty();
         foreach (var mspDB in mspDBs.Where(db => db.DataBase is { Database.Count: > 0 })) {
             var annotatorPairs = new List<IAnnotatorParameterPair<MoleculeDataBase>>();
             foreach (var setting in mspDB.AnnotatorSettings) {
                 var targetOmics = setting.TargetOmics ?? param.TargetOmics;
-                var annotator = new LcmsMspAnnotator(mspDB.DataBase, setting.SearchParameter, targetOmics, setting.AnnotatorId, setting.Priority, setting.AllowsSuggestions);
+                var annotator = new LcmsMspAnnotator(mspDB.DataBase, setting.SearchParameter, targetOmics, param.CollistionType, setting.AnnotatorId, setting.Priority, setting.AllowsSuggestions);
                 annotatorPairs.Add(new MetabolomicsAnnotatorParameterPair(annotator.Save(), new AnnotationQueryFactory(annotator, param.PeakPickBaseParam, setting.SearchParameter, ignoreIsotopicPeak: true)));
             }
             if (annotatorPairs.Count > 0) {
@@ -213,7 +346,7 @@ public sealed class LcmsProcess
             }
         }
         if (lbmDB is { Database.Count: > 0 }) {
-            var lbmAnnotator = new LcmsMspAnnotator(lbmDB, param.LbmSearchParam, TargetOmics.Lipidomics, CommonProcess.LbmAnnotatorId(param.LbmFilePath), lbmAnnotatorPriority);
+            var lbmAnnotator = new LcmsMspAnnotator(lbmDB, param.LbmSearchParam, TargetOmics.Lipidomics, param.CollistionType, CommonProcess.LbmAnnotatorId(param.LbmFilePath), lbmAnnotatorPriority);
             dbStorage.AddMoleculeDataBase(lbmDB, [
                 new MetabolomicsAnnotatorParameterPair(lbmAnnotator.Save(), new AnnotationQueryFactory(lbmAnnotator, param.PeakPickBaseParam, param.LbmSearchParam, ignoreIsotopicPeak: true)),
             ]);
@@ -228,12 +361,8 @@ public sealed class LcmsProcess
                 dbStorage.AddMoleculeDataBase(textDB.DataBase, annotatorPairs);
             }
         }
-        container.DataBaseMapper = new DataBaseMapper();
-        container.DataBases = dbStorage;
-        container.DataBases.SetDataBaseMapper(container.DataBaseMapper);
-
-        Console.WriteLine("Start processing..");
-        return ExecuteAsync(container, outputFolder, isProjectSaved, isAlignmentLightMode, exportDetailedAlignmentProvenance, exportAnnotationCandidates, automaticRtCorrectionInputs).Result;
+        GeneratedLipidLibrary.AddTo(dbStorage, param, generatedLipidSetting, dataBaseMapper);
+        return dbStorage;
     }
 
     /// <summary>
@@ -404,6 +533,229 @@ public sealed class LcmsProcess
         }
     }
 
+    /// <summary>
+    /// Picks every file's peaks and measures its product-ion scans' m/z against the MS1 survey, from
+    /// the ion each feature leaves unfragmented in the product-ion scan chosen for it, and stops: the
+    /// MS2 mass accuracy report, read before deciding whether a file's MS/MS needs recalibration.
+    /// </summary>
+    /// <remarks>
+    /// The peaks are picked as the full run picks them (PeakPickProcess), so the pairs are those of
+    /// the features the full run would deconvolute. Nothing is corrected, deconvoluted, annotated or
+    /// aligned, and nothing is saved beside the raw data: the candidate pairs of each file and the
+    /// summary go to <see cref="Ms2MassAccuracyReport.FolderName"/> in the output folder, whose
+    /// files of an earlier preview are removed first so that none of them is taken for this run's.
+    /// </remarks>
+    private static int PreviewMs2MassAccuracy(IMsdialDataStorage<MsdialLcmsParameter> storage, string outputFolder) {
+        var files = storage.AnalysisFiles;
+        var parameter = storage.Parameter;
+        var folder = Path.Combine(outputFolder, Ms2MassAccuracyReport.FolderName);
+        try {
+            Directory.CreateDirectory(folder);
+            var earlier = Directory.GetFiles(folder, "*" + Ms2MassAccuracyReport.PairsFileSuffix)
+                .Concat(Directory.GetFiles(folder, Ms2MassAccuracyReport.SummaryFileName))
+                .Concat(Directory.GetFiles(folder, Ms2MassAccuracyReport.ModelsFileName))
+                .ToList();
+            foreach (var path in earlier) {
+                File.Delete(path);
+            }
+            if (earlier.Count > 0) {
+                Console.WriteLine($"Removed {earlier.Count} MS2 mass accuracy file(s) of an earlier preview from {folder}.");
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+            Console.Error.WriteLine($"The MS2 mass accuracy files of an earlier preview in {folder} cannot be replaced: {ex.Message} Close them and run again.");
+            return -1;
+        }
+
+        var providerFactory = new StandardDataProviderFactory(5, false);
+        var picker = new PeakPickProcess(storage);
+        var collector = new PrecursorCalibrantCollector(parameter.CentroidMs1Tolerance);
+        var rows = new ConcurrentDictionary<int, List<MassAccuracyRow>>();
+        var models = new ConcurrentDictionary<int, MassCalibrationDecision>();
+        var completed = 0;
+        try {
+            // Files in parallel as ProcessRunner takes them, Math.Max(1, ...) for the reason
+            // ExecuteAsync gives.
+            Parallel.ForEach(files, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, parameter.NumThreads / 2) }, file => {
+                var provider = providerFactory.Create(file);
+                var peaks = picker.Pick(file, provider, null, default).Items;
+                var pairs = collector.Collect(provider.LoadMsSpectrums(), peaks);
+                using (var writer = new StreamWriter(Path.Combine(folder, Ms2MassAccuracyReport.PairsFileName(file.AnalysisFileName)))) {
+                    Ms2MassAccuracyReport.WritePairs(writer, pairs);
+                }
+                var summary = Ms2MassAccuracyReport.Summarize(file.AnalysisFileName, pairs, collector.SearchPpm);
+                rows[file.AnalysisFileId] = summary;
+                var model = Ms2MassAccuracyReport.DecideModel(pairs, collector.SearchPpm);
+                models[file.AnalysisFileId] = model;
+                Console.WriteLine($"MS2 mass accuracy preview: {Interlocked.Increment(ref completed)}/{files.Count} files read ({file.AnalysisFileName}): {Ms2MassAccuracyReport.Describe(summary)} Error model: {MassCalibrationReport.Describe(model)}");
+            });
+        }
+        catch (AggregateException ex) {
+            Console.Error.WriteLine($"MS2 mass accuracy preview failed: {ex.InnerException?.Message ?? ex.Message}");
+            return -1;
+        }
+
+        var summaryPath = Path.Combine(folder, Ms2MassAccuracyReport.SummaryFileName);
+        using (var writer = new StreamWriter(summaryPath)) {
+            Ms2MassAccuracyReport.WriteSummaryHeader(writer);
+            foreach (var file in files) {
+                Ms2MassAccuracyReport.WriteSummaryRows(writer, rows[file.AnalysisFileId]);
+            }
+        }
+        var modelsPath = Path.Combine(folder, Ms2MassAccuracyReport.ModelsFileName);
+        using (var writer = new StreamWriter(modelsPath)) {
+            MassCalibrationReport.WriteHeader(writer);
+            foreach (var file in files) {
+                MassCalibrationReport.WriteRow(writer, file.AnalysisFileName, Ms2MassAccuracyReport.ModelPoints, models[file.AnalysisFileId]);
+            }
+        }
+        Console.WriteLine($"MS2 mass accuracy preview: {summaryPath} and {modelsPath}. No m/z was corrected; the offsets are the product-ion scans' error against the MS1 survey, positive when the product-ion m/z is higher, and a model marked Apply is one a recalibration would apply.");
+        return 0;
+    }
+
+    /// <summary>
+    /// The libraries the annotation mass accuracy preview searches: each MSP annotator, as the full run would build it,
+    /// and the LBM, each with its database's records, from which an acquired library is judged as in the full run. The
+    /// text libraries are left out: without a spectrum, a match could be chosen only by its m/z. The annotators take the
+    /// project's collision type, as CreateDataBaseStorage's do, so that an EAD run's calibrants are matched with the EAD
+    /// scores and lipid rules and not the CID ones.
+    /// </summary>
+    internal static List<CalibrationLibrary> CalibrationLibraries(MsdialLcmsParameter param, IEnumerable<MspDataBaseAnnotatorSetting> mspDBs, MoleculeDataBase? lbmDB, int lbmAnnotatorPriority) {
+        var libraries = new List<CalibrationLibrary>();
+        foreach (var mspDB in mspDBs.Where(db => db.DataBase is { Database.Count: > 0 })) {
+            foreach (var setting in mspDB.AnnotatorSettings) {
+                var targetOmics = setting.TargetOmics ?? param.TargetOmics;
+                var annotator = new LcmsMspAnnotator(mspDB.DataBase, setting.SearchParameter, targetOmics, param.CollistionType, setting.AnnotatorId, setting.Priority, setting.AllowsSuggestions);
+                libraries.Add(new CalibrationLibrary(annotator, setting.SearchParameter, targetOmics, mspDB.DataBase.DataBaseSource, mspDB.DataBase.Database));
+            }
+        }
+        if (lbmDB is { Database.Count: > 0 }) {
+            var annotator = new LcmsMspAnnotator(lbmDB, param.LbmSearchParam, TargetOmics.Lipidomics, param.CollistionType, CommonProcess.LbmAnnotatorId(param.LbmFilePath), lbmAnnotatorPriority);
+            libraries.Add(new CalibrationLibrary(annotator, param.LbmSearchParam, TargetOmics.Lipidomics, DataBaseSource.Lbm, lbmDB.Database));
+        }
+        return libraries;
+    }
+
+    /// <summary>
+    /// Picks and deconvolutes every file's features, annotates each once more with wide m/z windows, and measures its
+    /// MS1 m/z and its product ions against the theoretical m/z of what it matched, and stops: the annotation mass
+    /// accuracy report, read before deciding whether a file's MS1 or MS2 needs recalibration.
+    /// </summary>
+    /// <remarks>
+    /// The peaks are picked and deconvoluted as the full run does it (PeakPickProcess, SpectrumDeconvolutionProcess),
+    /// so the spectra are those the full run would annotate; for AIF, those of the lowest collision energy. Nothing is
+    /// corrected, aligned or kept, and nothing is saved beside the raw data: the calibrants of each file, the summary and
+    /// the verdict on each acquired library, which is reached once before any file is read, go to
+    /// <see cref="AnnotationMassAccuracyReport.FolderName"/> in the output folder, whose files of an earlier preview are
+    /// removed first.
+    /// </remarks>
+    private static int PreviewAnnotationMassAccuracy(IMsdialDataStorage<MsdialLcmsParameter> storage, IReadOnlyList<CalibrationLibrary> libraries, string outputFolder, double searchPpm) {
+        var files = storage.AnalysisFiles;
+        var parameter = storage.Parameter;
+        var folder = Path.Combine(outputFolder, AnnotationMassAccuracyReport.FolderName);
+        try {
+            Directory.CreateDirectory(folder);
+            var earlier = Directory.GetFiles(folder, "*" + AnnotationMassAccuracyReport.CalibrantsFileSuffix)
+                .Concat(Directory.GetFiles(folder, AnnotationMassAccuracyReport.SummaryFileName))
+                .Concat(Directory.GetFiles(folder, AnnotationMassAccuracyReport.ModelsFileName))
+                .Concat(Directory.GetFiles(folder, AnnotationMassAccuracyReport.AcquiredLibrariesFileName))
+                .ToList();
+            foreach (var path in earlier) {
+                File.Delete(path);
+            }
+            if (earlier.Count > 0) {
+                Console.WriteLine($"Removed {earlier.Count} annotation mass accuracy file(s) of an earlier preview from {folder}.");
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+            Console.Error.WriteLine($"The annotation mass accuracy files of an earlier preview in {folder} cannot be replaced: {ex.Message} Close them and run again.");
+            return -1;
+        }
+
+        var providerFactory = new StandardDataProviderFactory(5, false);
+        var picker = new PeakPickProcess(storage);
+        var deconvoluter = new SpectrumDeconvolutionProcess(storage);
+        var collector = new AnnotationCalibrantCollector(libraries, searchPpm);
+        // Each acquired library is judged here, once for the run, before any file is read.
+        var acquiredLibraries = collector.JudgeAcquiredLibraries();
+        foreach (var library in acquiredLibraries) {
+            Console.WriteLine($"Annotation mass accuracy preview: acquired library {library.Describe()}");
+        }
+        var rows = new ConcurrentDictionary<int, List<MassAccuracyRow>>();
+        var models = new ConcurrentDictionary<int, List<(string Points, MassCalibrationDecision Decision)>>();
+        var completed = 0;
+        try {
+            Parallel.ForEach(files, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, parameter.NumThreads / 2) }, file => {
+                var provider = providerFactory.Create(file);
+                var peaks = picker.Pick(file, provider, null, default).Items;
+                var summaryDto = ChromFeatureSummarizer.GetChromFeaturesSummary(provider, peaks);
+                var deconvolutions = deconvoluter.Deconvolute(provider, peaks, file, summaryDto, null, default);
+                var spectra = deconvolutions.Argmin(collection => collection.CollisionEnergy).MSDecResults;
+                var calibrants = collector.Collect(peaks, spectra, provider.LoadMsSpectrums());
+                using (var writer = new StreamWriter(Path.Combine(folder, AnnotationMassAccuracyReport.CalibrantsFileName(file.AnalysisFileName)))) {
+                    AnnotationMassAccuracyReport.WriteCalibrants(writer, calibrants);
+                }
+                var summary = AnnotationMassAccuracyReport.Summarize(file.AnalysisFileName, calibrants, searchPpm);
+                rows[file.AnalysisFileId] = summary;
+                var decisions = AnnotationMassAccuracyReport.DecideModels(calibrants, searchPpm);
+                models[file.AnalysisFileId] = decisions;
+                Console.WriteLine($"Annotation mass accuracy preview: {Interlocked.Increment(ref completed)}/{files.Count} files read ({file.AnalysisFileName}): {AnnotationMassAccuracyReport.Describe(summary)} Error models: {AnnotationMassAccuracyReport.DescribeModels(decisions)}");
+            });
+        }
+        catch (AggregateException ex) {
+            Console.Error.WriteLine($"Annotation mass accuracy preview failed: {ex.InnerException?.Message ?? ex.Message}");
+            return -1;
+        }
+
+        var summaryPath = Path.Combine(folder, AnnotationMassAccuracyReport.SummaryFileName);
+        using (var writer = new StreamWriter(summaryPath)) {
+            MassAccuracySummary.WriteHeader(writer);
+            foreach (var file in files) {
+                MassAccuracySummary.WriteRows(writer, rows[file.AnalysisFileId]);
+            }
+        }
+        var modelsPath = Path.Combine(folder, AnnotationMassAccuracyReport.ModelsFileName);
+        using (var writer = new StreamWriter(modelsPath)) {
+            MassCalibrationReport.WriteHeader(writer);
+            foreach (var file in files) {
+                foreach (var (points, decision) in models[file.AnalysisFileId]) {
+                    MassCalibrationReport.WriteRow(writer, file.AnalysisFileName, points, decision);
+                }
+            }
+        }
+        var librariesPath = Path.Combine(folder, AnnotationMassAccuracyReport.AcquiredLibrariesFileName);
+        using (var writer = new StreamWriter(librariesPath)) {
+            AnnotationMassAccuracyReport.WriteAcquiredLibraries(writer, acquiredLibraries);
+        }
+        Console.WriteLine($"Annotation mass accuracy preview: {summaryPath}, {modelsPath} and {librariesPath}. No m/z was corrected and no annotation was kept; the offsets are the observed m/z's error against the m/z of what each feature matched (computed from its formula and adduct, or the library's own precursor m/z for a record without them), positive when the observed m/z is higher, and a model marked Apply is one a recalibration would apply.");
+        return 0;
+    }
+
+    // Removes an earlier run's recalibration audit (its models and calibrants) from the output folder; false, with the
+    // reason, when one of them cannot be removed, in which case the run is refused before anything is processed.
+    private static bool RemoveEarlierRecalibrationAudit(string outputFolder) {
+        try {
+            var removed = MassRecalibrationAudit.RemoveEarlier(outputFolder);
+            if (removed > 0) {
+                Console.WriteLine($"Removed {removed} mass recalibration file(s) of an earlier run from {Path.Combine(outputFolder, MassRecalibrationAudit.FolderName)}.");
+            }
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+            Console.Error.WriteLine($"The mass recalibration files of an earlier run in {Path.Combine(outputFolder, MassRecalibrationAudit.FolderName)} cannot be replaced: {ex.Message} Close them and run again.");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Writes what the recalibration found for each file (<see cref="MassRecalibrationAudit"/>) to the output folder, and
+    /// says how many files were recalibrated.
+    /// </summary>
+    private static void WriteRecalibrationAudit(string outputFolder, IReadOnlyList<AnalysisFileBean> files, MassRecalibrationProcess recalibration) {
+        var modelsPath = MassRecalibrationAudit.Write(outputFolder, recalibration);
+        Console.WriteLine($"Mass recalibration: {MassRecalibrationAudit.Summarize(files, recalibration)}; the models and their reasons are in {modelsPath}.");
+    }
+
     // Removes an earlier run's automatic RT correction audit from the output folder; false, with
     // the file named, when one is open elsewhere (an audit under review in a spreadsheet), in
     // which case nothing is removed.
@@ -454,15 +806,22 @@ public sealed class LcmsProcess
         bool isAlignmentLightMode,
         bool exportDetailedAlignmentProvenance,
         bool exportAnnotationCandidates,
-        AutomaticRtCorrectionInputs automaticRtCorrectionInputs) {
+        AutomaticRtCorrectionInputs automaticRtCorrectionInputs,
+        MassRecalibrationProcess? recalibrationProcess) {
         var projectDataStorage = new ProjectDataStorage(new ProjectParameter(DateTime.Now, outputFolder, Path.ChangeExtension(storage.Parameter.ProjectParam.ProjectFileName, ".mdproject")));
         projectDataStorage.AddStorage(storage);
 
+        // An earlier run's recalibration audit must not stay in this run's output folder looking like this run's,
+        // whether this run recalibrates or not.
+        if (!RemoveEarlierRecalibrationAudit(outputFolder)) {
+            return -1;
+        }
+
         var files = storage.AnalysisFiles;
         var evaluator = FacadeMatchResultEvaluator.FromDataBases(storage.DataBases);
-        var annotationProcess = new StandardAnnotationProcess(storage.CreateAnnotationQueryFactoryStorage().MoleculeQueryFactories, evaluator, storage.DataBaseMapper);
+        var annotationProcess = GeneratedLipidLibrary.CreateAnnotationProcess(storage.DataBases, storage.DataBaseMapper, evaluator);
         var providerFactory = new StandardDataProviderFactory(5, false);
-        var process = new FileProcess(providerFactory, storage, annotationProcess, evaluator);
+        var process = new FileProcess(providerFactory, storage, annotationProcess, evaluator, recalibrationProcess);
         // Math.Max(1, ...) as the GUI does (LcmsMethodModel.cs and its four siblings all use
         // Math.Max(1, UsableNumThreads / 2)). Without it "number of threads: 1" -- a value
         // ConfigParser accepts -- gives 1/2 = 0 workers, ProcessRunner builds an empty Task array,
@@ -473,6 +832,9 @@ public sealed class LcmsProcess
         // run that never happened.
         var runner = new ProcessRunner(process, Math.Max(1, storage.Parameter.NumThreads / 2));
         await runner.RunAllAsync(files, ProcessOption.All, Enumerable.Repeat(default(IProgress<int>?), files.Count), null, default).ConfigureAwait(false);
+        if (recalibrationProcess is not null) {
+            WriteRecalibrationAudit(outputFolder, files, recalibrationProcess);
+        }
 
         var peak_accessor = new LcmsAnalysisMetadataAccessor(storage.DataBaseMapper, storage.Parameter, ExportspectraType.deconvoluted);
         var peakExporterFactory = new AnalysisCSVExporterFactory("\t");
@@ -483,6 +845,7 @@ public sealed class LcmsProcess
             tasks[i] = Task.Run(async () => {
                 await sem.WaitAsync();
                 try {
+                    using var timing = StageTiming.Measure(file.AnalysisFileName, "console peak export");
                     var peak_container = await file.LoadChromatogramPeakFeatureCollectionAsync().ConfigureAwait(false);
                     ExportPeakFile(file, peak_container, outputFolder, peakExporterFactory, providerFactory, peak_accessor, storage.DataBaseMapper, storage.Parameter);
                 }
@@ -495,15 +858,17 @@ public sealed class LcmsProcess
 
         AutomaticAlignmentRetentionTimeCorrectionResult? automaticRtCorrectionResult = null;
         if (storage.Parameter.TogetherWithAlignment && storage.Parameter.AlignmentBaseParam.AutomaticRtCorrection.Execute) {
-            automaticRtCorrectionResult = AutomaticAlignmentRtCorrectionWorkflow.Build(
-                storage.AnalysisFiles,
-                storage.Parameter,
-                automaticRtCorrectionInputs,
-                outputFolder,
-                file => MsdialPeakSerializer.LoadChromatogramPeakFeatures(file.PeakAreaBeanInformationFilePath),
-                (file, anchors) => AutomaticAlignmentRtCorrectionWorkflow.ReadRawFile(file, providerFactory.Create(file), storage.Parameter, anchors),
-                "Run",
-                ConsoleRtCorrectionReporter.Instance);
+            using (StageTiming.Measure(null, "console automatic rt correction")) {
+                automaticRtCorrectionResult = AutomaticAlignmentRtCorrectionWorkflow.Build(
+                    storage.AnalysisFiles,
+                    storage.Parameter,
+                    automaticRtCorrectionInputs,
+                    outputFolder,
+                    file => MsdialPeakSerializer.LoadChromatogramPeakFeatures(file.PeakAreaBeanInformationFilePath),
+                    (file, anchors) => AutomaticAlignmentRtCorrectionWorkflow.ReadRawFile(file, providerFactory.Create(file), storage.Parameter, anchors),
+                    "Run",
+                    ConsoleRtCorrectionReporter.Instance);
+            }
             if (automaticRtCorrectionResult is null) {
                 return -1;
             }
@@ -527,7 +892,9 @@ public sealed class LcmsProcess
         storage.Parameter.ProjectParam.MsdialVersionNumber = MsdialBuildIdentity.FullIdentity;
         if (storage.Parameter.TogetherWithAlignment) {
             var alignmentFile = storage.AlignmentFiles.First();
-            using var alignmentLightPeakStore = isAlignmentLightMode ? AlignmentLightPeakStore.CreateTemp() : null;
+            // The light-mode peak matrix spill grows with spots x files; it is kept beside the alignment
+            // deconvolution file that light mode writes, not in %TEMP% on the system drive.
+            using var alignmentLightPeakStore = isAlignmentLightMode ? AlignmentLightPeakStore.CreateTemp(alignmentFile.SpectraFilePath) : null;
             AlignmentResultContainer result;
             IReadOnlyList<MSDecResult> align_decResults;
             IDisposable? alignmentLightMsdecResults = null;
@@ -543,6 +910,7 @@ public sealed class LcmsProcess
                     CreateConsoleProgressReporter("Alignment"),
                     automaticRtCorrectionResult?.Correction);
                 LcmsAlignmentLightResult lightResult;
+                using (StageTiming.Measure(null, "console alignment"))
                 using (ConsoleLineFilter.SuppressExact("Reading data...")) {
                     lightResult = lightRunner.Run(files, alignmentFile, alignmentLightPeakStore!);
                 }
@@ -564,18 +932,23 @@ public sealed class LcmsProcess
                 factory.Progress = CreateConsoleProgressReporter("Alignment");
                 var aligner = factory.CreatePeakAligner();
                 Console.WriteLine("Alignment started.");
+                using (StageTiming.Measure(null, "console alignment"))
                 using (ConsoleLineFilter.SuppressExact("Reading data...")) {
                     result = aligner.Alignment(files, alignmentFile, serializer);
                 }
                 Console.WriteLine("Alignment finished.");
                 lipidRtRun = aligner.LipidRtRun;
                 removedIsotopeSpots = aligner.RemovedIsotopeSpots;
-                result.Save(alignmentFile);
+                using (StageTiming.Measure(null, "console alignment save")) {
+                    result.Save(alignmentFile);
+                }
                 if (automaticRtCorrectionResult is not null) {
                     WriteRtCorrectionMap(alignmentFile, automaticRtCorrectionResult.Correction, files);
                 }
-                align_decResults = LoadRepresentativeDeconvolutions(storage, result.AlignmentSpotProperties).ToList();
-                MsdecResultsWriter.Write(alignmentFile.SpectraFilePath, align_decResults);
+                using (StageTiming.Measure(null, "console representative deconvolutions")) {
+                    align_decResults = LoadRepresentativeDeconvolutions(storage, result.AlignmentSpotProperties).ToList();
+                    MsdecResultsWriter.Write(alignmentFile.SpectraFilePath, align_decResults);
+                }
             }
             WriteLipidRtReview(lipidRtRun, outputFolder, alignmentFile.FileName);
             if (removedIsotopeSpots is not null) {
@@ -595,7 +968,9 @@ public sealed class LcmsProcess
             var align_stats = new[] { StatsValue.Average, StatsValue.Stdev };
             var align_exporter = new AlignmentCSVExporter { RetentionTimeAxisNote = rtAxisNote };
             using var stream = File.Open(align_outputfile, FileMode.Create, FileAccess.Write);
-            align_exporter.Export(stream, result.AlignmentSpotProperties, align_decResults, files, new MulticlassFileMetaAccessor(0), align_accessor, align_quantAccessor, align_stats);
+            using (StageTiming.Measure(null, "console mdalign export")) {
+                align_exporter.Export(stream, result.AlignmentSpotProperties, align_decResults, files, new MulticlassFileMetaAccessor(0), align_accessor, align_quantAccessor, align_stats);
+            }
             CollectAlignmentLightExportGarbage(isAlignmentLightMode);
 
             var peakIdOutputFile = Path.Combine(outputFolder, alignmentFile.FileName + ".mdpeakid.tsv");
@@ -650,6 +1025,7 @@ public sealed class LcmsProcess
                 (storage.Parameter.IsSnMatrixExport, "SN", "_SN.txt"),
             };
             if (requestedMatrices.Any(item => item.Requested)) {
+                using var timing = StageTiming.Measure(null, "console matrix export");
                 Directory.CreateDirectory(matrixFolder);
                 var matrixStats = new[] { StatsValue.Average, StatsValue.Stdev };
                 foreach (var (_, exportType, suffix) in requestedMatrices.Where(item => item.Requested)) {
@@ -664,6 +1040,7 @@ public sealed class LcmsProcess
             }
 
             if (storage.Parameter.IsHeightMatrixExport) {
+                using var timing = StageTiming.Measure(null, "console qa export");
                 var qaOutputFolder = matrixFolder;
                 Directory.CreateDirectory(qaOutputFolder);
                 var qaOutputFile = Path.Combine(qaOutputFolder, alignmentFile.FileName + ".qa.tsv");
@@ -692,27 +1069,33 @@ public sealed class LcmsProcess
             var align_outputmspfile = Path.Combine(outputFolder, alignmentFile.FileName + ".mdmsp");
             using var streammsp = File.Open(align_outputmspfile, FileMode.Create, FileAccess.Write);
             IAlignmentSpectraExporter align_mspexporter = new AlignmentMspExporter(storage.DataBaseMapper, storage.Parameter);
-            align_mspexporter.BatchExport(streammsp, result.AlignmentSpotProperties, align_decResults);
+            using (StageTiming.Measure(null, "console mdmsp export")) {
+                align_mspexporter.BatchExport(streammsp, result.AlignmentSpotProperties, align_decResults);
+            }
             CollectAlignmentLightExportGarbage(isAlignmentLightMode);
 
-            var mztabm_filename = alignmentFile.FileName + ".mzTab";
-            var mztabm_outputfile = Path.Combine(outputFolder, mztabm_filename);
-            var spots = result.AlignmentSpotProperties; // TODO: cancellation
-            var msdecs = align_decResults;
-            var accessor = align_accessor;
-            var mztabM_exporter = new MztabFormatExporter(storage.DataBases, alignmentLightPeakStore) { RetentionTimeAxisNote = rtAxisNote };
+            if (storage.Parameter.IsExportedAsMzTabM) {
+                var mztabm_filename = alignmentFile.FileName + ".mzTab";
+                var mztabm_outputfile = Path.Combine(outputFolder, mztabm_filename);
+                var spots = result.AlignmentSpotProperties; // TODO: cancellation
+                var msdecs = align_decResults;
+                var accessor = align_accessor;
+                var mztabM_exporter = new MztabFormatExporter(storage.DataBases, alignmentLightPeakStore) { RetentionTimeAxisNote = rtAxisNote };
 
-            using var tabmstream = File.Open(mztabm_outputfile, FileMode.Create, FileAccess.Write, FileShare.ReadWrite);
-            mztabM_exporter.MztabFormatExporterCore(
-                tabmstream,
-                spots,
-                msdecs,
-                files,
-                accessor,
-                align_quantAccessor,
-                align_stats,
-                mztabm_filename
-            );
+                using var tabmstream = File.Open(mztabm_outputfile, FileMode.Create, FileAccess.Write, FileShare.ReadWrite);
+                using (StageTiming.Measure(null, "console mztab export")) {
+                    mztabM_exporter.MztabFormatExporterCore(
+                        tabmstream,
+                        spots,
+                        msdecs,
+                        files,
+                        accessor,
+                        align_quantAccessor,
+                        align_stats,
+                        mztabm_filename
+                    );
+                }
+            }
             CollectAlignmentLightExportGarbage(isAlignmentLightMode);
             alignmentLightMsdecResults?.Dispose();
         }
@@ -721,11 +1104,11 @@ public sealed class LcmsProcess
             Console.WriteLine("Alignment light mode: project saving (-p) is skipped because GUI-compatible alignment objects are intentionally not serialized.");
         }
         else if (isProjectSaved) {
+            using var timing = StageTiming.Measure(null, "console project save");
             storage.Parameter.ProjectParam.FinalSavedDate = DateTime.Now;
-            using var stream = File.Open(projectDataStorage.ProjectParameter.FilePath, FileMode.Create);
-            using IStreamManager streamManager = new ZipStreamManager(stream, System.IO.Compression.ZipArchiveMode.Create);
-            projectDataStorage.Save(streamManager, new MsdialIntegrateSerializer(), file => new DirectoryTreeStreamManager(file), parameter => Console.WriteLine($"Save {parameter.ProjectFileName} failed")).Wait();
-            streamManager.Complete();
+            if (!await CommonProcess.SaveProjectAsync(projectDataStorage).ConfigureAwait(false)) {
+                return -1;
+            }
         }
 
         return 0;

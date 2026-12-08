@@ -1,4 +1,5 @@
 ﻿using CompMs.App.Msdial.Model.DataObj;
+using CompMs.App.Msdial.ViewModel.Chart;
 using CompMs.Graphics.Base;
 using CompMs.Graphics.Design;
 using System;
@@ -13,15 +14,30 @@ namespace CompMs.App.Msdial.View.Chart
     /// </summary>
     public partial class SmallClassBarChart : UserControl
     {
+        private Func<SmallClassBarChartViewModel>? _source;
+        private SmallClassBarChartViewModel? _chart;
+
         public SmallClassBarChart() {
             InitializeComponent();
 
-            Unloaded += SmallClassBarChart_Unloaded;
+            Loaded += (_, _) => UpdateChart(DataContext as Func<SmallClassBarChartViewModel>);
+            Unloaded += (_, _) => UpdateChart(null);
+            DataContextChanged += (_, e) => {
+                if (IsLoaded) {
+                    UpdateChart(e.NewValue as Func<SmallClassBarChartViewModel>);
+                }
+            };
         }
 
-        private void SmallClassBarChart_Unloaded(object sender, RoutedEventArgs e) {
-            (DataContext as IDisposable)?.Dispose();
-            Unloaded -= SmallClassBarChart_Unloaded;
+        private void UpdateChart(Func<SmallClassBarChartViewModel>? source) {
+            if (ReferenceEquals(source, _source)) {
+                return;
+            }
+            var previous = _chart;
+            _chart = source?.Invoke();
+            _source = source;
+            ChartContent.DataContext = _chart;
+            previous?.Dispose();
         }
 
         public static readonly DependencyProperty ClassBrushProperty =

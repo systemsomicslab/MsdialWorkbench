@@ -31,7 +31,10 @@ namespace CompMs.App.MsdialConsole.Process;
 
 public sealed class DimsProcess {
     public int Run(string inputFolder, string outputFolder, string methodFile, bool isProjectSaved, float targetMz) {
-        var param = ConfigParser.ReadForDimsParameter(methodFile);
+        if (targetMz > 0) {
+            throw new NotSupportedException("Target mode is not implemented for DI-MS. Omit -t for full-spectrum detection.");
+        }
+        var param = ConfigParser.ReadForDimsParameter(methodFile, out var textMethodFile);
         var isCorrectlyImported = CommonProcess.SetProjectProperty(param, inputFolder, out List<AnalysisFileBean> analysisFiles, out AlignmentFileBean alignmentFile);
         if (!isCorrectlyImported) {
             return -1;
@@ -42,7 +45,6 @@ public sealed class DimsProcess {
         var container = new MsdialDimsDataStorage() {
             AnalysisFiles = analysisFiles,
             AlignmentFiles = [alignmentFile],
-            MspDB = mspDB is null ? [] : [.. mspDB.Database],
             TextDB = txtDB is null ? [] : [.. txtDB.Database],
             IsotopeTextDB = isotopeTextDB,
             IupacDatabase = iupacDB,
@@ -51,6 +53,7 @@ public sealed class DimsProcess {
 
         container.DataBaseMapper = new DataBaseMapper();
         container.DataBases = CreateDataBaseStorage(param, mspDB, lbmDB, txtDB);
+        GeneratedLipidLibrary.AddTo(container.DataBases, param, ConfigParser.ReadGeneratedLipidAnnotatorSetting(textMethodFile), container.DataBaseMapper);
         container.DataBases.SetDataBaseMapper(container.DataBaseMapper);
 
         var providerFactory = new StandardDataProviderFactory();
@@ -89,10 +92,7 @@ public sealed class DimsProcess {
         var mapper = storage.DataBaseMapper;
         var evaluator = FacadeMatchResultEvaluator.FromDataBases(storage.DataBases);
 
-        var annotationProcess = new StandardAnnotationProcess(
-            storage.CreateAnnotationQueryFactoryStorage().MoleculeQueryFactories,
-            evaluator,
-            mapper);
+        var annotationProcess = GeneratedLipidLibrary.CreateAnnotationProcess(storage.DataBases, mapper, evaluator);
         var process = new ProcessFile(providerFactory, storage, annotationProcess, evaluator);
         // Math.Max(1, ...) as the GUI does (LcmsMethodModel.cs and its four siblings all use
         // Math.Max(1, UsableNumThreads / 2)). Without it "number of threads: 1" -- a value
@@ -159,32 +159,33 @@ public sealed class DimsProcess {
             using var streammsp = File.Open(align_outputmspfile, FileMode.Create, FileAccess.Write);
             align_mspexporter.BatchExport(streammsp, result.AlignmentSpotProperties, align_decResults);
 
-            var mztabm_filename = alignmentFile.FileName + ".mzTab";
-            var mztabm_outputfile = Path.Combine(outputFolder, mztabm_filename);
-            var spots = result.AlignmentSpotProperties; // TODO: cancellation
-            var msdecs = align_decResults;
-            var accessor = align_accessor;
-            var mztabM_exporter = new MztabFormatExporter(storage.DataBases);
+            if (storage.MsdialDimsParameter.IsExportedAsMzTabM) {
+                var mztabm_filename = alignmentFile.FileName + ".mzTab";
+                var mztabm_outputfile = Path.Combine(outputFolder, mztabm_filename);
+                var spots = result.AlignmentSpotProperties; // TODO: cancellation
+                var msdecs = align_decResults;
+                var accessor = align_accessor;
+                var mztabM_exporter = new MztabFormatExporter(storage.DataBases);
 
-            using var tabmstream = File.Open(mztabm_outputfile, FileMode.Create, FileAccess.Write, FileShare.ReadWrite);
-            mztabM_exporter.MztabFormatExporterCore(
-                tabmstream,
-                spots,
-                msdecs,
-                files,
-                accessor,
-                align_quantAccessor,
-                align_stats,
-                mztabm_filename
-            );
+                using var tabmstream = File.Open(mztabm_outputfile, FileMode.Create, FileAccess.Write, FileShare.ReadWrite);
+                mztabM_exporter.MztabFormatExporterCore(
+                    tabmstream,
+                    spots,
+                    msdecs,
+                    files,
+                    accessor,
+                    align_quantAccessor,
+                    align_stats,
+                    mztabm_filename
+                );
+            }
         }
 
         if (isProjectSaved) {
             storage.MsdialDimsParameter.ProjectParam.FinalSavedDate = DateTime.Now;
-            using var stream = File.Open(projectDataStorage.ProjectParameter.FilePath, FileMode.Create);
-            using IStreamManager streamManager = new ZipStreamManager(stream, System.IO.Compression.ZipArchiveMode.Create);
-            projectDataStorage.Save(streamManager, new MsdialIntegrateSerializer(), file => new DirectoryTreeStreamManager(file), parameter => Console.WriteLine($"Save {parameter.ProjectFileName} failed")).Wait();
-            streamManager.Complete();
+            if (!await CommonProcess.SaveProjectAsync(projectDataStorage).ConfigureAwait(false)) {
+                return -1;
+            }
         }
 
         return 0;

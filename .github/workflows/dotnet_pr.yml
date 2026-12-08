@@ -11,10 +11,12 @@ on:
   pull_request:
     paths-ignore:
       - .gitignore
+      - AGENTS.md
       - CODE_OF_CONDUCT.md
       - LGPL.txt
       - README.md
       - THIRD-PARTY-LICENSE-README.md
+      - 'docs/agents/*.md'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
@@ -28,6 +30,9 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The merge commit and its first parent (the base), so the style check can list the files this pull request adds.
+          fetch-depth: 2
       - uses: actions/setup-dotnet@v6
         with:
             dotnet-version: 8.0.x
@@ -48,6 +53,13 @@ jobs:
       - name: Restore packages
         run: dotnet restore /property:Configuration="Debug vendor unsupported"
       - name: Build
+        id: build
         run: dotnet build --no-restore --configuration "Debug vendor unsupported" /property:BclBuildImported=Ignore /property:DownloadLibrary=false
       - name: Test
-        run: dotnet test --no-build --verbosity normal --configuration "Debug vendor unsupported"
+        run: dotnet test --no-build --verbosity normal --configuration "Debug vendor unsupported" --filter "TestCategory!=Integration|FullyQualifiedName!~MsdialCoreTestAppTests."
+      - name: Test LC-MS integration
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: dotnet test tests/MSDIAL5/MsdialCoreTestAppTests --no-build --verbosity normal --configuration "Debug vendor unsupported" --filter "TestCategory=Integration"
+      - name: Check new files' code style
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: ./.github/scripts/Test-NewFileStyle.ps1

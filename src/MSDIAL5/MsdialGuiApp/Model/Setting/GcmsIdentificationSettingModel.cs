@@ -59,11 +59,20 @@ namespace CompMs.App.Msdial.Model.Setting
         }
 
         public void Commit() {
-            if (!string.IsNullOrWhiteSpace(DictionaryPath)) {
-                var dictionary = RiDictionaryInfo.FromDictionaryFile(DictionaryPath);
-                _dictionaryInfo.DictionaryFilePath = dictionary.DictionaryFilePath;
-                _dictionaryInfo.RiDictionary = dictionary.RiDictionary;
+            if (string.IsNullOrWhiteSpace(DictionaryPath)) {
+                return;
             }
+            // The project carries the dictionary read when its file was set. A project opened where that file is not
+            // (moved without it, or made on another machine) keeps those contents while the path is unchanged, instead of
+            // losing them to a file that cannot be read.
+            if (DictionaryPath == _dictionaryInfo.DictionaryFilePath
+                && !System.IO.File.Exists(DictionaryPath)
+                && _dictionaryInfo.RiDictionary is { Count: > 0 }) {
+                return;
+            }
+            var dictionary = RiDictionaryInfo.FromDictionaryFile(DictionaryPath);
+            _dictionaryInfo.DictionaryFilePath = dictionary.DictionaryFilePath;
+            _dictionaryInfo.RiDictionary = dictionary.RiDictionary;
         }
 
         public class RiDictionaryError {

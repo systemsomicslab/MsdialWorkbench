@@ -1,6 +1,7 @@
 using CompMs.App.MsdialConsole.Parser;
 using CompMs.App.MsdialConsole.Process;
 using CompMs.Common.Enum;
+using CompMs.MsdialCore.Algorithm.MassCalibration;
 using CompMs.MsdialCore.Parameter;
 using CompMs.MsdialDimsCore.Parameter;
 using CompMs.MsdialGcMsApi.Parameter;
@@ -10,6 +11,7 @@ using CompMs.MsdialLcmsApi.Parameter;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using Newtonsoft.Json.Serialization;
 using System;
 using System.Collections.Generic;
 using System.CommandLine;
@@ -80,6 +82,7 @@ public sealed class MethodFileTemplateTests
         var defaults = CreateDefault(mode);
         Assert.AreEqual(ionMode, parsed.IonMode);
         defaults.IonMode = ionMode;
+        defaults.IsExportedAsMzTabM = true; // Console default, not the GUI default.
         if (mode != MethodFileMode.Gcms) {
 #pragma warning disable CS0618 // Type or member is obsolete
             // CommonProcess turns None into DDA before anything reads it; the template writes the DDA
@@ -117,6 +120,20 @@ public sealed class MethodFileTemplateTests
         var differences = Differences(Snapshot(new MsdialLcmsParameter()), Snapshot(parsed), "").ToList();
 
         Assert.IsTrue(differences.Any(d => d.Contains("MinimumAmplitude") && d.Contains("500")), string.Join(Environment.NewLine, differences));
+    }
+
+    [TestMethod]
+    public void SnapshotDetectsChangesToTheForwardedModificationLists()
+    {
+        var parameter = new MsdialLcmsParameter();
+        var expected = Snapshot(parameter);
+        parameter.VariableModifications[0].IsSelected = !parameter.VariableModifications[0].IsSelected;
+        parameter.FixedModifications[0].IsSelected = !parameter.FixedModifications[0].IsSelected;
+
+        var differences = Differences(expected, Snapshot(parameter), "").ToArray();
+
+        Assert.IsTrue(differences.Any(d => d.Contains("ProteomicsParam.VariableModifications")));
+        Assert.IsTrue(differences.Any(d => d.Contains("ProteomicsParam.FixedModifications")));
     }
 
     /// <summary>
@@ -157,6 +174,12 @@ public sealed class MethodFileTemplateTests
         Assert.AreEqual(1, ConfigParser.ReadLbmAnnotatorPriority(method));
         Assert.AreEqual(0, ConfigParser.ReadMspAnnotatorSettings(method, new MsdialLcmsParameter()).Count);
         Assert.AreEqual(0, ConfigParser.ReadTextAnnotatorSettings(method, new MsdialLcmsParameter()).Count);
+        Assert.IsFalse(ConfigParser.ReadMassRecalibration(method, out var unusableSwitch));
+        Assert.IsNull(unusableSwitch);
+        Assert.AreEqual(AnnotationCalibrantCollector.DefaultSearchPpm, ConfigParser.ReadMassRecalibrationSearchWindow(method, out var unusableWindow));
+        Assert.IsNull(unusableWindow);
+        Assert.AreEqual(MassCalibrationDecision.DefaultMinimumCorrectionPpm, ConfigParser.ReadMassRecalibrationMinimumCorrection(method, out var unusableMinimum));
+        Assert.IsNull(unusableMinimum);
     }
 
     [TestMethod]
@@ -210,6 +233,85 @@ public sealed class MethodFileTemplateTests
         Assert.ThrowsException<ArgumentOutOfRangeException>(() => MethodFileTemplate.Create(MethodFileMode.Lcms, IonMode.Both));
     }
 
+    /// <summary>
+    /// AN EAD RUN STARTED FROM THE TEMPLATE CAN HAVE THE GUI'S LBM CUT-OFFS.
+    /// </summary>
+    /// <remarks>
+    /// The template writes the CID cut-offs for the LBM library, and the Console lowers only the
+    /// cut-offs a file leaves unset. Its comment therefore tells an EAD user to blank five lines;
+    /// this holds that advice to giving the values the GUI uses.
+    /// </remarks>
+    [TestMethod]
+    [DataRow(MethodFileMode.Lcms)]
+    [DataRow(MethodFileMode.Dims)]
+    public void Template_EadWithTheLbmCutOffsBlankedHasTheGuiValues(MethodFileMode mode)
+    {
+        using var directory = new TemporaryDirectory();
+        var template = MethodFileTemplate.Create(mode);
+        StringAssert.Contains(template, "\nCollision type:\n");
+        string[] cutOffs = [
+            "Square root of weighted dot product cutoff for LBM-based annotation",
+            "Square root of simple dot product cutoff for LBM-based annotation",
+            "Square root of reverse dot product cutoff for LBM-based annotation",
+            "Matched peaks percentage cutoff for LBM-based annotation",
+            "Minimum spectrum match for LBM-based annotation",
+        ];
+        var lines = template.Split('\n').Select(line =>
+            line == "Collision type:" ? "Collision type: EAD"
+            : line.StartsWith("Target omics:", StringComparison.Ordinal) ? "Target omics: Lipidomics"
+            : cutOffs.FirstOrDefault(key => line.StartsWith(key + ":", StringComparison.Ordinal)) is { } key ? key + ":"
+            : line);
+        var method = directory.CreateFile("method.txt", string.Join("\n", lines));
+
+        var (parsed, report) = Read(mode, method);
+
+        Assert.AreEqual(CollisionType.EIEIO, parsed.CollistionType);
+        Assert.AreEqual(0.05f, parsed.LbmSearchParam.WeightedDotProductCutOff);
+        Assert.AreEqual(0.05f, parsed.LbmSearchParam.SimpleDotProductCutOff);
+        Assert.AreEqual(0.05f, parsed.LbmSearchParam.ReverseDotProductCutOff);
+        Assert.AreEqual(0f, parsed.LbmSearchParam.MatchedPeaksPercentageCutOff);
+        Assert.AreEqual(1f, parsed.LbmSearchParam.MinimumSpectrumMatch);
+        Assert.IsFalse(report.Contains("NO EFFECT"), report);
+    }
+
+    [TestMethod]
+    [DataRow(MethodFileMode.Lcms)]
+    [DataRow(MethodFileMode.Dims)]
+    public void Template_GeneratedLipidKeysReadBackAsTheGuiDefaults(MethodFileMode mode)
+    {
+        using var directory = new TemporaryDirectory();
+        var method = directory.CreateFile("method.txt", MethodFileTemplate.Create(mode));
+
+        var setting = ConfigParser.ReadGeneratedLipidAnnotatorSetting(method);
+
+        var expected = GeneratedLipidAnnotatorSetting.CreateDefaultSearchParameter();
+        Assert.IsNull(setting.Enabled);
+        Assert.IsNull(setting.Priority);
+        Assert.AreEqual(expected.Ms1Tolerance, setting.SearchParameter.Ms1Tolerance);
+        Assert.AreEqual(expected.Ms2Tolerance, setting.SearchParameter.Ms2Tolerance);
+        Assert.AreEqual(expected.WeightedDotProductCutOff, setting.SearchParameter.WeightedDotProductCutOff);
+        Assert.AreEqual(expected.SimpleDotProductCutOff, setting.SearchParameter.SimpleDotProductCutOff);
+        Assert.AreEqual(expected.ReverseDotProductCutOff, setting.SearchParameter.ReverseDotProductCutOff);
+        Assert.AreEqual(expected.MatchedPeaksPercentageCutOff, setting.SearchParameter.MatchedPeaksPercentageCutOff);
+        Assert.AreEqual(expected.MinimumSpectrumMatch, setting.SearchParameter.MinimumSpectrumMatch);
+        Assert.AreEqual(expected.TotalScoreCutoff, setting.SearchParameter.TotalScoreCutoff);
+    }
+
+    /// <summary>
+    /// Only the modes that build the generated lipid library offer its settings.
+    /// </summary>
+    [TestMethod]
+    [DataRow(MethodFileMode.Gcms)]
+    [DataRow(MethodFileMode.Imms)]
+    [DataRow(MethodFileMode.Lcimms)]
+    public void Template_OtherModesDoNotOfferTheGeneratedLipidLibrary(MethodFileMode mode)
+    {
+        var template = MethodFileTemplate.Create(mode);
+
+        Assert.IsFalse(template.Contains("Collision type"), template);
+        Assert.IsFalse(template.Contains("generated lipid", StringComparison.OrdinalIgnoreCase), template);
+    }
+
     private static ParameterBase CreateDefault(MethodFileMode mode) => mode switch {
         MethodFileMode.Gcms => new MsdialGcmsParameter(),
         MethodFileMode.Lcms => new MsdialLcmsParameter(),
@@ -242,11 +344,16 @@ public sealed class MethodFileTemplateTests
 
     private static JToken Snapshot(ParameterBase parameter)
     {
+        // The top-level accessors forward these large lists to ProteomicsParam. Verify the
+        // forwarding and compare the lists there, instead of serializing both copies.
+        Assert.AreSame(parameter.ProteomicsParam.VariableModifications, parameter.VariableModifications);
+        Assert.AreSame(parameter.ProteomicsParam.FixedModifications, parameter.FixedModifications);
         // A property the serializer cannot read would drop out of both snapshots and so never be
         // compared. It is recorded and fails the test rather than being skipped in silence.
         var errors = new List<string>();
         var json = JsonConvert.SerializeObject(parameter, new JsonSerializerSettings {
             ReferenceLoopHandling = ReferenceLoopHandling.Ignore,
+            ContractResolver = SnapshotContractResolver.Instance,
             Error = (_, args) => {
                 errors.Add($"{args.ErrorContext.Path}: {args.ErrorContext.Error.Message}");
                 args.ErrorContext.Handled = true;
@@ -259,6 +366,19 @@ public sealed class MethodFileTemplateTests
             stamp.Replace(JValue.CreateNull());
         }
         return token;
+    }
+
+    private sealed class SnapshotContractResolver : DefaultContractResolver {
+        public static readonly SnapshotContractResolver Instance = new();
+
+        protected override JsonProperty CreateProperty(System.Reflection.MemberInfo member, MemberSerialization memberSerialization) {
+            var property = base.CreateProperty(member, memberSerialization);
+            if (member.DeclaringType == typeof(ParameterBase)
+                && (member.Name == nameof(ParameterBase.VariableModifications) || member.Name == nameof(ParameterBase.FixedModifications))) {
+                property.ShouldSerialize = _ => false;
+            }
+            return property;
+        }
     }
 
     private static IEnumerable<string> Differences(JToken expected, JToken actual, string path)

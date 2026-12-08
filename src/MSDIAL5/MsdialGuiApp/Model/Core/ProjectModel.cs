@@ -113,7 +113,7 @@ namespace CompMs.App.Msdial.Model.Core
 
             try {
                 // Both routes read the datasets off the UI thread and come back to it, through these awaits, to build the models.
-                if (projectPath.EndsWith(".mddata")) {
+                if (projectPath.EndsWith(".mddata", StringComparison.OrdinalIgnoreCase)) {
                     return await LoadMddatasetAsync(projectPath, broker);
                 }
                 return await LoadMdprojectAsync(projectPath, broker);

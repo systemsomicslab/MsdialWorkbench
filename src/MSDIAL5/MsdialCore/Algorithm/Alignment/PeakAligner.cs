@@ -60,13 +60,28 @@ public class PeakAligner {
         IReadOnlyList<AnalysisFileBean> analysisFiles, AlignmentFileBean alignmentFile,
         ChromatogramSerializer<ChromatogramSpotInfo>? spotSerializer) {
 
-        var spots = Joiner.Join(analysisFiles, Param.AlignmentReferenceFileID, Accessor);
-        spots = FilterAlignments(spots, Param);
+        List<AlignmentSpotProperty> spots;
+        using (StageTiming.Measure(null, "alignment join")) {
+            spots = Joiner.Join(analysisFiles, Param.AlignmentReferenceFileID, Accessor);
+            spots = FilterAlignments(spots, Param);
+        }
 
         var chromPeakInfoSerializer = spotSerializer is null ? null : ChromatogramSerializerFactory.CreatePeakSerializer("CPSTMP");
-        var files = analysisFiles.Select(_ => Path.GetTempFileName()).ToArray();
+        // One chromatogram spill per analysis file, read back to write the EIC file. They are created beside that file
+        // (AlignmentTemporaryFile), not in %TEMP%, and inside the try so that a failure part way through creating them
+        // deletes the ones already made.
+        var files = new string[analysisFiles.Count];
         try {
+            for (var i = 0; i < files.Length; i++) {
+                files[i] = AlignmentTemporaryFile.CreateBeside(alignmentFile?.EicFilePath);
+            }
             var id2idx = CollectPeakSpots(analysisFiles, spots, chromPeakInfoSerializer, files);
+            // Gap filling can count a peak joined from its file as not detected: the GC-MS gap filler does so for a peak
+            // with no signal at the spot's quant mass. The detection filters are applied again so that no spot is kept
+            // that fails them. In the other modes gap filling never changes whether a cell is detected, and this pass
+            // removes nothing. id2idx covers every collected spot by MasterAlignmentID, so the EIC file is still read
+            // for exactly the spots that remain.
+            spots = FilterAlignments(spots, Param);
             (var refined, var ids) = Refiner.Refine(spots);
 
             var container = PackingSpots(refined);
@@ -96,7 +111,7 @@ public class PeakAligner {
         }
         finally {
             foreach (var f in files) {
-                if (File.Exists(f)) {
+                if (f is not null && File.Exists(f)) {
                     File.Delete(f);
                 }
             }
@@ -124,6 +139,7 @@ public class PeakAligner {
         ChromatogramSerializer<ChromatogramPeakInfo> chromPeakInfoSerializer,
         string[] tempFiles) {
 
+        using var timing = StageTiming.Measure(null, "alignment collect");
         // from 40 to 80
         var counter = 0;
         ReportProgress reporter = ReportProgress.FromLength(Progress, 40.0, 40.0);
@@ -154,13 +170,21 @@ public class PeakAligner {
         string tempFile,
         ChromatogramSerializer<ChromatogramPeakInfo> serializer = null) {
 
-        var provider = ProviderFactory?.Create(analysisFile);
-        IReadOnlyList<RawSpectrum> spectra = provider?.LoadMs1Spectrums();
-        if (spectra == null) {
-            using (var rawDataAccess = new RawDataAccess(analysisFile.AnalysisFilePath, 0, false, false, true, analysisFile.RetentionTimeCorrectionBean.PredictedRt)) {
-                spectra = rawDataAccess.GetMeasurement()?.SpectrumList;
+        IReadOnlyList<RawSpectrum> spectra;
+        using (StageTiming.Measure(analysisFile.AnalysisFileName, "alignment load spectra")) {
+            var provider = ProviderFactory?.Create(analysisFile);
+            spectra = provider?.LoadMs1Spectrums();
+            if (spectra == null) {
+                using (var rawDataAccess = new RawDataAccess(analysisFile.AnalysisFilePath, 0, false, false, true, analysisFile.RetentionTimeCorrectionBean.PredictedRt)) {
+                    var measured = rawDataAccess.GetMeasurement()?.SpectrumList;
+                    if (measured != null) {
+                        analysisFile.MassRecalibration?.ApplyTo(measured);
+                    }
+                    spectra = measured;
+                }
             }
         }
+        using var timing = StageTiming.Measure(analysisFile.AnalysisFileName, "alignment gap fill");
         var ms1Spectra = new Ms1Spectra(spectra, Param.IonMode, analysisFile.AcquisitionType);
         var rawSpectra = new RawSpectra(spectra, Param.IonMode, analysisFile.AcquisitionType);
         var peakInfos = peaks.ZipInternal(spots)
@@ -241,6 +265,7 @@ public class PeakAligner {
         AlignmentFileBean alignmentFile,
         ChromatogramSerializer<ChromatogramSpotInfo> spotSerializer,
         ChromatogramSerializer<ChromatogramPeakInfo> peakSerializer) {
+        using var timing = StageTiming.Measure(null, "alignment eic serialize");
         var pss = files.Select(file => peakSerializer.DeserializeEachFromFile(file, ids)).ToList();
         var qss = pss.Sequence();
 
