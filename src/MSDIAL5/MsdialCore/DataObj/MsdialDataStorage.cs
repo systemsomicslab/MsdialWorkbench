@@ -85,7 +85,7 @@ namespace CompMs.MsdialCore.DataObj
         }
 
         protected virtual void SaveMspDB(Stream stream) {
-            MoleculeMsRefMethods.SaveMspToStream(MspDB, stream);
+            LargeListMessagePack.Serialize(stream, MspDB, CompactLibraryResolver.Instance);
         }
 
         protected virtual void SaveDataBases(Stream stream) {
@@ -120,15 +120,7 @@ namespace CompMs.MsdialCore.DataObj
             storage.Parameter.IsotopeTextDBFilePath = ReplaceFolderPath(storage.Parameter.IsotopeTextDBFilePath, previousFolder, projectFolder);
 
             foreach (var info in storage.Parameter.RefSpecMatchBaseParam.FileIdRiInfoDictionary.Values) {
-                try {
-                    var newpath = ReplaceFolderPath(info.DictionaryFilePath, previousFolder, projectFolder);
-                    if (File.Exists(newpath) || !File.Exists(info.DictionaryFilePath)) {
-                        info.DictionaryFilePath = newpath;
-                    }
-                }
-                catch (ArgumentException) {
-                    // Do nothing
-                }
+                info.DictionaryFilePath = RelocateRiDictionaryPath(info.DictionaryFilePath, previousFolder, projectFolder);
             }
 
             foreach (var file in storage.AnalysisFiles) {
@@ -136,7 +128,7 @@ namespace CompMs.MsdialCore.DataObj
                 file.DeconvolutionFilePath = ReplaceFolderPath(file.DeconvolutionFilePath, previousFolder, projectFolder);
                 file.PeakAreaBeanInformationFilePath = ReplaceFolderPath(file.PeakAreaBeanInformationFilePath, previousFolder, projectFolder);
                 file.ProteinAssembledResultFilePath = ReplaceFolderPath(file.ProteinAssembledResultFilePath, previousFolder, projectFolder);
-                file.RiDictionaryFilePath = ReplaceFolderPath(file.RiDictionaryFilePath, previousFolder, projectFolder);
+                file.RiDictionaryFilePath = RelocateRiDictionaryPath(file.RiDictionaryFilePath, previousFolder, projectFolder);
                 file.DeconvolutionFilePathList = file.DeconvolutionFilePathList.Select(decfile => ReplaceFolderPath(decfile, previousFolder, projectFolder)).ToList();
                 file.RetentionTimeCorrectionBean.RetentionTimeCorrectionResultFilePath = ReplaceFolderPath(file.RetentionTimeCorrectionBean.RetentionTimeCorrectionResultFilePath, previousFolder, projectFolder);
             }
@@ -151,14 +143,69 @@ namespace CompMs.MsdialCore.DataObj
 
        
 
-        private static string ReplaceFolderPath(string path, string oldFolder, string newFolder) {
+        /// <summary>
+        /// Moves a stored path from the folder the dataset was saved in to the folder it is opened from.
+        /// A path inside the saved folder, or relative to it, moves with the project. A rooted path outside it (an RI
+        /// dictionary or a library kept elsewhere, or a path of a project saved on another machine, such as a Linux
+        /// path on Windows) is not part of the project folder: it is kept while that file exists, and otherwise becomes
+        /// the file of the same name in the new folder when one is there. A path found in neither place is kept as
+        /// stored, so that whatever reads it later names the file it looked for.
+        /// </summary>
+        internal static string ReplaceFolderPath(string path, string oldFolder, string newFolder) {
             if (string.IsNullOrEmpty(path))
                 return path;
-            if (path.StartsWith(oldFolder))
+            if (IsInFolder(path, oldFolder))
                 return Path.Combine(newFolder, path.Substring(oldFolder.Length).TrimStart('\\', '/'));
-            if (!Path.IsPathRooted(path))
+            if (!IsRootedOnAnyPlatform(path))
                 return Path.Combine(newFolder, path);
-            throw new ArgumentException("Invalid path or directory.");
+            if (File.Exists(path))
+                return path;
+            var besideProject = Path.Combine(newFolder, FileNameOnAnyPlatform(path));
+            return File.Exists(besideProject) ? besideProject : path;
+        }
+
+        /// <summary>
+        /// Moves the path of an RI dictionary as <see cref="ReplaceFolderPath"/> does, but when the folder the dataset is
+        /// opened from has no such file and the folder it was saved in still has it, the saved folder's file is kept.
+        /// The dataset itself is read from the saved folder in the same case (ProjectDataStorage.LoadDataStorage), and an
+        /// RI dictionary is only read, never written, so the original file can be used as it is. The project carries the
+        /// dictionary's contents, but they are read again from this path when the identification settings are applied.
+        /// </summary>
+        internal static string RelocateRiDictionaryPath(string path, string oldFolder, string newFolder) {
+            try {
+                var moved = ReplaceFolderPath(path, oldFolder, newFolder);
+                if (string.IsNullOrEmpty(moved) || File.Exists(moved))
+                    return moved;
+                var original = IsRootedOnAnyPlatform(path) || string.IsNullOrEmpty(oldFolder) ? path : Path.Combine(oldFolder, path);
+                return File.Exists(original) ? original : moved;
+            }
+            catch (ArgumentException) {
+                // A stored path that cannot be combined with the folders on this platform is left as it is.
+                return path;
+            }
+        }
+
+        private static bool IsInFolder(string path, string folder) {
+            if (string.IsNullOrEmpty(folder))
+                return true;
+            if (!path.StartsWith(folder, StringComparison.Ordinal))
+                return false;
+            if (path.Length == folder.Length || folder.EndsWith("\\") || folder.EndsWith("/"))
+                return true;
+            var next = path[folder.Length];
+            return next == '\\' || next == '/';
+        }
+
+        // A project saved on Windows stores drive-letter and UNC paths, one saved on Linux or macOS stores paths that
+        // start with '/'; each is rooted wherever the project is opened.
+        private static bool IsRootedOnAnyPlatform(string path) {
+            if (Path.IsPathRooted(path) || path.StartsWith("/") || path.StartsWith("\\\\"))
+                return true;
+            return path.Length >= 3 && char.IsLetter(path[0]) && path[1] == ':' && (path[2] == '\\' || path[2] == '/');
+        }
+
+        private static string FileNameOnAnyPlatform(string path) {
+            return path.Substring(path.LastIndexOfAny(new[] { '\\', '/' }) + 1);
         }
 
         protected class MsdialSerializer : IMsdialSerializer {
@@ -192,7 +239,7 @@ namespace CompMs.MsdialCore.DataObj
 
             protected static async Task<List<MoleculeMsReference>> LoadMspDBAsync(IStreamManager streamManager, string path) {
                 using (var stream = await streamManager.Get(path).ConfigureAwait(false)) {
-                    return MoleculeMsRefMethods.LoadMspFromStream(stream);
+                    return LargeListMessagePack.Deserialize<MoleculeMsReference>(stream, CompactLibraryResolver.Instance);
                 }
             }
 

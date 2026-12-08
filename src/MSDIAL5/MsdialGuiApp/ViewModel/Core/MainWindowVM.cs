@@ -25,14 +25,14 @@ namespace CompMs.App.Msdial.ViewModel.Core
 {
     internal sealed class MainWindowVM : ViewModelBase
     {
-        public MainWindowVM(IWindowService<PeakSpotTableViewModelBase> peakSpotTableService) {
+        public MainWindowVM(IWindowService<PeakSpotTableViewModelBase> peakSpotTableService, string? startupProjectPath) {
             if (peakSpotTableService is null) {
                 throw new ArgumentNullException(nameof(peakSpotTableService));
             }
 
             _broker = MessageBroker.Default;
 
-            Model = new MainWindowModel(_broker);
+            Model = new MainWindowModel(_broker, startupProjectPath);
 
             var projectViewModel = Model.ObserveProperty(m => m.CurrentProject)
                 .Select(m => m is null ? null : new ProjectViewModel(m, peakSpotTableService, _broker))

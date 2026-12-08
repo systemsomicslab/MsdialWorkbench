@@ -77,19 +77,34 @@
                 <Grid Background="White">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="48"/>
+                        <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
                     <StackPanel HorizontalAlignment="Right" VerticalAlignment="Center" Grid.Row="0">
                         <Button Content="Apply" Command="{Binding UpdateChromsCommand, Mode=OneWay}" Margin="8" Width="64"/>
                     </StackPanel>
+                    <!-- Tick or untick many samples at once by class, type or batch; the ticks stay when another spot is picked. -->
+                    <StackPanel Orientation="Horizontal" Grid.Row="1" Margin="8,0,8,4">
+                        <ComboBox ItemsSource="{Binding SampleGroups, Mode=OneTime}"
+                                  SelectedItem="{Binding SelectedSampleGroup}"
+                                  DisplayMemberPath="Label"
+                                  Width="140" Margin="0,0,4,0"
+                                  ToolTip="Samples to tick or untick at once"/>
+                        <Button Content="Include" Command="{Binding IncludeGroupCommand, Mode=OneTime}" Width="52" Margin="0,0,4,0"
+                                ToolTip="Tick these samples; the others keep their ticks"/>
+                        <Button Content="Exclude" Command="{Binding ExcludeGroupCommand, Mode=OneTime}" Width="52" Margin="0,0,4,0"
+                                ToolTip="Untick these samples; the others keep their ticks"/>
+                        <Button Content="Only" Command="{Binding OnlyGroupCommand, Mode=OneTime}" Width="52"
+                                ToolTip="Tick these samples and untick every other sample"/>
+                    </StackPanel>
                     <DataGrid ItemsSource="{Binding Path=PeakPropertyList.Value}"
                               AutoGenerateColumns="False"
-                              Grid.Row="1">
+                              Grid.Row="2">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="ID" Binding="{Binding Model.FileID}" IsReadOnly="True" Width="24"/>
                             <DataGridTextColumn Header="File" Binding="{Binding Model.FileName}" IsReadOnly="True" Width="Auto"/>
                             <DataGridTextColumn Header="Peak name" Binding="{Binding Model.Name}" IsReadOnly="True" Width="*"/>
-                            <DataGridCheckBoxColumn Header="Include" Binding="{Binding Include, Mode=TwoWay}" Width="48"/>
+                            <DataGridCheckBoxColumn Header="Include" Binding="{Binding Inclusion.Include, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="48"/>
                         </DataGrid.Columns>
                     </DataGrid>
                 </Grid>

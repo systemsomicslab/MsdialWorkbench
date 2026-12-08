@@ -3,6 +3,7 @@ using CompMs.Common.Utility;
 using CompMs.App.MsdialConsole.Process;
 using CompMs.App.MsdialConsole.Properties;
 using System.CommandLine;
+using System.CommandLine.Help;
 using System.CommandLine.Invocation;
 using System.Linq;
 using System.Threading.Tasks;
@@ -193,6 +194,9 @@ class Program {
         MainProcess.SetRtCorrectionCommand(root);
         MainProcess.SetImageGenerationCommand(root);
         MainProcess.SetTemplateCommand(root);
+        if (root.Options.OfType<HelpOption>().SingleOrDefault() is { Action: SynchronousCommandLineAction help } helpOption) {
+            helpOption.Action = new HelpWithNotesAction(help);
+        }
         var parseResult = root.Parse(args);
         return parseResult.InvokeAsync();
     }
@@ -224,6 +228,33 @@ class Program {
                 System.Console.WriteLine($"commit {MsdialBuildIdentity.FullCommitId}");
             }
             return 0;
+        }
+    }
+
+    /// <summary>
+    /// The standard help, followed by the notes a command carries (<see cref="MainProcess.HelpNotesFor"/>).
+    /// </summary>
+    /// <remarks>
+    /// A command without notes gets exactly the standard help.
+    /// </remarks>
+    internal sealed class HelpWithNotesAction : SynchronousCommandLineAction
+    {
+        private readonly SynchronousCommandLineAction _help;
+
+        public HelpWithNotesAction(SynchronousCommandLineAction help) {
+            _help = help;
+        }
+
+        // As the standard help does: "lcms --help" must not fail on the required options it leaves out.
+        public override bool ClearsParseErrors => true;
+
+        public override int Invoke(ParseResult parseResult) {
+            var exitCode = _help.Invoke(parseResult);
+            var notes = MainProcess.HelpNotesFor(parseResult.CommandResult.Command);
+            if (notes is not null) {
+                parseResult.InvocationConfiguration.Output.Write(notes);
+            }
+            return exitCode;
         }
     }
 }

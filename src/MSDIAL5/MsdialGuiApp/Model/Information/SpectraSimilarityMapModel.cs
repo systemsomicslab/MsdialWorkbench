@@ -204,7 +204,7 @@ internal sealed class SpectraSimilarityMapModel : DisposableModelBase
         var samplePeakScans = new SamplePeakScan[scans.Count];
         var disposables = new CompositeDisposable();
         for (int i = 0; i < samplePeakScans.Length; i++) {
-            samplePeakScans[i] = CreateSamplePeakScan(i, scans, spot).AddTo(Disposables);
+            samplePeakScans[i] = CreateSamplePeakScan(i, scans, spot).AddTo(disposables);
         }
         _serialDisposable.Disposable = disposables;
 

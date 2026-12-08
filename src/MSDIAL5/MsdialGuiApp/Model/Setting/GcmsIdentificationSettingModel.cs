@@ -59,11 +59,20 @@ namespace CompMs.App.Msdial.Model.Setting
         }
 
         public void Commit() {
-            if (!string.IsNullOrWhiteSpace(DictionaryPath)) {
-                var dictionary = RiDictionaryInfo.FromDictionaryFile(DictionaryPath);
-                _dictionaryInfo.DictionaryFilePath = dictionary.DictionaryFilePath;
-                _dictionaryInfo.RiDictionary = dictionary.RiDictionary;
+            if (string.IsNullOrWhiteSpace(DictionaryPath)) {
+                return;
             }
+            // The project carries the dictionary read when its file was set. A project opened where that file is not
+            // (moved without it, or made on another machine) keeps those contents while the path is unchanged, instead of
+            // losing them to a file that cannot be read.
+            if (DictionaryPath == _dictionaryInfo.DictionaryFilePath
+                && !System.IO.File.Exists(DictionaryPath)
+                && _dictionaryInfo.RiDictionary is { Count: > 0 }) {
+                return;
+            }
+            var dictionary = RiDictionaryInfo.FromDictionaryFile(DictionaryPath);
+            _dictionaryInfo.DictionaryFilePath = dictionary.DictionaryFilePath;
+            _dictionaryInfo.RiDictionary = dictionary.RiDictionary;
         }
 
         public class RiDictionaryError {
@@ -326,7 +335,7 @@ namespace CompMs.App.Msdial.Model.Setting
             _parameter.RefSpecMatchBaseParam.OnlyReportTopHitInMspSearch = OnlyReportTopHit;
 
             if (MspFilePath is { } && File.Exists(MspFilePath)) {
-                var database = new MoleculeDataBase(MspFileParser.MspFileReader(MspFilePath), "0", DataBaseSource.Msp, SourceType.MspDB, MspFilePath);
+                var database = new MoleculeDataBase(MspFileParser.MspFileReader(MspFilePath, compactSpectra: true), "0", DataBaseSource.Msp, SourceType.MspDB, MspFilePath);
                 var annotator = new MassAnnotator(database, _parameter.RefSpecMatchBaseParam.MspSearchParam, TargetOmics.Metabolomics, SourceType.MspDB, "annotator_0", 0);
                 var pair = new MetabolomicsAnnotatorParameterPair(annotator.Save(), new AnnotationQueryFactory(annotator, _parameter.PeakPickBaseParam, _parameter.RefSpecMatchBaseParam.MspSearchParam));
                 result.AddMoleculeDataBase(database, new List<IAnnotatorParameterPair<MoleculeDataBase>> { pair });

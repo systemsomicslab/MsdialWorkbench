@@ -118,6 +118,7 @@ namespace CompMs.App.Msdial.Model.Gcms
             var exportGroups = new List<IAlignmentResultExportModel> { peakGroup, spectraGroup, gnps, };
 
             AlignmentResultExportModel = new AlignmentResultExportModel(exportGroups, alignmentFilesForExport, peakSpotSupplyer, storage.Parameter.DataExportParam, broker);
+            ParameterExportModel = new ParameterExportModel(storage.DataBases, storage.Parameter, broker);
 
             AlignmentPeakSpotSupplyer peakSpotSupplyerForMsfinder = new AlignmentPeakSpotSupplyer(currentAlignmentResult, filter) {
                 UseFilter = true,
@@ -135,7 +136,7 @@ namespace CompMs.App.Msdial.Model.Gcms
                 ExportIndividually = true,
             };
 
-            var currentAlignmentFile = this.ObserveProperty(m => (IAlignmentModel)m.AlignmentModelBase).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
+            var currentAlignmentFile = this.ObserveProperty(m => m.AlignmentModelBase).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
             _msfinderSearcherFactory = new MsfinderSearcherFactory(storage.DataBases, storage.DataBaseMapper, storage.Parameter, "MS-FINDER").AddTo(Disposables);
 
             MsfinderSettingParameter = MsfinderParameterSetting.CreateSetting(storage.Parameter.ProjectParam);
@@ -181,8 +182,9 @@ namespace CompMs.App.Msdial.Model.Gcms
             var starttimestamp = DateTime.Now.ToString("yyyyMMddHHmm");
             var stopwatch = Stopwatch.StartNew();
             if (option.HasFlag(ProcessOption.Identification)) {
-                var processor = new FileProcess(_providerFactory, _storage, _calculateMatchScores.FirstOrDefault());
-                var runner = new ProcessRunner(processor, Math.Max(1, _storage.Parameter.ProcessBaseParam.UsableNumThreads / 2));
+                var numParallel = Math.Max(1, _storage.Parameter.ProcessBaseParam.UsableNumThreads / 2);
+                var processor = new FileProcess(_providerFactory, _storage, _calculateMatchScores.FirstOrDefault(), numParallel, _storage.AnalysisFiles.Count);
+                var runner = new ProcessRunner(processor, numParallel);
                 if (!RunFileProcess(runner, option)) {
                     return;
                 }
@@ -314,5 +316,7 @@ namespace CompMs.App.Msdial.Model.Gcms
         }
 
         public AlignmentResultExportModel AlignmentResultExportModel { get; }
+
+        public ParameterExportModel ParameterExportModel { get; }
     }
 }

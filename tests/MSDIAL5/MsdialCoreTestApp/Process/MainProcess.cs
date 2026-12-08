@@ -19,20 +19,82 @@ public static class MainProcess
         return 1;
     }
 
+    private static readonly Dictionary<Command, string> _helpNotes = new Dictionary<Command, string>();
+
+    /// <summary>
+    /// The text printed after a command's standard help, or null when it has none.
+    /// </summary>
+    internal static string? HelpNotesFor(Command command) {
+        return _helpNotes.TryGetValue(command, out var notes) ? notes : null;
+    }
+
+    /// <summary>
+    /// Says, under a processing command's help, which file decides the run, what is written where,
+    /// and where the full description is.
+    /// </summary>
+    /// <remarks>
+    /// WHY THIS IS HERE. The published tutorial showed one command line, and readers could not tell
+    /// from it or from this help when the mzTab-M file is written, or that the intermediates land
+    /// beside the raw data whatever -o says. Every processing command writes
+    /// AlignResult-&lt;timestamp&gt;.mzTab when alignment and its export switch are enabled;
+    /// AnalysisFilesParser and AlignmentResultParser put the .dcl, .pai(2) and
+    /// .arf(2) paths in the raw data folder.
+    ///
+    /// Not in the command's description, because the root help lists every command's description
+    /// and these notes are too long for that list.
+    /// </remarks>
+    private static void AddProcessingHelpNotes(Command command, string peakFiles) {
+        var mode = command.Name;
+        _helpNotes[command] = string.Join(Environment.NewLine, new[] {
+            "Method file:",
+            "  The method file decides what is processed and exported. Write one that holds",
+            "  the built-in defaults with",
+            $"    MSDIALCUI template {mode} --ionmode Positive -o method.txt",
+            "  A key the Console does not read is reported as having NO EFFECT, and what",
+            "  happened to every key is written beside the method file as <name>.keys.json.",
+            "",
+            "Outputs:",
+            "  In the output folder (-o):",
+            $"    for each raw data file, {peakFiles};",
+            "    when the run aligns (key 'Together with alignment', True by default),",
+            "    the alignment exports, including AlignResult-<timestamp>.mzTab (mzTab-M);",
+            "    with -p, Project-<timestamp>.mdproject, which the MS-DIAL 5 GUI opens.",
+            "  When the run aligns, 'Export as mztabM format' controls mzTab-M output.",
+            "  It defaults to True in a Console text method file; False suppresses .mzTab.",
+            "",
+            "  Beside the raw data files, whatever -o says: each file's intermediates (such as",
+            "  .dcl and .pai2) and the alignment result (AlignResult-<timestamp>.arf2 and its",
+            "  .dcl). The folder holding the raw data must be writable.",
+            "",
+            "Tutorial: https://systemsomicslab.github.io/msdial5tutorial/consoleapp.html",
+            "",
+        });
+        if (mode == "lcms" || mode == "lcimms" || mode == "imms") {
+            _helpNotes[command] += string.Join(Environment.NewLine, new[] {
+                "Target mode:",
+                "  -t / --target takes one finite positive m/z, not a list or a file.",
+                "  Peaks are detected in its EIC using Mass slice width as the +/- tolerance",
+                "  in Da. Per-target tolerances in a target-detection compound file are not used.",
+                "  This is targeted peak detection, not post-detection library annotation.",
+                "",
+            });
+        }
+    }
+
     public static void SetGcmsCommand(Command root) {
         var cmd = new Command("gcms", "Run GC-MS data processing");
         var inputOpt = new Option<FileSystemInfo>("--input", "-i") {
-            Description = "Input folder containing the files to be processed",
+            Description = "Input folder holding the raw data files, or a CSV file listing them with their metadata",
             Required = true,
         };
         var outputOpt = new Option<DirectoryInfo>("--output", "-o")
         {
-            Description = "Output folder to save results",
+            Description = "Output folder for the exported results. Intermediates are written beside the raw data files",
             Required = true,
         };
         var methodOpt = new Option<FileInfo>("--method", "-m")
         {
-            Description = "Method file holding processing properties",
+            Description = "Text method file or binary parameter file (.mdparameter) for this processing mode",
             Required = true,
         };
         var projectOpt = new Option<bool>("--project", "-p") {
@@ -74,32 +136,50 @@ public static class MainProcess
                 return 1;
             }
         });
+        AddProcessingHelpNotes(cmd, "<file>.mdscan");
         root.Add(cmd);
+    }
+
+    private static Option<float> CreateTargetOption(bool supported = true) {
+        var option = new Option<float>("--target", "-target", "-t") {
+            Description = supported
+                ? "Detect peaks at one target m/z. Mass slice width supplies the EIC tolerance in Da"
+                : "Not supported for DI-MS; supplying this option is an error",
+        };
+        option.Validators.Add(result => {
+            if (!supported) {
+                result.AddError("Target mode is not implemented for DI-MS. Omit -t for full-spectrum detection.");
+                return;
+            }
+            if (!float.TryParse(result.Tokens.FirstOrDefault()?.Value, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var mz)
+                    || float.IsNaN(mz) || float.IsInfinity(mz) || mz <= 0f) {
+                result.AddError("Target m/z must be one finite positive number.");
+            }
+        });
+        return option;
     }
 
     public static void SetLcmsCommand(Command root) {
         var cmd = new Command("lcms", "Run LC-MS data processing");
         var inputOpt = new Option<FileSystemInfo>("--input", "-i") {
-            Description = "Input folder containing the files to be processed",
+            Description = "Input folder holding the raw data files, or a CSV file listing them with their metadata",
             Required = true,
         };
         var outputOpt = new Option<DirectoryInfo>("--output", "-o")
         {
-            Description = "Output folder to save results",
+            Description = "Output folder for the exported results. Intermediates are written beside the raw data files",
             Required = true,
         };
         var methodOpt = new Option<FileInfo>("--method", "-m")
         {
-            Description = "Method file holding processing properties",
+            Description = "Text method file or binary parameter file (.mdparameter) for this processing mode",
             Required = true,
         };
         var projectOpt = new Option<bool>("--project", "-p") {
             Description = "Option to generate .mdproject file to be loaded in MSDIAL5 GUI application"
         };
-        var targetOpt = new Option<float>("--target", "-target", "-t")
-        {
-            Description = "Option to run as target mode. please set m/z",
-        };
+        var targetOpt = CreateTargetOption();
         inputOpt.Validators.Add(result => {
             var input = result.GetValueOrDefault<FileSystemInfo>();
             if (input is null || !input.Exists) {
@@ -138,6 +218,7 @@ public static class MainProcess
                 return 1;
             }
         });
+        AddProcessingHelpNotes(cmd, "<file>.mdpeak and <file>.mdmsp");
         root.Add(cmd);
     }
 
@@ -145,26 +226,23 @@ public static class MainProcess
     public static void SetLcimmsCommand(Command root) {
         var cmd = new Command("lcimms", "Run LC-IM-MS data processing");
         var inputOpt = new Option<FileSystemInfo>("--input", "-i") {
-            Description = "Input folder containing the files to be processed",
+            Description = "Input folder holding the raw data files, or a CSV file listing them with their metadata",
             Required = true,
         };
         var outputOpt = new Option<DirectoryInfo>("--output", "-o")
         {
-            Description = "Output folder to save results",
+            Description = "Output folder for the exported results. Intermediates are written beside the raw data files",
             Required = true,
         };
         var methodOpt = new Option<FileInfo>("--method", "-m")
         {
-            Description = "Method file holding processing properties",
+            Description = "Text method file or binary parameter file (.mdparameter) for this processing mode",
             Required = true,
         };
         var projectOpt = new Option<bool>("--project", "-p") {
             Description = "Option to generate .mdproject file to be loaded in MSDIAL5 GUI application"
         };
-        var targetOpt = new Option<float>("--target", "-target", "-t")
-        {
-            Description = "Option to run as target mode. please set m/z",
-        };
+        var targetOpt = CreateTargetOption();
         inputOpt.Validators.Add(result => {
             var input = result.GetValueOrDefault<FileSystemInfo>();
             if (input is null || !input.Exists) {
@@ -203,32 +281,30 @@ public static class MainProcess
                 return 1;
             }
         });
+        AddProcessingHelpNotes(cmd, "<file>.mdpeak and <file>.mdmsp");
         root.Add(cmd);
     }
 
     public static void SetDimsCommand(Command root) {
         var cmd = new Command("dims", "Run DI-MS data processing");
         var inputOpt = new Option<FileSystemInfo>("--input", "-i") {
-            Description = "Input folder containing the files to be processed",
+            Description = "Input folder holding the raw data files, or a CSV file listing them with their metadata",
             Required = true,
         };
         var outputOpt = new Option<DirectoryInfo>("--output", "-o")
         {
-            Description = "Output folder to save results",
+            Description = "Output folder for the exported results. Intermediates are written beside the raw data files",
             Required = true,
         };
         var methodOpt = new Option<FileInfo>("--method", "-m")
         {
-            Description = "Method file holding processing properties",
+            Description = "Text method file or binary parameter file (.mdparameter) for this processing mode",
             Required = true,
         };
         var projectOpt = new Option<bool>("--project", "-p") {
             Description = "Option to generate .mdproject file to be loaded in MSDIAL5 GUI application"
         };
-        var targetOpt = new Option<float>("--target", "-target", "-t")
-        {
-            Description = "Option to run as target mode. please set m/z",
-        };
+        var targetOpt = CreateTargetOption(supported: false);
         inputOpt.Validators.Add(result => {
             var input = result.GetValueOrDefault<FileSystemInfo>();
             if (input is null || !input.Exists) {
@@ -267,32 +343,30 @@ public static class MainProcess
                 return 1;
             }
         });
+        AddProcessingHelpNotes(cmd, "<file>.mdpeak and <file>.mdmsp");
         root.Add(cmd);
     }
 
     public static void SetImmsCommand(Command root) {
-        var cmd = new Command("imms", "Run IC-MS data processing");
+        var cmd = new Command("imms", "Run IM-MS (ion mobility MS) data processing");
         var inputOpt = new Option<FileSystemInfo>("--input", "-i") {
-            Description = "Input folder containing the files to be processed",
+            Description = "Input folder holding the raw data files, or a CSV file listing them with their metadata",
             Required = true,
         };
         var outputOpt = new Option<DirectoryInfo>("--output", "-o")
         {
-            Description = "Output folder to save results",
+            Description = "Output folder for the exported results. Intermediates are written beside the raw data files",
             Required = true,
         };
         var methodOpt = new Option<FileInfo>("--method", "-m")
         {
-            Description = "Method file holding processing properties",
+            Description = "Text method file or binary parameter file (.mdparameter) for this processing mode",
             Required = true,
         };
         var projectOpt = new Option<bool>("--project", "-p") {
             Description = "Option to generate .mdproject file to be loaded in MSDIAL5 GUI application"
         };
-        var targetOpt = new Option<float>("--target", "-target", "-t")
-        {
-            Description = "Option to run as target mode. please set m/z",
-        };
+        var targetOpt = CreateTargetOption();
         inputOpt.Validators.Add(result => {
             var input = result.GetValueOrDefault<FileSystemInfo>();
             if (input is null || !input.Exists) {
@@ -331,6 +405,7 @@ public static class MainProcess
                 return 1;
             }
         });
+        AddProcessingHelpNotes(cmd, "<file>.mdpeak and <file>.mdmsp");
         root.Add(cmd);
     }
 
@@ -718,7 +793,7 @@ public static class MainProcess
             return new EicProcess().RunRaw(
                 parseResult.GetRequiredValue(rawInput),
                 parseResult.GetRequiredValue(rawOutput),
-                parseResult.GetValue(targets),
+                parseResult.GetRequiredValue(targets),
                 parseResult.GetValue(acquisitionType));
         });
 
@@ -732,7 +807,7 @@ public static class MainProcess
         project.SetAction(parseResult => new EicProcess().RunProject(
             parseResult.GetRequiredValue(projectInput),
             parseResult.GetRequiredValue(projectOutput),
-            parseResult.GetValue(format)));
+            parseResult.GetRequiredValue(format)));
 
         eic.Subcommands.Add(raw);
         eic.Subcommands.Add(project);

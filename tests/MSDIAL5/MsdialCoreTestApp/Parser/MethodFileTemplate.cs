@@ -1,6 +1,7 @@
 using CompMs.Common;
 using CompMs.Common.Enum;
 using CompMs.Common.Parameter;
+using CompMs.MsdialCore.Algorithm.MassCalibration;
 using CompMs.MsdialCore.DataObj;
 using CompMs.MsdialCore.Parameter;
 using CompMs.MsdialDimsCore.Parameter;
@@ -41,7 +42,8 @@ public enum MethodFileMode
 /// the template back therefore changes nothing, and MethodFileTemplateTests hold it to that: a key
 /// written here that the reader does not claim, or claims and assigns somewhere else, fails a test.
 ///
-/// TWO VALUES ARE THE ONES A RUN USES RATHER THAN THE ONES THE OBJECT HOLDS. The ion mode is the one
+/// SOME VALUES ARE THE ONES A CONSOLE RUN USES RATHER THAN THE ONES THE GUI OBJECT HOLDS. mzTab-M
+/// export defaults to True in the Console. The ion mode is the one
 /// asked for, and the searched adducts are the proton adduct of that ion mode. The parameter starts
 /// with no adducts, and PeakCharacterEstimator falls back to [M+H]+ or [M-H]- when it finds none, so
 /// writing the fallback out states what the run would do and gives the analyst a line to extend.
@@ -72,6 +74,9 @@ public static class MethodFileTemplate
             case MethodFileMode.Lcimms: WriteLcimms(w, WithIonMode(new MsdialLcImMsParameter(), ionMode)); break;
             default: throw new ArgumentOutOfRangeException(nameof(mode), mode, null);
         }
+        w.Section("Result export");
+        w.Comment("Written only when the run aligns. False suppresses the mzTab-M file.");
+        w.Value("Export as mztabM format", "True");
         return w.ToString();
     }
 
@@ -119,7 +124,8 @@ public static class MethodFileTemplate
         w.Value("Mass range begin for MSP-based annotation", F(p.MspSearchParam.MassRangeBegin));
         w.Value("Mass range end for MSP-based annotation", F(p.MspSearchParam.MassRangeEnd));
         w.Value("MS1 tolerance for MSP-based annotation", F(p.MspSearchParam.Ms1Tolerance));
-        w.Value("Relative amplitude cutoff for MSP-based annotation", F(p.MspSearchParam.RelativeAmpCutoff));
+        w.Comment("Percent of the base peak (0.1 means 0.1%), as in the GUI.");
+        w.Value("Relative amplitude cutoff for MSP-based annotation", Percent(p.MspSearchParam.RelativeAmpCutoff));
         w.Value("Absolute amplitude cutoff for MSP-based annotation", F(p.MspSearchParam.AbsoluteAmpCutoff));
         SpectrumScores(w, p.MspSearchParam, "MSP");
         w.Value("Total score cutoff for MSP-based annotation", F(p.MspSearchParam.TotalScoreCutoff));
@@ -141,17 +147,25 @@ public static class MethodFileTemplate
         w.Value("Retention time tolerance for alignment", F(p.RetentionTimeAlignmentTolerance));
         w.Value("Retention index tolerance for alignment", F(p.RetentionIndexAlignmentTolerance));
         w.Value("Retention time factor for alignment", F(p.RetentionTimeAlignmentFactor));
-        w.Value("MS1 tolerance for alignment", F(p.Ms1AlignmentTolerance));
+        w.Comment("GC-MS alignment reads its EI similarity threshold and weight from these two keys, not from the MS1 or the");
+        w.Comment("'Spectrum similarity' alignment keys that parameter files written by MS-DIAL 5 releases carry.");
+        w.Value("EI similarity tolerance for GC-MS alignment", F(p.SpectrumSimilarityAlignmentTolerance));
+        w.Value("EI similarity factor for GC-MS alignment", F(p.SpectrumSimilarityAlignmentFactor));
         w.Value("Force insert peaks in gap filling", B(p.IsForceInsertForGapFilling));
+        RefMatchedPeaksOnly(w, p);
         w.Value("Replace quant mass by user defined value", B(p.IsReplaceQuantmassByUserDefinedValue));
         w.Value("Is quant mass based on base peak mz", B(p.IsRepresentativeQuantMassBasedOnBasePeakMz));
+        w.Comment("Joins the two spots of a compound that retention drift split: their EI spectra match, no file has a peak in both,");
+        w.Comment("and their centres are within the window, in multiples of the retention time or retention index tolerance above.");
+        w.Value("Join spots split by retention drift", B(p.JoinSpotsSplitByRetentionDrift));
+        w.Value("Split spot join window", F(p.SplitSpotJoinWindow));
         Filtering(w, p);
     }
 
     private static void WriteLcms(Writer w, MsdialLcmsParameter p) {
         w.Section("Data type");
         DataType(w, p, ms2: true);
-        TargetAndAcquisition(w, p);
+        TargetAndAcquisition(w, p, collisionType: true);
         w.Section("Data collection");
         RetentionRange(w, p);
         MassRanges(w, p);
@@ -166,9 +180,12 @@ public static class MethodFileTemplate
         // Read into the parameter but consulted by no process yet (2026-09); kept so the setting
         // has its place in the template when it is made to work.
         w.Value("Target CE", D(p.TargetCE));
-        LiquidAnnotation(w, p, retention: true, mobility: false, annotatorTables: true);
+        MsmsEntropyCleanup(w, p.ChromDecBaseParam);
+        LiquidAnnotation(w, p, retention: true, mobility: false, annotatorTables: true, generatedLipid: true);
+        MassRecalibration(w, p.MassRecalibrationParam);
         w.Section("Alignment");
         LiquidAlignment(w, p, retention: true);
+        RefMatchedPeaksOnly(w, p);
         Filtering(w, p);
         w.Section("Retention time correction");
         w.Blank("Compounds library file path for RT correction", "Reference compounds whose retention times anchor the correction.");
@@ -193,7 +210,7 @@ public static class MethodFileTemplate
     private static void WriteDims(Writer w, MsdialDimsParameter p) {
         w.Section("Data type");
         DataType(w, p, ms2: true);
-        TargetAndAcquisition(w, p);
+        TargetAndAcquisition(w, p, collisionType: true);
         w.Section("Data collection");
         MassRanges(w, p);
         Threads(w, p);
@@ -204,7 +221,7 @@ public static class MethodFileTemplate
         w.Section("Deconvolution");
         // DIMS MS2 deconvolution does not read KeepOriginalPrecursorIsotopes.
         LiquidDeconvolution(w, p, keepOriginalPrecursorIsotopes: false);
-        LiquidAnnotation(w, p, retention: false, mobility: false);
+        LiquidAnnotation(w, p, retention: false, mobility: false, generatedLipid: true);
         w.Section("Alignment");
         LiquidAlignment(w, p, retention: false);
         Filtering(w, p);
@@ -265,11 +282,19 @@ public static class MethodFileTemplate
         w.Choice("Ion mode", p.IonMode.ToString(), "Positive", "Negative");
     }
 
-    private static void TargetAndAcquisition(Writer w, ParameterBase p) {
+    private static void TargetAndAcquisition(Writer w, ParameterBase p, bool collisionType = false) {
         w.Choice("Target omics", p.TargetOmics.ToString(), "Metabolomics", "Lipidomics");
         // The parameter starts at None and CommonProcess turns None into DDA before anything reads
         // it, so DDA is the default a run actually uses, and writing it back changes nothing.
         w.Choice("Acquisition type", "DDA", "DDA", "SWATH", "AIF");
+        if (collisionType) {
+            // Only the modes that build the generated lipid library write it: elsewhere the key is
+            // read but changes nothing a run does. EAD is the reader's name for EIEIO.
+            // Left blank: a fresh parameter holds HCD for the run but CID for its lipid queries, and
+            // the key sets both, so no value written here reads back as the built-in default.
+            w.Comment("EAD, OAD and EID with Target omics: Lipidomics add the generated lipid library (see its section).");
+            w.Blank("Collision type", "CID | EAD | OAD | EID. Blank keeps the built-in default.");
+        }
     }
 
     private static void RetentionRange(Writer w, ParameterBase p) {
@@ -329,7 +354,7 @@ public static class MethodFileTemplate
         }
     }
 
-    private static void LiquidAnnotation(Writer w, ParameterBase p, bool retention, bool mobility, bool annotatorTables = false) {
+    private static void LiquidAnnotation(Writer w, ParameterBase p, bool retention, bool mobility, bool annotatorTables = false, bool generatedLipid = false) {
         w.Section("MSP-based annotation");
         w.Blank("MSP file path", "MS/MS spectral library (.msp). Leave blank to skip MSP-based annotation.");
         if (annotatorTables) {
@@ -338,7 +363,8 @@ public static class MethodFileTemplate
         SearchWindow(w, p.MspSearchParam, "MSP", retention, mobility);
         w.Value("Mass range begin for MSP-based annotation", F(p.MspSearchParam.MassRangeBegin));
         w.Value("Mass range end for MSP-based annotation", F(p.MspSearchParam.MassRangeEnd));
-        w.Value("Relative amplitude cutoff for MSP-based annotation", F(p.MspSearchParam.RelativeAmpCutoff));
+        w.Comment("Percent of the base peak (0.1 means 0.1%), as in the GUI.");
+        w.Value("Relative amplitude cutoff for MSP-based annotation", Percent(p.MspSearchParam.RelativeAmpCutoff));
         w.Value("Absolute amplitude cutoff for MSP-based annotation", F(p.MspSearchParam.AbsoluteAmpCutoff));
         SpectrumScores(w, p.MspSearchParam, "MSP");
         w.Value("Total score cutoff for MSP-based annotation", F(p.MspSearchParam.TotalScoreCutoff));
@@ -354,8 +380,16 @@ public static class MethodFileTemplate
         SearchWindow(w, p.LbmSearchParam, "LBM", retention, mobility);
         w.Value("Mass range begin for LBM-based annotation", F(p.LbmSearchParam.MassRangeBegin));
         w.Value("Mass range end for LBM-based annotation", F(p.LbmSearchParam.MassRangeEnd));
-        w.Value("Relative amplitude cutoff for LBM-based annotation", F(p.LbmSearchParam.RelativeAmpCutoff));
+        w.Comment("Percent of the base peak (0.1 means 0.1%), as in the GUI.");
+        w.Value("Relative amplitude cutoff for LBM-based annotation", Percent(p.LbmSearchParam.RelativeAmpCutoff));
         w.Value("Absolute amplitude cutoff for LBM-based annotation", F(p.LbmSearchParam.AbsoluteAmpCutoff));
+        if (generatedLipid) {
+            // ConfigParser.ApplyGeneratedLipidLbmDefaults lowers only the cut-offs a file leaves
+            // unset, and this template sets them all: without this line an EAD run started from the
+            // template keeps the CID cut-offs and passes far fewer peaks to the generated library
+            // than the GUI does.
+            w.Comment("With Collision type EAD, OAD or EID, leave the next five cut-offs blank to get the GUI's values for those modes (0.05, 0.05, 0.05, 0 and 1); the values written here are for CID.");
+        }
         w.Value("Square root of weighted dot product cutoff for LBM-based annotation", F(p.LbmSearchParam.WeightedDotProductCutOff));
         w.Value("Square root of simple dot product cutoff for LBM-based annotation", F(p.LbmSearchParam.SimpleDotProductCutOff));
         w.Value("Square root of reverse dot product cutoff for LBM-based annotation", F(p.LbmSearchParam.ReverseDotProductCutOff));
@@ -364,6 +398,10 @@ public static class MethodFileTemplate
         w.Value("Total score cutoff for LBM-based annotation", F(p.LbmSearchParam.TotalScoreCutoff));
         SearchSwitches(w, p.LbmSearchParam, "LBM", retention, mobility);
         w.Choice("Solvent type", p.LipidQueryContainer.SolventType.ToString(), "CH3COONH4", "HCOONH4", "NH4HCO3");
+
+        if (generatedLipid) {
+            GeneratedLipidAnnotation(w, retention);
+        }
 
         w.Section("Text-based annotation");
         w.Blank("Text DB file path", "Tab-separated compound list matched by m/z. Leave blank to skip Text-based annotation.");
@@ -385,6 +423,33 @@ public static class MethodFileTemplate
         if (mobility) {
             w.Value("Use CCS for Text-based annotation scoring", B(p.TextDbSearchParam.IsUseCcsForAnnotationScoring));
             w.Value("Use CCS for Text-based annotation filtering", B(p.TextDbSearchParam.IsUseCcsForAnnotationFiltering));
+        }
+    }
+
+    private static void GeneratedLipidAnnotation(Writer w, bool retention) {
+        var s = GeneratedLipidAnnotatorSetting.CreateDefaultSearchParameter();
+        w.Section("Generated lipid library (Target omics: Lipidomics, Collision type: EAD, OAD or EID)");
+        w.Comment("Spectra generated for each lipid the LBM or MSP library matches, which resolve chain, sn-position and double-bond positions.");
+        w.Blank("Use generated lipid library", "True | False. Blank follows Target omics and Collision type, as the GUI does.");
+        w.Blank("Generated lipid annotator priority", "Blank ranks it above every other annotator, as the GUI does.");
+        if (retention) {
+            w.Value("RT tolerance for generated lipid annotation", F(s.RtTolerance));
+        }
+        w.Value("MS1 tolerance for generated lipid annotation", F(s.Ms1Tolerance));
+        w.Value("MS2 tolerance for generated lipid annotation", F(s.Ms2Tolerance));
+        w.Value("Mass range begin for generated lipid annotation", F(s.MassRangeBegin));
+        w.Value("Mass range end for generated lipid annotation", F(s.MassRangeEnd));
+        w.Value("Relative amplitude cutoff for generated lipid annotation", F(s.RelativeAmpCutoff));
+        w.Value("Absolute amplitude cutoff for generated lipid annotation", F(s.AbsoluteAmpCutoff));
+        w.Value("Square root of weighted dot product cutoff for generated lipid annotation", F(s.WeightedDotProductCutOff));
+        w.Value("Square root of simple dot product cutoff for generated lipid annotation", F(s.SimpleDotProductCutOff));
+        w.Value("Square root of reverse dot product cutoff for generated lipid annotation", F(s.ReverseDotProductCutOff));
+        w.Value("Matched peaks percentage cutoff for generated lipid annotation", F(s.MatchedPeaksPercentageCutOff));
+        w.Value("Minimum spectrum match for generated lipid annotation", F(s.MinimumSpectrumMatch));
+        w.Value("Total score cutoff for generated lipid annotation", F(s.TotalScoreCutoff));
+        if (retention) {
+            w.Value("Use retention information for generated lipid annotation scoring", B(s.IsUseTimeForAnnotationScoring));
+            w.Value("Use retention information for generated lipid annotation filtering", B(s.IsUseTimeForAnnotationFiltering));
         }
     }
 
@@ -437,6 +502,47 @@ public static class MethodFileTemplate
         w.Value("Force insert peaks in gap filling", B(p.IsForceInsertForGapFilling));
     }
 
+    // Only the LC-MS and GC-MS peak joiners read it, so only their templates write it.
+    private static void RefMatchedPeaksOnly(Writer w, ParameterBase p) {
+        w.Comment("True: only peaks matched to a reference spectrum start an aligned spot. Other peaks still join those spots, and gap");
+        w.Comment("filling fills the files without one, but a feature matched in no file gets no spot. This keeps a large study small.");
+        w.Choice("Use reference matched peaks only for alignment", B(p.AlignmentBaseParam.UseRefMatchedPeaksOnly), "True", "False");
+    }
+
+    private static void MsmsEntropyCleanup(Writer w, ChromDecBaseParameter c) {
+        w.Comment("Optional MS/MS cleanup after deconvolution (DDA and DIA): drop each spectrum's weakest ions, equal intensities together,");
+        w.Comment("until its spectral entropy (natural logarithm) is at most the maximum. A spectrum that would keep fewer than 3 ions is kept");
+        w.Comment("as it is. Annotation, alignment and exports all use the cleaned spectra.");
+        w.Choice("MS/MS entropy cleanup", B(c.IsDoMsmsEntropyCleanup), "True", "False");
+        w.Comment("A finite positive number.");
+        w.Value("MS/MS maximum spectral entropy", D(c.MsmsMaxSpectralEntropy));
+        w.Comment("Ions at or above this percentage of the base peak are never dropped; 0 turns this protection off.");
+        w.Value("MS/MS entropy cleanup protected percent of base peak", D(c.MsmsEntropyCleanupProtectedPercentOfBasePeak));
+    }
+
+    private static void MassRecalibration(Writer w, MassRecalibrationParameter c) {
+        w.Section("Mass recalibration");
+        w.Comment("Recalibrates each file's MS1 and MS2 m/z before its peaks are picked for good. The features are first annotated against");
+        w.Comment("the MSP and LBM libraries above with wide m/z windows. MS1 errors are those of the matched precursors against their formula");
+        w.Comment("and adduct, or the record's own precursor m/z when it has no usable formula or adduct; MS2 errors those of their product");
+        w.Comment("ions, against the computed fragment m/z of an LBM lipid or an in silico MSP or, for an MSP of acquired spectra or the");
+        w.Comment("acquired records of an LBM, against the nearest subformula of the record's formula and singly charged adduct within 10 ppm of");
+        w.Comment("each library fragment (records or libraries whose fragment m/z disagree with their subformulas are not used). An MS1 or");
+        w.Comment("MS2 error model (offset, 1/sqrt(m/z), a curve bent at up to four m/z, retention time, isolation window) is chosen by");
+        w.Comment("cross-validation and taken out of the file's spectra when it improves the held-out points, its error reaches the minimum");
+        w.Comment($"correction and {MassCalibrationDecision.SignificanceFactor.ToString("0", CultureInfo.InvariantCulture)} standard errors, and it does not widen the scatter of the errors as read and leaves their bulk");
+        w.Comment("centred on zero and their median within its noise of zero or no farther from it than as read. A model that does not");
+        w.Comment("improve the held-out points, or is refused for what it leaves of the errors (too few points above the background, a wider");
+        w.Comment("scatter, a bulk or median off zero), gives way to the best model with fewer of its terms that passes, if any; one below");
+        w.Comment("the minimum correction or not significant is not replaced. Needs an MSP or LBM library. The models and the reasons are");
+        w.Comment("written to mass_recalibration/ in the output folder.");
+        w.Choice(MassRecalibrationParameter.IsEnabledKey, B(c.IsEnabled), "True", "False");
+        w.Comment("Half width of the first annotation's m/z windows, in ppm; it must hold the largest error expected.");
+        w.Value(MassRecalibrationParameter.SearchPpmKey, D(c.SearchPpm));
+        w.Comment("A modelled error smaller than this, in ppm, is not corrected; 0 removes this limit, and the other conditions still apply.");
+        w.Value(MassRecalibrationParameter.MinimumCorrectionPpmKey, D(c.MinimumCorrectionPpm));
+    }
+
     private static void LipidRtCheck(Writer w, LipidRtCheckParameter c) {
         w.Section("Lipid retention-time check (Target omics: Lipidomics)");
         w.Comment("Confirms a lipid annotation whose class, total carbons, double bonds and oxygens elute in reversed-phase order");
@@ -478,6 +584,9 @@ public static class MethodFileTemplate
     // "R" because .NET Framework's default float formatting keeps only 7 significant digits and
     // does not always read back as the same value.
     private static string F(float value) => value.ToString("R", CultureInfo.InvariantCulture);
+
+    // A fraction of the base peak written as the percent the method key is read in.
+    private static string Percent(float fraction) => F((float)Math.Round(fraction * 100d, 6));
     private static string D(double value) => value.ToString("R", CultureInfo.InvariantCulture);
     private static string I(int value) => value.ToString(CultureInfo.InvariantCulture);
     private static string B(bool value) => value ? "True" : "False";

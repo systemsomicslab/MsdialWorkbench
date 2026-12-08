@@ -1,9 +1,11 @@
 ﻿using CompMs.App.Msdial.Model.DataObj;
+using CompMs.App.Msdial.Model.Loader;
 using CompMs.App.Msdial.Model.Setting;
 using CompMs.CommonMVVM;
 using CompMs.Graphics.AxisManager.Generic;
 using CompMs.Graphics.Core.Base;
 using Reactive.Bindings.Extensions;
+using System;
 using System.Linq;
 using System.Reactive;
 using System.Reactive.Linq;
@@ -12,6 +14,11 @@ namespace CompMs.App.Msdial.ViewModel.Chart
 {
     internal sealed class SmallClassBarChartViewModel : ViewModelBase
     {
+        public SmallClassBarChartViewModel(AlignmentSpotPropertyModel spot, IObservable<IBarItemsLoader> loader, FileClassPropertiesModel? fileClasses)
+            : this(SpotBarItemCollection.Create(spot, loader), fileClasses) {
+            Disposables.Add(Collection);
+        }
+
         public SmallClassBarChartViewModel(SpotBarItemCollection collection, FileClassPropertiesModel? fileClasses = null) {
             Collection = collection;
             var collectionChanged = Collection

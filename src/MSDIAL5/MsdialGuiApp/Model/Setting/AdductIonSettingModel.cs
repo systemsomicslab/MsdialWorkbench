@@ -6,6 +6,7 @@ using CompMs.Common.Parser;
 using CompMs.CommonMVVM;
 using CompMs.MsdialCore.Parameter;
 using Reactive.Bindings.Notifiers;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
@@ -80,6 +81,24 @@ namespace CompMs.App.Msdial.Model.Setting
             var referenceParameter = parameter.ReferenceFileParam;
             AdductIons.Clear();
             foreach (var ion in referenceParameter.SearchedAdductIons) {
+                AdductIons.Add(ion);
+            }
+        }
+
+        internal void LoadSearchedAdducts(IReadOnlyList<AdductIon> selected, IReadOnlyCollection<string>? includedNames = null) {
+            var selectedNames = new HashSet<string>(includedNames is null
+                ? selected.Select(ion => ion.AdductIonName)
+                : includedNames);
+            var existingNames = new HashSet<string>(AdductIons.Select(ion => ion.AdductIonName));
+            var choices = AdductIons.Select(ion => AdductIon.GetAdductIon(ion.AdductIonName))
+                .Concat(selected.Where(ion => !existingNames.Contains(ion.AdductIonName))
+                    .Select(ion => AdductIon.GetAdductIon(ion.AdductIonName)))
+                .ToArray();
+            foreach (var ion in choices) {
+                ion.IsIncluded = selectedNames.Contains(ion.AdductIonName);
+            }
+            AdductIons.Clear();
+            foreach (var ion in choices) {
                 AdductIons.Add(ion);
             }
         }
