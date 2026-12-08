@@ -1,4 +1,5 @@
-﻿using CompMs.Common.Components;
+﻿using CompMs.App.Msdial.ViewModel.PeakCuration;
+using CompMs.Common.Components;
 using CompMs.Common.Enum;
 using CompMs.Common.Interfaces;
 using CompMs.Common.Utility;
@@ -7,71 +8,254 @@ using CompMs.Graphics.Chromatogram.ManualPeakModification;
 using CompMs.Graphics.Core.Base;
 using CompMs.MsdialCore.Parameter;
 using CompMs.MsdialGcMsApi.Parameter;
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace CompMs.App.Msdial.View.PeakCuration
 {
     /// <summary>
-    /// Interaction logic for ChromatogramManualPeakPickViewerLegacy.xaml
+    /// The Manual peak editor: sets the aligned peak of the samples of one alignment spot by hand, one
+    /// sample at a time, moving between them with Back / Next, the keys or the sample list.
     /// </summary>
     public partial class ChromatogramManualPeakPickViewerLegacy : Window {
-        public ChromatogramManualPeakPickViewModelLegacy? VM { get; set; }
+        private const string BaseTitle = "Chromatogram manual peak picking viewer";
+
+        // Kept for the rest of the application session only.
+        private static Size? s_lastSize;
+        private static double? s_lastSampleListHeight;
+
+        private readonly ManualPeakEditorNavigation<SampleTableRow>? _navigation;
+        private bool _syncingSelection;
 
         public ChromatogramManualPeakPickViewerLegacy() {
             InitializeComponent();
         }
 
-        public ChromatogramManualPeakPickViewerLegacy(SampleTableRow selectedData, ParameterBase param) {
-
+        /// <param name="rows">The samples of the spot, in the order the Sample chromatogram table shows them.</param>
+        /// <param name="start">The sample to show first.</param>
+        public ChromatogramManualPeakPickViewerLegacy(IReadOnlyList<SampleTableRow> rows, SampleTableRow start, ParameterBase param) {
             InitializeComponent();
 
-            this.VM = new ChromatogramManualPeakPickViewModelLegacy(selectedData, param);
-            this.DataContext = this.VM;
+            if (s_lastSize is Size size) {
+                Width = size.Width;
+                Height = size.Height;
+            }
+            if (s_lastSampleListHeight is double listHeight) {
+                SampleListRow.Height = new GridLength(listHeight);
+            }
 
-            var isRI = selectedData.AlignmentProperty.ChromXType == CompMs.Common.Components.ChromXType.RI ? true : false;
-            var isDrift = selectedData.AlignmentProperty.ChromXType == CompMs.Common.Components.ChromXType.Drift ? true : false;
+            var startIndex = Math.Max(0, IndexOf(rows, start));
+            _navigation = new ManualPeakEditorNavigation<SampleTableRow>(
+                rows,
+                startIndex,
+                row => new ChromatogramManualPeakPickViewModelLegacy(row, param),
+                () => UnsavedPeakEditDialog.Ask(this));
+            _navigation.PropertyChanged += Navigation_PropertyChanged;
+            DataContext = _navigation;
+
+            ShowCurrent();
+            // The list has no rows to select until it is laid out.
+            Loaded += (_, _) => SyncSelection();
+        }
+
+        /// <summary>True once any sample has been written.</summary>
+        public bool AnyWritten => _navigation?.AnyWritten ?? false;
+
+        /// <summary>The sample shown last, for the Sample chromatogram table to select.</summary>
+        public SampleTableRow? LastShown => _navigation?.Current.Row;
+
+        private static int IndexOf(IReadOnlyList<SampleTableRow> rows, SampleTableRow row) {
+            for (int i = 0; i < rows.Count; i++) {
+                if (ReferenceEquals(rows[i], row)) {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        private void SetAxisLabels(SampleTableRow row) {
+            var isRI = row.AlignmentProperty.ChromXType == CompMs.Common.Components.ChromXType.RI;
+            var isDrift = row.AlignmentProperty.ChromXType == CompMs.Common.Components.ChromXType.Drift;
 
             if (isRI) {
                 this.Label_RtTop.Content = "Retention index";
                 this.Label_RtLeft.Content = "RI left";
                 this.Label_RtRight.Content = "RI right";
             }
-            else if (this.VM.IsOnMeasuredAxis) {
+            else if (_navigation?.Edit is ChromatogramManualPeakPickViewModelLegacy { IsOnMeasuredAxis: true }) {
                 // The chromatogram and every value shown are on this file's measured RT; Update writes
                 // the aligned peak on the aligned (reference file) axis.
                 this.Label_RtTop.Content = "Original RT (min): ";
                 this.Label_RtLeft.Content = "Original RT left:";
                 this.Label_RtRight.Content = "Original RT right: ";
-                this.Title += " (original RT of this file)";
-                if (!string.IsNullOrEmpty(this.VM.AxisNote)) {
-                    this.Title += " - read only: " + this.VM.AxisNote;
-                }
             }
             else if (isDrift) {
                 this.Label_RtTop.Content = "Mobility";
                 this.Label_RtLeft.Content = "Mobility left";
                 this.Label_RtRight.Content = "Mobility right";
             }
+            else {
+                this.Label_RtTop.Content = "Retention time (min): ";
+                this.Label_RtLeft.Content = "RT left:";
+                this.Label_RtRight.Content = "RT right: ";
+            }
         }
 
-        private void Button_Cancel_Click(object sender, RoutedEventArgs e) {
-            this.Close();
+        private void Navigation_PropertyChanged(object? sender, PropertyChangedEventArgs e) {
+            switch (e.PropertyName) {
+                case nameof(ManualPeakEditorNavigation<SampleTableRow>.Current):
+                    TextBlock_Status.Text = string.Empty;
+                    ShowCurrent();
+                    break;
+                case nameof(ManualPeakEditorNavigation<SampleTableRow>.HasUnsavedEdit):
+                    UpdateTitle();
+                    break;
+            }
+        }
+
+        private void ShowCurrent() {
+            if (_navigation is not null) {
+                // Whether the values are on the file's measured RT can differ between files.
+                SetAxisLabels(_navigation.Current.Row);
+            }
+            UpdateTitle();
+            SyncSelection();
+        }
+
+        private void UpdateTitle() {
+            if (_navigation is null) {
+                return;
+            }
+            var title = $"{BaseTitle} - {_navigation.Current.Number} / {_navigation.Samples.Count}: {_navigation.Current.Row.AlignedPeakProperty.FileName}";
+            if (_navigation.Edit is ChromatogramManualPeakPickViewModelLegacy vm && vm.IsOnMeasuredAxis) {
+                title += " (original RT of this file)";
+                if (!vm.CanWrite && !string.IsNullOrEmpty(vm.AxisNote)) {
+                    title += " - read only: " + vm.AxisNote;
+                }
+            }
+            if (_navigation.HasUnsavedEdit) {
+                title += " *";
+            }
+            Title = title;
+        }
+
+        private void SyncSelection() {
+            if (_navigation is null) {
+                return;
+            }
+            _syncingSelection = true;
+            try {
+                DataGrid_Samples.SelectedIndex = _navigation.CurrentIndex;
+                // ↑/↓ in the list count from the current cell, not from the selection: move it along,
+                // in the same column, and the keyboard focus with it when the focus is in the list.
+                var column = DataGrid_Samples.CurrentCell.Column ?? DataGrid_Samples.Columns.FirstOrDefault();
+                if (column is not null) {
+                    DataGrid_Samples.CurrentCell = new DataGridCellInfo(_navigation.Current, column);
+                }
+                DataGrid_Samples.ScrollIntoView(_navigation.Current);
+                if (column is not null && DataGrid_Samples.IsKeyboardFocusWithin) {
+                    var index = _navigation.CurrentIndex;
+                    Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => {
+                        if (DataGrid_Samples.ItemContainerGenerator.ContainerFromIndex(index) is DataGridRow row
+                            && column.GetCellContent(row)?.Parent is DataGridCell cell) {
+                            cell.Focus();
+                        }
+                    }));
+                }
+            }
+            finally {
+                _syncingSelection = false;
+            }
+        }
+
+        private void DataGrid_Samples_SelectionChanged(object sender, SelectionChangedEventArgs e) {
+            if (_syncingSelection || _navigation is null) {
+                return;
+            }
+            var index = DataGrid_Samples.SelectedIndex;
+            if (index < 0 || index == _navigation.CurrentIndex) {
+                return;
+            }
+            // Moved after the grid has finished handling the click or key, since the move may ask
+            // about an unsaved edit in a modal dialog.
+            Dispatcher.BeginInvoke(new Action(() => {
+                if (_navigation.CurrentIndex != index && !_navigation.MoveTo(index)) {
+                    // The person chose to stay: put the selection back.
+                    SyncSelection();
+                }
+            }));
+        }
+
+        private void Window_PreviewKeyDown(object sender, KeyEventArgs e) {
+            // Taken before the focused element sees them, wherever the focus is. Keys with a modifier
+            // (Shift+arrows to select text, Ctrl+C to copy a value) are left to the focused element.
+            if (_navigation is null || Keyboard.Modifiers != ModifierKeys.None) {
+                return;
+            }
+            switch (e.Key) {
+                case Key.Left:
+                    _navigation.Back();
+                    e.Handled = true;
+                    break;
+                case Key.Right:
+                    _navigation.Next();
+                    e.Handled = true;
+                    break;
+                case Key.Enter:
+                    UpdateAndNext();
+                    e.Handled = true;
+                    break;
+                case Key.Escape:
+                    Close();
+                    e.Handled = true;
+                    break;
+            }
+        }
+
+        private void UpdateAndNext() {
+            if (_navigation is null) {
+                return;
+            }
+            if (_navigation.UpdateAndNext() == UpdateAndNextResult.StayedOnLast) {
+                TextBlock_Status.Text = "This is the last sample.";
+            }
+        }
+
+        private void Button_Back_Click(object sender, RoutedEventArgs e) {
+            _navigation?.Back();
+        }
+
+        private void Button_Next_Click(object sender, RoutedEventArgs e) {
+            _navigation?.Next();
         }
 
         private void Button_Update_Click(object sender, RoutedEventArgs e) {
-            // False when nothing was written (an unchanged peak of an alignment that corrected RTs),
-            // so that the sample table does not recompute the spot from it either.
-            var written = VM?.UpdateAlignedProp() ?? false;
-            this.DialogResult = written;
+            if (_navigation is null) {
+                return;
+            }
+            TextBlock_Status.Text = _navigation.Update() ? "Updated." : "Nothing to update.";
+        }
 
-            this.Close();
+        private void Button_Close_Click(object sender, RoutedEventArgs e) {
+            Close();
+        }
+
+        private void Window_Closing(object sender, CancelEventArgs e) {
+            if (WindowState == WindowState.Normal) {
+                s_lastSize = new Size(ActualWidth, ActualHeight);
+            }
+            s_lastSampleListHeight = SampleListRow.ActualHeight;
         }
     }
 
-    public class ChromatogramManualPeakPickViewModelLegacy : ViewModelBase {
+    public class ChromatogramManualPeakPickViewModelLegacy : ViewModelBase, IManualPeakEdit {
 
         public SampleTableRow SelectedData { get; set; }
         public PeakModUCLegacy ChromUC { get; set; }
@@ -93,8 +277,18 @@ namespace CompMs.App.Msdial.View.PeakCuration
         /// </summary>
         public bool IsOnMeasuredAxis { get; }
 
-        /// <summary>True once the person has changed the peak: picked another or moved its edges.</summary>
-        public bool IsEdited { get; private set; }
+        /// <summary>
+        /// True once the person has changed the peak (picked another or moved its edges) and the change
+        /// has not been written yet.
+        /// </summary>
+        public bool IsEdited {
+            get => _isEdited;
+            private set => SetProperty(ref _isEdited, value);
+        }
+        private bool _isEdited;
+
+        /// <summary>False when this peak can be viewed but never written; <see cref="AxisNote"/> says why.</summary>
+        public bool CanWrite => !IsOnMeasuredAxis || SelectedData.RtAxis.CanWrite;
 
         /// <summary>Why Update writes nothing for this peak, or empty when it writes.</summary>
         public string AxisNote { get; } = string.Empty;
@@ -311,16 +505,13 @@ namespace CompMs.App.Msdial.View.PeakCuration
         }
 
         /// <summary>
-        /// Writes the picked peak into the aligned peak; false when nothing is written. For an alignment
-        /// that corrected RTs, an unchanged peak, or one whose place on the measured axis is unknown,
-        /// is not written.
+        /// Writes the picked peak into the aligned peak; false when nothing is written. An unchanged
+        /// peak, or one whose place on the measured axis is unknown, is not written.
         /// </summary>
+        bool IManualPeakEdit.Write() => UpdateAlignedProp();
+
         public bool UpdateAlignedProp() {
-            if (this.ChromUC.drawing?.ChromPeakProperty is null) {
-                // The dialog has always closed as updated here; kept for alignments without the correction.
-                return !IsOnMeasuredAxis;
-            }
-            if (IsOnMeasuredAxis && (!IsEdited || !this.SelectedData.RtAxis.CanWrite)) {
+            if (!IsEdited || !CanWrite || this.ChromUC.drawing?.ChromPeakProperty is null) {
                 // Nothing was changed, so nothing is written: re-integrating the unchanged peak with this
                 // dialog's integrator would replace the alignment's values and mark them as curated.
                 // And a peak whose place on the measured axis is unknown is never written.
@@ -386,6 +577,8 @@ namespace CompMs.App.Msdial.View.PeakCuration
             var isPeakDetected = prop.RtTop > 0;
             this.SelectedData.ChromVM.setInitialValuesByChromatogramBeanCollection(this.SelectedData.ChromVM.ChromatogramBean, prop.RtTop, isPeakDetected);
             this.SelectedData.UpdateDrawing();
+            this.SelectedData.UpdateBackgroundColor();
+            IsEdited = false;
             return true;
         }
     }

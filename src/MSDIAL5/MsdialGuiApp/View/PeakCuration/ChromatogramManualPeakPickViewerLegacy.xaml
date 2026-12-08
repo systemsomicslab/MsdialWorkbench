@@ -5,15 +5,22 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:CompMs.App.Msdial.View.PeakCuration"
         mc:Ignorable="d"
-        Title="Chromatogram manual peak picking viewer" 
-        Height="680" Width="1074">
+        Title="Chromatogram manual peak picking viewer"
+        Height="800" Width="1074"
+        PreviewKeyDown="Window_PreviewKeyDown"
+        Closing="Window_Closing">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BooleanToVisibility"/>
+    </Window.Resources>
     <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="*" />
+            <RowDefinition Height="*" MinHeight="250" />
             <RowDefinition Height="60" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition x:Name="SampleListRow" Height="170" MinHeight="70" />
         </Grid.RowDefinitions>
 
-        <Grid Grid.Row="0">
+        <Grid Grid.Row="0" DataContext="{Binding Edit}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="300" />
@@ -150,20 +157,111 @@
 
         </Grid>
         <Grid Grid.Row="1">
-            <Label  xml:space="preserve" 
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Label  xml:space="preserve"
                     Content="Explanation: (1) use left click and hold to change peak edges; (2) right double click to newly generate a detected peak.&#10;
                     (3)Right click and dragging to determine the peak region; (4)CONTROL+SHIFT+Right double click to delete the peak.&#10;
-                    (5)SHIFT+Right dragging for zoom-in" />
-       
-            <Button Name="Button_Cancel" Content="Cancel" Height="30" Width="70" 
-                    HorizontalAlignment="Right" VerticalAlignment="Center" Margin="5,5,5,5"
-                    Click="Button_Cancel_Click"
-                     />
-            <Button Name="Button_Update" Content="Update"
-                    Height="30" Width="70" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="5,5,85,5"
-                    Click="Button_Update_Click"
-                    />
-        
+                    (5)SHIFT+Right dragging for zoom-in. Keys: ← back, → next, Enter update and next, Esc close." />
+
+            <StackPanel Grid.Column="1" Orientation="Vertical" VerticalAlignment="Center" Margin="5,0,5,0">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Name="Button_Back" Content="◀ Back" Height="30" Width="70" Margin="0,0,5,0"
+                            IsEnabled="{Binding CanGoBack}"
+                            ToolTip="Previous sample (←)"
+                            Click="Button_Back_Click"/>
+                    <Button Name="Button_Next" Content="Next ▶" Height="30" Width="70" Margin="0,0,15,0"
+                            IsEnabled="{Binding CanGoNext}"
+                            ToolTip="Next sample (→)"
+                            Click="Button_Next_Click"/>
+                    <Button Name="Button_Update" Content="Update" Height="30" Width="70" Margin="0,0,5,0"
+                            IsEnabled="{Binding CanUpdate}"
+                            ToolTip="Write this sample's peak and stay (Enter: write and go to the next sample)"
+                            Click="Button_Update_Click"/>
+                    <Button Name="Button_Close" Content="Close" Height="30" Width="70"
+                            ToolTip="Close; an unsaved change of this sample is discarded (Esc)"
+                            Click="Button_Close_Click"/>
+                </StackPanel>
+                <TextBlock Name="TextBlock_Status" HorizontalAlignment="Right" Margin="0,2,0,0" Foreground="DimGray"/>
+            </StackPanel>
         </Grid>
+
+        <GridSplitter Grid.Row="2" Height="5" HorizontalAlignment="Stretch" ResizeDirection="Rows"
+                      Background="LightGray" Focusable="False"/>
+
+        <DataGrid Grid.Row="3" Name="DataGrid_Samples"
+                  ItemsSource="{Binding Samples}"
+                  SelectionChanged="DataGrid_Samples_SelectionChanged"
+                  SelectionMode="Single" SelectionUnit="FullRow"
+                  CanUserAddRows="False" CanUserDeleteRows="False" CanUserReorderColumns="False"
+                  CanUserSortColumns="False" CanUserResizeRows="False"
+                  AutoGenerateColumns="False" IsReadOnly="True"
+                  HeadersVisibility="Column"
+                  RowHeight="40"
+                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+            <DataGrid.CellStyle>
+                <Style TargetType="DataGridCell">
+                    <Setter Property="VerticalContentAlignment" Value="Center"/>
+                    <Setter Property="TextBlock.TextAlignment" Value="Center"/>
+                </Style>
+            </DataGrid.CellStyle>
+            <DataGrid.Columns>
+                <DataGridTemplateColumn Header="" Width="22">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="●" Foreground="OrangeRed" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       ToolTip="Unsaved change"
+                                       Visibility="{Binding HasUnsavedEdit, Converter={StaticResource BooleanToVisibility}}"/>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="#" Width="40" Binding="{Binding Number}"/>
+                <DataGridTemplateColumn Header="Chromatogram" Width="150">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <Image>
+                                <Image.Source>
+                                    <DrawingImage Drawing="{Binding Row.Drawing}"/>
+                                </Image.Source>
+                            </Image>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="File Name" Width="2*" Binding="{Binding Row.AlignedPeakProperty.FileName}"/>
+                <DataGridTextColumn Header="Class" Width="1*" Binding="{Binding Row.AnalysisClass}"/>
+                <DataGridTextColumn Header="Peak Int." Width="1*" Binding="{Binding Row.AlignedPeakProperty.PeakHeightTop, StringFormat=0}">
+                    <DataGridTextColumn.CellStyle>
+                        <Style TargetType="DataGridCell">
+                            <Setter Property="Background" Value="{Binding Row.BackgroundColInt}"/>
+                            <Setter Property="VerticalContentAlignment" Value="Center"/>
+                            <Setter Property="TextBlock.TextAlignment" Value="Center"/>
+                            <Style.Triggers>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter Property="Background" Value="DarkBlue" />
+                                    <Setter Property="Foreground" Value="White" />
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </DataGridTextColumn.CellStyle>
+                </DataGridTextColumn>
+                <DataGridTextColumn Header="Peak Area" Width="1*" Binding="{Binding Row.AlignedPeakProperty.PeakAreaAboveZero, StringFormat=0}">
+                    <DataGridTextColumn.CellStyle>
+                        <Style TargetType="DataGridCell">
+                            <Setter Property="Background" Value="{Binding Row.BackgroundColArea}"/>
+                            <Setter Property="VerticalContentAlignment" Value="Center"/>
+                            <Setter Property="TextBlock.TextAlignment" Value="Center"/>
+                            <Style.Triggers>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter Property="Background" Value="DarkBlue" />
+                                    <Setter Property="Foreground" Value="White" />
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </DataGridTextColumn.CellStyle>
+                </DataGridTextColumn>
+            </DataGrid.Columns>
+        </DataGrid>
     </Grid>
 </Window>
