@@ -102,6 +102,11 @@ still while it runs.
 
 ## Writing tests
 
+- The tests drive the `MSDIAL.exe` they are given and never build it. After changing the app,
+  build `src/MSDIAL5/MsdialGuiApp` before running them, or they drive the previous build.
+- Take a screenshot of one window with `Capture.Element(window)`. `Capture.Screen()` takes every
+  monitor at once, which is large and hard to read.
+
 - Find controls by `AutomationId`. A control with an `x:Name` already has one; otherwise add
   `AutomationProperties.AutomationId` in the XAML, named the same way (`Button_NewProject`).
 - Type into text boxes with `Controls.Enter`, not by setting `Text`: the value reaches the view

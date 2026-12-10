@@ -27,6 +27,14 @@ The detail panel for the selected peak in an analysis file or the selected spot 
 The table listing the alignment spots of an alignment result, or the peaks of an analysis file, with their name, ontology and comment. The UI opens it from "Show ion table".
 _Avoid_: ion table (except when naming the UI command)
 
+**Sample chromatogram table**:
+The table of one alignment spot's samples: one row per sample, with its chromatogram and its aligned peak's height and area. It follows the spot selected in the Peak spot table.
+_Avoid_: sample table viewer
+
+**Manual peak editor**:
+The window where the person sets one sample's aligned peak by hand: its top and its left and right edges on that sample's chromatogram. It is opened from a row of the Sample chromatogram table.
+_Avoid_: manual peak picking viewer
+
 **Method file**:
 A plain-text `Key: value` file that declares analysis settings for a processing mode.
 _Avoid_: config file, parameter file (when referring to the text format)

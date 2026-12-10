@@ -228,15 +228,53 @@ public class AlignedPeakCurationRtAxisTests
     }
 
     [TestMethod]
-    public void ManualPeakPickWithoutTheCorrectionWritesAsBefore() {
+    public void ManualPeakPickWithoutTheCorrectionWritesNothingWithoutAnEdit() {
+        TestApplication.Ensure();
+        Application.Current.Dispatcher.Invoke(() => {
+            var (spot, peak) = Spot();
+            var before = State(spot, peak);
+            var vm = new ChromatogramManualPeakPickViewModelLegacy(Row(spot, peak, AlignedPeakRtAxisMap.NotCorrected), new MsdialLcmsParameter());
+
+            Assert.IsFalse(vm.IsOnMeasuredAxis);
+            Assert.IsTrue(vm.CanWrite);
+            Assert.IsFalse(vm.UpdateAlignedProp(), "an untouched peak is not re-integrated or marked as curated");
+            Assert.AreEqual(before, State(spot, peak));
+        });
+        TestApplication.WaitForBackgroundWork();
+    }
+
+    [TestMethod]
+    public void ManualPeakPickWithoutTheCorrectionWritesAnEditOnce() {
         TestApplication.Ensure();
         Application.Current.Dispatcher.Invoke(() => {
             var (spot, peak) = Spot();
             var vm = new ChromatogramManualPeakPickViewModelLegacy(Row(spot, peak, AlignedPeakRtAxisMap.NotCorrected), new MsdialLcmsParameter());
+            var drawing = vm.ChromUC.drawing!;
+            var series = drawing.SeriesList.Series[0];
+            series.Accessory.SetChromatogram(8.30f, 8.20f, 8.40f, 10f, 99f);
+            drawing.CalculateChromPeakProperties(series);
+            Assert.IsTrue(vm.IsEdited);
 
-            Assert.IsFalse(vm.IsOnMeasuredAxis);
-            Assert.IsTrue(vm.UpdateAlignedProp(), "an alignment without the correction re-integrates on Update, as it always did");
+            Assert.IsTrue(vm.UpdateAlignedProp());
             Assert.IsTrue(peak.IsManuallyModifiedForQuant);
+            Assert.AreEqual(8.20d, peak.ChromXsLeft.RT.Value, 0.006d);
+            Assert.IsFalse(vm.IsEdited, "the written edit is no longer unsaved; the editor stays on the sample");
+
+            var written = State(spot, peak);
+            Assert.IsFalse(vm.UpdateAlignedProp(), "a second Update has nothing new to write");
+            Assert.AreEqual(written, State(spot, peak));
+        });
+        TestApplication.WaitForBackgroundWork();
+    }
+
+    [TestMethod]
+    public void ManualPeakPickOfAPeakWithoutAKnownPlaceCannotWrite() {
+        TestApplication.Ensure();
+        Application.Current.Dispatcher.Invoke(() => {
+            var (spot, peak) = Spot();
+            var vm = new ChromatogramManualPeakPickViewModelLegacy(Row(spot, peak, AlignedPeakRtAxisMap.Unavailable("edited by hand, no map", Offset)), new MsdialLcmsParameter());
+
+            Assert.IsFalse(vm.CanWrite);
         });
         TestApplication.WaitForBackgroundWork();
     }

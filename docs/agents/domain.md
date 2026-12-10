@@ -44,6 +44,8 @@ When your output names a domain concept (in an issue title, a refactor proposal,
 
 If the concept you need isn't in the glossary yet, note it as a gap for later documentation.
 
+The glossary also names what users see (window titles, labels, menu items), but it is not a reason to change them: changing anything user-visible needs a reason of its own, and that rule wins. A user-visible string that differs from the glossary is not a defect by itself.
+
 ## Flag ADR conflicts
 
 If your output contradicts an existing ADR, surface it explicitly rather than silently overriding:
