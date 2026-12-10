@@ -42,6 +42,18 @@ data: ion mode, acquisition type, target omics, peak detection and library paths
 The template contains built-in defaults, not settings optimized for every dataset.
 Library paths can be absolute or relative to the method file's folder.
 
+Development versions can check the edited file without reading raw data or
+annotation libraries (this command is not in release 5.5.261105):
+
+```sh
+./MSDIALCUI validate lcms -m ./method.txt
+```
+
+It reads the file with the reader the `lcms` command uses, writes the same
+`<method-name>.keys.json`, and applies the start-up checks that depend only on the
+method file. Exit code 0: the run would start. 1: it would start, but a key has no
+effect or a file the method names is missing. 2: the run would be refused.
+
 ```sh
 ./MSDIALCUI lcms -i ./raw -o ./output -m ./method.txt -p
 ```

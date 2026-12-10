@@ -7,8 +7,10 @@ using System;
 using System.Collections.Generic;
 using System.CommandLine;
 using System.CommandLine.Help;
+using System.CommandLine.Invocation;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace CompMs.App.MsdialConsole.Process;
 
@@ -52,6 +54,8 @@ public static class MainProcess
             $"    MSDIALCUI template {mode} --ionmode Positive -o method.txt",
             "  A key the Console does not read is reported as having NO EFFECT, and what",
             "  happened to every key is written beside the method file as <name>.keys.json.",
+            "  Check a method file without processing anything with",
+            $"    MSDIALCUI validate {mode} -m method.txt",
             "",
             "Outputs:",
             "  In the output folder (-o):",
@@ -660,6 +664,61 @@ public static class MainProcess
             }
         }
         return new MsnV2Options { AllPairs = allPairs, Kernels = calcs, Redaction = redaction, Threads = threads, };
+    }
+
+    private const string ValidateCommandName = "validate";
+
+    /// <summary>
+    /// Check a method file without processing anything (<see cref="MethodFileValidation"/>).
+    /// </summary>
+    /// <remarks>
+    /// The mode is checked in the action rather than by a validator, and the method file's
+    /// existence too, so that both end with exit code 2: a parse error ends with 1, which for this
+    /// command means "would start, with warnings". The parse errors left -- a missing --method, an
+    /// unknown option -- are given 2 by <see cref="InvokeAsync"/>.
+    /// </remarks>
+    public static void SetValidateCommand(Command root) {
+        var cmd = new Command(ValidateCommandName, "Check a method file as the processing command reads it, without processing anything");
+        var mode = new Argument<string>("mode") {
+            Description = "The command the method file is for: " + string.Join(", ", MethodFileValidation.Modes),
+        };
+        var methodOpt = new Option<FileInfo>("--method", "-m") {
+            Description = "Text method file or binary parameter file (.mdparameter)",
+            Required = true,
+        };
+        var output = new Option<FileInfo>("--output", "-o") {
+            Description = "File to write the key record (msdial-method-file-keys.v1) to. Beside the method file as <name>.keys.json when omitted, as a run writes it",
+        };
+        cmd.Arguments.Add(mode);
+        cmd.Options.Add(methodOpt);
+        cmd.Options.Add(output);
+        cmd.SetAction(parseResult => {
+            try {
+                return MethodFileValidation.Validate(
+                    parseResult.GetRequiredValue(mode),
+                    parseResult.GetRequiredValue(methodOpt).FullName,
+                    parseResult.GetValue(output)?.FullName);
+            }
+            catch (Exception ex) {
+                // The parser's own handler would end with 1, which here means "would start".
+                Console.Error.WriteLine($"The method file could not be checked: {ex.Message}");
+                return MethodFileValidation.WouldBeRefused;
+            }
+        });
+        _helpNotes[cmd] = MethodFileValidation.HelpNotes;
+        root.Subcommands.Add(cmd);
+    }
+
+    /// <summary>
+    /// Run the command line, as <see cref="ParseResult.InvokeAsync"/> does, except that a validate
+    /// command line that cannot be parsed ends with exit code 2, not the parser's 1.
+    /// </summary>
+    internal static Task<int> InvokeAsync(ParseResult parseResult) {
+        if (parseResult.Action is ParseErrorAction && parseResult.CommandResult.Command.Name == ValidateCommandName) {
+            parseResult.Invoke();
+            return Task.FromResult(MethodFileValidation.WouldBeRefused);
+        }
+        return parseResult.InvokeAsync();
     }
 
     /// <summary>
