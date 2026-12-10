@@ -299,8 +299,9 @@ namespace CompMs.App.MsdialConsole.Parser
             /// A failure to write it is reported and never stops the run: this describes the run,
             /// it does not perform it.
             ///
-            /// <paramref name="targetPath"/>, when given, replaces the file beside the method file;
-            /// only the validate command gives one. Returns the file written, or null.
+            /// <paramref name="targetPath"/>, when given, replaces the file beside the method file,
+            /// and its folder is created; only the validate command gives one. Returns the file
+            /// written, or null.
             /// </remarks>
             private string? WriteRecord(string filepath, string? targetPath) {
                 try {
@@ -325,6 +326,9 @@ namespace CompMs.App.MsdialConsole.Parser
                             return null;
                         }
                         target = Path.Combine(directory, Path.GetFileNameWithoutExtension(filepath) + ".keys.json");
+                    }
+                    else if (Path.GetDirectoryName(Path.GetFullPath(target)) is { Length: > 0 } targetDirectory) {
+                        Directory.CreateDirectory(targetDirectory);
                     }
                     File.WriteAllText(target, JsonConvert.SerializeObject(record, Formatting.Indented), new UTF8Encoding(false));
                     return target;
@@ -357,12 +361,15 @@ namespace CompMs.App.MsdialConsole.Parser
             /// file's lines contradict each other.
             /// </summary>
             /// <remarks>
-            /// <paramref name="record"/> is null for a processing command. The validate command
-            /// passes one: the record is written where it says and its lists are copied into it
-            /// before anything is refused, so validate can summarise a file the run would refuse.
+            /// <paramref name="record"/> is null for a processing command, whose record goes beside
+            /// the method file. The validate command passes one: the record is written only to the
+            /// file it names, if any, and its lists are copied into it before anything is refused,
+            /// so validate can summarise a file the run would refuse.
             /// </remarks>
             public void Report(string filepath, MethodFileKeyRecord? record = null) {
-                var written = WriteRecord(filepath, record?.Path);
+                var written = record is null ? WriteRecord(filepath, null)
+                    : record.Path is { } requested ? WriteRecord(filepath, requested)
+                    : null;
                 record?.Fill(
                     written,
                     _applied.ToList(),
@@ -373,9 +380,12 @@ namespace CompMs.App.MsdialConsole.Parser
                     _occurrenceOrder.Where(occurrences => occurrences.Count > 1).Select(occurrences => occurrences.Key).ToList(),
                     _overridden.Select(overridden => $"{overridden["key"]}: {overridden["reason"]}").ToList());
                 var name = Path.GetFileName(filepath);
-                var recordName = record?.Path is { } recordPath ? Path.GetFileName(recordPath) : $"{Path.GetFileNameWithoutExtension(filepath)}.keys.json";
+                // Where the names are listed: the record, or, when validate wrote none, its summary.
+                var recordName = record is null ? $"'{Path.GetFileNameWithoutExtension(filepath)}.keys.json'"
+                    : written is not null ? $"'{Path.GetFileName(written)}'"
+                    : "the summary below";
                 if (_unrecognised.Count > 5) {
-                    Console.WriteLine($"Method file '{name}': {_unrecognised.Count} parameter(s) had NO EFFECT in this mode. See '{recordName}' for every key and check whether the Console controls that setting elsewhere.");
+                    Console.WriteLine($"Method file '{name}': {_unrecognised.Count} parameter(s) had NO EFFECT in this mode. See {recordName} for every key and check whether the Console controls that setting elsewhere.");
                 }
                 else if (_unrecognised.Count > 0) {
                     foreach (var key in _unrecognised) {
@@ -390,7 +400,7 @@ namespace CompMs.App.MsdialConsole.Parser
                     Console.WriteLine($"Method file '{name}': {_unusable.Count} parameter(s) named a value this reader cannot parse. The run did NOT use them.");
                 }
                 if (_blank.Count > 5) {
-                    Console.WriteLine($"Method file '{name}': {_blank.Count} parameter(s) were left blank; their defaults apply. See '{recordName}' for the names.");
+                    Console.WriteLine($"Method file '{name}': {_blank.Count} parameter(s) were left blank; their defaults apply. See {recordName} for the names.");
                 }
                 else if (_blank.Count > 0) {
                     Console.WriteLine($"Method file '{name}': left blank, so the default applies: {string.Join(", ", _blank)}");

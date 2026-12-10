@@ -184,12 +184,36 @@ internal static class RetentionTimeCorrectionProcess {
         return standards;
     }
 
+    /// <summary>Why <see cref="Prepare"/> stops when the peak selection file it is given does not exist.</summary>
+    internal const string PeakSelectionFileNotFound = "RT correction peak selection file was not found.";
+
+    /// <summary>
+    /// Why <see cref="Prepare"/> will stop on the peak selection file the parameters name, as far as
+    /// the file's existence decides it; null when it will not.
+    /// </summary>
+    /// <remarks>
+    /// Prepare reads the file only with Execute RT correction True, and only after it has detected
+    /// the anchors in every analysis file, so a run that names a missing file reads all its raw data
+    /// before it stops. The validate command asks this instead. What the file holds is checked by
+    /// Prepare alone, against the analysis files.
+    /// </remarks>
+    internal static string? MissingPeakSelectionFile(ParameterBase parameter) {
+        if (!parameter.RetentionTimeCorrectionCommon.RetentionTimeCorrectionParam.ExcuteRtCorrection) {
+            return null;
+        }
+        var selectionPath = parameter.ReferenceFileParam.RtCorrectionPeakSelectionFilePath;
+        if (string.IsNullOrEmpty(selectionPath) || File.Exists(selectionPath)) {
+            return null;
+        }
+        return $"{PeakSelectionFileNotFound} With Execute RT correction True the run stops on it once it has detected the anchors in every file: {selectionPath}";
+    }
+
     private static void ApplySelectionFile(
         string selectionPath,
         IReadOnlyList<AnalysisFileBean> analysisFiles,
         RetentionTimeCorrectionCommon rtCorrectionCommon) {
         if (!File.Exists(selectionPath)) {
-            throw new FileNotFoundException("RT correction peak selection file was not found.", selectionPath);
+            throw new FileNotFoundException(PeakSelectionFileNotFound, selectionPath);
         }
 
         var filesByPath = analysisFiles.ToDictionary(

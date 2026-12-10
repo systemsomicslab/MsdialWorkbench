@@ -8,9 +8,11 @@ namespace CompMs.App.MsdialConsole.Parser;
 /// </summary>
 /// <remarks>
 /// A processing command passes none: the record goes beside the method file, as it always has.
-/// The validate command passes one, to put the record where it was asked to and to summarise it.
-/// The lists are filled from the same reading that wrote the record, before any refusal the
-/// reader raises, so they are complete even when the run would be refused.
+/// The validate command passes one, to summarise the record and to write it only where it was
+/// asked to: never beside the method file, where it would replace the record of the run that
+/// last read that file, which is kept as that run's provenance. The lists are filled from the
+/// same reading, before any refusal the reader raises, so they are complete even when the run
+/// would be refused.
 /// </remarks>
 internal sealed class MethodFileKeyRecord
 {
@@ -18,13 +20,13 @@ internal sealed class MethodFileKeyRecord
         Path = path;
     }
 
-    /// <summary>The file to write the record to, or null for &lt;stem&gt;.keys.json beside the method file.</summary>
+    /// <summary>The file to write the record to, or null to write none.</summary>
     public string? Path { get; }
 
     /// <summary>True once a text method file was read; false for a binary parameter file, which has no keys.</summary>
     public bool IsRead { get; private set; }
 
-    /// <summary>The file the record was written to, or null when it could not be written.</summary>
+    /// <summary>The file the record was written to; null when none was asked for, or when it could not be written.</summary>
     public string? WrittenTo { get; private set; }
 
     public IReadOnlyList<string> Applied { get; private set; } = Array.Empty<string>();

@@ -687,7 +687,7 @@ public static class MainProcess
             Required = true,
         };
         var output = new Option<FileInfo>("--output", "-o") {
-            Description = "File to write the key record (msdial-method-file-keys.v1) to. Beside the method file as <name>.keys.json when omitted, as a run writes it",
+            Description = "File to write the key record (msdial-method-file-keys.v1) to; an existing file is replaced. Without it no record is written, and the <name>.keys.json a run left beside the method file is kept",
         };
         cmd.Arguments.Add(mode);
         cmd.Options.Add(methodOpt);

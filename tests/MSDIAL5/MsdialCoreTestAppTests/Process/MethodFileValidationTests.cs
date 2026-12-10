@@ -2,6 +2,7 @@ using CompMs.App.MsdialConsole;
 using CompMs.App.MsdialConsole.Parser;
 using CompMs.App.MsdialConsole.Process;
 using CompMs.Common.Enum;
+using CompMs.MsdialCore.Algorithm.MassCalibration;
 using CompMs.MsdialLcmsApi.Parameter;
 using CompMs.MsdialLcMsApi.DataObj;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -17,8 +18,9 @@ namespace MsdialCoreTestAppTests.Process;
 
 /// <summary>
 /// The validate command reads a method file with the processing command's own reader, applies the
-/// processing command's own start-up refusals, and ends with 0 (would start), 1 (would start, with
-/// keys that had no effect or missing files) or 2 (would be refused).
+/// processing command's own refusals as far as the method file and the existence of the files it
+/// names decide them, and ends with 0 (would start), 1 (would start, with keys that had no effect or
+/// missing files) or 2 (would be refused). It writes nothing beside the method file.
 /// </summary>
 [TestClass]
 public sealed class MethodFileValidationTests
@@ -44,29 +46,45 @@ public sealed class MethodFileValidationTests
     [DataRow(MethodFileMode.Dims)]
     [DataRow(MethodFileMode.Imms)]
     [DataRow(MethodFileMode.Lcimms)]
-    public void TheTemplateOfEachModeWouldStartAndItsKeyRecordGoesWhereARunPutsIt(MethodFileMode mode) {
+    public void TheTemplateOfEachModeWouldStartAndNothingIsWrittenBesideIt(MethodFileMode mode) {
         var method = Write("method.txt", MethodFileTemplate.Create(mode));
 
         var (exitCode, output) = Validate(MethodFileTemplate.CommandName(mode), method);
 
         Assert.AreEqual(MethodFileValidation.WouldStart, exitCode, output);
-        var record = JObject.Parse(File.ReadAllText(Path.Combine(_scratch, "method.keys.json")));
-        Assert.AreEqual("msdial-method-file-keys.v1", (string?)record["schema"]);
-        Assert.AreEqual(0, ((JArray)record["unrecognised"]!).Count);
-        Assert.AreEqual(0, ((JArray)record["unusable"]!).Count);
         StringAssert.Contains(output, "would start");
+        CollectionAssert.AreEqual(new[] { "method.txt" }, Directory.GetFileSystemEntries(_scratch).Select(Path.GetFileName).ToArray());
+    }
+
+    /// <summary>
+    /// A run leaves its key record beside the method file, and in a reanalysis that record is kept
+    /// as the run's provenance; validating the file afterwards leaves it as it was.
+    /// </summary>
+    [TestMethod]
+    public void ARunsKeyRecordBesideTheMethodFileIsLeftAsItWas() {
+        var method = Write("method.txt", "Ion mode: Negative\nSmoothing level: abc\n");
+        var runRecord = Write("method.keys.json", "{\"schema\": \"msdial-method-file-keys.v1\", \"read_at\": \"the run's\"}");
+        var before = File.ReadAllBytes(runRecord);
+
+        var (exitCode, output) = Validate("lcms", method);
+
+        Assert.AreEqual(MethodFileValidation.WouldStartWithWarnings, exitCode, output);
+        CollectionAssert.AreEqual(before, File.ReadAllBytes(runRecord), "the run's record is not replaced");
+        StringAssert.Contains(output, "Key record: not written");
+        Assert.IsFalse(output.Contains("NOT written"), "not writing a record nobody asked for is no warning: " + output);
     }
 
     [TestMethod]
     public void AnUnrecognisedKeyOrAnUnusableValueGivesOne() {
         var method = Write("method.txt", "Adduct list: [M+H]+\nSmoothing level: abc\nIon mode: Negative\n");
+        var target = Path.Combine(_scratch, "method.validate.keys.json");
 
-        var (exitCode, output) = Validate("lcms", method);
+        var (exitCode, output) = Validate("lcms", method, target);
 
         Assert.AreEqual(MethodFileValidation.WouldStartWithWarnings, exitCode, output);
         StringAssert.Contains(output, "Adduct list");
         StringAssert.Contains(output, "Smoothing level: abc");
-        var record = JObject.Parse(File.ReadAllText(Path.Combine(_scratch, "method.keys.json")));
+        var record = JObject.Parse(File.ReadAllText(target));
         CollectionAssert.AreEqual(new[] { "Adduct list" }, record["unrecognised"]!.Select(key => (string)key!).ToArray());
         CollectionAssert.AreEqual(new[] { "Smoothing level: abc" }, record["unusable"]!.Select(key => (string)key!).ToArray());
     }
@@ -102,9 +120,25 @@ public sealed class MethodFileValidationTests
         var (exitCode, output) = Validate("lcms", method, target);
 
         Assert.AreEqual(MethodFileValidation.WouldStart, exitCode, output);
-        Assert.IsTrue(File.Exists(target));
+        Assert.IsTrue(File.Exists(target), "the folder is created for the record");
         Assert.IsFalse(File.Exists(Path.Combine(_scratch, "method.keys.json")));
-        Assert.AreEqual("method.txt", (string?)JObject.Parse(File.ReadAllText(target))["method_file"]);
+        var record = JObject.Parse(File.ReadAllText(target));
+        Assert.AreEqual("msdial-method-file-keys.v1", (string?)record["schema"]);
+        Assert.AreEqual("method.txt", (string?)record["method_file"]);
+        Assert.AreEqual(0, ((JArray)record["unrecognised"]!).Count);
+        Assert.AreEqual(0, ((JArray)record["unusable"]!).Count);
+        StringAssert.Contains(output, "Key record: " + target);
+    }
+
+    [TestMethod]
+    public void AKeyRecordThatCannotBeWrittenToOutputGivesOne() {
+        var method = Write("method.txt", MethodFileTemplate.Create(MethodFileMode.Lcms));
+        var folder = Directory.CreateDirectory(Path.Combine(_scratch, "a folder")).FullName;
+
+        var (exitCode, output) = Validate("lcms", method, folder);
+
+        Assert.AreEqual(MethodFileValidation.WouldStartWithWarnings, exitCode, output);
+        StringAssert.Contains(output, "NOT written to --output");
     }
 
     /// <summary>
@@ -152,13 +186,14 @@ public sealed class MethodFileValidationTests
     [DataRow("dims")]
     public void ContradictingBlankFilteringLinesAreRefusedAndTheRecordIsStillWritten(string mode) {
         var method = Write("method.txt", "Sample max / blank average: 5\nSample average / blank average: 5\n");
+        var target = Path.Combine(_scratch, "method.validate.keys.json");
 
-        var (exitCode, output) = Validate(mode, method);
+        var (exitCode, output) = Validate(mode, method, target);
 
         Assert.AreEqual(MethodFileValidation.WouldBeRefused, exitCode, output);
         StringAssert.Contains(output, "choose different blank filtering comparisons");
         StringAssert.Contains(output, "Keys: 2 applied");
-        Assert.IsTrue(File.Exists(Path.Combine(_scratch, "method.keys.json")));
+        Assert.IsTrue(File.Exists(target));
     }
 
     [TestMethod]
@@ -190,6 +225,90 @@ public sealed class MethodFileValidationTests
 
         Assert.AreEqual(MethodFileValidation.WouldBeRefused, exitCode, output);
         StringAssert.Contains(output, "The GC-MS MSP reference library was not found");
+    }
+
+    /// <summary>
+    /// The LC-MS run makes these checks only after it has listed the analysis files (the last one
+    /// after it has read every raw file for the RT correction anchors), so they need a raw file to
+    /// reach them. Validate refuses the same files, with the reason the run gives.
+    /// </summary>
+    [TestMethod]
+    [TestCategory("Integration")]
+    [DataRow("Mass recalibration: True\n", MassRecalibrationProcess.NoLibraryRefusal, DisplayName = "recalibration, no library named")]
+    [DataRow("Mass recalibration: True\nMSP file path: absent.msp\nLBM file path: absent.lbm2\n", MassRecalibrationProcess.NoLibraryRefusal, DisplayName = "recalibration, named libraries missing")]
+    [DataRow("Mass recalibration: True\nMSP file path: present.msp\nMSP annotator settings file path: annotators.tsv\n", MassRecalibrationProcess.NoLibraryRefusal, DisplayName = "recalibration, the table's library missing and MSP file path replaced")]
+    [DataRow("Annotation mass accuracy preview only: True\n", LcmsProcess.AnnotationPreviewNeedsALibrary, DisplayName = "annotation preview, no library named")]
+    [DataRow("Execute RT correction: True\nCompounds library file path for RT correction: anchors.txt\nRT correction peak selection file path: selections.tsv\n", RetentionTimeCorrectionProcess.PeakSelectionFileNotFound, DisplayName = "RT correction peak selection file missing")]
+    public void AnLcmsRefusalAfterTheAnalysisFilesIsTheRunsOwn(string lines, string reason) {
+        var raw = Directory.CreateDirectory(Path.Combine(_scratch, "raw")).FullName;
+        SyntheticLcmsMzml.Write(Path.Combine(raw, "s1.mzML"), new[] { (300.1d, 3d, 100000d), (400.2d, 4d, 100000d) }, end: 6);
+        Write("present.msp", string.Empty);
+        Write("annotators.tsv", "annotator_id\tmsp_file_path\nlibrary\tabsent.msp\n");
+        Write("anchors.txt", TwoAnchors);
+        var method = Write("method.txt", lines);
+
+        var (exitCode, output) = Validate("lcms", method);
+        var (runResult, runError) = RunLcms(method);
+
+        Assert.AreEqual(MethodFileValidation.WouldBeRefused, exitCode, output);
+        StringAssert.Contains(output.Split('\n').Single(line => line.StartsWith("Result:", StringComparison.Ordinal)), reason);
+        Assert.AreEqual(-1, runResult, runError);
+        StringAssert.Contains(runError, reason);
+    }
+
+    [TestMethod]
+    public void OnlyTheExistenceOfTheLibrariesIsChecked() {
+        // The run refuses an LBM without MS/MS spectra as well; that is in its content, which validate does not read.
+        Write("library.lbm2", string.Empty);
+        var method = Write("method.txt", "Mass recalibration: True\nLBM file path: library.lbm2\n");
+
+        var (exitCode, output) = Validate("lcms", method);
+
+        Assert.AreEqual(MethodFileValidation.WouldStart, exitCode, output);
+    }
+
+    [TestMethod]
+    public void APreviewThatReadsNoLibraryNeedsNone() {
+        // The MS2 mass accuracy preview stops before the libraries are read and the recalibration is set up.
+        var method = Write("method.txt", "MS2 mass accuracy preview only: True\nMass recalibration: True\nMSP file path: absent.msp\n");
+
+        var (exitCode, output) = Validate("lcms", method);
+
+        Assert.AreEqual(MethodFileValidation.WouldStart, exitCode, output);
+        Assert.IsFalse(output.Contains("absent.msp"), "a library the preview does not read is not reported missing: " + output);
+    }
+
+    [TestMethod]
+    public void AnMspFilePathTheSettingsTableReplacesIsNotReportedMissing() {
+        Write("present.msp", string.Empty);
+        Write("annotators.tsv", "annotator_id\tmsp_file_path\nlibrary\tpresent.msp\n");
+        var method = Write("method.txt", "MSP file path: absent.msp\nMSP annotator settings file path: annotators.tsv\n");
+
+        var (exitCode, output) = Validate("lcms", method);
+
+        Assert.AreEqual(MethodFileValidation.WouldStart, exitCode, output);
+    }
+
+    [TestMethod]
+    public void AMissingRtCorrectionPeakSelectionFileIsARefusalOnlyWhenTheRunReadsIt() {
+        Write("anchors.txt", TwoAnchors);
+        var used = Write("used.txt", "Execute RT correction: True\nCompounds library file path for RT correction: anchors.txt\nRT correction peak selection file path: selections.tsv\n");
+        var unused = Write("unused.txt", "Execute RT correction: False\nRT correction peak selection file path: selections.tsv\n");
+
+        var (usedExitCode, usedOutput) = Validate("lcms", used);
+        var (unusedExitCode, unusedOutput) = Validate("lcms", unused);
+
+        Assert.AreEqual(MethodFileValidation.WouldBeRefused, usedExitCode, usedOutput);
+        StringAssert.Contains(usedOutput, Path.Combine(_scratch, "selections.tsv"));
+        Assert.AreEqual(MethodFileValidation.WouldStart, unusedExitCode, unusedOutput);
+    }
+
+    [TestMethod]
+    public void TheModeIsSpelledAsTheProcessingCommandIs() {
+        var method = Write("method.txt", "Ion mode: Positive\n");
+
+        Assert.AreEqual(MethodFileValidation.WouldBeRefused, Validate("LCMS", method).ExitCode);
+        Assert.AreEqual(MethodFileValidation.WouldStart, Validate("lcms", method).ExitCode);
     }
 
     /// <summary>
@@ -305,6 +424,11 @@ public sealed class MethodFileValidationTests
         Assert.IsTrue(header.Any(line => line.Contains("MSDIALCUI validate dims -m")), string.Join("\n", header));
         Assert.IsTrue(header.Any(line => line.Contains("2 when it would be refused")), string.Join("\n", header));
     }
+
+    private const string TwoAnchors =
+        "Name\tRT\tRT tolerance\tm/z\tm/z tolerance\tMinimum height\tInclude\n"
+        + "Anchor A\t3.0\t0.5\t300.1\t0.01\t1000\ttrue\n"
+        + "Anchor B\t4.0\t0.5\t400.2\t0.01\t1000\ttrue\n";
 
     private string Write(string name, string content) {
         var path = Path.Combine(_scratch, name);

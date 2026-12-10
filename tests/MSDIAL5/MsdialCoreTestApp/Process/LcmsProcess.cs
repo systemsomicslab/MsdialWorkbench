@@ -244,6 +244,56 @@ public sealed class LcmsProcess
         }
     }
 
+    /// <summary>Why the run refuses the annotation mass accuracy preview when it has read no MSP or LBM library.</summary>
+    internal const string AnnotationPreviewNeedsALibrary = "The annotation mass accuracy preview needs an MSP or LBM library with MS/MS spectra, and none was read.";
+
+    /// <summary>
+    /// Why the run would be refused at a check it makes only after it has listed the analysis
+    /// files, as far as the method file and the existence of the files it names decide it; null
+    /// when none of these checks refuses it.
+    /// </summary>
+    /// <remarks>
+    /// FOR THE VALIDATE COMMAND. The run makes these checks where it always has, so its order of
+    /// work is unchanged; this answers, from <paramref name="method"/> alone, what they will say.
+    /// They are, in the run's order:
+    /// - With Execute RT correction True, an RT correction peak selection file that does not exist
+    ///   (<see cref="RetentionTimeCorrectionProcess.MissingPeakSelectionFile"/>): the run stops on
+    ///   it after it has detected the anchors in every raw file.
+    /// - The MS2 mass accuracy and automatic RT correction previews stop before any library is read
+    ///   and before the recalibration is set up, so nothing below applies to them.
+    /// - The annotation mass accuracy preview, and otherwise mass recalibration read from a text
+    ///   method file (a binary parameter file turns it off), search only the MSP and LBM libraries
+    ///   (<see cref="CalibrationLibraries"/>, <see cref="CalibrationLibrary.FromDataBases"/>). When
+    ///   none of the files the run reads for them exists
+    ///   (<see cref="CommonProcess.NamesAnExistingMspOrLbmFile"/>), the run reads none and refuses.
+    ///   An existing library that holds no spectrum is refused too; that depends on its content,
+    ///   which is not read here.
+    /// </remarks>
+    internal static string? RefusalAfterTheAnalysisFiles(Method method) {
+        var param = method.Parameter;
+        if (RetentionTimeCorrectionProcess.MissingPeakSelectionFile(param) is { } missingSelection) {
+            return missingSelection;
+        }
+        if (method.Ms2MassAccuracyPreviewOnly || method.AutomaticRtCorrectionPreviewOnly) {
+            return null;
+        }
+        const string noLibraryFile = "The method file names no MSP or LBM library that exists.";
+        if (method.AnnotationMassAccuracyPreviewOnly) {
+            return CommonProcess.NamesAnExistingMspOrLbmFile(param, method.MspAnnotatorSettings)
+                ? null
+                : $"{AnnotationPreviewNeedsALibrary} {noLibraryFile}";
+        }
+        if (method.TextMethodFile is null || !param.MassRecalibrationParam.IsEnabled) {
+            return null;
+        }
+        if (param.MassRecalibrationParam.Problem() is { } problem) {
+            return problem;
+        }
+        return CommonProcess.NamesAnExistingMspOrLbmFile(param, method.MspAnnotatorSettings)
+            ? null
+            : $"{MassRecalibrationProcess.NoLibraryRefusal} {noLibraryFile}";
+    }
+
     /// <summary>
     /// Passes every line to the Console reporter, and keeps the last error, which is why
     /// PrepareInputs refused the settings.
@@ -348,7 +398,7 @@ public sealed class LcmsProcess
         if (annotationMassAccuracyPreviewOnly) {
             var libraries = CalibrationLibraries(param, mspDBs, lbmDB, lbmAnnotatorPriority);
             if (libraries.Count == 0) {
-                Console.Error.WriteLine("The annotation mass accuracy preview needs an MSP or LBM library with MS/MS spectra, and none was read.");
+                Console.Error.WriteLine(AnnotationPreviewNeedsALibrary);
                 return -1;
             }
             var annotationPreviewStorage = new MsdialLcmsDataStorage() {
