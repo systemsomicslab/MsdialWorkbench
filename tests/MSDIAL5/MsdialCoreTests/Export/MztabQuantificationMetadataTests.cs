@@ -63,8 +63,8 @@ public class MztabQuantificationMetadataTests
     }
 
     /// <summary>
-    /// A SPLASH amount is an amount: pmol is UO:0000042 picomole, not UO:0000066 picomolar. A spot that found no
-    /// standard keeps <see cref="IonAbundanceUnit.Intensity"/> and does not stop the file from naming the amount.
+    /// A SPLASH amount is an amount: pmol is UO:0000042 picomole, not UO:0000066 picomolar. It names the table when
+    /// every row is in it, and UO is declared for it.
     /// </summary>
     [DataTestMethod]
     [DataRow(IonAbundanceUnit.pmol, "[UO, UO:0000042, picomole, ]", true)]
@@ -73,11 +73,11 @@ public class MztabQuantificationMetadataTests
     [DataRow(IonAbundanceUnit.ng, "[UO,UO:0000024,nanogram, ]", true)]
     [DataRow(IonAbundanceUnit.pmol_per_microL_plasma, "[,, pmol/microliter plasma, ]", false)]
     [DataRow(IonAbundanceUnit.NormalizedByInternalStandardPeakHeight, Normalized, false)]
-    public void ASplashUnitIsNamedOnceAndUoIsDeclaredForIt(IonAbundanceUnit unit, string expected, bool declaresUo) {
+    public void ASplashUnitNamesTheTableWhenEveryRowIsInIt(IonAbundanceUnit unit, string expected, bool declaresUo) {
         var parameter = new ParameterBase { IsNormalizedMatrixExport = true, IsNormalizeNone = false, IsNormalizeSplash = true, };
 
-        var normalized = WriteMtd(parameter, "Normalized height", unit, IonAbundanceUnit.Intensity);
-        var raw = WriteMtd(parameter, "Height", unit, IonAbundanceUnit.Intensity);
+        var normalized = WriteMtd(parameter, "Normalized height", unit, unit);
+        var raw = WriteMtd(parameter, "Height", unit, unit);
 
         CollectionAssert.AreEqual(new[] { expected }, Values(normalized, "small_molecule-quantification_unit"));
         CollectionAssert.AreEqual(new[] { expected }, Values(normalized, "small_molecule_feature-quantification_unit"));
@@ -85,6 +85,63 @@ public class MztabQuantificationMetadataTests
         // The heights of the same project are heights, and need no UO.
         CollectionAssert.AreEqual(new[] { Height }, Values(raw, "small_molecule-quantification_unit"));
         CollectionAssert.AreEqual(new[] { "MS" }, CvLabels(raw));
+    }
+
+    /// <summary>
+    /// A row that found no SPLASH standard keeps <see cref="IonAbundanceUnit.Intensity"/>, and its normalized values
+    /// are its intensities. Naming the amount for the whole table would be false for that row, so the table is named
+    /// as normalized abundance, and the comment says which units the rows hold.
+    /// </summary>
+    [DataTestMethod]
+    [DataRow(IonAbundanceUnit.pmol, "pmol")]
+    [DataRow(IonAbundanceUnit.ng, "ng")]
+    [DataRow(IonAbundanceUnit.pmol_per_microL_plasma, "pmol/microliter plasma")]
+    [DataRow(IonAbundanceUnit.NormalizedByInternalStandardPeakHeight, "Peak intensity/IS peak")]
+    public void ARowWithoutAStandardKeepsTheAmountFromNamingTheTable(IonAbundanceUnit unit, string label) {
+        var parameter = new ParameterBase { IsNormalizedMatrixExport = true, IsNormalizeNone = false, IsNormalizeSplash = true, };
+
+        var lines = WriteMtd(parameter, "Normalized area", unit, IonAbundanceUnit.Intensity);
+
+        CollectionAssert.AreEqual(new[] { Normalized }, Values(lines, "small_molecule-quantification_unit"));
+        CollectionAssert.AreEqual(new[] { Normalized }, Values(lines, "small_molecule_feature-quantification_unit"));
+        CollectionAssert.AreEqual(new[] { "MS" }, CvLabels(lines));
+        CollectionAssert.AreEqual(
+            new[] { $"COM\tData is normalized by SPLASH internal standards ({label}); features that found no standard hold intensities" },
+            lines.Where(line => line.StartsWith("COM")).ToArray());
+    }
+
+    [TestMethod]
+    public void TheSplashCommentNamesTheUnitWhenEveryRowIsInIt() {
+        var parameter = new ParameterBase { IsNormalizedMatrixExport = true, IsNormalizeNone = false, IsNormalizeSplash = true, };
+
+        var normalized = WriteMtd(parameter, "Normalized height", IonAbundanceUnit.fmol_per_microL_plasma);
+        var raw = WriteMtd(parameter, "Height", IonAbundanceUnit.fmol_per_microL_plasma);
+
+        CollectionAssert.AreEqual(
+            new[] { "COM\tData is normalized by SPLASH internal standards (fmol/microliter plasma)" },
+            normalized.Where(line => line.StartsWith("COM")).ToArray());
+        Assert.IsFalse(raw.Any(line => line.StartsWith("COM")), string.Join("\n", raw));
+    }
+
+    /// <summary>
+    /// The SML and SMF tables write a spot's drift-time rows after it, so their units count as much as the spot's.
+    /// </summary>
+    [TestMethod]
+    public void ADriftTimeRowWithoutAStandardKeepsTheAmountFromNamingTheTable() {
+        var parameter = new ParameterBase { IsNormalizedMatrixExport = true, IsNormalizeNone = false, IsNormalizeSplash = true, };
+        var spot = new AlignmentSpotProperty {
+            MasterAlignmentID = 0,
+            IonAbundanceUnit = IonAbundanceUnit.pmol,
+            AlignmentDriftSpotFeatures = [
+                new AlignmentSpotProperty { MasterAlignmentID = 1, IonAbundanceUnit = IonAbundanceUnit.pmol, },
+                new AlignmentSpotProperty { MasterAlignmentID = 2, IonAbundanceUnit = IonAbundanceUnit.Intensity, },
+            ],
+        };
+
+        var lines = WriteMtd(parameter, "Normalized height", [StatsValue.Average, StatsValue.Stdev,], [spot]);
+
+        CollectionAssert.AreEqual(new[] { Normalized }, Values(lines, "small_molecule-quantification_unit"));
+        CollectionAssert.AreEqual(new[] { "MS" }, CvLabels(lines));
     }
 
     [TestMethod]
@@ -215,6 +272,10 @@ public class MztabQuantificationMetadataTests
 
     private static string[] WriteMtd(ParameterBase parameter, string exportType, IReadOnlyList<StatsValue> stats, params IonAbundanceUnit[] spotUnits) {
         var spots = spotUnits.Select((unit, id) => new AlignmentSpotProperty { MasterAlignmentID = id, IonAbundanceUnit = unit, }).ToList();
+        return WriteMtd(parameter, exportType, stats, spots);
+    }
+
+    private static string[] WriteMtd(ParameterBase parameter, string exportType, IReadOnlyList<StatsValue> stats, List<AlignmentSpotProperty> spots) {
         var rawFiles = new Dictionary<int, MztabFormatExporter.RawFileMetadata> {
             [1] = RawFile(1, "QC"),
             [2] = RawFile(2, "Sample"),
