@@ -4,6 +4,8 @@ using FlaUI.Core.Input;
 using FlaUI.Core.WindowsAPI;
 using System;
 using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
 
 namespace CompMs.App.Msdial.UiTests.Infrastructure
 {
@@ -96,6 +98,9 @@ namespace CompMs.App.Msdial.UiTests.Infrastructure
         /// folder, to navigate there, then the names, quoted for a multiple selection.
         /// </summary>
         public static void ChooseFiles(this MsdialSession session, Window fileDialog, string directory, params string[] fileNames) {
+            // The address bar shows the long name, so an 8.3 short path (which %TEMP% often is)
+            // would never match it below.
+            directory = LongPath(directory);
             // 1148 is the file name box of the common file dialog, stable across Windows versions.
             var fileName = session.WaitFor("finding the file name box",
                 () => fileDialog.FindFirstDescendant(cf => cf.ByAutomationId("1148").And(cf.ByControlType(ControlType.Edit)))?.AsTextBox(),
@@ -117,6 +122,15 @@ namespace CompMs.App.Msdial.UiTests.Infrastructure
             fileName.Focus();
             Keyboard.Type(VirtualKeyShort.ENTER);
         }
+
+        private static string LongPath(string path) {
+            var buffer = new StringBuilder(1024);
+            var length = GetLongPathName(path, buffer, buffer.Capacity);
+            return length > 0 && length < buffer.Capacity ? buffer.ToString() : path;
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern int GetLongPathName(string shortPath, StringBuilder longPath, int bufferLength);
 
         // 1001 is the address bar of the common file dialog; its name ends with the folder shown,
         // after a localized "Address:" label.
