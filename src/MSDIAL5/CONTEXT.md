@@ -41,3 +41,17 @@ _Avoid_: config file, parameter file (when referring to the text format)
 
 **Binary parameter file**:
 An `.mdparameter` file containing the analysis parameters saved from a dataset in the GUI.
+
+### Lipid annotation
+
+**Species-level annotation (SL)**:
+A lipid annotation that gives the lipid class and the combined composition of its chains, for example `PC 34:1`.
+
+**Molecular species-level annotation (MSL)**:
+A lipid annotation that identifies the composition of each chain without assigning the chains to specific sn positions, for example `PC 16:0_18:1`.
+
+**sn-position-level annotation**:
+A lipid annotation that assigns each chain to a specific position on the glycerol backbone, for example `PC 16:0/18:1`.
+
+**Double bond position annotation**:
+A lipid annotation that locates a double bond within a chain, for example `PC 16:0_18:1(9)`. The double bond position and the chain's sn position describe different structural features.
