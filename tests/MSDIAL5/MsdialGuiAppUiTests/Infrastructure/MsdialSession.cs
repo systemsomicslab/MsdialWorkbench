@@ -158,6 +158,76 @@ namespace CompMs.App.Msdial.UiTests.Infrastructure
                 open => open == title || alsoOpen(open));
         }
 
+        /// <summary>
+        /// The open window of MS-DIAL's whose title starts with <paramref name="titlePrefix"/>, or
+        /// null. Windows MS-DIAL opens with an owner, such as the peak curation windows, are
+        /// top-level windows of its process or sit under their owner in the tree; the main
+        /// window's descendants are searched last.
+        /// </summary>
+        public Window? FindWindow(string titlePrefix) {
+            bool matches(Window window) => SafeTitle(window)?.StartsWith(titlePrefix, StringComparison.Ordinal) ?? false;
+            var dialog = OpenDialogs().FirstOrDefault(matches);
+            if (dialog is not null) {
+                return dialog;
+            }
+            try {
+                return MainWindow.FindAllDescendants(cf => cf.ByControlType(ControlType.Window).And(cf.ByClassName("Popup").Not()))
+                    .Select(element => element.AsWindow())
+                    .FirstOrDefault(matches);
+            }
+            catch (Exception) {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Waits for a window whose title starts with <paramref name="titlePrefix"/>, while the
+        /// windows whose titles start with one of <paramref name="alsoOpen"/> may stay open.
+        /// Unlike <see cref="WaitForDialog(string, TimeSpan, string[])"/> it matches the start of
+        /// the title, for windows whose titles go on with instructions or the item they show.
+        /// Steps after this one must allow the window too while it stays open.
+        /// </summary>
+        public Window WaitForWindow(string titlePrefix, TimeSpan timeout, params string[] alsoOpen) {
+            return WaitForWindow(titlePrefix, timeout, title => alsoOpen.Any(prefix => title.StartsWith(prefix, StringComparison.Ordinal)));
+        }
+
+        public Window WaitForWindow(string titlePrefix, TimeSpan timeout, Func<string, bool> alsoOpen) {
+            return WaitFor($"waiting for the window '{titlePrefix}...'",
+                () => FindWindow(titlePrefix),
+                timeout,
+                open => open.StartsWith(titlePrefix, StringComparison.Ordinal) || alsoOpen(open));
+        }
+
+        /// <summary>
+        /// The item named <paramref name="name"/> of the context menu or drop-down that is open.
+        /// WPF shows those in popups, windows of their own that sit at the top of the tree or, for
+        /// a context menu, under the window it belongs to.
+        /// </summary>
+        public MenuItem MenuItemNamed(string name, params string[] allowedDialogs) {
+            return WaitFor($"finding the '{name}' menu item",
+                () => _application.GetAllTopLevelWindows(_automation)
+                    .SelectMany(window => new[] { window }.Concat(window.FindAllChildren(cf => cf.ByControlType(ControlType.Window)).Select(child => child.AsWindow())))
+                    .Where(IsPopup)
+                    .Select(popup => popup.FindFirstDescendant(cf => cf.ByName(name).And(cf.ByControlType(ControlType.MenuItem))))
+                    .FirstOrDefault(item => item is not null)?.AsMenuItem(),
+                Controls.FindTimeout,
+                allowedDialogs.Contains);
+        }
+
+        /// <summary>
+        /// Saves a picture of <paramref name="element"/>, a window or a control, beside the test
+        /// results and attaches it to the result.
+        /// </summary>
+        /// <returns>The path of the picture.</returns>
+        public string SaveCapture(AutomationElement element, string name) {
+            var directory = _context.TestResultsDirectory ?? Path.GetTempPath();
+            Directory.CreateDirectory(directory);
+            var path = Path.Combine(directory, $"{_context.TestName}-{Sanitize(name)}-{DateTime.Now:HHmmss}.png");
+            Capture.Element(element).ToFile(path);
+            _context.AddResultFile(path);
+            return path;
+        }
+
         /// <summary>The text a dialog shows, as a failure message would quote it.</summary>
         public string ReadText(Window window) {
             return DescribeText(window);

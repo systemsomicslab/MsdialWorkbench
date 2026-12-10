@@ -108,3 +108,26 @@ still while it runs.
   model only when the box loses focus.
 - Wait with `MsdialSession.WaitFor`/`WaitForDialog`/`Settle`, never `Thread.Sleep`, so a crash in
   the meantime is noticed and blamed on the right step.
+- Reuse the steps in `Workflow` rather than writing them again. To reach the alignment's peak
+  curation windows from a project that already exists, for a test or a one-off check of a change:
+
+  ```csharp
+  using var session = MsdialSession.Launch(TestContext, RunParameters.RequireMsdialExe(TestContext));
+  Workflow.OpenProject(session, projectFile);   // a copy of the project, never the original folder
+  Workflow.OpenAlignment(session);              // the first alignment in the navigator
+  Workflow.FocusSpot(session, 10);              // "Region focus by ID"
+  var table = Workflow.OpenSampleTable(session);                     // EIC of aligned spot > Peak curation (Sample table)
+  session.SaveCapture(table, "sample-table");
+  var editor = Workflow.OpenManualPeakEditor(session, table, row: 0); // double-clicks a row
+  session.SaveCapture(editor, "manual-peak-editor");
+  ```
+
+  `MsdialSession.FindWindow`/`WaitForWindow` find a window by the start of its title. A window the
+  test opened stays open until it is closed, and every wait meanwhile counts it as an unexpected
+  dialog unless the step allows it, for example
+  `session.Settle("...", title => title.StartsWith(Workflow.SampleTableTitle))`.
+- `SaveCapture` attaches a picture to the test result. A passing run deletes its deployment folder,
+  so to keep the pictures add `--logger trx` and, after `--`,
+  `MSTest.DeleteDeploymentDirectoryAfterTestRunIsComplete=false`; they land under the results
+  directory's `In` folder.
+- Do not commit a test that needs data only you have.

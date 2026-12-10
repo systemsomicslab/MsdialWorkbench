@@ -1,5 +1,7 @@
 using FlaUI.Core.AutomationElements;
 using FlaUI.Core.Definitions;
+using FlaUI.Core.Input;
+using FlaUI.Core.WindowsAPI;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -18,6 +20,9 @@ namespace CompMs.App.Msdial.UiTests.Infrastructure
         private const string FileDialogTitle = "Import analysis files";
         private const string ProjectDialogTitle = "Import a project file";
         public const string ExportDialogTitle = "Alignment result export";
+        // The windows the alignment's peak curation opens, by the start of their titles.
+        public const string SampleTableTitle = "Chromatograms in an aligned spot";
+        public const string ManualPeakEditorTitle = "Chromatogram manual peak picking viewer";
 
         public static readonly TimeSpan DialogTimeout = TimeSpan.FromSeconds(30);
         public static readonly TimeSpan ProcessingTimeout = TimeSpan.FromMinutes(30);
@@ -122,6 +127,25 @@ namespace CompMs.App.Msdial.UiTests.Infrastructure
         }
 
         /// <summary>
+        /// Loads an existing project, one with any number of files and alignments, and waits until
+        /// the main window names its dataset and lists its files and alignments. Unlike
+        /// <see cref="LoadProject"/> it needs no <see cref="RawDataset"/> to know how many to expect.
+        /// </summary>
+        public static void OpenProject(MsdialSession session, string projectFile) {
+            session.Press(session.ById(session.MainWindow, "Button_LoadProject").AsButton(), "Load project");
+            session.ChooseFiles(session.WaitForDialog(ProjectDialogTitle, DialogTimeout), Path.GetDirectoryName(Path.GetFullPath(projectFile))!, Path.GetFileName(projectFile));
+            session.WaitFor("loading the project",
+                () => session.MainWindow.Title.StartsWith("Dataset:")
+                    && ItemCount(session, "ListBox_FileName") > 0
+                    && ItemCount(session, "ListBox_AlignedFiles") > 0
+                    ? session.MainWindow
+                    : null,
+                ProcessingTimeout,
+                title => title.StartsWith("Progress"));
+            session.Settle("showing the loaded project");
+        }
+
+        /// <summary>
         /// Opens every analysis file and then the alignment the way the navigator opens them, by
         /// double-clicking: selecting an item only highlights it and loads nothing.
         /// </summary>
@@ -131,16 +155,83 @@ namespace CompMs.App.Msdial.UiTests.Infrastructure
                 Open(session, item, $"opening the analysis file {DisplayedName(item)}");
             }
             if (HasAlignment(dataset)) {
-                var alignment = session.ById(session.MainWindow, "ListBox_AlignedFiles").AsListBox().Items.First();
-                Open(session, alignment, $"opening the alignment {DisplayedName(alignment)}");
-                // Commands about the open alignment, such as Normalization, are enabled only once
-                // it is loaded, which tells it was.
-                SelectRibbonTab(session, "Data visualization");
-                session.WaitFor("the alignment being loaded",
-                    () => session.MainWindow.FindFirstDescendant(cf => cf.ByName("Normalization").And(cf.ByControlType(ControlType.Button)))?.AsButton() is { IsEnabled: true } button ? button : null,
-                    ProcessingTimeout,
-                    title => title.StartsWith("Progress"));
+                OpenAlignment(session);
             }
+        }
+
+        /// <summary>
+        /// Opens the alignment at <paramref name="index"/> in the navigator's list by double-clicking
+        /// it, and waits until it is loaded.
+        /// </summary>
+        public static void OpenAlignment(MsdialSession session, int index = 0) {
+            var alignment = session.ById(session.MainWindow, "ListBox_AlignedFiles").AsListBox().Items[index];
+            Open(session, alignment, $"opening the alignment {DisplayedName(alignment)}");
+            // Commands about the open alignment, such as Normalization, are enabled only once
+            // it is loaded, which tells it was.
+            SelectRibbonTab(session, "Data visualization");
+            session.WaitFor("the alignment being loaded",
+                () => session.MainWindow.FindFirstDescendant(cf => cf.ByName("Normalization").And(cf.ByControlType(ControlType.Button)))?.AsButton() is { IsEnabled: true } button ? button : null,
+                ProcessingTimeout,
+                title => title.StartsWith("Progress"));
+        }
+
+        /// <summary>
+        /// Moves to the spot with <paramref name="id"/> in the open result, as a user does with
+        /// "Region focus by ID" above the charts: types it into the first box and presses Enter.
+        /// </summary>
+        public static void FocusSpot(MsdialSession session, int id) {
+            // The navigator has no AutomationId of its own; its class name is the view's type.
+            var navigator = session.WaitFor("finding the region focus navigator",
+                () => session.MainWindow.FindFirstDescendant(cf => cf.ByClassName("FocusNavigatorView")),
+                Controls.FindTimeout);
+            var box = session.WaitFor("finding the box of the spot ID",
+                () => navigator.FindFirstDescendant(cf => cf.ByControlType(ControlType.Edit))?.AsTextBox(),
+                Controls.FindTimeout);
+            session.MainWindow.BringToFront();
+            box.Focus();
+            // The box hands its text to the view model as it changes; Enter runs the focus command.
+            box.Text = id.ToString();
+            Keyboard.Type(VirtualKeyShort.ENTER);
+            session.Settle($"focusing the spot {id}");
+        }
+
+        /// <summary>
+        /// Opens "Peak curation (Sample table)" from the context menu of the "EIC of aligned spot"
+        /// chart for the focused spot of the open alignment.
+        /// </summary>
+        /// <returns>The window it opens, whose title starts with <see cref="SampleTableTitle"/>.</returns>
+        public static Window OpenSampleTable(MsdialSession session) {
+            // The tabs beside the charts are named after their view models.
+            var tab = session.WaitFor("finding the 'EIC of aligned spot' tab",
+                () => session.MainWindow.FindFirstDescendant(cf => cf.ByName("CompMs.App.Msdial.ViewModel.Chart.AlignmentEicViewModel").And(cf.ByControlType(ControlType.TabItem)))?.AsTabItem(),
+                Controls.FindTimeout);
+            tab.Select();
+            session.Settle("showing the EIC of the aligned spot");
+            var chart = session.WaitFor("finding the EIC of the aligned spot",
+                () => session.MainWindow.FindFirstDescendant(cf => cf.ByClassName("AlignmentEicView")) is { IsOffscreen: false } view ? view : null,
+                Controls.FindTimeout);
+            session.MainWindow.BringToFront();
+            chart.RightClick();
+            session.MenuItemNamed("Peak curation (Sample table)").Invoke();
+            return session.WaitForWindow(SampleTableTitle, DialogTimeout);
+        }
+
+        /// <summary>
+        /// Opens the Manual peak editor for the row at <paramref name="row"/> of the Sample
+        /// chromatogram table by double-clicking it, as a user does.
+        /// </summary>
+        /// <returns>The window it opens, whose title starts with <see cref="ManualPeakEditorTitle"/>.</returns>
+        public static Window OpenManualPeakEditor(MsdialSession session, Window sampleTable, int row = 0) {
+            bool tableOpen(string title) => title.StartsWith(SampleTableTitle);
+            var item = session.WaitFor("finding a row of the sample table",
+                () => sampleTable.FindFirstDescendant(cf => cf.ByAutomationId("DataGrid_RawData"))?.AsDataGridView().Rows.ElementAtOrDefault(row),
+                Controls.FindTimeout,
+                tableOpen);
+            sampleTable.BringToFront();
+            item.Patterns.ScrollItem.PatternOrDefault?.ScrollIntoView();
+            // The editor opens for the selected row; a double-click on a cell selects it first.
+            (item.Cells.FirstOrDefault() ?? (AutomationElement)item).DoubleClick();
+            return session.WaitForWindow(ManualPeakEditorTitle, DialogTimeout, tableOpen);
         }
 
         private static void Open(MsdialSession session, AutomationElement item, string step) {
