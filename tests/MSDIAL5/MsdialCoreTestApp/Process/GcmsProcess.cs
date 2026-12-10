@@ -238,9 +238,9 @@ public sealed class GcmsProcess
         await runner.RunAllAsync(files, ProcessOption.All, Enumerable.Repeat(default(IProgress<int>?), files.Count), null, default).ConfigureAwait(false);
 
         var tasks = new Task[files.Count];
-        // Math.Max(1, ...): the semaphore is awaited, and a count of 0 (one logical CPU) would never
+        // At least one: the semaphore is awaited, and a count of 0 (one logical CPU) would never
         // let an export start.
-        using var sem = new SemaphoreSlim(Math.Max(1, Environment.ProcessorCount / 2));
+        using var sem = new SemaphoreSlim(CommonProcess.PeakExportWorkers(Environment.ProcessorCount));
         var exporterFactory = new AnalysisCSVExporterFactory("\t");
         var scanExporter = exporterFactory.CreateExporter(metaAccessor);
         for (int i = 0; i < files.Count; i++) {
