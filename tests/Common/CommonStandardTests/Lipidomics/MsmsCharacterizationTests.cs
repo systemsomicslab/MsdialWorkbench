@@ -63,6 +63,40 @@ namespace CompMs.Common.Lipidomics.Tests
         }
 
         [DataTestMethod]
+        [DataRow(100d, 1d, "SM 18:1;O2/18:0(FA 16:0)")]
+        [DataRow(1d, 100d, "SM 16:1;O2/20:0(FA 16:0)")]
+        [DataRow(100d, 100d, "SM 36:1;O2(FA 16:0)")]
+        [DataRow(100d, 95d, "SM 36:1;O2(FA 16:0)")]
+        [DataRow(90d, 100d, "SM 36:1;O2(FA 16:0)")]
+        [DataRow(89d, 100d, "SM 16:1;O2/20:0(FA 16:0)")]
+        [DataRow(100d, 0d, "SM 18:1;O2/18:0(FA 16:0)")]
+        [DataRow(0d, 0d, "SM 36:1;O2(FA 16:0)")]
+        public void ASMNegativeAnnotationRanksAmideIonsAndLeavesCloseCandidatesUnresolved(
+            double amide18Intensity, double amide20Intensity, string expectedName)
+        {
+            var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(
+                "SM 36:1;O2(FA 16:0)", "ASM");
+            molecule.Adduct = AdductIon.GetAdductIon("[M+HCOO]-");
+            var scan = new MSScanProperty
+            {
+                IonMode = IonMode.Negative,
+                PrecursorMz = 1013.826743,
+                Spectrum = new List<SpectrumPeak>
+                {
+                    new SpectrumPeak { Mass = 255.232954, Intensity = 125 },
+                    new SpectrumPeak { Mass = 314.270068, Intensity = amide18Intensity },
+                    new SpectrumPeak { Mass = 342.301368, Intensity = amide20Intensity },
+                    new SpectrumPeak { Mass = 697.565384, Intensity = 150 },
+                    new SpectrumPeak { Mass = 953.805614, Intensity = 999 },
+                },
+            };
+            molecule.Mz = (float)scan.PrecursorMz;
+
+            AssertAcylCeramideAnnotation(MsScanMatching.GetLipidMoleculeAnnotationResult(scan, molecule, 0.025), LbmClass.ASM, expectedName, "MS/MS [M+HCOO]-");
+            AssertAcylCeramideAnnotation(MsScanMatching.GetLipidMoleculerSpeciesLevelAnnotationResultForOAD(scan, molecule, 0.025), LbmClass.ASM, expectedName, "OAD [M+HCOO]-");
+        }
+
+        [DataTestMethod]
         [DataRow("ASHexCer (O-16:0)42:2;O3")]
         [DataRow("ASHexCer (O-16:0)18:1;O2/24:1;O")]
         public void ASHexCerNegativeAnnotationUsesCeramideSumForBothReferenceNames(string referenceName)

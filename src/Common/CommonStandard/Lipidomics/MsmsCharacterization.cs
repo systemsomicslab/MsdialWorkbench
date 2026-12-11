@@ -1209,6 +1209,58 @@ namespace CompMs.Common.Lipidomics
         }
 
 
+        internal static LipidMolecule GetNegativeIonAsmAnnotation(List<SpectrumPeak> spectrum, double tolerance,
+            int ceramideCarbon, int ceramideDouble, int externalAcylCarbon, int externalAcylDouble, double externalAcylScore)
+        {
+            const double minimumAmideIntensity = 0.01;
+            const double competingIntensityFraction = 0.9;
+            var amideMassOffset = MassDiffDictionary.NitrogenMass + MassDiffDictionary.HydrogenMass + MassDiffDictionary.OxygenMass;
+            var strongestIntensity = 0.0;
+            var runnerUpIntensity = 0.0;
+            var bestSphingoCarbon = 0;
+            var bestSphingoDouble = 0;
+
+            for (var sphingoCarbon = 1; sphingoCarbon < ceramideCarbon; sphingoCarbon++)
+            {
+                for (var sphingoDouble = 0; sphingoDouble <= ceramideDouble; sphingoDouble++)
+                {
+                    var amideMz = fattyacidProductIon(ceramideCarbon - sphingoCarbon, ceramideDouble - sphingoDouble) + amideMassOffset;
+                    var intensity = 0.0;
+                    foreach (var peak in spectrum)
+                    {
+                        if (peak.Intensity > intensity && Math.Abs(peak.Mass - amideMz) < tolerance)
+                        {
+                            intensity = peak.Intensity;
+                        }
+                    }
+
+                    if (intensity <= minimumAmideIntensity) continue;
+                    if (intensity > strongestIntensity)
+                    {
+                        runnerUpIntensity = strongestIntensity;
+                        strongestIntensity = intensity;
+                        bestSphingoCarbon = sphingoCarbon;
+                        bestSphingoDouble = sphingoDouble;
+                    }
+                    else
+                    {
+                        runnerUpIntensity = Math.Max(runnerUpIntensity, intensity);
+                    }
+                }
+            }
+
+            // Compare amide evidence within the same ceramide and external acyl composition.
+            if (strongestIntensity == 0 || runnerUpIntensity >= strongestIntensity * competingIntensityFraction)
+            {
+                return getAsmMoleculeObjAsLevel2_0("SM", LbmClass.ASM, "d", ceramideCarbon, ceramideDouble,
+                    externalAcylCarbon, externalAcylDouble, externalAcylScore);
+            }
+
+            return getAsmMoleculeObjAsLevel2("SM", LbmClass.ASM, "d", bestSphingoCarbon, bestSphingoDouble,
+                ceramideCarbon - bestSphingoCarbon, ceramideDouble - bestSphingoDouble,
+                externalAcylCarbon, externalAcylDouble, externalAcylScore);
+        }
+
         public static LipidMolecule getAcylglycerolMoleculeObjAsLevel2(string lipidClass, LbmClass lbmClass,
    int sn1Carbon, int sn1Double, int sn2Carbon, int sn2Double, int sn3Carbon, int sn3Double, double score)
         {
@@ -13410,34 +13462,9 @@ AdductIon adduct)
                                     LipidMsmsCharacterizationUtility.countFragmentExistence(spectrum, query, ms2Tolerance, out foundCount, out averageIntensity);
 
                                     if (foundCount == 2)
-                                    { // 
-                                        for (int sphCarbonNum = 1; sphCarbonNum <= maxSphCarbon; sphCarbonNum++)
-                                        {
-                                            for (int sphDoubleNum = 0; sphDoubleNum <= maxSphDoubleBond; sphDoubleNum++)
-                                            {
-                                                var acylCarbon = totalCarbon - sphCarbonNum - extCarbon;
-                                                var acylDouble = totalDoubleBond - sphDoubleNum - extDouble;
-                                                if (acylCarbon <= 0 || acylDouble < 0) continue;
-                                                var acylamide = LipidMsmsCharacterizationUtility.fattyacidProductIon(acylCarbon, acylDouble) + MassDiffDictionary.NitrogenMass + MassDiffDictionary.HydrogenMass + MassDiffDictionary.OxygenMass;
-                                                var query2 = new List<SpectrumPeak>
-                                                    {
-                                                    new SpectrumPeak() { Mass = acylamide, Intensity = 0.01 }
-                                                    };
-                                                var foundCount2 = 0;
-                                                var averageIntensity2 = 0.0;
-                                                LipidMsmsCharacterizationUtility.countFragmentExistence(spectrum, query2, ms2Tolerance, out foundCount2, out averageIntensity2);
-
-                                                if (foundCount2 == 1)
-                                                {
-                                                    var molecule = LipidMsmsCharacterizationUtility.getAsmMoleculeObjAsLevel2("SM", LbmClass.ASM, "d", sphCarbonNum, sphDoubleNum,
-                                                    acylCarbon, acylDouble, extCarbon, extDouble, averageIntensity);
-                                                    candidates.Add(molecule);
-                                                }
-
-                                            }
-                                        }
-                                        candidates.Add(LipidMsmsCharacterizationUtility.getAsmMoleculeObjAsLevel2_0("SM", LbmClass.ASM, "d", cerCarbon,
-                                            cerDouble, extCarbon, extDouble, averageIntensity));
+                                    {
+                                        candidates.Add(LipidMsmsCharacterizationUtility.GetNegativeIonAsmAnnotation(spectrum, ms2Tolerance,
+                                            cerCarbon, cerDouble, extCarbon, extDouble, averageIntensity));
                                     }
                                 }
                             }

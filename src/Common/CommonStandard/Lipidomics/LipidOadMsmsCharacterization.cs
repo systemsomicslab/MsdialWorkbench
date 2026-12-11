@@ -1730,29 +1730,8 @@ namespace CompMs.Common.Lipidomics
 
                         if (foundCount == 2)
                         {
-                            for (int sphCarbonNum = 1; sphCarbonNum < cerCarbon; sphCarbonNum++)
-                            {
-                                for (int sphDoubleNum = 0; sphDoubleNum <= cerDouble; sphDoubleNum++)
-                                {
-                                    var acylCarbon = cerCarbon - sphCarbonNum;
-                                    var acylDouble = cerDouble - sphDoubleNum;
-
-                                    var acylamide = LipidMsmsCharacterizationUtility.fattyacidProductIon(acylCarbon, acylDouble) + MassDiffDictionary.NitrogenMass + MassDiffDictionary.HydrogenMass + MassDiffDictionary.OxygenMass;
-                                    var query2 = new List<SpectrumPeak> { new() { Mass = acylamide, Intensity = 0.01 } };
-                                    var foundCount2 = 0;
-                                    var averageIntensity2 = 0.0;
-                                    LipidMsmsCharacterizationUtility.countFragmentExistence(spectrum, query2, ms2Tolerance, out foundCount2, out averageIntensity2);
-
-                                    if (foundCount2 == 1)
-                                    {
-                                        var molecule = LipidMsmsCharacterizationUtility.getAsmMoleculeObjAsLevel2("SM", LbmClass.ASM, "d", sphCarbonNum, sphDoubleNum,
-                                        acylCarbon, acylDouble, extCarbon, extDouble, averageIntensity);
-                                        candidates.Add(molecule);
-                                    }
-                                }
-                            }
-                            candidates.Add(LipidMsmsCharacterizationUtility.getAsmMoleculeObjAsLevel2_0("SM", LbmClass.ASM, "d", cerCarbon,
-                                cerDouble, extCarbon, extDouble, averageIntensity));
+                            candidates.Add(LipidMsmsCharacterizationUtility.GetNegativeIonAsmAnnotation(spectrum, ms2Tolerance,
+                                cerCarbon, cerDouble, extCarbon, extDouble, averageIntensity));
                         }
                     }
                     if (candidates.Count == 0 && !isClassIon3Found) return null;
