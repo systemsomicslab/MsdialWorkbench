@@ -77,6 +77,9 @@ namespace CompMs.App.Msdial.Model.DataObj
         }
 
         public void SelectPeakSpotTagByPerson(PeakSpotTag tag) {
+            if (tag.IsAutomatic) {
+                return;
+            }
             _spectrumFeature.TagCollection.SelectByPerson(tag);
             OnPropertyChanged(PeakSpotTagPropertyNames.Of(tag));
             OnPropertyChanged(nameof(ConfirmedDetail));
@@ -97,7 +100,11 @@ namespace CompMs.App.Msdial.Model.DataObj
 
         /// <summary>Who set or removed the Confirmed tag, for the tag's tooltip; null when a person set it or it is off.</summary>
         /// <remarks>GC-MS has no lipid RT check, so there is never a verdict here.</remarks>
-        public string? ConfirmedDetail => LipidRtCheckDescription.ConfirmedDetail(_spectrumFeature.TagCollection, null);
+        public string? ConfirmedDetail => LipidRtCheckDescription.ConfirmedDetail(_spectrumFeature.TagCollection);
+
+        public bool LipidRtCheckPassed => _spectrumFeature.TagCollection.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED);
+
+        public string? LipidRtCheckDetail => LipidRtCheckDescription.Detail(_spectrumFeature.TagCollection, null);
 
         public void SwitchPeakSpotTag(PeakSpotTag tag) {
             if (tag == PeakSpotTag.CONFIRMED) {

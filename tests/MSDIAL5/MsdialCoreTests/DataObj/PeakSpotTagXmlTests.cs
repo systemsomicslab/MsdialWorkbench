@@ -45,7 +45,7 @@ namespace CompMs.MsdialCore.DataObj.Tests
         public void PeakTagsRoundTripWithSourcesAndSuppressions() {
             var peaks = new List<ChromatogramPeakFeature> { Peak(0), Peak(1), Peak(2), Peak(3) };
             peaks[0].TagCollection.Select(PeakSpotTag.MISANNOTATION);
-            peaks[0].TagCollection.Select(PeakSpotTag.CONFIRMED, Tool);
+            peaks[0].TagCollection.Select(PeakSpotTag.LIPID_RT_CHECK_PASSED, Tool);
             peaks[1].TagCollection.Suppress(PeakSpotTag.CONFIRMED);
             peaks[2].TagCollection.Select(PeakSpotTag.CONFIRMED, Agent);
             peaks[2].TagCollection.Suppress(PeakSpotTag.COELUTION, Agent);
@@ -55,7 +55,7 @@ namespace CompMs.MsdialCore.DataObj.Tests
             var loaded = MsdialPeakSerializer.LoadChromatogramPeakFeatures(file);
 
             AssertSameTags(peaks.Select(p => p.TagCollection).ToList(), loaded.Select(p => p.TagCollection).ToList());
-            Assert.AreEqual(Tool, loaded[0].TagCollection.GetSource(PeakSpotTag.CONFIRMED));
+            Assert.AreEqual(Tool, loaded[0].TagCollection.GetSource(PeakSpotTag.LIPID_RT_CHECK_PASSED));
             Assert.IsNull(loaded[0].TagCollection.GetSource(PeakSpotTag.MISANNOTATION));
             Assert.IsTrue(loaded[1].TagCollection.IsSuppressed(PeakSpotTag.CONFIRMED), "a peak with only a suppression is written and read");
             Assert.AreEqual(PeakSpotTagCollection.PersonSource, loaded[1].TagCollection.GetSuppressionSource(PeakSpotTag.CONFIRMED));
@@ -64,9 +64,35 @@ namespace CompMs.MsdialCore.DataObj.Tests
         }
 
         [TestMethod]
+        public void AnalysisLegacyRtConfirmationMigratesAndKeepsManualConfirmation() {
+            var file = Path.Combine(_scratch, "legacy.pai");
+            MsdialPeakSerializer.SaveChromatogramPeakFeatures(file, new List<ChromatogramPeakFeature> { Peak(1), Peak(2) });
+            XElement.Parse("""
+                <PeakSpotTags><Peaks>
+                    <Peak Id="1"><Tag Source="MsdialLipidRtCheck/0.9">1</Tag><Tag>1</Tag><Tag>3</Tag></Peak>
+                    <Peak Id="2"><Tag Source="Agent/curator/2">1</Tag></Peak>
+                </Peaks></PeakSpotTags>
+                """).Save(Path.Combine(_scratch, "legacy_tags.xml"));
+
+            var migrated = MsdialPeakSerializer.LoadChromatogramPeakFeatures(file);
+            MsdialPeakSerializer.SaveChromatogramPeakFeatures(file, migrated);
+            var reopened = MsdialPeakSerializer.LoadChromatogramPeakFeatures(file);
+
+            var tags = reopened[0].TagCollection;
+            var rtPass = tags.Selected.Single(tag => tag.Label == "Lipid RT check passed");
+            Assert.AreEqual(6, rtPass.Id);
+            Assert.AreEqual("MsdialLipidRtCheck/0.9", tags.GetSource(rtPass));
+            Assert.IsTrue(tags.IsSelected(PeakSpotTag.CONFIRMED));
+            Assert.IsNull(tags.GetSource(PeakSpotTag.CONFIRMED));
+            Assert.IsTrue(tags.IsSelected(PeakSpotTag.MISANNOTATION));
+            Assert.AreEqual(Agent, reopened[1].TagCollection.GetSource(PeakSpotTag.CONFIRMED));
+            AssertSameTags(migrated.Select(peak => peak.TagCollection).ToList(), reopened.Select(peak => peak.TagCollection).ToList());
+        }
+
+        [TestMethod]
         public void AlignmentTagsRoundTripWithSourcesAndSuppressions() {
             var spots = new[] { Spot(0), Spot(1), Spot(2) };
-            spots[0].TagCollection.Select(PeakSpotTag.CONFIRMED, Tool);
+            spots[0].TagCollection.Select(PeakSpotTag.LIPID_RT_CHECK_PASSED, Tool);
             spots[1].TagCollection.Select(PeakSpotTag.LOW_QUALITY_SPECTRUM);
             spots[1].TagCollection.Suppress(PeakSpotTag.CONFIRMED);
             var container = new AlignmentResultContainer { AlignmentSpotProperties = new ObservableCollection<AlignmentSpotProperty>(spots) };
@@ -79,15 +105,47 @@ namespace CompMs.MsdialCore.DataObj.Tests
 
             AssertSameTags(spots.Select(s => s.TagCollection).ToList(), loaded.AlignmentSpotProperties.Select(s => s.TagCollection).ToList());
             AssertSameTags(spots.Select(s => s.TagCollection).ToList(), lazy.AlignmentSpotProperties.Select(s => s.TagCollection).ToList());
-            Assert.AreEqual(Tool, loaded.AlignmentSpotProperties[0].TagCollection.GetSource(PeakSpotTag.CONFIRMED));
+            Assert.AreEqual(Tool, loaded.AlignmentSpotProperties[0].TagCollection.GetSource(PeakSpotTag.LIPID_RT_CHECK_PASSED));
             Assert.IsTrue(loaded.AlignmentSpotProperties[1].TagCollection.IsSuppressed(PeakSpotTag.CONFIRMED));
+        }
+
+        [TestMethod]
+        public void FullAndLazyAlignmentLoadsMigrateLegacyRtConfirmation() {
+            var container = new AlignmentResultContainer {
+                AlignmentSpotProperties = new ObservableCollection<AlignmentSpotProperty> { Spot(1), Spot(2) },
+            };
+            var file = new AlignmentFileBean { FilePath = Path.Combine(_scratch, "LegacyAlignment.arf"), FileName = "LegacyAlignment" };
+            container.Save(file);
+            XElement.Parse("""
+                <PeakSpotTags><Peaks>
+                    <Peak Id="1"><Tag Source="MsdialLipidRtCheck/1.1">1</Tag></Peak>
+                    <Peak Id="2"><Tag Source="">1</Tag><Suppressed Source="User">2</Suppressed></Peak>
+                </Peaks></PeakSpotTags>
+                """).Save(Path.Combine(_scratch, "LegacyAlignment_tags.xml"));
+
+            var loaded = AlignmentResultContainer.Load(file);
+            var lazy = AlignmentResultContainer.LoadLazy(file);
+            lazy.LoadAlginedPeakPropertiesTask.Wait();
+            lazy.Save(file);
+            var reopened = AlignmentResultContainer.Load(file);
+
+            foreach (var result in new[] { loaded, lazy, reopened }) {
+                var auto = result.AlignmentSpotProperties[0].TagCollection;
+                Assert.AreEqual("MsdialLipidRtCheck/1.1", auto.GetSource(PeakSpotTag.LIPID_RT_CHECK_PASSED));
+                Assert.IsFalse(auto.IsSelected(PeakSpotTag.CONFIRMED));
+                var manual = result.AlignmentSpotProperties[1].TagCollection;
+                Assert.IsTrue(manual.IsSelected(PeakSpotTag.CONFIRMED));
+                Assert.IsNull(manual.GetSource(PeakSpotTag.CONFIRMED));
+                Assert.IsFalse(manual.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED));
+                Assert.IsTrue(manual.IsSuppressed(PeakSpotTag.LOW_QUALITY_SPECTRUM));
+            }
         }
 
         [TestMethod]
         public void TheFileLooksAsTheAddendumSays() {
             var peaks = new[] { Peak(123) };
             peaks[0].TagCollection.Select(PeakSpotTag.MISANNOTATION);
-            peaks[0].TagCollection.Select(PeakSpotTag.CONFIRMED, Tool);
+            peaks[0].TagCollection.Select(PeakSpotTag.LIPID_RT_CHECK_PASSED, Tool);
             var other = Peak(124);
             other.TagCollection.Suppress(PeakSpotTag.CONFIRMED);
 
@@ -95,7 +153,7 @@ namespace CompMs.MsdialCore.DataObj.Tests
 
             var peak = doc.Descendants("Peak").Single(e => e.Attribute("Id")!.Value == "123");
             Assert.AreEqual("<Tag>3</Tag>", peak.Elements("Tag").ElementAt(0).ToString(SaveOptions.DisableFormatting), "a person's tag is written exactly as before");
-            Assert.AreEqual("<Tag Source=\"MsdialLipidRtCheck/1.0\">1</Tag>", peak.Elements("Tag").ElementAt(1).ToString(SaveOptions.DisableFormatting));
+            Assert.AreEqual("<Tag Source=\"MsdialLipidRtCheck/1.0\">6</Tag>", peak.Elements("Tag").ElementAt(1).ToString(SaveOptions.DisableFormatting));
             var suppressed = doc.Descendants("Peak").Single(e => e.Attribute("Id")!.Value == "124");
             Assert.AreEqual("<Peak Id=\"124\"><Suppressed Source=\"User\">1</Suppressed></Peak>", suppressed.ToString(SaveOptions.DisableFormatting));
         }
@@ -109,7 +167,7 @@ namespace CompMs.MsdialCore.DataObj.Tests
 
             var now = PeakSpotTagXml.Create(peaks, p => p.MasterPeakID, p => p.TagCollection);
 
-            Assert.AreEqual(WriteAsBeforeProvenance(peaks).ToString(), now.ToString());
+            Assert.AreEqual(WriteAsBeforeProvenance(peaks).Element("Peaks")!.ToString(), now.Element("Peaks")!.ToString());
         }
 
         [TestMethod]
@@ -132,10 +190,10 @@ namespace CompMs.MsdialCore.DataObj.Tests
         }
 
         [TestMethod]
-        public void TheOldReaderReadsANewFileAsTheSameSelectedTags() {
+        public void TheOldReaderReadsTheOriginalSelectedTagsAndIgnoresTheRtPass() {
             var peaks = new[] { Peak(0), Peak(1), Peak(2), Peak(3) };
             peaks[0].TagCollection.Select(PeakSpotTag.MISANNOTATION);
-            peaks[0].TagCollection.Select(PeakSpotTag.CONFIRMED, Tool);
+            peaks[0].TagCollection.Select(PeakSpotTag.LIPID_RT_CHECK_PASSED, Tool);
             peaks[1].TagCollection.Suppress(PeakSpotTag.CONFIRMED);
             peaks[2].TagCollection.Select(PeakSpotTag.CONFIRMED, Agent);
             peaks[2].TagCollection.Select(PeakSpotTag.COELUTION);
@@ -147,7 +205,7 @@ namespace CompMs.MsdialCore.DataObj.Tests
 
             foreach (var peak in peaks) {
                 var oldTags = old.TryGetValue(peak.MasterPeakID, out var tags) ? tags : Array.Empty<PeakSpotTag>();
-                CollectionAssert.AreEqual(peak.TagCollection.Selected.ToArray(), oldTags, $"peak {peak.MasterPeakID}");
+                CollectionAssert.AreEqual(peak.TagCollection.Selected.Where(tag => tag.Id <= 5).ToArray(), oldTags, $"peak {peak.MasterPeakID}");
             }
             Assert.AreEqual(0, old[1].Length, "a peak with only a suppression reads as a peak without tags");
         }
@@ -204,7 +262,7 @@ namespace CompMs.MsdialCore.DataObj.Tests
 
         private static XElement WriteAsBeforeProvenance(IEnumerable<ChromatogramPeakFeature> chromPeakFeatures) {
             var defsElement = new XElement("Definitions");
-            foreach (var tag in PeakSpotTag.AllTypes()) {
+            foreach (var tag in PeakSpotTag.AllTypes().Where(tag => tag.Id <= 5)) {
                 var tagElement = new XElement("Tag", new XElement("Id", tag.Id), new XElement("Label", tag.Label));
                 defsElement.Add(tagElement);
             }
@@ -228,7 +286,7 @@ namespace CompMs.MsdialCore.DataObj.Tests
             foreach (var peakElement in doc.Descendants("Peak")) {
                 if (int.TryParse(peakElement.Attribute("Id").Value, out var id)) {
                     var tags = peakElement.Elements("Tag")
-                        .Select(elem => int.TryParse(elem.Value, out var v) ? PeakSpotTag.GetById(v) : null)
+                        .Select(elem => int.TryParse(elem.Value, out var v) && v <= 5 ? PeakSpotTag.GetById(v) : null)
                         .Where(v => v != null)
                         .ToArray();
                     dic[id] = tags;

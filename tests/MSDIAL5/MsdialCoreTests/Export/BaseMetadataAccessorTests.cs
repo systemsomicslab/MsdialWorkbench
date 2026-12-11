@@ -215,18 +215,18 @@ namespace CompMs.MsdialCore.Export.Tests
         }
 
         /// <summary>
-        /// A Confirmed tag the lipid RT check set reads in the Comment column exactly as a person's does: the source
+        /// An automatic RT pass is written by label in the Comment column. Its source
         /// lives in the tag file, not in the exported text.
         /// </summary>
         [TestMethod()]
         public void GetContentWritesAToolsTagAsTag() {
             IMetadataAccessor accessor = new TestMetadataAccessor(new MockRefer(), new ParameterBase { MachineCategory = MachineCategory.LCMS });
             var spot = new AlignmentSpotProperty { Comment = string.Empty, IonAbundanceUnit = IonAbundanceUnit.Height, };
-            spot.TagCollection.Select(PeakSpotTag.CONFIRMED, "MsdialLipidRtCheck/1.0");
+            spot.TagCollection.Select(PeakSpotTag.LIPID_RT_CHECK_PASSED, "MsdialLipidRtCheck/1.0");
             var suppressedOnly = new AlignmentSpotProperty { Comment = string.Empty, IonAbundanceUnit = IonAbundanceUnit.Height, };
             suppressedOnly.TagCollection.Suppress(PeakSpotTag.CONFIRMED);
 
-            Assert.AreEqual("Tag: Confirmed", accessor.GetContent(spot, null)["Comment"]);
+            Assert.AreEqual("Tag: Lipid RT check passed", accessor.GetContent(spot, null)["Comment"]);
             Assert.AreEqual(string.Empty, accessor.GetContent(suppressedOnly, null)["Comment"], "a suppression is not a tag");
         }
 

@@ -33,21 +33,21 @@ namespace CompMs.MsdialCore.Algorithm.Annotation.LipidRt
         /// <summary>One line for a log: the outcome counts over eligible objects, the tags, and the gate when it failed.</summary>
         public string Describe() {
             if (Error != null) {
-                return $"failed ({Error.GetType().Name}: {Error.Message}); no verdicts or Confirmed tags were written by it, and its earlier ones were withdrawn ({Tags.Withdrawn}).";
+                return $"failed ({Error.GetType().Name}: {Error.Message}); no verdicts or RT pass tags were written by it, and its earlier ones were withdrawn ({Tags.Withdrawn}).";
             }
             if (Result is null) {
                 return Tags.Withdrawn > 0
-                    ? $"not run; {Tags.Withdrawn} Confirmed tags it had set earlier were withdrawn."
+                    ? $"not run; {Tags.Withdrawn} RT pass tags it had set earlier were withdrawn."
                     : "not run.";
             }
             var eligible = Result.Results.Where(r => r.Reason != LipidRtReason.Ineligible).ToList();
             var text = string.Format(CultureInfo.InvariantCulture,
-                "{0} annotated, {1} evaluable: {2} Confirmed, {3} NotEvaluable, {4} Inconsistent; Confirmed tags set {5} (already tagged {6}, Misannotation {7}, suppressed {8}, earlier ones withdrawn {9}); rules {10}, parameter {11}.",
+                "{0} annotated, {1} evaluable: {2} Confirmed, {3} NotEvaluable, {4} Inconsistent; RT pass tags set {5} ({6} earlier tags withdrawn); rules {7}, parameter {8}.",
                 Result.Results.Count, eligible.Count,
                 eligible.Count(r => r.Outcome == LipidRtOutcome.Confirmed),
                 eligible.Count(r => r.Outcome == LipidRtOutcome.NotEvaluable),
                 eligible.Count(r => r.Outcome == LipidRtOutcome.Inconsistent),
-                Tags.Set, Tags.AlreadySelected, Tags.Misannotation, Tags.Suppressed, Tags.Withdrawn,
+                Tags.Set, Tags.Withdrawn,
                 LipidRtCheckParameter.RuleVersion, ParameterHash);
             if (Result.Gate != null && !Result.Gate.Passed) {
                 text += " Reversed-phase gate not passed: " + Result.Gate + ".";
@@ -69,7 +69,7 @@ namespace CompMs.MsdialCore.Algorithm.Annotation.LipidRt
     /// run-level gate. v1 runs in LC-MS processing only; the callers decide that.
     /// </para>
     /// <para>
-    /// When the check does not run, the unit still goes through the protocol with no result, so a Confirmed tag the
+    /// When the check does not run, the unit still goes through the protocol with no result, so an RT pass tag the
     /// check set on an earlier run, and its verdicts, do not outlive a re-annotation they no longer describe. Tags a
     /// person or another tool set are never touched.
     /// </para>

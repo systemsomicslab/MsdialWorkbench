@@ -19,6 +19,7 @@ namespace CompMs.App.Msdial.ViewModel.Search
             Misannotation = model.ToReactivePropertySlimAsSynchronized(m => m.Misannotation).AddTo(Disposables);
             Coelution = model.ToReactivePropertySlimAsSynchronized(m => m.Coelution).AddTo(Disposables);
             Overannotation = model.ToReactivePropertySlimAsSynchronized(m => m.Overannotation).AddTo(Disposables);
+            LipidRtCheckPassed = model.ToReactivePropertySlimAsSynchronized(m => m.LipidRtCheckPassed).AddTo(Disposables);
             Excludes = model.ToReactivePropertySlimAsSynchronized(m => m.Excludes).AddTo(Disposables);
             ObserveChanged = new[]
             {
@@ -27,6 +28,7 @@ namespace CompMs.App.Msdial.ViewModel.Search
                 Misannotation,
                 Coelution,
                 Overannotation,
+                LipidRtCheckPassed,
                 Excludes,
             }.Merge().ToUnit().Publish().RefCount();
         }
@@ -36,6 +38,7 @@ namespace CompMs.App.Msdial.ViewModel.Search
         public ReactivePropertySlim<bool> Misannotation { get; }
         public ReactivePropertySlim<bool> Coelution { get; }
         public ReactivePropertySlim<bool> Overannotation { get; }
+        public ReactivePropertySlim<bool> LipidRtCheckPassed { get; }
         public ReactivePropertySlim<bool> Excludes { get; }
 
         public void Reset() {
@@ -44,6 +47,7 @@ namespace CompMs.App.Msdial.ViewModel.Search
             Misannotation.Value = false;
             Coelution.Value = false;
             Overannotation.Value = false;
+            LipidRtCheckPassed.Value = false;
             Excludes.Value = false;
         }
 

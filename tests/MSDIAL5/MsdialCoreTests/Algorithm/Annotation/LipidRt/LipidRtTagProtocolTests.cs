@@ -17,7 +17,7 @@ namespace CompMs.MsdialCore.Algorithm.Annotation.LipidRt.Tests
     /// <summary>
     /// The tag protocol (SPEC section 9 as re-expressed in addendum B1) and hooks A and B, on real peaks and spots: the
     /// check selects Confirmed with its own source, undoes only its own tags, never touches a person's or another tool's
-    /// tag, never contradicts a Misannotation, never repeats what a person removed, and records a verdict per object.
+    /// tag, preserves manual review, and records a verdict per object.
     /// </summary>
     /// <remarks>
     /// The unit is the TG grid of the reference's synthetic tests (C 48-56 even, DB 0-3, RT = 2 + 0.15 C - 0.25 DB,
@@ -123,9 +123,9 @@ namespace CompMs.MsdialCore.Algorithm.Annotation.LipidRt.Tests
             Assert.IsTrue(confirmed.Count > 0);
             foreach (var spot in spots) {
                 var isConfirmed = confirmed.Contains(spot.MasterAlignmentID);
-                Assert.AreEqual(isConfirmed, spot.TagCollection.IsSelected(PeakSpotTag.CONFIRMED), spot.Name);
+                Assert.AreEqual(isConfirmed, spot.TagCollection.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED), spot.Name);
                 if (isConfirmed) {
-                    Assert.AreEqual("MsdialLipidRtCheck/1.1", spot.TagCollection.GetSource(PeakSpotTag.CONFIRMED));
+                    Assert.AreEqual("MsdialLipidRtCheck/1.1", spot.TagCollection.GetSource(PeakSpotTag.LIPID_RT_CHECK_PASSED));
                 }
             }
             var tg521 = Find(spots, 52, 1);
@@ -162,12 +162,12 @@ namespace CompMs.MsdialCore.Algorithm.Annotation.LipidRt.Tests
 
             Assert.IsTrue(run.Ran, run.Describe());
             foreach (var spot in new[] { Find(spots, 52, 1), Find(spots, 54, 1) }) {
-                Assert.IsFalse(spot.TagCollection.IsSelected(PeakSpotTag.CONFIRMED), spot.Name);
+                Assert.IsFalse(spot.TagCollection.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED), spot.Name);
                 Assert.AreEqual(LipidRtOutcome.NotEvaluable, spot.LipidRtVerdict.Outcome, spot.Name);
                 Assert.AreEqual(LipidRtReason.Ineligible, spot.LipidRtVerdict.Reason, spot.Name);
                 StringAssert.Contains(spot.LipidRtVerdict.Evidence, "in silico", spot.Name);
             }
-            Assert.IsTrue(Find(spots, 52, 2).TagCollection.IsSelected(PeakSpotTag.CONFIRMED), "the LBM-named neighbour is still confirmed");
+            Assert.IsTrue(Find(spots, 52, 2).TagCollection.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED), "the LBM-named neighbour is still confirmed");
         }
 
         /// <summary>
@@ -190,7 +190,7 @@ namespace CompMs.MsdialCore.Algorithm.Annotation.LipidRt.Tests
             var excluded = Find(spots, 52, 1);
             Assert.AreEqual(LipidRtReason.Ineligible, excluded.LipidRtVerdict.Reason);
             var neighbour = Find(spots, 52, 2);
-            Assert.AreEqual("MsdialLipidRtCheck/1.1", neighbour.TagCollection.GetSource(PeakSpotTag.CONFIRMED));
+            Assert.AreEqual("MsdialLipidRtCheck/1.1", neighbour.TagCollection.GetSource(PeakSpotTag.LIPID_RT_CHECK_PASSED));
             foreach (var spot in spots.Where(s => s.LipidRtVerdict != null)) {
                 Assert.AreEqual("1.1", spot.LipidRtVerdict.RuleVersion, spot.Name);
             }
@@ -210,7 +210,7 @@ namespace CompMs.MsdialCore.Algorithm.Annotation.LipidRt.Tests
         }
 
         [TestMethod]
-        public void APersonsTagsAndAnotherToolsTagAreNeverTouched() {
+        public void PassingSpotsKeepManualTagsAndGetAnIndependentPass() {
             var spots = Spots();
             var personConfirmed = Find(spots, 52, 1);
             personConfirmed.TagCollection.Select(PeakSpotTag.CONFIRMED);
@@ -226,28 +226,27 @@ namespace CompMs.MsdialCore.Algorithm.Annotation.LipidRt.Tests
             var run = LipidRtCheckHooks.RunOnSpots(spots, Lipidomics(), null);
 
             foreach (var s in new[] { personConfirmed, misannotated, agentConfirmed, suppressed }) {
-                Assert.AreEqual(LipidRtOutcome.Confirmed, s.LipidRtVerdict.Outcome, s.Name + " is Confirmed by its RT");
+                Assert.AreEqual(LipidRtOutcome.Confirmed, s.LipidRtVerdict.Outcome, s.Name + " passed the RT check");
+                Assert.AreEqual("MsdialLipidRtCheck/1.1", s.TagCollection.GetSource(PeakSpotTag.LIPID_RT_CHECK_PASSED));
             }
             Assert.IsNull(personConfirmed.TagCollection.GetSource(PeakSpotTag.CONFIRMED), "a person's Confirmed stays the person's");
-            Assert.IsFalse(misannotated.TagCollection.IsSelected(PeakSpotTag.CONFIRMED), "never contradicts a person's Misannotation");
+            Assert.IsFalse(misannotated.TagCollection.IsSelected(PeakSpotTag.CONFIRMED), "an automatic pass is independent of manual confirmation");
             Assert.IsTrue(misannotated.TagCollection.IsSelected(PeakSpotTag.MISANNOTATION));
             Assert.AreEqual(Agent, agentConfirmed.TagCollection.GetSource(PeakSpotTag.CONFIRMED));
             Assert.IsFalse(suppressed.TagCollection.IsSelected(PeakSpotTag.CONFIRMED), "a person removed it before");
             Assert.IsTrue(personOnInconsistent.TagCollection.IsSelected(PeakSpotTag.CONFIRMED), "a NotEvaluable never removes a person's tag");
-            Assert.AreEqual(2, run.Tags.AlreadySelected);
-            Assert.AreEqual(1, run.Tags.Misannotation);
-            Assert.AreEqual(1, run.Tags.Suppressed);
+            Assert.IsTrue(run.Tags.Set >= 4);
         }
 
         [TestMethod]
         public void ARerunUndoesOnlyItsOwnTagsAndIsIdempotent() {
             var spots = Spots();
             var first = LipidRtCheckHooks.RunOnSpots(spots, Lipidomics(), null);
-            var before = spots.Select(s => (s.TagCollection.ToString(), s.TagCollection.GetSource(PeakSpotTag.CONFIRMED), s.LipidRtVerdict?.Reason)).ToList();
+            var before = spots.Select(s => (s.TagCollection.ToString(), s.TagCollection.GetSource(PeakSpotTag.LIPID_RT_CHECK_PASSED), s.LipidRtVerdict?.Reason)).ToList();
 
             var second = LipidRtCheckHooks.RunOnSpots(spots, Lipidomics(), null);
 
-            CollectionAssert.AreEqual(before, spots.Select(s => (s.TagCollection.ToString(), s.TagCollection.GetSource(PeakSpotTag.CONFIRMED), s.LipidRtVerdict?.Reason)).ToList());
+            CollectionAssert.AreEqual(before, spots.Select(s => (s.TagCollection.ToString(), s.TagCollection.GetSource(PeakSpotTag.LIPID_RT_CHECK_PASSED), s.LipidRtVerdict?.Reason)).ToList());
             Assert.AreEqual(first.Tags.Set, second.Tags.Withdrawn, "the second run withdrew exactly what the first set");
             Assert.AreEqual(first.Tags.Set, second.Tags.Set);
         }
@@ -257,34 +256,35 @@ namespace CompMs.MsdialCore.Algorithm.Annotation.LipidRt.Tests
             var spots = Spots();
             LipidRtCheckHooks.RunOnSpots(spots, Lipidomics(), null);
             var moved = Find(spots, 52, 1);
-            Assert.IsTrue(moved.TagCollection.IsSelected(PeakSpotTag.CONFIRMED));
+            Assert.IsTrue(moved.TagCollection.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED));
             moved.TagCollection.Select(PeakSpotTag.COELUTION);
             moved.TimesCenter = new ChromXs(moved.TimesCenter.RT.Value + 1.5); // t03: now out of order
 
             LipidRtCheckHooks.RunOnSpots(spots, Lipidomics(), null);
 
             Assert.AreEqual(LipidRtOutcome.Inconsistent, moved.LipidRtVerdict.Outcome);
-            Assert.IsFalse(moved.TagCollection.IsSelected(PeakSpotTag.CONFIRMED), "its own Confirmed is withdrawn");
+            Assert.IsFalse(moved.TagCollection.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED), "its RT pass is withdrawn");
             Assert.IsTrue(moved.TagCollection.IsSelected(PeakSpotTag.COELUTION), "a person's other tag stays");
             Assert.IsFalse(moved.TagCollection.IsSelected(PeakSpotTag.MISANNOTATION), "Inconsistent is never written as a tag");
         }
 
         [TestMethod]
-        public void APersonRemovingTheChecksTagIsHonouredOnTheNextRun() {
+        public void APersonCanEditConfirmationButCannotChangeTheAutomaticPass() {
             var spots = Spots();
-            LipidRtCheckHooks.RunOnSpots(spots, Lipidomics(), null);
             var spot = Find(spots, 52, 1);
+            spot.TagCollection.SelectByPerson(PeakSpotTag.LIPID_RT_CHECK_PASSED);
+            Assert.IsFalse(spot.TagCollection.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED));
 
-            spot.TagCollection.DeselectByPerson(PeakSpotTag.CONFIRMED); // what the GUI toggle does
-            var run = LipidRtCheckHooks.RunOnSpots(spots, Lipidomics(), null);
+            LipidRtCheckHooks.RunOnSpots(spots, Lipidomics(), null);
+            spot.TagCollection.DeselectByPerson(PeakSpotTag.LIPID_RT_CHECK_PASSED);
+            Assert.IsTrue(spot.TagCollection.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED));
+            Assert.IsFalse(spot.TagCollection.IsSuppressed(PeakSpotTag.LIPID_RT_CHECK_PASSED));
 
-            Assert.AreEqual(LipidRtOutcome.Confirmed, spot.LipidRtVerdict.Outcome, "the verdict still says what the RT says");
-            Assert.IsFalse(spot.TagCollection.IsSelected(PeakSpotTag.CONFIRMED));
-            Assert.AreEqual(1, run.Tags.Suppressed);
-
-            spot.TagCollection.SelectByPerson(PeakSpotTag.CONFIRMED); // and turned on again: now the person's
+            spot.TagCollection.SelectByPerson(PeakSpotTag.CONFIRMED);
             LipidRtCheckHooks.RunOnSpots(spots, Lipidomics(c => c.IsEnabled = false), null);
-            Assert.IsTrue(spot.TagCollection.IsSelected(PeakSpotTag.CONFIRMED), "a person's tag survives even the check being switched off");
+
+            Assert.IsTrue(spot.TagCollection.IsSelected(PeakSpotTag.CONFIRMED));
+            Assert.IsFalse(spot.TagCollection.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED));
         }
 
         [TestMethod]
@@ -316,7 +316,7 @@ namespace CompMs.MsdialCore.Algorithm.Annotation.LipidRt.Tests
 
             Assert.IsFalse(run.Ran);
             Assert.IsInstanceOfType(run.Error, typeof(ArgumentException));
-            Assert.IsTrue(spots.All(s => !s.TagCollection.IsSelected(PeakSpotTag.CONFIRMED) && s.LipidRtVerdict is null));
+            Assert.IsTrue(spots.All(s => !s.TagCollection.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED) && s.LipidRtVerdict is null));
             StringAssert.StartsWith(run.Describe(), "failed");
         }
 
@@ -330,7 +330,7 @@ namespace CompMs.MsdialCore.Algorithm.Annotation.LipidRt.Tests
             var expected = new LipidRtCheck(parameter.LipidRtCheckParam).Evaluate(LipidRtInputBuilder.FromPeaks(peaks, IonMode.Positive));
             foreach (var peak in peaks) {
                 var isConfirmed = expected.TryGet(peak.MasterPeakID, out var r) && r.Outcome == LipidRtOutcome.Confirmed;
-                Assert.AreEqual(isConfirmed, peak.TagCollection.IsSelected(PeakSpotTag.CONFIRMED), peak.Name);
+                Assert.AreEqual(isConfirmed, peak.TagCollection.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED), peak.Name);
             }
             Assert.IsTrue(run.Tags.Set > 0);
 
@@ -342,7 +342,7 @@ namespace CompMs.MsdialCore.Algorithm.Annotation.LipidRt.Tests
                 var loaded = MsdialPeakSerializer.LoadChromatogramPeakFeatures(file);
                 for (var i = 0; i < peaks.Count; i++) {
                     Assert.AreEqual(peaks[i].TagCollection.ToString(), loaded[i].TagCollection.ToString());
-                    Assert.AreEqual(peaks[i].TagCollection.GetSource(PeakSpotTag.CONFIRMED), loaded[i].TagCollection.GetSource(PeakSpotTag.CONFIRMED));
+                    Assert.AreEqual(peaks[i].TagCollection.GetSource(PeakSpotTag.LIPID_RT_CHECK_PASSED), loaded[i].TagCollection.GetSource(PeakSpotTag.LIPID_RT_CHECK_PASSED));
                     Assert.AreEqual(peaks[i].LipidRtVerdict?.Reason, loaded[i].LipidRtVerdict?.Reason);
                     Assert.AreEqual(peaks[i].LipidRtVerdict?.Score, loaded[i].LipidRtVerdict?.Score);
                 }
@@ -371,7 +371,7 @@ namespace CompMs.MsdialCore.Algorithm.Annotation.LipidRt.Tests
 
                 for (var i = 0; i < spots.Count; i++) {
                     Assert.AreEqual(spots[i].TagCollection.ToString(), loaded[i].TagCollection.ToString());
-                    Assert.AreEqual(spots[i].TagCollection.GetSource(PeakSpotTag.CONFIRMED), loaded[i].TagCollection.GetSource(PeakSpotTag.CONFIRMED));
+                    Assert.AreEqual(spots[i].TagCollection.GetSource(PeakSpotTag.LIPID_RT_CHECK_PASSED), loaded[i].TagCollection.GetSource(PeakSpotTag.LIPID_RT_CHECK_PASSED));
                     Assert.AreEqual(spots[i].LipidRtVerdict?.Outcome, loaded[i].LipidRtVerdict?.Outcome);
                     Assert.AreEqual(spots[i].LipidRtVerdict?.Evidence, loaded[i].LipidRtVerdict?.Evidence);
                 }
@@ -383,9 +383,9 @@ namespace CompMs.MsdialCore.Algorithm.Annotation.LipidRt.Tests
         }
 
         [TestMethod]
-        public void WithdrawTouchesOnlyTheChecksOwnSourceOfAnyRuleVersion() {
+        public void WithdrawClearsOnlyTheAutomaticPassOfAnyRuleVersion() {
             var older = new PeakSpotTagCollection();
-            older.Select(PeakSpotTag.CONFIRMED, "MsdialLipidRtCheck/0.9");
+            older.Select(PeakSpotTag.LIPID_RT_CHECK_PASSED, "MsdialLipidRtCheck/0.9");
             Assert.IsTrue(LipidRtTagProtocol.Withdraw(older));
             Assert.IsFalse(older.Any());
 

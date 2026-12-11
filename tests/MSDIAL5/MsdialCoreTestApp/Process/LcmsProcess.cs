@@ -1260,7 +1260,7 @@ public sealed class LcmsProcess
     /// <remarks>
     /// The review list is written whenever the check ran, also with no rows, so that an empty
     /// file means "ran and found nothing to review" and a missing one means "did not run". The
-    /// Confirmed tags themselves are in the alignment's tag file and in the Comment column of the
+    /// RT pass tags themselves are in the alignment's tag file and in the Comment column of the
     /// exports, and the verdicts in the mzTab-M opt_global_lipid_rt_* columns.
     /// </remarks>
     internal static string? WriteLipidRtReview(LipidRtUnitRun? run, string outputFolder, string alignmentStem) {

@@ -16,6 +16,8 @@ namespace CompMs.MsdialCore.DataObj
         public static PeakSpotTag COELUTION { get; } = new PeakSpotTag("Coelution (mixed spectra)", 4);
         public static PeakSpotTag OVERANNOTATION { get; } = new PeakSpotTag("Overannotation", 5);
 
+        public static PeakSpotTag LIPID_RT_CHECK_PASSED { get; } = new PeakSpotTag("Lipid RT check passed", 6);
+
         private PeakSpotTag(string label, int id) {
             Label = label;
             Id = id;
@@ -24,6 +26,7 @@ namespace CompMs.MsdialCore.DataObj
 
         public string Label { get; }
         public int Id { get; }
+        public bool IsAutomatic => Id == LIPID_RT_CHECK_PASSED.Id;
 
         public override string ToString() {
             return Label;

@@ -12,7 +12,7 @@ namespace CompMs.App.Msdial.Model.DataObj.Tests
         [TestMethod]
         public void RestorePutsBackSelectionSourceAndSuppression() {
             var tags = new PeakSpotTagCollection();
-            tags.Select(PeakSpotTag.CONFIRMED, CheckSource);
+            tags.Select(PeakSpotTag.CONFIRMED, "Agent/curator/2");
             var before = PeakSpotTagState.Capture(tags, PeakSpotTag.CONFIRMED);
 
             tags.DeselectByPerson(PeakSpotTag.CONFIRMED);
@@ -22,7 +22,7 @@ namespace CompMs.App.Msdial.Model.DataObj.Tests
             before.RestoreTo(tags);
 
             Assert.IsTrue(tags.IsSelected(PeakSpotTag.CONFIRMED));
-            Assert.AreEqual(CheckSource, tags.GetSource(PeakSpotTag.CONFIRMED));
+            Assert.AreEqual("Agent/curator/2", tags.GetSource(PeakSpotTag.CONFIRMED));
             Assert.IsFalse(tags.IsSuppressed(PeakSpotTag.CONFIRMED));
         }
 
@@ -53,33 +53,29 @@ namespace CompMs.App.Msdial.Model.DataObj.Tests
         }
 
         [TestMethod]
-        public void AToolsTagAndAVerdictAreDescribedForTheTagsTooltip() {
+        public void TheAutomaticPassTooltipShowsProvenanceAndVerdictIndependentlyOfManualConfirmation() {
             var spot = new AlignmentSpotProperty();
             var model = new AlignmentSpotPropertyModel(spot);
-            Assert.IsNull(model.ConfirmedDetail, "nothing to add: the shortcut legend stays");
+            Assert.IsNull(model.ConfirmedDetail);
+            Assert.IsNull(model.LipidRtCheckDetail);
 
-            spot.TagCollection.Select(PeakSpotTag.CONFIRMED);
-            Assert.IsNull(model.ConfirmedDetail, "a person's tag without a verdict needs no explanation");
-
+            spot.TagCollection.Select(PeakSpotTag.LIPID_RT_CHECK_PASSED, CheckSource);
+            model.Confirmed = true;
             spot.LipidRtVerdict = new LipidRtVerdict
             {
                 Outcome = LipidRtOutcome.Confirmed, Reason = LipidRtReason.ConfirmedRt, Score = 0.875, RuleVersion = "1.0", ParameterHash = "0123456789abcdef",
                 Evidence = "Confirmed: TG 52:1 elutes after TG 50:1 (+0.30 min).",
             };
-            StringAssert.StartsWith(model.ConfirmedDetail, "Confirmed: set by a person");
-            StringAssert.Contains(model.ConfirmedDetail, "Lipid RT check: Confirmed (ConfirmedRt), score 0.875.");
-            StringAssert.Contains(model.ConfirmedDetail, "Confirmed: TG 52:1 elutes after TG 50:1 (+0.30 min).");
-            StringAssert.Contains(model.ConfirmedDetail, "Rules 1.0, parameter 0123456789abcdef.");
 
-            spot.TagCollection.Deselect(PeakSpotTag.CONFIRMED);
-            spot.TagCollection.Select(PeakSpotTag.CONFIRMED, CheckSource);
-            StringAssert.StartsWith(model.ConfirmedDetail, "Confirmed: set by the lipid RT check (MsdialLipidRtCheck/1.0).");
+            Assert.IsNull(model.ConfirmedDetail);
+            StringAssert.StartsWith(model.LipidRtCheckDetail, "Lipid RT check passed (automatic, MsdialLipidRtCheck/1.0).");
+            StringAssert.Contains(model.LipidRtCheckDetail, "Lipid RT check: Confirmed (ConfirmedRt), score 0.875.");
+            StringAssert.Contains(model.LipidRtCheckDetail, "Confirmed: TG 52:1 elutes after TG 50:1 (+0.30 min).");
+            StringAssert.Contains(model.LipidRtCheckDetail, "Rules 1.0, parameter 0123456789abcdef.");
 
-            var changed = false;
-            model.PropertyChanged += (s, e) => changed |= e.PropertyName == nameof(AlignmentSpotPropertyModel.ConfirmedDetail);
             model.Confirmed = false;
-            Assert.IsTrue(changed);
-            StringAssert.StartsWith(model.ConfirmedDetail, "Confirmed: removed by a person");
+            Assert.IsTrue(model.LipidRtCheckPassed);
+            Assert.IsNull(model.ConfirmedDetail);
         }
 
         [TestMethod]

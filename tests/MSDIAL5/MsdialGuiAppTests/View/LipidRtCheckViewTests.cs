@@ -142,26 +142,34 @@ namespace CompMs.App.Msdial.View.Tests
         }
 
         [TestMethod]
-        public void TheConfirmedTagCarriesItsDetailAsTooltip() {
+        public void TheAutomaticPassIsReadOnlyAndTheManualControlStaysEditable() {
             OnUiThread(() => {
                 var styles = new ResourceDictionary { Source = new Uri("pack://application:,,,/MSDIAL;component/View/MainWindowStyle.xaml"), };
                 var template = (DataTemplate)styles["EditPeakSpotTag"];
                 var panel = (Panel)template.LoadContent();
                 var spot = new AlignmentSpotProperty();
-                spot.TagCollection.Select(PeakSpotTag.CONFIRMED, "MsdialLipidRtCheck/1.0");
+                spot.TagCollection.Select(PeakSpotTag.LIPID_RT_CHECK_PASSED, "MsdialLipidRtCheck/1.0");
                 var model = new AlignmentSpotPropertyModel(spot);
                 panel.DataContext = model;
                 DoEvents();
 
-                var confirmed = panel.Children.OfType<CheckBox>().First();
-                Assert.AreEqual(true, confirmed.IsChecked);
-                Assert.AreEqual(model.ConfirmedDetail, confirmed.ToolTip);
-                StringAssert.StartsWith((string)confirmed.ToolTip, "Confirmed: set by the lipid RT check");
+                var pass = panel.Children.OfType<Border>().Single();
+                Assert.AreEqual(Visibility.Visible, pass.Visibility);
+                Assert.IsFalse(pass.Focusable);
+                Assert.AreEqual(model.LipidRtCheckDetail, pass.ToolTip);
+                StringAssert.StartsWith((string)pass.ToolTip, "Lipid RT check passed (automatic");
 
-                confirmed.IsChecked = false; // the person's click
+                var confirmed = panel.Children.OfType<CheckBox>().First();
+                Assert.AreEqual(false, confirmed.IsChecked);
+                confirmed.IsChecked = true;
                 DoEvents();
-                Assert.IsTrue(spot.TagCollection.IsSuppressed(PeakSpotTag.CONFIRMED));
-                StringAssert.StartsWith((string)confirmed.ToolTip, "Confirmed: removed by a person");
+                Assert.IsTrue(spot.TagCollection.IsSelected(PeakSpotTag.CONFIRMED));
+                Assert.IsTrue(spot.TagCollection.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED));
+
+                model.WithdrawLipidRtCheck();
+                DoEvents();
+                Assert.AreEqual(Visibility.Collapsed, pass.Visibility);
+                Assert.AreEqual(true, confirmed.IsChecked);
             });
         }
 

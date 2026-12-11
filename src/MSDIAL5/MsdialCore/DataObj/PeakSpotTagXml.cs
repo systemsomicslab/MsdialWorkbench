@@ -1,3 +1,4 @@
+using CompMs.MsdialCore.Algorithm.Annotation.LipidRt;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -19,7 +20,7 @@ namespace CompMs.MsdialCore.DataObj
     ///   &lt;Peaks&gt;
     ///     &lt;Peak Id="123"&gt;
     ///       &lt;Tag&gt;3&lt;/Tag&gt;                                   (a person's tag: no source)
-    ///       &lt;Tag Source="MsdialLipidRtCheck/1.0"&gt;1&lt;/Tag&gt;   (set by a tool)
+    ///       &lt;Tag Source="MsdialLipidRtCheck/1.0"&gt;6&lt;/Tag&gt;   (set by a tool)
     ///       &lt;Suppressed Source="User"&gt;1&lt;/Suppressed&gt;       (a person removed a tool's tag; no tool sets it again)
     ///     &lt;/Peak&gt;
     ///   &lt;/Peaks&gt;
@@ -27,10 +28,8 @@ namespace CompMs.MsdialCore.DataObj
     /// </code>
     /// </para>
     /// <para>
-    /// BACKWARD COMPATIBLE BOTH WAYS. MS-DIAL before tag provenance reads only the value of each <c>Tag</c> element of a
-    /// <c>Peak</c>, so it ignores the Source attribute and the <c>Suppressed</c> elements and reads the same set of
-    /// selected tags. A file it wrote has neither, and reads here as tags set by a person or by nobody recorded, with
-    /// nothing suppressed. A tag without a source is written exactly as it always was.
+    /// Older versions read the tag IDs they know and ignore the newer RT pass tag. When loading a legacy result, a
+    /// Confirmed tag whose source identifies the lipid RT check becomes an RT pass and keeps its source.
     /// </para>
     /// <para>
     /// A peak with only suppressions is written too, because the suppression is what stops a tool from setting the tag
@@ -108,7 +107,11 @@ namespace CompMs.MsdialCore.DataObj
                 var record = new Record();
                 foreach (var element in peakElement.Elements("Tag")) {
                     if (TryGetTag(element, out var tag)) {
-                        record.Selected.Add((tag, element.Attribute(SourceAttribute)?.Value));
+                        var source = element.Attribute(SourceAttribute)?.Value;
+                        if (tag.Id == PeakSpotTag.CONFIRMED.Id && LipidRtTagProtocol.IsOwnSource(source)) {
+                            tag = PeakSpotTag.LIPID_RT_CHECK_PASSED;
+                        }
+                        record.Selected.Add((tag, source));
                     }
                 }
                 foreach (var element in peakElement.Elements("Suppressed")) {
