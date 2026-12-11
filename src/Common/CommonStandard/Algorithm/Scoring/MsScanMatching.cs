@@ -1823,6 +1823,38 @@ namespace CompMs.Common.Algorithm.Scoring
         }
 
 
+        private static (int CeramideCarbon, int CeramideDouble, int ExternalAcylCarbon, int ExternalAcylDouble) GetAsmChainComposition(LipidMolecule molecule)
+        {
+            // Detailed ASM names store the sphingoid, amide, and external acyl chains in order.
+            if (molecule.Sn3CarbonCount > 0)
+            {
+                return (molecule.Sn1CarbonCount + molecule.Sn2CarbonCount,
+                    molecule.Sn1DoubleBondCount + molecule.Sn2DoubleBondCount,
+                    molecule.Sn3CarbonCount, molecule.Sn3DoubleBondCount);
+            }
+
+            return (molecule.Sn1CarbonCount, molecule.Sn1DoubleBondCount,
+                molecule.Sn2CarbonCount, molecule.Sn2DoubleBondCount);
+        }
+
+        private static LipidMolecule GetASHexCerAnnotationResult(IMSScanProperty scan, LipidMolecule molecule, double tolerance)
+        {
+            var ceramideCarbon = molecule.Sn2CarbonCount;
+            var ceramideDouble = molecule.Sn2DoubleBondCount;
+            var adduct = molecule.Adduct;
+            // Negative-ion ASHexCer matching takes the summed ceramide composition.
+            if (adduct.IonMode == IonMode.Negative && molecule.Sn3CarbonCount > 0)
+            {
+                ceramideCarbon += molecule.Sn3CarbonCount;
+                ceramideDouble += molecule.Sn3DoubleBondCount;
+            }
+
+            return LipidMsmsCharacterization.JudgeIfAshexcer(scan, tolerance, molecule.Mz,
+                molecule.TotalCarbonCount, molecule.TotalDoubleBondCount, molecule.TotalOxidizedCount,
+                molecule.Sn1CarbonCount, molecule.Sn1CarbonCount, molecule.Sn1DoubleBondCount, molecule.Sn1DoubleBondCount,
+                ceramideCarbon, ceramideCarbon, ceramideDouble, ceramideDouble, adduct);
+        }
+
         public static LipidMolecule GetLipidMoleculerSpeciesLevelAnnotationResultForEIEIO(IMSScanProperty msScanProp,
             LipidMolecule molecule, double ms2tol)
         {
@@ -2166,10 +2198,11 @@ namespace CompMs.Common.Algorithm.Scoring
                          totalCarbon, totalDbBond, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, sn2Carbon, sn2Carbon, sn2DbBond, sn2DbBond, adduct);
 
                 case LbmClass.ASM:
-                    sn2Carbon = molecule.Sn2CarbonCount;
-                    sn2DbBond = molecule.Sn2DoubleBondCount;
+                {
+                    var (ceramideCarbon, ceramideDouble, externalAcylCarbon, externalAcylDouble) = GetAsmChainComposition(molecule);
                     return LipidEieioMsmsCharacterization.JudgeIfAcylsm(msScanProp, ms2tol, refMz,
-                         totalCarbon, totalDbBond, sn1Carbon, sn2Carbon, sn1DbBond, sn2DbBond, adduct);
+                        totalCarbon, totalDbBond, ceramideCarbon, externalAcylCarbon, ceramideDouble, externalAcylDouble, adduct);
+                }
 
                 case LbmClass.Cer_EBDS:
                     sn2Carbon = molecule.Sn2CarbonCount;
@@ -2184,10 +2217,7 @@ namespace CompMs.Common.Algorithm.Scoring
                          totalCarbon, totalDbBond, totalOxidized, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, sn2Carbon, sn2Carbon, sn2DbBond, sn2DbBond, adduct);
 
                 case LbmClass.ASHexCer:
-                    sn2Carbon = molecule.Sn2CarbonCount;
-                    sn2DbBond = molecule.Sn2DoubleBondCount;
-                    return LipidMsmsCharacterization.JudgeIfAshexcer(msScanProp, ms2tol, refMz,
-                         totalCarbon, totalDbBond, totalOxidized, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, sn2Carbon, sn2Carbon, sn2DbBond, sn2DbBond, adduct);
+                    return GetASHexCerAnnotationResult(msScanProp, molecule, ms2tol);
 
                 case LbmClass.CL: //EIEIO
                     sn2Carbon = molecule.Sn2CarbonCount;
@@ -3070,10 +3100,11 @@ namespace CompMs.Common.Algorithm.Scoring
                          totalCarbon, totalDbBond, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, sn2Carbon, sn2Carbon, sn2DbBond, sn2DbBond, adduct);
 
                 case LbmClass.ASM:
-                    sn2Carbon = molecule.Sn2CarbonCount;
-                    sn2DbBond = molecule.Sn2DoubleBondCount;
+                {
+                    var (ceramideCarbon, ceramideDouble, externalAcylCarbon, externalAcylDouble) = GetAsmChainComposition(molecule);
                     return LipidOadMsmsCharacterization.JudgeIfAcylsm(msScanProp, ms2tol, refMz,
-                         totalCarbon, totalDbBond, sn1Carbon, sn2Carbon, sn1DbBond, sn2DbBond, adduct);
+                        totalCarbon, totalDbBond, ceramideCarbon, externalAcylCarbon, ceramideDouble, externalAcylDouble, adduct);
+                }
 
                 case LbmClass.Cer_EBDS:
                     sn2Carbon = molecule.Sn2CarbonCount;
@@ -3088,10 +3119,7 @@ namespace CompMs.Common.Algorithm.Scoring
                          totalCarbon, totalDbBond, totalOxidized, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, sn2Carbon, sn2Carbon, sn2DbBond, sn2DbBond, adduct);
 
                 case LbmClass.ASHexCer:
-                    sn2Carbon = molecule.Sn2CarbonCount;
-                    sn2DbBond = molecule.Sn2DoubleBondCount;
-                    return LipidMsmsCharacterization.JudgeIfAshexcer(msScanProp, ms2tol, refMz,
-                         totalCarbon, totalDbBond, totalOxidized, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, sn2Carbon, sn2Carbon, sn2DbBond, sn2DbBond, adduct);
+                    return GetASHexCerAnnotationResult(msScanProp, molecule, ms2tol);
 
                 case LbmClass.CL: //EIEIO
                     sn2Carbon = molecule.Sn2CarbonCount;
@@ -3869,11 +3897,12 @@ namespace CompMs.Common.Algorithm.Scoring
                          totalCarbon, totalDbBond, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, sn2Carbon, sn2Carbon, sn2DbBond, sn2DbBond, adduct);
 
                 case LbmClass.ASM:
-                    sn2Carbon = molecule.Sn2CarbonCount;
-                    sn2DbBond = molecule.Sn2DoubleBondCount;
+                {
+                    var (ceramideCarbon, ceramideDouble, externalAcylCarbon, externalAcylDouble) = GetAsmChainComposition(molecule);
                     return LipidMsmsCharacterization.JudgeIfAcylsm(msScanProp, ms2tol, refMz,
-                         totalCarbon, totalDbBond, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, sn2Carbon,
-                         sn2Carbon, sn2DbBond, sn2DbBond, adduct);
+                        totalCarbon, totalDbBond, ceramideCarbon, ceramideCarbon, ceramideDouble, ceramideDouble,
+                        externalAcylCarbon, externalAcylCarbon, externalAcylDouble, externalAcylDouble, adduct);
+                }
 
                 case LbmClass.Cer_EBDS:
                     sn2Carbon = molecule.Sn2CarbonCount;
@@ -3888,10 +3917,7 @@ namespace CompMs.Common.Algorithm.Scoring
                          totalCarbon, totalDbBond, totalOxidized, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, sn2Carbon, sn2Carbon, sn2DbBond, sn2DbBond, adduct);
 
                 case LbmClass.ASHexCer:
-                    sn2Carbon = molecule.Sn2CarbonCount;
-                    sn2DbBond = molecule.Sn2DoubleBondCount;
-                    return LipidMsmsCharacterization.JudgeIfAshexcer(msScanProp, ms2tol, refMz,
-                         totalCarbon, totalDbBond, totalOxidized, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, sn2Carbon, sn2Carbon, sn2DbBond, sn2DbBond, adduct);
+                    return GetASHexCerAnnotationResult(msScanProp, molecule, ms2tol);
 
                 case LbmClass.CL:
                     sn2Carbon = molecule.Sn2CarbonCount;
