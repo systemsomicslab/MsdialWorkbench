@@ -54,7 +54,23 @@ namespace CompMs.MsdialCore.Export
         private readonly DataBaseStorage _dataBaseStorage;
         private const string idConfidenceDefault = "[,, MS-DIAL algorithm matching score, ]";
         private const string idConfidenceManual = "[MS, MS:1001058, quality estimation by manual validation, ]";
-        private const string quantificationMethod = "[MS, MS:1002019, Label-free raw feature quantitation, ]";
+        // The name as PSI-MS spells it; the accession was always right.
+        private const string quantificationMethod = "[MS, MS:1002019, label-free raw feature quantitation, ]";
+
+        // One quantification unit per table, named for what the abundance columns of this file hold. mzTab-M takes a
+        // single Parameter here. The specification's CV mapping wants a term under PRIDE:0000392 "Quantification
+        // unit", UO:0000051 "concentration unit", MS:1000043 "intensity unit" or UO:0000006 "substance unit";
+        // jmzTab-m's mapping also allows NCIT:C48207, NCIT:C48453 and MS:1001805 "quantification datatype". The
+        // height and area terms are under MS:1001805, so they satisfy jmzTab-m's mapping, not the specification's.
+        internal const string HeightQuantificationUnit = "[MS, MS:1001843, MS1 feature maximum intensity, ]";
+        internal const string AreaQuantificationUnit = "[MS, MS:1001844, MS1 feature area, ]";
+        // PSI-MS has no term for an abundance normalized by MS-DIAL; the user parameter stays until it has one.
+        internal const string NormalizedQuantificationUnit = "[,,Normalised Abundance, ]";
+        // For an accessor that does not say which quantity it reads. None in MS-DIAL; a caller's own could.
+        internal const string UnstatedQuantificationUnit = "[,, abundance (quantity not stated), ]";
+
+        // abundance_study_variable holds the arithmetic mean of the class's values.
+        private const string studyVariableAverageFunction = "[MS, MS:1002962, mean, ]";
 
         private const string smallMoleculeIdentificationReliability = "[MS, MS:1003032, compound identification confidence code in MS-DIAL, ]"; // new define on psi-ms.obo
 
@@ -113,7 +129,7 @@ namespace CompMs.MsdialCore.Export
 
             var internalStandardDic = SetStandardDic(spots);
             //MTD section
-            WriteMtdSection(sw, mztabId, meta, spots, RawFileMetadataDic, AnalysisFileClassDic, idConfidenceMeasure, database);
+            WriteMtdSection(sw, mztabId, meta, spots, RawFileMetadataDic, AnalysisFileClassDic, idConfidenceMeasure, database, QuantExportType(quantAccessor), stats);
             sw.WriteLine();
 
             //SML section
@@ -223,7 +239,7 @@ namespace CompMs.MsdialCore.Export
 
             var internalStandardDic = SetStandardDic(spots);
             var smeGroups = AssignSmeGroups(spots, meta);
-            WriteMtdSection(sw, mztabId, meta, spots, RawFileMetadataDic, AnalysisFileClassDic, idConfidenceMeasure, database);
+            WriteMtdSection(sw, mztabId, meta, spots, RawFileMetadataDic, AnalysisFileClassDic, idConfidenceMeasure, database, QuantExportType(quantAccessor), stats);
             sw.WriteLine();
 
             var hasComment = spots.Any(s => !string.IsNullOrEmpty(s.Comment));
@@ -819,11 +835,19 @@ namespace CompMs.MsdialCore.Export
             IReadOnlyDictionary<int, RawFileMetadata> RawFileMetadataDic,
             IReadOnlyDictionary<int, string> AnalysisFileClassDic,
             IReadOnlyDictionary<int, string> idConfidenceMeasure,
-            IReadOnlyList<Database> database
+            IReadOnlyList<Database> database,
+            string? quantExportType,
+            IReadOnlyList<StatsValue> stats
             )
         {
-            //Meta data section 
-            var ionAbundanceUnits = spots.Select(spot => spot.IonAbundanceUnit).Distinct().ToList();
+            //Meta data section
+            // The units of every row the SML and SMF tables write, drift-time rows included.
+            var ionAbundanceUnits = spots
+                .SelectMany(spot => new[] { spot }.Concat(spot.AlignmentDriftSpotFeatures ?? Enumerable.Empty<AlignmentSpotProperty>()))
+                .Select(spot => spot.IonAbundanceUnit)
+                .Distinct()
+                .ToList();
+            var (quantificationUnit, quantificationUnitIsUo) = QuantificationUnit(quantExportType, meta, ionAbundanceUnits);
             var ionMobilityType = "";
 
 
@@ -849,16 +873,10 @@ namespace CompMs.MsdialCore.Export
             {
                 cvList.Add(cvItem2);
             }
-            if (meta.IsNormalizedMatrixExport && meta.IsNormalizeSplash)
+            // UO is declared for the unit actually written, and once.
+            if (quantificationUnitIsUo && !cvList.Contains(cvItem2))
             {
-                if (ionAbundanceUnits.Contains(IonAbundanceUnit.pmol)
-                    || ionAbundanceUnits.Contains(IonAbundanceUnit.fmol)
-                    || ionAbundanceUnits.Contains(IonAbundanceUnit.pg)
-                    || ionAbundanceUnits.Contains(IonAbundanceUnit.ng)
-                    )
-                {
-                    cvList.Add(cvItem2);
-                }
+                cvList.Add(cvItem2);
             }
 
             if (RawFileMetadataDic.Values
@@ -909,6 +927,13 @@ namespace CompMs.MsdialCore.Export
                 studyVariableAssays.Sort();
 
                 mtdTable.Add(string.Join(Separator, new string[] { mtdPrefix, "study_variable[" + AnalysisFileClass.Key + "]-assay_refs", string.Join("| ", studyVariableAssays) }));
+                // abundance_study_variable is the first statistic, positionally (SetDataValues), so the function is
+                // declared only when that statistic is the average. The variation column is not declared: it holds
+                // the standard deviation, which PSI-MS has no study variable variation function for.
+                if (stats is { Count: > 0 } && stats[0] == StatsValue.Average)
+                {
+                    mtdTable.Add(string.Join(Separator, new string[] { mtdPrefix, "study_variable[" + AnalysisFileClass.Key + "]-average_function", studyVariableAverageFunction }));
+                }
                 mtdTable.Add(string.Join(Separator, new string[] { mtdPrefix, "study_variable[" + AnalysisFileClass.Key + "]-description", AnalysisFileClass.Value }));
             }
 
@@ -952,131 +977,15 @@ namespace CompMs.MsdialCore.Export
                 mtdTable.Add(string.Join(Separator, new string[] { mtdPrefix, "custom[" + (libraryStatistics.Count + 1) + "]", "[,, MS-DIAL retention time axis, " + RetentionTimeAxisNote + "]" }));
             }
 
-            var normalizedCommentList = new List<string>();
-            var quantCvStringList = new List<string>();
-
-            var exportType = meta.DataExportParam;
-            if (exportType.IsHeightMatrixExport)
+            // Exactly one unit line per table, for the quantity the accessor read. The unit used to follow the project's
+            // export flags, one line per flag that was on, so a file could declare a height, an area and a normalized
+            // abundance at once while every value in it was a height: the Console always exports heights.
+            mtdTable.Add(string.Join(Separator, new string[] { mtdPrefix, "small_molecule-quantification_unit", quantificationUnit }));
+            mtdTable.Add(string.Join(Separator, new string[] { mtdPrefix, "small_molecule_feature-quantification_unit", quantificationUnit }));
+            if (IsNormalizedExportType(quantExportType))
             {
-                quantCvStringList.Add("[,,precursor intensity (peak height), ]");
-            }
-            if (exportType.IsPeakAreaMatrixExport)
-            {
-                quantCvStringList.Add("[,,XIC area,]");
-            }
-
-            if (meta.IsNormalizedMatrixExport)
-            {
-                quantCvStringList.Add("[,,Normalised Abundance, ]");
-                if (meta.IsNormalizeSplash)
-                {
-                    foreach (var ionAbundanceUnit in ionAbundanceUnits)
-                    {
-                        switch (ionAbundanceUnit)
-                        {
-                            case IonAbundanceUnit.pmol:
-                                quantCvStringList.Add("[UO,UO:0000066,picomolar, ]");
-                                break;
-                            case IonAbundanceUnit.fmol:
-                                quantCvStringList.Add("[UO,UO:0000073,femtomolar, ]");
-                                break;
-
-                            case IonAbundanceUnit.pg:
-                                quantCvStringList.Add("[UO,UO:0000025,picogram, ]");
-                                break;
-
-                            case IonAbundanceUnit.ng:
-                                quantCvStringList.Add("[UO,UO:0000024,nanogram, ]");
-                                break;
-
-                            case IonAbundanceUnit.nmol_per_microL_plasma:
-                                quantCvStringList.Add("[,, nmol/microliter plasma, ]");
-                                break;
-
-                            case IonAbundanceUnit.pmol_per_microL_plasma:
-                                quantCvStringList.Add("[,, pmol/microliter plasma, ]");
-                                break;
-
-                            case IonAbundanceUnit.fmol_per_microL_plasma:
-                                quantCvStringList.Add("[,, fmol/microliter plasma, ]");
-                                break;
-
-                            case IonAbundanceUnit.nmol_per_mg_tissue:
-                                quantCvStringList.Add("[,, nmol/mg tissue, ]");
-                                break;
-
-                            case IonAbundanceUnit.pmol_per_mg_tissue:
-                                quantCvStringList.Add("[,, pmol/mg tissue, ]");
-                                break;
-
-                            case IonAbundanceUnit.fmol_per_mg_tissue:
-                                quantCvStringList.Add("[,, fmol/mg tissue, ]");
-                                break;
-                            case IonAbundanceUnit.nmol_per_10E6_cells:
-                                quantCvStringList.Add("[,, nmol/10^6 cells, ]");
-                                break;
-
-                            case IonAbundanceUnit.pmol_per_10E6_cells:
-                                quantCvStringList.Add("[,, pmol/10^6 cells, ]");
-                                break;
-
-                            case IonAbundanceUnit.fmol_per_10E6_cells:
-                                quantCvStringList.Add("[,, fmol/10^6 cells, ]");
-                                break;
-                        }
-                    }
-                }
-                if (meta.IsNormalizeIS)
-                {
-                    normalizedCommentList.Add("Data is normalized by internal standerd SML ID(alighnment ID)");
-                }
-                else if (meta.IsNormalizeLowess)
-                {
-                    normalizedCommentList.Add("Data is normalized by LOWESS method");
-                }
-                else if (meta.IsNormalizeIsLowess)
-                {
-                    normalizedCommentList.Add("Data is normalized by internal standard peak area with LOWESS method");
-                }
-                else if (meta.IsNormalizeTic)
-                {
-                    normalizedCommentList.Add("Data is normalized by TIC");
-                }
-                else if (meta.IsNormalizeMTic)
-                {
-                    normalizedCommentList.Add("Data is normalized by MTIC");
-                }
-                foreach (var ionAbundanceUnit in ionAbundanceUnits)
-                {
-                    switch (ionAbundanceUnit)
-                    {
-                        case IonAbundanceUnit.NormalizedByInternalStandardPeakHeight:
-                            quantCvStringList.Add("[,, Peak intensity/IS peak, ]");
-                            break;
-                        case IonAbundanceUnit.NormalizedByQcPeakHeight:
-                            quantCvStringList.Add("[,, Peak intensity/QC peak, ]");
-                            break;
-                        case IonAbundanceUnit.NormalizedByMaxPeakOnTIC:
-                            quantCvStringList.Add("[,, Peak intensity/TIC, ]");
-                            break;
-                        case IonAbundanceUnit.NormalizedByMaxPeakOnNamedPeaks:
-                            quantCvStringList.Add("[,, Peak intensity/MTIC, ]");
-                            break;
-                    }
-                }
-            }
-
-            foreach (var quantCvString in quantCvStringList)
-            {
-                mtdTable.Add(string.Join(Separator, new string[] { mtdPrefix, "small_molecule-quantification_unit", quantCvString }));
-            }
-            foreach (var quantCvString in quantCvStringList)
-            {
-                mtdTable.Add(String.Join(Separator, new string[] { mtdPrefix, "small_molecule_feature-quantification_unit", quantCvString }));
-            }
-            if (normalizedCommentList.Count > 0)
-            {
-                foreach (var normalizedComment in normalizedCommentList)
+                var normalizedComment = NormalizationComment(meta, ionAbundanceUnits);
+                if (normalizedComment is not null)
                 {
                     mtdTable.Add(string.Join(Separator, new string[] { commentPrefix, normalizedComment }));
                 }
@@ -1140,6 +1049,141 @@ namespace CompMs.MsdialCore.Export
                 }
             }
             sw.WriteLine(string.Join(System.Environment.NewLine, mtdTable));
+        }
+
+        /// <summary>
+        /// The export type of the accessor whose values fill the abundance columns, or null when it does not say.
+        /// </summary>
+        private static string? QuantExportType(IQuantValueAccessor quantAccessor) {
+            return (quantAccessor as IQuantValueExportType)?.ExportType;
+        }
+
+        private static bool IsNormalizedExportType(string? exportType) {
+            return exportType == "Normalized height" || exportType == "Normalized area";
+        }
+
+        /// <summary>
+        /// The one Parameter that says what the abundance columns of this file hold.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// The quantity comes from the accessor that produced the values; the project's flags say only which exports
+        /// were wanted. How the values were normalized is not something an accessor knows, so that part is read from
+        /// the parameter, as before.
+        /// </para>
+        /// <para>
+        /// A SPLASH normalization gives the spots that found a standard the amount unit chosen for it, and leaves the
+        /// spots that found none in <see cref="IonAbundanceUnit.Intensity"/>, their normalized values being their
+        /// intensities. The amount unit names the table only when every row is in it. Otherwise it would be false for
+        /// the rows that found no standard, so, as for every other normalization, the user parameter is written, and
+        /// the normalization comment says which units the rows hold.
+        /// </para>
+        /// </remarks>
+        /// <param name="ionAbundanceUnits">The distinct units of every row the file writes.</param>
+        /// <returns>The Parameter, and whether it is a UO term, for which UO has to be declared.</returns>
+        internal static (string Parameter, bool IsUnitOntologyTerm) QuantificationUnit(string? exportType, ParameterBase meta, IReadOnlyCollection<IonAbundanceUnit> ionAbundanceUnits) {
+            switch (exportType) {
+                case "Height":
+                    return (HeightQuantificationUnit, false);
+                case "Area":
+                    return (AreaQuantificationUnit, false);
+                case "Normalized height":
+                case "Normalized area":
+                    if (meta.IsNormalizeSplash && ionAbundanceUnits.Count == 1 && AmountUnit(ionAbundanceUnits.First()) is { } amountUnit) {
+                        return amountUnit;
+                    }
+                    return (NormalizedQuantificationUnit, false);
+                default:
+                    return (UnstatedQuantificationUnit, false);
+            }
+        }
+
+        /// <summary>
+        /// The Parameter for an amount unit a SPLASH normalization can report, and whether it is a UO term; null for
+        /// a unit that is not one.
+        /// </summary>
+        /// <remarks>
+        /// pmol and fmol are amounts: UO:0000042 picomole and UO:0000043 femtomole, not the concentrations picomolar and
+        /// femtomolar that were written before. pg and ng are masses; UO names them, but the quantification unit mapping
+        /// allows no mass unit, so they are written as before until that is settled. The per-tissue and per-cell units
+        /// have no term, and the per-microliter-plasma units would be molar concentrations only if the plasma volume is
+        /// taken as the reference; all of them stay user parameters, as before.
+        /// </remarks>
+        private static (string Parameter, bool IsUnitOntologyTerm)? AmountUnit(IonAbundanceUnit unit) {
+            switch (unit) {
+                case IonAbundanceUnit.pmol: return ("[UO, UO:0000042, picomole, ]", true);
+                case IonAbundanceUnit.fmol: return ("[UO, UO:0000043, femtomole, ]", true);
+                case IonAbundanceUnit.pg: return ("[UO,UO:0000025,picogram, ]", true);
+                case IonAbundanceUnit.ng: return ("[UO,UO:0000024,nanogram, ]", true);
+                case IonAbundanceUnit.nmol_per_microL_plasma: return ("[,, nmol/microliter plasma, ]", false);
+                case IonAbundanceUnit.pmol_per_microL_plasma: return ("[,, pmol/microliter plasma, ]", false);
+                case IonAbundanceUnit.fmol_per_microL_plasma: return ("[,, fmol/microliter plasma, ]", false);
+                case IonAbundanceUnit.nmol_per_mg_tissue: return ("[,, nmol/mg tissue, ]", false);
+                case IonAbundanceUnit.pmol_per_mg_tissue: return ("[,, pmol/mg tissue, ]", false);
+                case IonAbundanceUnit.fmol_per_mg_tissue: return ("[,, fmol/mg tissue, ]", false);
+                case IonAbundanceUnit.nmol_per_10E6_cells: return ("[,, nmol/10^6 cells, ]", false);
+                case IonAbundanceUnit.pmol_per_10E6_cells: return ("[,, pmol/10^6 cells, ]", false);
+                case IonAbundanceUnit.fmol_per_10E6_cells: return ("[,, fmol/10^6 cells, ]", false);
+                default: return null;
+            }
+        }
+
+        /// <summary>
+        /// The comment that says how normalized values were normalized; null for a method that has none.
+        /// </summary>
+        /// <remarks>
+        /// The comments for IS, LOWESS, IS with LOWESS, TIC and mTIC are unchanged. SPLASH had none, while its units
+        /// were among the unit lines; now that a table names one unit, and names the SPLASH unit only when every row is
+        /// in it, the comment keeps what the unit lines said.
+        /// </remarks>
+        private static string? NormalizationComment(ParameterBase meta, IReadOnlyCollection<IonAbundanceUnit> ionAbundanceUnits) {
+            if (meta.IsNormalizeIS) {
+                return "Data is normalized by internal standerd SML ID(alighnment ID)";
+            }
+            else if (meta.IsNormalizeLowess) {
+                return "Data is normalized by LOWESS method";
+            }
+            else if (meta.IsNormalizeIsLowess) {
+                return "Data is normalized by internal standard peak area with LOWESS method";
+            }
+            else if (meta.IsNormalizeTic) {
+                return "Data is normalized by TIC";
+            }
+            else if (meta.IsNormalizeMTic) {
+                return "Data is normalized by MTIC";
+            }
+            else if (meta.IsNormalizeSplash) {
+                return SplashNormalizationComment(ionAbundanceUnits);
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// For example "Data is normalized by SPLASH internal standards (pmol/microliter plasma); features that found no
+        /// standard hold intensities".
+        /// </summary>
+        private static string SplashNormalizationComment(IReadOnlyCollection<IonAbundanceUnit> ionAbundanceUnits) {
+            var comment = "Data is normalized by SPLASH internal standards";
+            var units = ionAbundanceUnits.Where(unit => unit != IonAbundanceUnit.Intensity).OrderBy(unit => unit).Select(UnitLabel).ToList();
+            if (units.Count > 0) {
+                comment += " (" + string.Join(", ", units) + ")";
+            }
+            if (ionAbundanceUnits.Contains(IonAbundanceUnit.Intensity)) {
+                comment += "; features that found no standard hold intensities";
+            }
+            return comment;
+        }
+
+        /// <summary>
+        /// The application's label for a unit, in ASCII, which is what the file is written in.
+        /// </summary>
+        private static string UnitLabel(IonAbundanceUnit unit) {
+            switch (unit) {
+                case IonAbundanceUnit.nmol_per_microL_plasma: return "nmol/microliter plasma";
+                case IonAbundanceUnit.pmol_per_microL_plasma: return "pmol/microliter plasma";
+                case IonAbundanceUnit.fmol_per_microL_plasma: return "fmol/microliter plasma";
+                default: return unit.ToLabel();
+            }
         }
 
         private List<string> WriteSmlHeader(StreamWriter sw, ParameterBase meta, IReadOnlyDictionary<int, RawFileMetadata> RawFileMetadataDic,

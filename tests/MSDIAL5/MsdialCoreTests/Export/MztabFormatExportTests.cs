@@ -659,7 +659,7 @@ namespace CompMs.MsdialCore.Export.Tests
             using (var writer = new StreamWriter(stream, leaveOpen: true))
             {
                 var exporter = new MztabFormatExporter(storage.DataBases);
-                exporter.WriteMtdSection(writer, "test_mztab", storage.Parameter, [.. container.AlignmentSpotProperties], rawFileMetadata, file2class, idConfidenceMeasure, dbs);
+                exporter.WriteMtdSection(writer, "test_mztab", storage.Parameter, [.. container.AlignmentSpotProperties], rawFileMetadata, file2class, idConfidenceMeasure, dbs, "Height", [StatsValue.Average, StatsValue.Stdev,]);
             }
         }
 
@@ -697,7 +697,7 @@ namespace CompMs.MsdialCore.Export.Tests
         private static readonly List<string> cvItem2 = new() { "UO", "Units of Measurement Ontology", "2023-05-25", "http://purl.obolibrary.org/obo/uo.owl" };
         private const string idConfidenceDefault = "[,, MS-DIAL algorithm matching score, ]";
         private const string idConfidenceManual = "[MS, MS:1001058, quality estimation by manual validation, ]";
-        private const string quantificationMethod = "[MS, MS:1002019, Label-free raw feature quantitation, ]";
+        private const string quantificationMethod = "[MS, MS:1002019, label-free raw feature quantitation, ]";
 
         private const string smallMoleculeIdentificationReliability = "[MS, MS:1003032, compound identification confidence code in MS-DIAL, ]"; // new define on psi-ms.obo
 
