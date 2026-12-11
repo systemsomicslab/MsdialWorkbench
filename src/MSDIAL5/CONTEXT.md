@@ -48,10 +48,10 @@ An `.mdparameter` file containing the analysis parameters saved from a dataset i
 A lipid annotation that gives the lipid class and the combined composition of its chains, for example `PC 34:1`.
 
 **Molecular species-level annotation (MSL)**:
-A lipid annotation that identifies the composition of each chain without assigning the chains to specific sn positions, for example `PC 16:0_18:1`.
+A lipid annotation that identifies the composition of each chain without assigning the chains to specific positions, for example `PC 16:0_18:1`.
 
-**sn-position-level annotation**:
-A lipid annotation that assigns each chain to a specific position on the glycerol backbone, for example `PC 16:0/18:1`.
+**Position-level annotation**:
+A lipid annotation that assigns each chain composition to its position in the lipid structure. For glycerolipids this specifies sn positions, as in `PC 16:0/18:1`. For sphingolipids this distinguishes the sphingoid base from the N-linked chain.
 
 **Double bond position annotation**:
-A lipid annotation that locates a double bond within a chain, for example `PC 16:0_18:1(9)`. The double bond position and the chain's sn position describe different structural features.
+A lipid annotation that locates a double bond within a chain, for example `PC 16:0_18:1(9)`. The double bond position and the chain's position in the lipid describe different structural features.
