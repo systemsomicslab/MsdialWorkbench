@@ -27,6 +27,7 @@ namespace CompMs.App.Msdial.ViewModel.Table
             CustomCurationTags = new ListCollectionView((IList)CurationTags.Definitions) {
                 Filter = definition => definition is PeakSpotTagDefinition tag && tag.CanonicalName is null,
             };
+            CurationTagEditor = new CurationTagEditorViewModel(CurationTags).AddTo(Disposables);
             // Only the rows the filters leave in the table are marked; with no filter set, that is every row.
             MarkAllAsConfirmedCommand = new ReactiveCommand().WithSubscribe(() => model.MarkAllAsConfirmed(PeakSpotsView.Cast<object>())).AddTo(Disposables);
             MarkAllAsUnconfirmedCommand = new ReactiveCommand().WithSubscribe(() => model.MarkAllAsUnconfirmed(PeakSpotsView.Cast<object>())).AddTo(Disposables);
@@ -36,6 +37,7 @@ namespace CompMs.App.Msdial.ViewModel.Table
         public ICollectionView PeakSpotsView { get; }
         public PeakSpotTagRegistry CurationTags => _model.CurationTags;
         public ICollectionView CustomCurationTags { get; }
+        public CurationTagEditorViewModel CurationTagEditor { get; }
 
         public IReactiveProperty Target => _model.Target;
         public PeakSpotNavigatorViewModel PeakSpotNavigatorViewModel { get; }

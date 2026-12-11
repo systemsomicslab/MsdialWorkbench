@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Linq;
 using System.Xml;
 
@@ -47,7 +48,10 @@ public sealed class PeakSpotTagRegistry {
             if (definition is null) {
                 return false;
             }
-            _definitions[_definitions.IndexOf(definition)] = new PeakSpotTagDefinition(id, label, NormalizeGlyph(label, glyph));
+            glyph = NormalizeGlyph(label, glyph, definition);
+            if (label != definition.Label || glyph != definition.Glyph) {
+                _definitions[_definitions.IndexOf(definition)] = new PeakSpotTagDefinition(id, label, glyph);
+            }
             return true;
         }
     }
@@ -73,8 +77,16 @@ public sealed class PeakSpotTagRegistry {
         return ValidateXmlText(label, nameof(label));
     }
 
-    private static string NormalizeGlyph(string label, string glyph) {
-        return string.IsNullOrWhiteSpace(glyph) ? new System.Globalization.StringInfo(label).SubstringByTextElements(0, 1) : ValidateXmlText(glyph, nameof(glyph));
+    private static string NormalizeGlyph(string label, string glyph, PeakSpotTagDefinition? previous = null) {
+        if (string.IsNullOrWhiteSpace(glyph)) {
+            return StringInfo.GetNextTextElement(label);
+        }
+        glyph = ValidateXmlText(glyph, nameof(glyph));
+        var usesAutomaticDefault = previous is { IsAutomatic: true } && glyph == DefaultGlyph(previous.Tag);
+        if (glyph != previous?.Glyph && !usesAutomaticDefault && StringInfo.ParseCombiningCharacters(glyph).Length != 1) {
+            throw new ArgumentException("Enter one character for the glyph.", nameof(glyph));
+        }
+        return glyph;
     }
 
     private static string ValidateXmlText(string value, string parameter) {

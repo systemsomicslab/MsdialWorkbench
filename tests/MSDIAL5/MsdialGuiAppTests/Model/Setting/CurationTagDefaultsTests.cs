@@ -1,6 +1,7 @@
 using CompMs.App.Msdial.Model.Core;
 using CompMs.App.Msdial.Properties;
 using CompMs.App.Msdial.ViewModel.Setting;
+using CompMs.App.Msdial.ViewModel.Table;
 using CompMs.MsdialCore.DataObj;
 using CompMs.MsdialCore.Parser;
 using CompMs.MsdialIntegrate.Parser;
@@ -45,7 +46,16 @@ public sealed class CurationTagDefaultsTests {
             var project = CreateProject(directory, "First", broker, settings);
             Assert.AreEqual("Needs a second look", project.Parameter.CurationTags.Find(custom.Id)?.Label);
 
-            project.Parameter.CurationTags.UpdateDisplay(custom.Id, "Project review", "P");
+            using var editor = new CurationTagEditorViewModel(project.Parameter.CurationTags);
+            editor.SelectedOption = editor.Options.Single(option => option.Id == custom.Id);
+            editor.Label = "Project review";
+            editor.Glyph = "P";
+            Assert.IsTrue(editor.Save());
+
+            editor.SelectedOption = editor.Options.Single(option => option.Id == PeakSpotTag.CONFIRMED.Id);
+            editor.Label = "Reviewed";
+            editor.Glyph = "Y";
+            Assert.IsTrue(editor.Save());
             await project.SaveAsync();
             Assert.AreEqual("Needs a second look", settings.LoadCurationTagDefaults().Find(custom.Id)?.Label);
 
@@ -60,6 +70,10 @@ public sealed class CurationTagDefaultsTests {
             var reopened = await ProjectModel.ReadDatasetsAsync(streams, new MsdialIntegrateSerializer(), _ => null!, directory, (_, _) => Task.FromResult<string?>(null), broker);
             Assert.AreEqual("Project review", reopened.ProjectParameter.CurationTags.Find(custom.Id)?.Label);
             Assert.AreEqual("P", reopened.ProjectParameter.CurationTags.Find(custom.Id)?.Glyph);
+            var confirmed = reopened.ProjectParameter.CurationTags.Find(PeakSpotTag.CONFIRMED.Id);
+            Assert.AreEqual("Reviewed", confirmed?.Label);
+            Assert.AreEqual("Y", confirmed?.Glyph);
+            Assert.AreEqual("Confirmed", confirmed?.CanonicalName);
         }
         finally {
             Directory.Delete(directory, recursive: true);

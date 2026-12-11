@@ -134,6 +134,7 @@ namespace CompMs.MsdialCore.DataObj.Tests
             analysis.SaveChromatogramPeakFeatures([peak]);
             result.Save(alignment);
             registry.UpdateDisplay(tag.Id, "Standard requested", "Q");
+            registry.UpdateDisplay(PeakSpotTag.LIPID_RT_CHECK_PASSED.Id, "RT accepted", "Y");
 
             foreach (var file in new[] { "custom_tags.xml", "alignment_tags.xml" }) {
                 var definitions = XElement.Load(Path.Combine(_scratch, file)).Element("Definitions")!;
@@ -161,8 +162,17 @@ namespace CompMs.MsdialCore.DataObj.Tests
             Assert.IsTrue(projectSpot.TagCollection.IsSelected(tag.Tag));
 
             analysis.SaveChromatogramPeakFeatures([projectPeak]);
-            var resaved = XElement.Load(Path.Combine(_scratch, "custom_tags.xml")).Element("Definitions")!;
-            Assert.AreEqual("Standard requested", (string?)resaved.Elements("Tag").Single(d => (int)d.Element("Id")! == tag.Id).Element("Label"));
+            result.Save(alignment);
+            foreach (var file in new[] { "custom_tags.xml", "alignment_tags.xml" }) {
+                var resaved = XElement.Load(Path.Combine(_scratch, file)).Element("Definitions")!;
+                var saved = resaved.Elements("Tag").Single(d => (int)d.Element("Id")! == tag.Id);
+                Assert.AreEqual("Standard requested", (string?)saved.Element("Label"));
+                Assert.AreEqual("Q", (string?)saved.Element("Glyph"));
+                var rt = resaved.Elements("Tag").Single(d => (int)d.Element("Id")! == PeakSpotTag.LIPID_RT_CHECK_PASSED.Id);
+                Assert.AreEqual("RT accepted", (string?)rt.Element("Label"));
+                Assert.AreEqual("Y", (string?)rt.Element("Glyph"));
+                Assert.AreEqual("Lipid RT check passed", (string?)rt.Element("CanonicalName"));
+            }
         }
 
         [TestMethod]

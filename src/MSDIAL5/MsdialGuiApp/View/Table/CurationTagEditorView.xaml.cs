@@ -15,22 +15,11 @@ public partial class CurationTagEditorView : UserControl {
         InitializeComponent();
     }
 
-    private void CreateTag(object sender, RoutedEventArgs e) {
-        if (DataContext is not PeakSpotTableViewModelBase table) {
-            return;
+    private void SaveTag(object sender, RoutedEventArgs e) {
+        if (DataContext is PeakSpotTableViewModelBase table &&
+            table.CurationTagEditor.Save() && table.CurationTagEditor.SelectedOption.Id is null) {
+            TagName.Focus();
         }
-        try {
-            table.CurationTags.Create(TagName.Text, TagGlyph.Text);
-        }
-        catch (ArgumentException error) {
-            ErrorText.Text = error.Message;
-            ErrorText.Visibility = Visibility.Visible;
-            return;
-        }
-        TagName.Clear();
-        TagGlyph.Clear();
-        ErrorText.Visibility = Visibility.Collapsed;
-        TagName.Focus();
     }
 }
 
