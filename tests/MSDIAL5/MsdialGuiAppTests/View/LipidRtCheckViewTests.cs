@@ -95,9 +95,8 @@ namespace CompMs.App.Msdial.View.Tests
                 try {
                     var elements = Logical(view).ToList();
                     var description = elements.OfType<TextBlock>().First().Text;
-                    StringAssert.Contains(description, "When a person removes a Confirmed that the check set, the check does not set it again.");
-                    StringAssert.Contains(description, "if the person removes it again, the check may set it on a later run",
-                        "the window promises only what the tag protocol does (addendum B1)");
+                    StringAssert.Contains(description, "read-only Lipid RT check passed tag");
+                    StringAssert.Contains(description, "Rerunning updates the automatic tag and verdict.");
                     var combos = elements.OfType<ComboBox>().ToList();
                     Assert.AreEqual(5, combos.Count);
                     Assert.AreSame(viewModel.OperatingPoints, combos[0].ItemsSource);
