@@ -19,20 +19,29 @@ namespace CompMs.MsdialCore.DataObj.Tests
             var parameter = new ProjectParameter(DateTime.Now, "Folder", "TestProject");
             var tag = parameter.CurationTags.Create("Needs standard", "S");
             var project = new ProjectDataStorage(parameter);
+            project.AddStorage(new MockStorage {
+                Parameter = new ParameterBase { ProjectFileName = "Dataset", ProjectFolderPath = "Folder" },
+                AnalysisFiles = [new AnalysisFileBean()],
+                AlignmentFiles = [new AlignmentFileBean()],
+            });
+            var serializer = new MissingFileSerializer((_, _) => null);
             using var stream = new MemoryStream();
             using (IStreamManager streamManager = ZipStreamManager.OpenCreate(stream)) {
-                await project.Save(streamManager, new MockSerializer(), _ => null, null);
+                await project.Save(streamManager, serializer, _ => null, null);
                 streamManager.Complete();
             }
 
             using var reader = ZipStreamManager.OpenGet(stream);
-            var loaded = await ProjectDataStorage.LoadAsync(reader, new MockSerializer(), _ => null, "Folder", null, null);
+            var loaded = await ProjectDataStorage.LoadAsync(reader, serializer, _ => null, "Folder", null, null);
 
             var definition = loaded.ProjectParameter.CurationTags.Find(tag.Id);
             Assert.IsNotNull(definition);
             Assert.AreEqual("Needs standard", definition.Label);
             Assert.AreEqual("S", definition.Glyph);
             Assert.AreEqual("Confirmed", loaded.ProjectParameter.CurationTags.Find(PeakSpotTag.CONFIRMED.Id).Label);
+            var dataset = loaded.Storages.Single();
+            Assert.AreSame(loaded.ProjectParameter.CurationTags, dataset.AnalysisFiles.Single().CurationTags);
+            Assert.AreSame(loaded.ProjectParameter.CurationTags, dataset.AlignmentFiles.Single().CurationTags);
         }
 
         [TestMethod()]
