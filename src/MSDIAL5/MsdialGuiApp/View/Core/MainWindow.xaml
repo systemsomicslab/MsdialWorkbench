@@ -132,6 +132,10 @@
                                    Margin="20,0,0,0"/>
                     </StackPanel>
                 </Button>
+                <Button Command="{Binding EditCurationTagDefaultsCommand}"
+                        Height="32" Margin="0,16,0,0" Padding="8,0"
+                        Content="Personal curation tag defaults..."
+                        AutomationProperties.AutomationId="Button_EditCurationTagDefaults"/>
             </StackPanel>
 
             <DockPanel Grid.Row="0" Grid.Column="2"

@@ -13,6 +13,26 @@ namespace CompMs.MsdialCore.DataObj.Tests
             Assert.AreEqual(expected, actual);
         }
 
+        [TestMethod]
+        public void IncludeAnyExcludeAnyMatchesByTagId() {
+            var registry = new PeakSpotTagRegistry();
+            var original = registry.Create("Check again", "?");
+            registry.UpdateDisplay(original.Id, "Revisit", "R");
+            var alias = registry.Find(original.Id).Tag;
+            var rtPass = PeakSpotTag.LIPID_RT_CHECK_PASSED;
+            var confirmed = PeakSpotTag.CONFIRMED;
+            var coelution = PeakSpotTag.COELUTION;
+            var query = PeakSpotTagSearchQuery.IncludeAnyExcludeAny(new[] { alias, rtPass }, new[] { confirmed, coelution });
+
+            Assert.IsTrue(query.IsMatched(new List<PeakSpotTag> { original.Tag }));
+            Assert.IsTrue(query.IsMatched(new List<PeakSpotTag> { rtPass }));
+            Assert.IsFalse(query.IsMatched(new List<PeakSpotTag> { rtPass, confirmed }));
+            Assert.IsFalse(query.IsMatched(new List<PeakSpotTag> { original.Tag, coelution }));
+            Assert.IsFalse(query.IsMatched(new List<PeakSpotTag>()));
+            Assert.IsTrue(PeakSpotTagSearchQuery.IncludeAnyExcludeAny(new PeakSpotTag[0], new[] { confirmed })
+                .IsMatched(new List<PeakSpotTag>()));
+        }
+
         public static IEnumerable<object[]> IsMatchedTestData {
             get {
                 List<PeakSpotTag> empty = new List<PeakSpotTag>(),

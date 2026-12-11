@@ -2,8 +2,10 @@ using CompMs.App.Msdial.Model.DataObj;
 using CompMs.App.Msdial.Model.Information;
 using CompMs.App.Msdial.Model.Setting;
 using CompMs.App.Msdial.Model.Setting.Tests;
+using CompMs.App.Msdial.Model.Table;
 using CompMs.App.Msdial.View.Information;
 using CompMs.App.Msdial.View.Setting;
+using CompMs.App.Msdial.View.Table;
 using CompMs.App.Msdial.ViewModel.Information;
 using CompMs.App.Msdial.ViewModel.Setting;
 using CompMs.MsdialCore.Algorithm.Annotation.LipidRt;
@@ -16,7 +18,11 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Threading;
 
@@ -95,9 +101,8 @@ namespace CompMs.App.Msdial.View.Tests
                 try {
                     var elements = Logical(view).ToList();
                     var description = elements.OfType<TextBlock>().First().Text;
-                    StringAssert.Contains(description, "When a person removes a Confirmed that the check set, the check does not set it again.");
-                    StringAssert.Contains(description, "if the person removes it again, the check may set it on a later run",
-                        "the window promises only what the tag protocol does (addendum B1)");
+                    StringAssert.Contains(description, "read-only Lipid RT check passed tag");
+                    StringAssert.Contains(description, "Rerunning updates the automatic tag and verdict.");
                     var combos = elements.OfType<ComboBox>().ToList();
                     Assert.AreEqual(5, combos.Count);
                     Assert.AreSame(viewModel.OperatingPoints, combos[0].ItemsSource);
@@ -142,29 +147,54 @@ namespace CompMs.App.Msdial.View.Tests
         }
 
         [TestMethod]
-        public void TheConfirmedTagCarriesItsDetailAsTooltip() {
+        public void TheAutomaticPassIsReadOnlyAndTheManualControlStaysEditable() {
             OnUiThread(() => {
                 var styles = new ResourceDictionary { Source = new Uri("pack://application:,,,/MSDIAL;component/View/MainWindowStyle.xaml"), };
                 var template = (DataTemplate)styles["EditPeakSpotTag"];
-                var panel = (Panel)template.LoadContent();
+                var cell = (CurationTagCellView)template.LoadContent();
                 var spot = new AlignmentSpotProperty();
-                spot.TagCollection.Select(PeakSpotTag.CONFIRMED, "MsdialLipidRtCheck/1.0");
-                var model = new AlignmentSpotPropertyModel(spot);
-                panel.DataContext = model;
-                DoEvents();
+                spot.TagCollection.Select(PeakSpotTag.LIPID_RT_CHECK_PASSED, "MsdialLipidRtCheck/1.0");
+                using var model = new AlignmentSpotPropertyModel(spot);
+                using var layout = new CurationTagLayout(new PeakSpotTagRegistry(), new CurationTagPresentationPreferences());
+                cell.Layout = layout;
+                cell.DataContext = model;
+                Realize(cell);
 
-                var confirmed = panel.Children.OfType<CheckBox>().First();
-                Assert.AreEqual(true, confirmed.IsChecked);
-                Assert.AreEqual(model.ConfirmedDetail, confirmed.ToolTip);
-                StringAssert.StartsWith((string)confirmed.ToolTip, "Confirmed: set by the lipid RT check");
+                var pass = Visual(cell).OfType<TextBlock>().Single(e => AutomationProperties.GetAutomationId(e) == "PeakSpotTag6");
+                Assert.IsFalse(pass.Focusable);
+                StringAssert.Contains(AutomationProperties.GetName(pass), "automatic");
+                var border = (Border)pass.Parent;
+                Assert.AreEqual(model.LipidRtCheckDetail, (string)border.ToolTip);
 
-                confirmed.IsChecked = false; // the person's click
+                var confirmed = Visual(cell).OfType<ToggleButton>().Single(e => AutomationProperties.GetAutomationId(e) == "PeakSpotTag1");
+                var toggle = (IToggleProvider)new ToggleButtonAutomationPeer(confirmed).GetPattern(PatternInterface.Toggle);
+                Assert.AreEqual(ToggleState.Off, toggle.ToggleState);
+                toggle.Toggle();
                 DoEvents();
-                Assert.IsTrue(spot.TagCollection.IsSuppressed(PeakSpotTag.CONFIRMED));
-                StringAssert.StartsWith((string)confirmed.ToolTip, "Confirmed: removed by a person");
+                Assert.IsTrue(spot.TagCollection.IsSelected(PeakSpotTag.CONFIRMED));
+                Assert.IsTrue(spot.TagCollection.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED));
+
+                model.WithdrawLipidRtCheck();
+                Realize(cell);
+                Assert.IsFalse(Visual(cell).Any(e => AutomationProperties.GetAutomationId(e) == "PeakSpotTag6"));
+                Assert.AreEqual(ToggleState.On, toggle.ToggleState);
             });
         }
 
+        private static void Realize(FrameworkElement control) {
+            control.Measure(new Size(300, 30));
+            control.Arrange(new Rect(control.DesiredSize));
+            DoEvents();
+        }
+
+        private static IEnumerable<DependencyObject> Visual(DependencyObject root) {
+            yield return root;
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++) {
+                foreach (var child in Visual(VisualTreeHelper.GetChild(root, i))) {
+                    yield return child;
+                }
+            }
+        }
         [TestMethod]
         public void TheRibbonIconLoads() {
             OnUiThread(() => {

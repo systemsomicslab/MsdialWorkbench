@@ -10,6 +10,7 @@ using CompMs.MsdialCore.Algorithm.Annotation.LipidRt;
 using CompMs.MsdialCore.DataObj;
 using Reactive.Bindings.Extensions;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 
 namespace CompMs.App.Msdial.Model.DataObj
@@ -178,22 +179,23 @@ namespace CompMs.App.Msdial.Model.DataObj
                 return false;
             }
             // A person's toggle: turning a tag on makes it the person's and lifts a suppression; turning off a tag a tool
-            // set (e.g. the lipid RT check's Confirmed) also suppresses it, so the tool does not set it again.
+            // set also suppresses it, so the tool does not set it again.
             if (value) {
                 innerModel.TagCollection.SelectByPerson(tag);
             }
             else {
                 innerModel.TagCollection.DeselectByPerson(tag);
             }
-            OnPropertyChanged(propertyname);
-            OnPropertyChanged(nameof(ConfirmedDetail));
+            RaiseTagChanged(propertyname);
             return true;
         }
 
         public void SelectPeakSpotTagByPerson(PeakSpotTag tag) {
+            if (tag.IsAutomatic) {
+                return;
+            }
             innerModel.TagCollection.SelectByPerson(tag);
-            OnPropertyChanged(PeakSpotTagPropertyNames.Of(tag));
-            OnPropertyChanged(nameof(ConfirmedDetail));
+            RaiseTagChanged(PeakSpotTagPropertyNames.Of(tag));
         }
 
         public PeakSpotTagState CapturePeakSpotTag(PeakSpotTag tag) {
@@ -205,12 +207,11 @@ namespace CompMs.App.Msdial.Model.DataObj
                 throw new ArgumentNullException(nameof(state));
             }
             state.RestoreTo(innerModel.TagCollection);
-            OnPropertyChanged(PeakSpotTagPropertyNames.Of(state.Tag));
-            OnPropertyChanged(nameof(ConfirmedDetail));
+            RaiseTagChanged(PeakSpotTagPropertyNames.Of(state.Tag));
         }
 
         public LipidRtCheckState CaptureLipidRtCheck() {
-            return new LipidRtCheckState(PeakSpotTagState.Capture(innerModel.TagCollection, PeakSpotTag.CONFIRMED), innerModel.LipidRtVerdict);
+            return new LipidRtCheckState(PeakSpotTagState.Capture(innerModel.TagCollection, PeakSpotTag.LIPID_RT_CHECK_PASSED), innerModel.LipidRtVerdict);
         }
 
         public void WithdrawLipidRtCheck() {
@@ -223,7 +224,7 @@ namespace CompMs.App.Msdial.Model.DataObj
             if (state is null) {
                 throw new ArgumentNullException(nameof(state));
             }
-            state.Confirmed.RestoreTo(innerModel.TagCollection);
+            state.PassTag.RestoreTo(innerModel.TagCollection);
             innerModel.LipidRtVerdict = state.Verdict;
             RaiseLipidRtCheckChanged();
         }
@@ -232,32 +233,44 @@ namespace CompMs.App.Msdial.Model.DataObj
         public LipidRtVerdict? LipidRtVerdict => innerModel.LipidRtVerdict;
 
         /// <summary>
-        /// Who set or removed the Confirmed tag, and the lipid RT check's verdict, for the tag's tooltip; null when there is
+        /// Who set or removed a sourced Confirmed tag, for the tag's tooltip; null when there is
         /// nothing to add to the tag itself.
         /// </summary>
-        public string? ConfirmedDetail => LipidRtCheckDescription.ConfirmedDetail(innerModel.TagCollection, innerModel.LipidRtVerdict);
+        public string? ConfirmedDetail => LipidRtCheckDescription.ConfirmedDetail(innerModel.TagCollection);
+
+        public bool LipidRtCheckPassed => innerModel.TagCollection.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED);
+
+        public string? LipidRtCheckDetail => LipidRtCheckDescription.Detail(innerModel.TagCollection, innerModel.LipidRtVerdict);
 
         private void RaiseLipidRtCheckChanged() {
-            OnPropertyChanged(nameof(Confirmed));
+            OnPropertyChanged(nameof(LipidRtCheckPassed));
+            RaiseSelectedTagsChanged();
             OnPropertyChanged(nameof(LipidRtVerdict));
+            OnPropertyChanged(nameof(LipidRtCheckDetail));
+        }
+
+        private void RaiseTagChanged(string propertyName) {
+            if (propertyName != nameof(SelectedTags)) {
+                OnPropertyChanged(propertyName);
+            }
+            RaiseSelectedTagsChanged();
             OnPropertyChanged(nameof(ConfirmedDetail));
         }
 
+        private void RaiseSelectedTagsChanged() {
+            SelectedTagsRevision++;
+            OnPropertyChanged(nameof(SelectedTags));
+            OnPropertyChanged(nameof(SelectedTagsRevision));
+        }
+
+        public IReadOnlyList<PeakSpotTag> SelectedTags => innerModel.TagCollection.Selected;
+        public int SelectedTagsRevision { get; private set; }
+
+        public PeakSpotTagDefinition? FindResultTagDefinition(int tagId) => innerModel.TagCollection.FindResultDefinition(tagId);
+
         public void SwitchPeakSpotTag(PeakSpotTag tag) {
-            if (tag == PeakSpotTag.CONFIRMED) {
-                Confirmed = !Confirmed;
-            }
-            if (tag == PeakSpotTag.LOW_QUALITY_SPECTRUM) {
-                LowQualitySpectrum = !LowQualitySpectrum;
-            }
-            if (tag == PeakSpotTag.MISANNOTATION) {
-                Misannotation = !Misannotation;
-            }
-            if (tag == PeakSpotTag.COELUTION) {
-                Coelution = !Coelution;
-            }
-            if (tag == PeakSpotTag.OVERANNOTATION) {
-                Overannotation = !Overannotation;
+            if (tag is not null && !tag.IsAutomatic) {
+                SetPeakSpotTag(tag, !innerModel.TagCollection.IsSelected(tag), PeakSpotTagPropertyNames.Of(tag));
             }
         }
 

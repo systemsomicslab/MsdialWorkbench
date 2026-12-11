@@ -43,6 +43,7 @@ namespace CompMs.App.Msdial.Model.Search
         public PeakSpotTagSearchQueryBuilderModel TagSearchQueryBuilder { get; }
 
         public void AttachFilter(ICollectionView view, PeakFilterModel peakFilterModel, IMatchResultEvaluator<Ms1BasedSpectrumFeature> evaluator, FilterEnableStatus status) {
+            PeakSpotTagSearchQueryBuilderModel.EnableLiveFiltering(view);
             var pred = CreateFilter(peakFilterModel, evaluator, TagSearchQueryBuilder);
             AttachFilterCore(pred.Invoke, view);
             if ((status & FilterEnableStatus.Amplitude) != FilterEnableStatus.None) {
@@ -57,6 +58,7 @@ namespace CompMs.App.Msdial.Model.Search
         }
 
         public void AttachFilter(ICollectionView view, PeakFilterModel peakFilterModel, PeakSpotTagSearchQueryBuilderModel tagSearchQueryBuilder, IMatchResultEvaluator<Ms1BasedSpectrumFeature> evaluator) {
+            PeakSpotTagSearchQueryBuilderModel.EnableLiveFiltering(view);
             var pred = CreateFilter(peakFilterModel, evaluator, tagSearchQueryBuilder);
             AttachFilterCore(pred.Invoke, view);
         }
@@ -120,7 +122,7 @@ namespace CompMs.App.Msdial.Model.Search
         }
 
         private Predicate<Ms1BasedSpectrumFeature> CreateFilter(PeakFilterModel peakFilterModel, IMatchResultEvaluator<Ms1BasedSpectrumFeature> evaluator, PeakSpotTagSearchQueryBuilderModel tagSearchQueryBuilder) {
-            return spectrumFeature => peakFilterModel.AnnotationFilter(spectrumFeature, evaluator) && spectrumFeature.TagCollection.IsSelected(tagSearchQueryBuilder.CreateQuery());
+            return spectrumFeature => peakFilterModel.AnnotationFilter(spectrumFeature, evaluator) && spectrumFeature.TagCollection.IsSelected(tagSearchQueryBuilder.Query);
         }
 
         private void Dispose(bool disposing) {

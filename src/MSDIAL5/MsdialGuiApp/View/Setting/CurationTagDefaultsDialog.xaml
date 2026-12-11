@@ -1,0 +1,41 @@
+<Window x:Class="CompMs.App.Msdial.View.Setting.CurationTagDefaultsDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Personal curation tag defaults"
+        Width="600" Height="440" MinWidth="480" MinHeight="300"
+        ShowInTaskbar="False">
+    <DockPanel Margin="16" KeyboardNavigation.TabNavigation="Cycle">
+        <TextBlock DockPanel.Dock="Top" Margin="0,0,0,12"
+                   Text="New analysis projects start with these tag definitions." TextWrapping="Wrap"/>
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+            <TextBlock Text="{Binding ErrorMessage}" Foreground="DarkRed" TextWrapping="Wrap"
+                       AutomationProperties.LiveSetting="Polite"/>
+            <DockPanel Margin="0,8,0,0" LastChildFill="False">
+                <Button DockPanel.Dock="Left" Content="Add tag" MinWidth="86"
+                        AutomationProperties.AutomationId="Button_AddCurationTagDefault" Click="AddTag_Click"/>
+                <Button DockPanel.Dock="Right" Content="Cancel" MinWidth="86" IsCancel="True"/>
+                <Button DockPanel.Dock="Right" Content="Save defaults" MinWidth="106" Margin="0,0,8,0"
+                        AutomationProperties.AutomationId="Button_SaveCurationTagDefaults" IsDefault="True" Click="Save_Click"/>
+            </DockPanel>
+        </StackPanel>
+        <DataGrid x:Name="TagsGrid" ItemsSource="{Binding Tags}"
+                  AutomationProperties.AutomationId="Grid_CurationTagDefaults"
+                  AutomationProperties.Name="Curation tag defaults"
+                  AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
+                  CanUserReorderColumns="False" CanUserSortColumns="False"
+                  HeadersVisibility="Column" SelectionUnit="Cell" SelectionMode="Single">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Display name" Binding="{Binding Label}" Width="2*"/>
+                <DataGridTextColumn Header="Glyph" Binding="{Binding Glyph}" Width="80"/>
+                <DataGridTextColumn Header="Standard name" Binding="{Binding CanonicalName}" Width="*"
+                                    IsReadOnly="True">
+                    <DataGridTextColumn.ElementStyle>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="TextWrapping" Value="Wrap"/>
+                        </Style>
+                    </DataGridTextColumn.ElementStyle>
+                </DataGridTextColumn>
+            </DataGrid.Columns>
+        </DataGrid>
+    </DockPanel>
+</Window>

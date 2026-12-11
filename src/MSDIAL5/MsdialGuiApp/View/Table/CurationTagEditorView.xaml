@@ -1,0 +1,96 @@
+<UserControl x:Class="CompMs.App.Msdial.View.Table.CurationTagEditorView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:CompMs.App.Msdial.View.Table">
+    <UserControl.Resources>
+        <local:CurationTagSelectedConverter x:Key="IsCurationTagSelected"/>
+    </UserControl.Resources>
+    <Grid>
+        <ToggleButton x:Name="TagButton" Content="Project tags"
+                      AutomationProperties.AutomationId="Button_ProjectCurationTags"/>
+        <Popup PlacementTarget="{Binding ElementName=TagButton}" Placement="Bottom" StaysOpen="False"
+               IsOpen="{Binding IsChecked, ElementName=TagButton, Mode=TwoWay}">
+            <Border Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
+                    BorderBrush="{DynamicResource {x:Static SystemColors.ActiveBorderBrushKey}}"
+                    BorderThickness="1" Padding="12" Width="300">
+                <StackPanel KeyboardNavigation.TabNavigation="Cycle">
+                    <StackPanel DataContext="{Binding CurationTagEditor}">
+                        <Label Content="_Tag" Target="{Binding ElementName=Tags}" Padding="0,0,0,3"/>
+                        <ListBox x:Name="Tags" AutomationProperties.AutomationId="List_ProjectCurationTags"
+                                 ItemsSource="{Binding Options}" SelectedItem="{Binding SelectedOption, Mode=TwoWay}"
+                                 DisplayMemberPath="Label"
+                                 MaxHeight="120" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="AutomationProperties.AutomationId"
+                                            Value="{Binding Id, StringFormat='ProjectCurationTag_{0}', TargetNullValue=ProjectCurationTag_New}"/>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                        </ListBox>
+                        <TextBlock Text="{Binding CanonicalName, StringFormat='Standard name · {0}'}"
+                                   AutomationProperties.AutomationId="Text_ProjectCurationTagCanonicalName"
+                                   Margin="0,3,0,0" TextWrapping="Wrap">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding CanonicalName}" Value="{x:Null}">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <Label Content="Display _name" Target="{Binding ElementName=TagName}" Padding="0,6,0,3"/>
+                        <TextBox x:Name="TagName" Text="{Binding Label, UpdateSourceTrigger=PropertyChanged}"
+                                 AutomationProperties.AutomationId="TextBox_ProjectCurationTagName"/>
+                        <Label Content="_Glyph (optional)" Target="{Binding ElementName=TagGlyph}" Padding="0,6,0,3"/>
+                        <TextBox x:Name="TagGlyph" Text="{Binding Glyph, UpdateSourceTrigger=PropertyChanged}"
+                                 AutomationProperties.AutomationId="TextBox_ProjectCurationTagGlyph"/>
+                        <Button Content="{Binding SaveLabel}" Click="SaveTag" Margin="0,8,0,0" HorizontalAlignment="Left"
+                                AutomationProperties.AutomationId="Button_SaveProjectCurationTag"/>
+                        <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                   Foreground="DarkRed" AutomationProperties.LiveSetting="Polite">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ErrorMessage}" Value="">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </StackPanel>
+                    <ScrollViewer MaxHeight="100" Margin="0,8,0,0" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{Binding CustomCurationTags}">
+                            <ItemsControl.Style>
+                                <Style TargetType="ItemsControl">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Target.Value}" Value="{x:Null}">
+                                            <Setter Property="IsEnabled" Value="False"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ItemsControl.Style>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <CheckBox Margin="0,3"
+                                              Content="{Binding Label}"
+                                              Command="{Binding DataContext.SwitchTagCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                              CommandParameter="{Binding Tag}">
+                                        <CheckBox.IsChecked>
+                                            <MultiBinding Mode="OneWay" Converter="{StaticResource IsCurationTagSelected}">
+                                                <Binding Path="Tag"/>
+                                                <Binding Path="DataContext.Target.Value.SelectedTags" RelativeSource="{RelativeSource AncestorType=ItemsControl}"/>
+                                            </MultiBinding>
+                                        </CheckBox.IsChecked>
+                                    </CheckBox>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </StackPanel>
+            </Border>
+        </Popup>
+    </Grid>
+</UserControl>

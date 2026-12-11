@@ -8,8 +8,7 @@ namespace CompMs.MsdialCore.Algorithm.Annotation.LipidRt
     /// evidence sentence and the review list (SPEC section 9 with addendum B2).
     /// </summary>
     /// <remarks>
-    /// The record does not own the tag. Whether the Confirmed tag was set by this check or by a person is recorded on
-    /// the tag itself, in the tag files (addendum B1), so this record carries no tag provenance.
+    /// The result's tag file carries the automatic RT pass tag and its provenance.
     ///
     /// Every member's "not recorded" state is its CLR default, because MessagePack assigns default(T) to a key absent
     /// from a shorter array: an older record must read as "not evaluated", never as a claim.

@@ -21,7 +21,6 @@ namespace CompMs.App.Msdial.ViewModel.Search
                 .ToReactivePropertySlimAsSynchronized(m => m.SelectedAnnotationLabel)
                 .AddTo(Disposables);
             PeakFilterViewModel = new PeakFilterViewModel(model.PeakFilters.ToArray()).AddTo(Disposables);
-            TagSearchBuilderViewModel = new PeakSpotTagSearchQueryBuilderViewModel(model.TagSearchQueryBuilder).AddTo(Disposables);
             ResetFiltersCommand = new ReactiveCommand().AddTo(Disposables);
             ResetFiltersCommand.Subscribe(_ => model.ResetFilters()).AddTo(Disposables);
 
@@ -41,7 +40,7 @@ namespace CompMs.App.Msdial.ViewModel.Search
             var needRefresh = new[]
             {
                 PeakFilterViewModel.CheckedFilter.ToUnit(),
-                TagSearchBuilderViewModel.ObserveChanged,
+                TagFilter.ObserveProperty(builder => builder.Query, isPushCurrentValueAtFirst: false).ToUnit(),
                 AmplitudeLowerValue.ToUnit(),
                 AmplitudeUpperValue.ToUnit(),
                 ValueFilterViewModels.ObserveElementObservableProperty(vm => vm.ObserveChanged).ToUnit(),
@@ -69,6 +68,6 @@ namespace CompMs.App.Msdial.ViewModel.Search
         public ReadOnlyReactiveCollection<KeywordFilterViewModel> KeywordFilterViewModels { get; }
 
         public PeakFilterViewModel PeakFilterViewModel { get; }
-        public PeakSpotTagSearchQueryBuilderViewModel TagSearchBuilderViewModel { get; }
+        public PeakSpotTagSearchQueryBuilderModel TagFilter => _model.TagSearchQueryBuilder;
     }
 }

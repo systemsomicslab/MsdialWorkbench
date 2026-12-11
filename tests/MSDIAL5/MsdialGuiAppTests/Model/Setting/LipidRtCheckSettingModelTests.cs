@@ -1,4 +1,5 @@
 using CompMs.App.Msdial.Model.DataObj;
+using CompMs.App.Msdial.Model.Search;
 using CompMs.App.Msdial.Model.Service;
 using CompMs.App.Msdial.Model.Table;
 using CompMs.Common.Enum;
@@ -63,7 +64,7 @@ namespace CompMs.App.Msdial.Model.Setting.Tests
         }
 
         [TestMethod]
-        public async Task RunConfirmsWithTheChecksSourceTellsTheViewsAndSaves() {
+        public async Task RunSetsTheRtPassTellsTheViewsAndSaves() {
             var fixture = new Fixture();
             var tg521 = fixture.Find(52, 1);
             var changed = new List<string>();
@@ -74,29 +75,30 @@ namespace CompMs.App.Msdial.Model.Setting.Tests
             Assert.IsNotNull(run);
             Assert.IsTrue(run.Ran, run.Describe());
             Assert.AreEqual(1, fixture.Saves, "the alignment result is saved once");
-            Assert.IsTrue(tg521.TagCollection.IsSelected(PeakSpotTag.CONFIRMED));
-            Assert.AreEqual(CheckSource, tg521.TagCollection.GetSource(PeakSpotTag.CONFIRMED));
+            Assert.IsTrue(tg521.TagCollection.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED));
+            Assert.AreEqual(CheckSource, tg521.TagCollection.GetSource(PeakSpotTag.LIPID_RT_CHECK_PASSED));
             Assert.AreEqual(LipidRtOutcome.Confirmed, tg521.LipidRtVerdict.Outcome);
             Assert.AreEqual(fixture.Parameter.LipidRtCheckParam.ComputeHash(), tg521.LipidRtVerdict.ParameterHash);
-            CollectionAssert.IsSubsetOf(new[] { "Confirmed", "LipidRtVerdict", "ConfirmedDetail" }, changed);
+            CollectionAssert.IsSubsetOf(new[] { "LipidRtCheckPassed", "LipidRtVerdict", "LipidRtCheckDetail" }, changed);
 
             var model = fixture.ModelOf(tg521);
-            Assert.IsTrue(model.Confirmed);
+            Assert.IsTrue(model.LipidRtCheckPassed);
+            Assert.IsFalse(model.Confirmed);
             Assert.AreSame(tg521.LipidRtVerdict, model.LipidRtVerdict);
-            StringAssert.Contains(model.ConfirmedDetail, "set by the lipid RT check (" + CheckSource + ")");
-            StringAssert.Contains(model.ConfirmedDetail, "Confirmed: TG 52:1 elutes after ");
+            StringAssert.Contains(model.LipidRtCheckDetail, "Lipid RT check passed (automatic, " + CheckSource + ")");
+            StringAssert.Contains(model.LipidRtCheckDetail, "Confirmed: TG 52:1 elutes after ");
 
             // The same as hook B on the same spots: one routine for processing and the GUI.
             var reference = LipidRtTestSpots.Spots();
             LipidRtCheckHooks.RunOnSpots(reference, LipidRtTestSpots.Lipidomics(), null);
             CollectionAssert.AreEqual(
-                reference.Select(s => s.TagCollection.IsSelected(PeakSpotTag.CONFIRMED)).ToList(),
-                fixture.Spots.Select(s => s.TagCollection.IsSelected(PeakSpotTag.CONFIRMED)).ToList());
+                reference.Select(s => s.TagCollection.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED)).ToList(),
+                fixture.Spots.Select(s => s.TagCollection.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED)).ToList());
             CollectionAssert.AreEqual(
                 reference.Select(s => s.LipidRtVerdict?.Reason).ToList(),
                 fixture.Spots.Select(s => s.LipidRtVerdict?.Reason).ToList());
 
-            StringAssert.Contains(fixture.Model.Summary, "Confirmed tags set");
+            StringAssert.Contains(fixture.Model.Summary, "RT pass tags set");
             StringAssert.Contains(fixture.Model.Summary, "The alignment result was saved.");
             Assert.AreSame(run, fixture.Model.LastRun);
         }
@@ -116,16 +118,16 @@ namespace CompMs.App.Msdial.Model.Setting.Tests
 
             Assert.IsNotNull(run);
             Assert.IsTrue(run.Ran, run.Describe());
-            Assert.IsFalse(tg521.TagCollection.IsSelected(PeakSpotTag.CONFIRMED));
+            Assert.IsFalse(tg521.TagCollection.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED));
             Assert.AreEqual(LipidRtOutcome.NotEvaluable, tg521.LipidRtVerdict.Outcome);
             Assert.AreEqual(LipidRtReason.Ineligible, tg521.LipidRtVerdict.Reason);
             StringAssert.Contains(tg521.LipidRtVerdict.Evidence, "in silico");
-            Assert.IsTrue(fixture.Find(52, 2).TagCollection.IsSelected(PeakSpotTag.CONFIRMED), "the LBM-named neighbour is still confirmed");
+            Assert.IsTrue(fixture.Find(52, 2).TagCollection.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED), "the LBM-named neighbour is still confirmed");
 
             var withoutTheLibrary = new Fixture();
             LipidRtTestSpots.MatchFromLibrary(withoutTheLibrary.Find(52, 1), "glacier_lipid");
             await withoutTheLibrary.Model.RunAsync();
-            Assert.IsTrue(withoutTheLibrary.Find(52, 1).TagCollection.IsSelected(PeakSpotTag.CONFIRMED),
+            Assert.IsTrue(withoutTheLibrary.Find(52, 1).TagCollection.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED),
                 "the control: the record alone does not keep the match out");
         }
 
@@ -151,29 +153,31 @@ namespace CompMs.App.Msdial.Model.Setting.Tests
         }
 
         [TestMethod]
-        public async Task RunLeavesAPersonsTagsAndDecisionsAlone() {
+        public async Task RunKeepsManualReviewAndUpdatesTheRtPassFilter() {
             var fixture = new Fixture();
-            var removedByPerson = fixture.Find(52, 1);
-            removedByPerson.TagCollection.Select(PeakSpotTag.CONFIRMED, CheckSource);
-            fixture.ModelOf(removedByPerson).Confirmed = false; // a person's toggle: suppressed
+            var manuallyConfirmed = fixture.Find(52, 1);
+            fixture.ModelOf(manuallyConfirmed).Confirmed = true;
             var misannotated = fixture.Find(52, 2);
             fixture.ModelOf(misannotated).Misannotation = true;
-            var corner = fixture.Find(48, 3);
-            fixture.ModelOf(corner).Confirmed = true; // a person's Confirmed where the check has no support
-            var agent = fixture.Find(54, 1);
-            agent.TagCollection.Select(PeakSpotTag.CONFIRMED, "Agent/curator/2");
+            var filter = new PeakSpotTagSearchQueryBuilderModel();
+            filter.SetCondition(PeakSpotTag.LIPID_RT_CHECK_PASSED, PeakSpotTagFilterCondition.Include);
 
             await fixture.Model.RunAsync();
 
-            Assert.IsFalse(removedByPerson.TagCollection.IsSelected(PeakSpotTag.CONFIRMED), "a Confirmed a person removed is not set again");
-            Assert.IsTrue(removedByPerson.TagCollection.IsSuppressed(PeakSpotTag.CONFIRMED));
-            Assert.AreEqual(LipidRtOutcome.Confirmed, removedByPerson.LipidRtVerdict.Outcome, "the verdict still says what the check found");
-            Assert.IsFalse(misannotated.TagCollection.IsSelected(PeakSpotTag.CONFIRMED), "the check never contradicts a Misannotation");
-            Assert.IsTrue(misannotated.TagCollection.IsSelected(PeakSpotTag.MISANNOTATION));
-            Assert.IsTrue(corner.TagCollection.IsSelected(PeakSpotTag.CONFIRMED));
-            Assert.IsNull(corner.TagCollection.GetSource(PeakSpotTag.CONFIRMED), "a person's tag stays the person's");
-            Assert.AreEqual("Agent/curator/2", agent.TagCollection.GetSource(PeakSpotTag.CONFIRMED), "another tool's tag stays that tool's");
-            StringAssert.Contains(fixture.ModelOf(removedByPerson).ConfirmedDetail, "removed by a person");
+            Assert.IsTrue(filter.Filter(fixture.ModelOf(manuallyConfirmed)));
+            Assert.IsTrue(filter.Filter(fixture.ModelOf(misannotated)));
+            Assert.IsTrue(fixture.ModelOf(manuallyConfirmed).Confirmed);
+            Assert.IsNull(manuallyConfirmed.TagCollection.GetSource(PeakSpotTag.CONFIRMED));
+            Assert.IsTrue(fixture.ModelOf(misannotated).Misannotation);
+            Assert.IsFalse(fixture.ModelOf(misannotated).Confirmed);
+
+            fixture.Model.Chromatography = LipidRtChromatography.Other;
+            await fixture.Model.RunAsync();
+
+            Assert.IsFalse(filter.Filter(fixture.ModelOf(manuallyConfirmed)));
+            Assert.IsFalse(filter.Filter(fixture.ModelOf(misannotated)));
+            Assert.IsTrue(fixture.ModelOf(manuallyConfirmed).Confirmed);
+            Assert.IsTrue(fixture.ModelOf(misannotated).Misannotation);
         }
 
         [TestMethod]
@@ -181,7 +185,7 @@ namespace CompMs.App.Msdial.Model.Setting.Tests
             var fixture = new Fixture();
             await fixture.Model.RunAsync();
             var tg521 = fixture.Find(52, 1);
-            Assert.AreEqual(CheckSource, tg521.TagCollection.GetSource(PeakSpotTag.CONFIRMED));
+            Assert.AreEqual(CheckSource, tg521.TagCollection.GetSource(PeakSpotTag.LIPID_RT_CHECK_PASSED));
             var person = fixture.Find(48, 3);
             fixture.ModelOf(person).Confirmed = true;
             var changed = new List<string>();
@@ -190,11 +194,11 @@ namespace CompMs.App.Msdial.Model.Setting.Tests
             fixture.Model.Chromatography = LipidRtChromatography.Other;
             await fixture.Model.RunAsync();
 
-            Assert.IsFalse(tg521.TagCollection.IsSelected(PeakSpotTag.CONFIRMED), "the check's own Confirmed is withdrawn");
-            Assert.IsFalse(tg521.TagCollection.IsSuppressed(PeakSpotTag.CONFIRMED), "a withdrawal is not a person's removal");
+            Assert.IsFalse(tg521.TagCollection.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED), "the RT pass is withdrawn");
+            Assert.IsFalse(tg521.TagCollection.IsSuppressed(PeakSpotTag.LIPID_RT_CHECK_PASSED), "a withdrawal is not a person's removal");
             Assert.AreEqual(LipidRtReason.Gate, tg521.LipidRtVerdict.Reason);
-            Assert.IsFalse(fixture.ModelOf(tg521).Confirmed);
-            CollectionAssert.Contains(changed, "Confirmed");
+            Assert.IsFalse(fixture.ModelOf(tg521).LipidRtCheckPassed);
+            CollectionAssert.Contains(changed, "LipidRtCheckPassed");
             Assert.IsTrue(person.TagCollection.IsSelected(PeakSpotTag.CONFIRMED), "a person's tag is never withdrawn");
             Assert.AreEqual(2, fixture.Saves);
         }
@@ -229,7 +233,7 @@ namespace CompMs.App.Msdial.Model.Setting.Tests
             Assert.IsTrue(run!.Ran, run.Describe());
             Assert.IsNull(parameter.LipidRtCheckParam.IsEnabled, "Auto: on for lipidomics, so processing agrees with the result");
             Assert.IsFalse(fixture.Model.IsSwitchedOff);
-            Assert.IsTrue(fixture.Find(52, 1).TagCollection.IsSelected(PeakSpotTag.CONFIRMED));
+            Assert.IsTrue(fixture.Find(52, 1).TagCollection.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED));
         }
 
         [TestMethod]
@@ -241,29 +245,28 @@ namespace CompMs.App.Msdial.Model.Setting.Tests
             Assert.IsTrue(run!.Ran);
             StringAssert.Contains(fixture.Model.Summary, "could not be saved");
             StringAssert.Contains(fixture.Model.Summary, "disk full");
-            Assert.IsTrue(fixture.Find(52, 1).TagCollection.IsSelected(PeakSpotTag.CONFIRMED), "the session keeps the result");
+            Assert.IsTrue(fixture.Find(52, 1).TagCollection.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED), "the session keeps the result");
         }
 
         [TestMethod]
-        public async Task ARunClearsTheUndoHistorySoNoEarlierEditPutsBackTheChecksOldTags() {
+        public async Task ARunClearsUndoHistoryFromBeforeTheRerun() {
             var fixture = new Fixture();
             await fixture.Model.RunAsync();
             var tg521 = fixture.Find(52, 1);
-            Assert.AreEqual(CheckSource, tg521.TagCollection.GetSource(PeakSpotTag.CONFIRMED));
+            fixture.ModelOf(tg521).Confirmed = true;
             IDoCommand markAll = new MarkAllAsConfirmedCommand<AlignmentSpotPropertyModel>(fixture.Models, false);
             markAll.Do();
             fixture.UndoManager.Add(markAll);
-            Assert.IsTrue(tg521.TagCollection.IsSuppressed(PeakSpotTag.CONFIRMED), "the person removed the check's tag");
+            Assert.IsFalse(fixture.ModelOf(tg521).Confirmed);
+            Assert.IsTrue(fixture.ModelOf(tg521).LipidRtCheckPassed);
 
             fixture.Model.Chromatography = LipidRtChromatography.Other;
             await fixture.Model.RunAsync();
-            Assert.AreEqual(LipidRtReason.Gate, tg521.LipidRtVerdict.Reason);
-
             fixture.UndoManager.Undo();
 
-            Assert.IsFalse(tg521.TagCollection.IsSelected(PeakSpotTag.CONFIRMED),
-                "no Confirmed credited to the check comes back against its new NotEvaluable verdict");
-            Assert.IsTrue(tg521.TagCollection.IsSuppressed(PeakSpotTag.CONFIRMED), "the person's removal holds");
+            Assert.AreEqual(LipidRtReason.Gate, tg521.LipidRtVerdict.Reason);
+            Assert.IsFalse(fixture.ModelOf(tg521).LipidRtCheckPassed);
+            Assert.IsFalse(fixture.ModelOf(tg521).Confirmed);
         }
 
         [TestMethod]

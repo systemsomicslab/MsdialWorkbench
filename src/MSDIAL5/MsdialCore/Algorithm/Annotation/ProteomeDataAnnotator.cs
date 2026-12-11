@@ -61,12 +61,11 @@ public class ProteomeDataAnnotator {
         IMatchResultEvaluator<MsScanMatchResult> evaluator,
         IMatchResultRefer<PeptideMsReference, MsScanMatchResult> refer, 
         ParameterBase param) {
-        var paiFile = file.PeakAreaBeanInformationFilePath;
-        var features = MsdialPeakSerializer.LoadChromatogramPeakFeatures(paiFile);
+        var features = MsdialPeakSerializer.LoadChromatogramPeakFeatures(file.PeakAreaBeanInformationFilePath, file.CurationTags);
         
         MappingToProteinDatabase(file.ProteinAssembledResultFilePath, features, databases, evaluator, refer, param);
 
-        MsdialPeakSerializer.SaveChromatogramPeakFeatures(paiFile, features);
+        file.SaveChromatogramPeakFeatures(features);
     }
 
     private void MappingToProteinDatabase(string file, List<ChromatogramPeakFeature> features,
@@ -337,8 +336,7 @@ public class ProteomeDataAnnotator {
         IMatchResultEvaluator<MsScanMatchResult> evaluator,
         ProteomicsParameter param) {
         var fileID = file.AnalysisFileId;
-        var paiFile = file.PeakAreaBeanInformationFilePath;
-        var features = MsdialPeakSerializer.LoadChromatogramPeakFeatures(paiFile);
+        var features = MsdialPeakSerializer.LoadChromatogramPeakFeatures(file.PeakAreaBeanInformationFilePath, file.CurationTags);
 
         var scoresOnFile = scores.Where(n => n.FileID == fileID).OrderBy(n => n.PosteriorErrorProb).ToList();
         var annotatedNum = scoresOnFile.Count;
@@ -385,14 +383,13 @@ public class ProteomeDataAnnotator {
             }
         }
 
-        MsdialPeakSerializer.SaveChromatogramPeakFeatures(paiFile, features);
+        file.SaveChromatogramPeakFeatures(features);
     }
 
     public List<PeptideScore> IntegrateAnnotatedPeptides(IReadOnlyList<AnalysisFileBean> files, IMatchResultRefer<PeptideMsReference, MsScanMatchResult> refer, IMatchResultEvaluator<MsScanMatchResult> evaluator) {
         var scores = new List<PeptideScore>();
         foreach (var file in files) {
-            var paiFile = file.PeakAreaBeanInformationFilePath;
-            var features = MsdialPeakSerializer.LoadChromatogramPeakFeatures(paiFile);
+            var features = MsdialPeakSerializer.LoadChromatogramPeakFeatures(file.PeakAreaBeanInformationFilePath, file.CurationTags);
             var fileID = file.AnalysisFileId;
             foreach (var feature in features.Where(n => n.IsReferenceMatched(evaluator))) {
                 var representative = feature.MatchResults.Representative;

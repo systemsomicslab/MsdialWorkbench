@@ -1,84 +1,70 @@
-﻿using CompMs.CommonMVVM;
+using CompMs.App.Msdial.Model.DataObj;
+using CompMs.CommonMVVM;
 using CompMs.MsdialCore.DataObj;
 using System.Collections.Generic;
+using System.ComponentModel;
+using System.Linq;
+using System.Windows.Data;
 
-namespace CompMs.App.Msdial.Model.Search
-{
-    public sealed class PeakSpotTagSearchQueryBuilderModel : BindableBase
-    {
-        public bool Confirmed {
-            get => _confirmed;
-            set => SetProperty(ref _confirmed, value);
-        }
-        private bool _confirmed;
+namespace CompMs.App.Msdial.Model.Search;
 
-        public bool LowQualitySpectrum {
-            get => _lowQualitySpectrum;
-            set => SetProperty(ref _lowQualitySpectrum, value);
-        }
-        private bool _lowQualitySpectrum;
+public enum PeakSpotTagFilterCondition {
+    Unspecified,
+    Include,
+    Exclude,
+}
 
-        public bool Misannotation {
-            get => _misannotation;
-            set => SetProperty(ref _misannotation, value);
-        }
-        private bool _misannotation;
+public sealed class PeakSpotTagSearchQueryBuilderModel : BindableBase {
+    // PeakSpotTag equality uses the stable ID, including for project tags that have been renamed.
+    private readonly Dictionary<PeakSpotTag, PeakSpotTagFilterCondition> _conditions = new();
+    private PeakSpotTagSearchQuery _query = PeakSpotTagSearchQuery.Any();
 
-        public bool Coelution {
-            get => _coelution;
-            set => SetProperty(ref _coelution, value);
-        }
-        private bool _coelution;
+    public PeakSpotTagSearchQuery Query {
+        get => _query;
+        private set => SetProperty(ref _query, value);
+    }
 
-        public bool Overannotation {
-            get => _overannotation;
-            set => SetProperty(ref _overannotation, value);
-        }
-        private bool _overannotation;
-
-        public bool Excludes {
-            get => _excludes;
-            set => SetProperty(ref _excludes, value);
-        }
-        private bool _excludes;
-
-        public void Reset() {
-            Confirmed = false;
-            LowQualitySpectrum = false;
-            Misannotation = false;
-            Coelution = false;
-            Overannotation = false;
-            Excludes = false;
-        }
-
-        public PeakSpotTagSearchQuery CreateQuery() {
-            var tags = new List<PeakSpotTag>();
-            if (Confirmed) {
-                tags.Add(PeakSpotTag.CONFIRMED);
+    internal static void EnableLiveFiltering(ICollectionView view) {
+        if (view is ListCollectionView list) {
+            // WPF needs a changing property value. SelectedTags exposes the same collection on every edit.
+            var property = nameof(IPeakSpotTagEditable.SelectedTagsRevision);
+            if (!list.LiveFilteringProperties.Contains(property)) {
+                list.LiveFilteringProperties.Add(property);
             }
-            if (LowQualitySpectrum) {
-                tags.Add(PeakSpotTag.LOW_QUALITY_SPECTRUM);
-            }
-            if (Misannotation) {
-                tags.Add(PeakSpotTag.MISANNOTATION);
-            }
-            if (Coelution) {
-                tags.Add(PeakSpotTag.COELUTION);
-            }
-            if (Overannotation) {
-                tags.Add(PeakSpotTag.OVERANNOTATION);
-            }
+            list.IsLiveFiltering = true;
+        }
+    }
 
-            if (Excludes) {
-                return PeakSpotTagSearchQuery.None(tags.ToArray());
-            }
-            else {
-                return PeakSpotTagSearchQuery.Any(tags.ToArray());
-            }
+    public PeakSpotTagFilterCondition GetCondition(PeakSpotTag tag) {
+        return _conditions.TryGetValue(tag, out var condition) ? condition : PeakSpotTagFilterCondition.Unspecified;
+    }
+
+    public void SetCondition(PeakSpotTag tag, PeakSpotTagFilterCondition condition) {
+        if (condition == GetCondition(tag)) {
+            return;
         }
 
-        public bool Filter(IFilterable peak) {
-            return peak.TagCollection.IsSelected(CreateQuery());
+        if (condition == PeakSpotTagFilterCondition.Unspecified) {
+            _conditions.Remove(tag);
         }
+        else {
+            _conditions[tag] = condition;
+        }
+
+        Query = PeakSpotTagSearchQuery.IncludeAnyExcludeAny(
+            _conditions.Where(pair => pair.Value == PeakSpotTagFilterCondition.Include).Select(pair => pair.Key),
+            _conditions.Where(pair => pair.Value == PeakSpotTagFilterCondition.Exclude).Select(pair => pair.Key));
+    }
+
+    public void Reset() {
+        if (_conditions.Count == 0) {
+            return;
+        }
+        _conditions.Clear();
+        Query = PeakSpotTagSearchQuery.Any();
+    }
+
+    public bool Filter(IFilterable peak) {
+        return peak.TagCollection.IsSelected(Query);
     }
 }

@@ -187,7 +187,7 @@ namespace CompMs.App.Msdial.Model.Dims
 
             var barItemsLoaderObservable = barItemsLoaderDataProperty.SkipNull().Select(data => data.Loader);
             var filter = peakSpotFiltering.CreateFilter(peakFilterModel, evaluator.Contramap((AlignmentSpotPropertyModel spot) => spot.ScanMatchResult), FilterEnableStatus.All);
-            AlignmentSpotTableModel = new DimsAlignmentSpotTableModel(Ms1Spots, target, barBrush, projectBaseParameter.ClassProperties, barItemsLoaderObservable, filter, spectraLoader, _undoManager).AddTo(Disposables);
+            AlignmentSpotTableModel = new DimsAlignmentSpotTableModel(Ms1Spots, target, barBrush, projectBaseParameter.ClassProperties, barItemsLoaderObservable, filter, spectraLoader, _undoManager) { CurationTags = alignmentFileModel.AlignmentFileBean.CurationTags ?? new PeakSpotTagRegistry() }.AddTo(Disposables);
 
             _msdecResult = target
                 .DefaultIfNull(t => _alignmentFile.LoadMSDecResultByIndexAsync(t.MasterAlignmentID), Task.FromResult<MSDecResult?>(null))

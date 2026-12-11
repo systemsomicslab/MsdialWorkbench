@@ -5,6 +5,7 @@ using CompMs.CommonMVVM;
 using CompMs.MsdialCore.DataObj;
 using CompMs.MsdialCore.Utility;
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 
 namespace CompMs.App.Msdial.Model.DataObj
@@ -71,15 +72,16 @@ namespace CompMs.App.Msdial.Model.DataObj
             else {
                 _spectrumFeature.TagCollection.DeselectByPerson(tag);
             }
-            OnPropertyChanged(propertyname);
-            OnPropertyChanged(nameof(ConfirmedDetail));
+            RaiseTagChanged(propertyname);
             return true;
         }
 
         public void SelectPeakSpotTagByPerson(PeakSpotTag tag) {
+            if (tag.IsAutomatic) {
+                return;
+            }
             _spectrumFeature.TagCollection.SelectByPerson(tag);
-            OnPropertyChanged(PeakSpotTagPropertyNames.Of(tag));
-            OnPropertyChanged(nameof(ConfirmedDetail));
+            RaiseTagChanged(PeakSpotTagPropertyNames.Of(tag));
         }
 
         public PeakSpotTagState CapturePeakSpotTag(PeakSpotTag tag) {
@@ -91,29 +93,35 @@ namespace CompMs.App.Msdial.Model.DataObj
                 throw new ArgumentNullException(nameof(state));
             }
             state.RestoreTo(_spectrumFeature.TagCollection);
-            OnPropertyChanged(PeakSpotTagPropertyNames.Of(state.Tag));
-            OnPropertyChanged(nameof(ConfirmedDetail));
+            RaiseTagChanged(PeakSpotTagPropertyNames.Of(state.Tag));
         }
 
         /// <summary>Who set or removed the Confirmed tag, for the tag's tooltip; null when a person set it or it is off.</summary>
         /// <remarks>GC-MS has no lipid RT check, so there is never a verdict here.</remarks>
-        public string? ConfirmedDetail => LipidRtCheckDescription.ConfirmedDetail(_spectrumFeature.TagCollection, null);
+        public string? ConfirmedDetail => LipidRtCheckDescription.ConfirmedDetail(_spectrumFeature.TagCollection);
+
+        public bool LipidRtCheckPassed => _spectrumFeature.TagCollection.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED);
+
+        public string? LipidRtCheckDetail => LipidRtCheckDescription.Detail(_spectrumFeature.TagCollection, null);
+
+        private void RaiseTagChanged(string propertyName) {
+            if (propertyName != nameof(SelectedTags)) {
+                OnPropertyChanged(propertyName);
+            }
+            SelectedTagsRevision++;
+            OnPropertyChanged(nameof(SelectedTags));
+            OnPropertyChanged(nameof(SelectedTagsRevision));
+            OnPropertyChanged(nameof(ConfirmedDetail));
+        }
+
+        public IReadOnlyList<PeakSpotTag> SelectedTags => _spectrumFeature.TagCollection.Selected;
+        public int SelectedTagsRevision { get; private set; }
+
+        public PeakSpotTagDefinition? FindResultTagDefinition(int tagId) => _spectrumFeature.TagCollection.FindResultDefinition(tagId);
 
         public void SwitchPeakSpotTag(PeakSpotTag tag) {
-            if (tag == PeakSpotTag.CONFIRMED) {
-                Confirmed = !Confirmed;
-            }
-            if (tag == PeakSpotTag.LOW_QUALITY_SPECTRUM) {
-                LowQualitySpectrum = !LowQualitySpectrum;
-            }
-            if (tag == PeakSpotTag.MISANNOTATION) {
-                Misannotation = !Misannotation;
-            }
-            if (tag == PeakSpotTag.COELUTION) {
-                Coelution = !Coelution;
-            }
-            if (tag == PeakSpotTag.OVERANNOTATION) {
-                Overannotation = !Overannotation;
+            if (tag is not null && !tag.IsAutomatic) {
+                SetPeakSpotTag(tag, !_spectrumFeature.TagCollection.IsSelected(tag), PeakSpotTagPropertyNames.Of(tag));
             }
         }
 

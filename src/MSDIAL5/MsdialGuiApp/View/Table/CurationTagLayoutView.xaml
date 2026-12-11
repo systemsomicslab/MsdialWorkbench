@@ -1,0 +1,46 @@
+<UserControl x:Class="CompMs.App.Msdial.View.Table.CurationTagLayoutView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <ToggleButton x:Name="LayoutButton" Content="Tag layout" AutomationProperties.AutomationId="PeakSpotTagLayout"/>
+        <Popup x:Name="LayoutPopup" PlacementTarget="{Binding ElementName=LayoutButton}" Placement="Bottom" StaysOpen="False"
+               Opened="OnOpened" IsOpen="{Binding IsChecked, ElementName=LayoutButton, Mode=TwoWay}">
+            <Border Width="300" Padding="10" BorderThickness="1"
+                    Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
+                    BorderBrush="{DynamicResource {x:Static SystemColors.ActiveBorderBrushKey}}"
+                    PreviewKeyDown="OnKeyDown" KeyboardNavigation.TabNavigation="Cycle">
+                <StackPanel>
+                    <TextBlock Text="Pin up to four tags. The order also applies to filters." TextWrapping="Wrap"
+                               Margin="0,0,0,8"/>
+                    <ListBox x:Name="LayoutTags" MaxHeight="220" SelectionChanged="OnSelectionChanged"
+                             AutomationProperties.Name="Tag order" AutomationProperties.AutomationId="PeakSpotTagOrder">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="AutomationProperties.Name" Value="{Binding Label}"/>
+                                <Setter Property="AutomationProperties.AutomationId" Value="{Binding Id, StringFormat=PeakSpotTagOrder{0}}"/>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel LastChildFill="True" Margin="0,2">
+                                    <TextBlock Text="{Binding Glyph}" Width="28" FontWeight="SemiBold" DockPanel.Dock="Left"/>
+                                    <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"
+                                               AutomationProperties.Name="{Binding Label}"/>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <CheckBox x:Name="PinTag" Content="Pin tag" Margin="0,0,9,0" VerticalAlignment="Center"
+                                  Checked="OnPinChanged" Unchecked="OnPinChanged"
+                                  AutomationProperties.AutomationId="PeakSpotTagPin"/>
+                        <Button x:Name="MoveTagUp" Content="Move up" Padding="6,2" Click="OnMoveUp" Margin="0,0,6,0"
+                                AutomationProperties.AutomationId="PeakSpotTagMoveUp"/>
+                        <Button x:Name="MoveTagDown" Content="Move down" Padding="6,2" Click="OnMoveDown"
+                                AutomationProperties.AutomationId="PeakSpotTagMoveDown"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Popup>
+    </Grid>
+</UserControl>

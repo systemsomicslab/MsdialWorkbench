@@ -212,6 +212,10 @@ namespace CompMs.App.Msdial.ViewModel.Core
         public AsyncReactiveCommand SaveProjectCommand { get; }
         public AsyncReactiveCommand SaveAsProjectCommand { get; }
 
+        public DelegateCommand EditCurationTagDefaultsCommand => _editCurationTagDefaultsCommand ??= new DelegateCommand(
+            () => _broker.Publish(new CurationTagDefaultsViewModel(Settings.Default)));
+        private DelegateCommand? _editCurationTagDefaultsCommand;
+
         public DelegateCommand GoToTutorialCommand => _goToTutorialCommand ??= new DelegateCommand(GoToTutorial);
         private DelegateCommand? _goToTutorialCommand;
 

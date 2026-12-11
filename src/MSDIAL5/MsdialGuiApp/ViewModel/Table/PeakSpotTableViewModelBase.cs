@@ -6,6 +6,7 @@ using CompMs.MsdialCore.DataObj;
 using Reactive.Bindings;
 using Reactive.Bindings.Extensions;
 using System;
+using System.Collections;
 using System.ComponentModel;
 using System.Linq;
 using System.Windows.Data;
@@ -23,6 +24,12 @@ namespace CompMs.App.Msdial.ViewModel.Table
             SetUnknownCommand = setUnknownCommand ?? throw new ArgumentNullException(nameof(setUnknownCommand));
             UndoManagerViewModel = undoManagerViewModel ?? throw new ArgumentNullException(nameof(undoManagerViewModel));
             PeakSpotsView = CollectionViewSource.GetDefaultView(model.PeakSpots);
+            CurationTagLayout = new CurationTagLayout(CurationTags, CurationTagPresentationPreferences.Default).AddTo(Disposables);
+            TagFilter = new PeakSpotTagFilterViewModel(CurationTagLayout.OrderedDefinitions, PeakSpotNavigatorViewModel.TagFilter).AddTo(Disposables);
+            CustomCurationTags = new ListCollectionView((IList)CurationTags.Definitions) {
+                Filter = definition => definition is PeakSpotTagDefinition tag && tag.CanonicalName is null,
+            };
+            CurationTagEditor = new CurationTagEditorViewModel(CurationTags).AddTo(Disposables);
             // Only the rows the filters leave in the table are marked; with no filter set, that is every row.
             MarkAllAsConfirmedCommand = new ReactiveCommand().WithSubscribe(() => model.MarkAllAsConfirmed(PeakSpotsView.Cast<object>())).AddTo(Disposables);
             MarkAllAsUnconfirmedCommand = new ReactiveCommand().WithSubscribe(() => model.MarkAllAsUnconfirmed(PeakSpotsView.Cast<object>())).AddTo(Disposables);
@@ -30,6 +37,11 @@ namespace CompMs.App.Msdial.ViewModel.Table
         }
 
         public ICollectionView PeakSpotsView { get; }
+        public PeakSpotTagRegistry CurationTags => _model.CurationTags;
+        public CurationTagLayout CurationTagLayout { get; }
+        public PeakSpotTagFilterViewModel TagFilter { get; }
+        public ICollectionView CustomCurationTags { get; }
+        public CurationTagEditorViewModel CurationTagEditor { get; }
 
         public IReactiveProperty Target => _model.Target;
         public PeakSpotNavigatorViewModel PeakSpotNavigatorViewModel { get; }

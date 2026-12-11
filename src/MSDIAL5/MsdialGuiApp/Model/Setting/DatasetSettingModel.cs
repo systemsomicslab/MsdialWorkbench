@@ -1,5 +1,6 @@
 ﻿using CompMs.App.Msdial.Model.Core;
 using CompMs.CommonMVVM;
+using CompMs.MsdialCore.DataObj;
 using Reactive.Bindings.Notifiers;
 using System;
 
@@ -7,9 +8,10 @@ namespace CompMs.App.Msdial.Model.Setting
 {
     internal sealed class DatasetSettingModel : BindableBase
     {
-        public DatasetSettingModel(bool isReadOnly, Action<IDatasetModel> handler, IMessageBroker broker) {
+        public DatasetSettingModel(bool isReadOnly, ProjectDataStorage project, Action<IDatasetModel> handler, IMessageBroker broker) {
             IsReadOnlyDatasetParameter = isReadOnly;
             this.handler = handler;
+            _project = project;
 
             var dt = DateTime.Now;
             DatasetFileSettingModel = new DatasetFileSettingModel(dt);
@@ -31,6 +33,7 @@ namespace CompMs.App.Msdial.Model.Setting
         }
         private MethodSettingModel? methodSettingModel;
         private readonly Action<IDatasetModel>? handler;
+        private readonly ProjectDataStorage? _project;
 
         public DatasetFileSettingModel DatasetFileSettingModel { get; }
 
@@ -45,6 +48,7 @@ namespace CompMs.App.Msdial.Model.Setting
         private IDatasetModel? result;
 
         private void PrepareMethodSetting(DatasetModel datasetModel) {
+            _project?.AttachCurationTags(datasetModel.Storage);
             Result = datasetModel;
             MethodSettingModel = datasetModel.AllProcessMethodSettingModel;
         }

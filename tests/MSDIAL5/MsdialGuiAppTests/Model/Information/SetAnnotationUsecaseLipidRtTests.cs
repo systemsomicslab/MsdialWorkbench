@@ -13,7 +13,7 @@ using System.Linq;
 namespace CompMs.App.Msdial.Model.Information.Tests
 {
     /// <summary>
-    /// A person changing an annotation takes away what the lipid RT check left on it, its own Confirmed tag and its verdict,
+    /// A person changing an annotation takes away what the lipid RT check left on it, its RT pass tag and its verdict,
     /// which were about the annotation that is replaced (addendum A6: a manual annotation is neither tagged nor used as
     /// evidence). A person's Confirmed stays, and undoing "Set unknown" puts the check's tag and verdict back.
     /// </summary>
@@ -27,13 +27,13 @@ namespace CompMs.App.Msdial.Model.Information.Tests
             var spots = LipidRtTestSpots.Spots();
             LipidRtCheckHooks.RunOnSpots(spots, LipidRtTestSpots.Lipidomics(), null);
             var spot = LipidRtTestSpots.Find(spots, 52, 1);
-            Assert.AreEqual(CheckSource, spot.TagCollection.GetSource(PeakSpotTag.CONFIRMED));
+            Assert.AreEqual(CheckSource, spot.TagCollection.GetSource(PeakSpotTag.LIPID_RT_CHECK_PASSED));
             Assert.AreEqual(LipidRtOutcome.Confirmed, spot.LipidRtVerdict.Outcome);
             return (spot, new AlignmentSpotPropertyModel(spot));
         }
 
         [TestMethod]
-        public void SetUnknownWithdrawsTheChecksConfirmedAndVerdictAndUndoPutsThemBack() {
+        public void SetUnknownWithdrawsTheRtPassAndVerdictAndUndoPutsThemBack() {
             var (spot, model) = Confirmed();
             var verdict = spot.LipidRtVerdict;
             var undoManager = new UndoManager();
@@ -43,28 +43,28 @@ namespace CompMs.App.Msdial.Model.Information.Tests
             new SetAnnotationUsecase(model, model.MatchResultsModel, undoManager).SetUnknown();
 
             Assert.AreEqual(string.Empty, spot.Name);
-            Assert.IsFalse(spot.TagCollection.IsSelected(PeakSpotTag.CONFIRMED), "no Confirmed credited to the check on an unknown");
-            Assert.IsFalse(spot.TagCollection.IsSuppressed(PeakSpotTag.CONFIRMED), "a withdrawal is not a person's removal");
+            Assert.IsFalse(spot.TagCollection.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED), "the old annotation no longer has an RT pass");
+            Assert.IsFalse(spot.TagCollection.IsSuppressed(PeakSpotTag.LIPID_RT_CHECK_PASSED), "a withdrawal is not a person's removal");
             Assert.IsNull(spot.LipidRtVerdict, "no verdict about an annotation the spot no longer has");
-            Assert.IsFalse(model.Confirmed);
-            Assert.IsNull(model.ConfirmedDetail);
-            CollectionAssert.IsSubsetOf(new[] { "Confirmed", "LipidRtVerdict", "ConfirmedDetail" }, changed);
+            Assert.IsFalse(model.LipidRtCheckPassed);
+            Assert.IsNull(model.LipidRtCheckDetail);
+            CollectionAssert.IsSubsetOf(new[] { "LipidRtCheckPassed", "LipidRtVerdict", "LipidRtCheckDetail" }, changed);
 
             undoManager.Undo();
 
             StringAssert.StartsWith(spot.Name, "TG 52:1");
-            Assert.IsTrue(spot.TagCollection.IsSelected(PeakSpotTag.CONFIRMED));
-            Assert.AreEqual(CheckSource, spot.TagCollection.GetSource(PeakSpotTag.CONFIRMED), "the check's again");
+            Assert.IsTrue(spot.TagCollection.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED));
+            Assert.AreEqual(CheckSource, spot.TagCollection.GetSource(PeakSpotTag.LIPID_RT_CHECK_PASSED), "the check's again");
             Assert.AreSame(verdict, spot.LipidRtVerdict);
 
             undoManager.Redo();
 
-            Assert.IsFalse(spot.TagCollection.IsSelected(PeakSpotTag.CONFIRMED));
+            Assert.IsFalse(spot.TagCollection.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED));
             Assert.IsNull(spot.LipidRtVerdict);
         }
 
         [TestMethod]
-        public void SettingACompoundWithdrawsTheChecksConfirmedAndVerdict() {
+        public void SettingACompoundWithdrawsTheRtPassAndVerdict() {
             var (spot, model) = Confirmed();
             var reference = new MoleculeMsReference { Name = "TG 52:2", Ontology = "TG", Formula = new Formula(), AdductType = AdductIon.GetAdductIon("[M+NH4]+"), };
             var result = new MsScanMatchResult { Name = "TG 52:2", Source = SourceType.Manual, };
@@ -72,7 +72,7 @@ namespace CompMs.App.Msdial.Model.Information.Tests
             new SetAnnotationUsecase(model, model.MatchResultsModel, new UndoManager()).SetConfidence(reference, result);
 
             Assert.AreEqual("TG 52:2", spot.Name);
-            Assert.IsFalse(spot.TagCollection.IsSelected(PeakSpotTag.CONFIRMED));
+            Assert.IsFalse(spot.TagCollection.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED));
             Assert.IsNull(spot.LipidRtVerdict);
         }
 
@@ -93,7 +93,7 @@ namespace CompMs.App.Msdial.Model.Information.Tests
         }
 
         [TestMethod]
-        public void SetUnknownOnAPeakWithdrawsHookAsConfirmedAndVerdict() {
+        public void SetUnknownOnAPeakWithdrawsTheRtPassAndVerdict() {
             var peaks = LipidRtTestSpots.Spots().Select(s => {
                 var peak = new ChromatogramPeakFeature(new BaseChromatogramPeakFeature
                 {
@@ -113,18 +113,18 @@ namespace CompMs.App.Msdial.Model.Information.Tests
             }).ToList();
             LipidRtCheckHooks.RunOnPeaks(peaks, LipidRtTestSpots.Lipidomics(), null);
             var peak521 = peaks.Single(p => p.Name.StartsWith("TG 52:1|"));
-            Assert.AreEqual(CheckSource, peak521.TagCollection.GetSource(PeakSpotTag.CONFIRMED));
+            Assert.AreEqual(CheckSource, peak521.TagCollection.GetSource(PeakSpotTag.LIPID_RT_CHECK_PASSED));
             var model = new ChromatogramPeakFeatureModel(peak521);
             var undoManager = new UndoManager();
 
             new SetAnnotationUsecase(model, model.MatchResultsModel, undoManager).SetUnknown();
 
-            Assert.IsFalse(peak521.TagCollection.IsSelected(PeakSpotTag.CONFIRMED));
+            Assert.IsFalse(peak521.TagCollection.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED));
             Assert.IsNull(peak521.LipidRtVerdict);
 
             undoManager.Undo();
 
-            Assert.AreEqual(CheckSource, peak521.TagCollection.GetSource(PeakSpotTag.CONFIRMED));
+            Assert.AreEqual(CheckSource, peak521.TagCollection.GetSource(PeakSpotTag.LIPID_RT_CHECK_PASSED));
             Assert.AreEqual(LipidRtOutcome.Confirmed, peak521.LipidRtVerdict.Outcome);
         }
     }

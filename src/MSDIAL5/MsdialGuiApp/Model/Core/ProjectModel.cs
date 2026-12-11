@@ -26,7 +26,7 @@ namespace CompMs.App.Msdial.Model.Core
             Storage = storage;
             _broker = broker;
             Datasets = new ObservableCollection<IDatasetModel>();
-            datasetSettingModel = new DatasetSettingModel(false, SetNewDataset, broker);
+            datasetSettingModel = new DatasetSettingModel(false, Storage, SetNewDataset, broker);
         }
 
         public ProjectParameter Parameter => Storage.ProjectParameter;
@@ -57,11 +57,11 @@ namespace CompMs.App.Msdial.Model.Core
 
         public void SetNewDataset(IDatasetModel dataset) {
             lock (lockDatasetAdd) {
-                Datasets.Add(dataset);
                 Storage.AddStorage(dataset.Storage);
+                Datasets.Add(dataset);
             }
             CurrentDataset = dataset;
-            DatasetSettingModel = new DatasetSettingModel(false, SetNewDataset, _broker);
+            DatasetSettingModel = new DatasetSettingModel(false, Storage, SetNewDataset, _broker);
         }
 
         public async Task SaveAsync() {

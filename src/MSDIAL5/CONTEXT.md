@@ -55,3 +55,32 @@ A lipid annotation that assigns each chain composition to its position in the li
 
 **Double bond position annotation**:
 A lipid annotation that locates a double bond within a chain, for example `PC 16:0_18:1(9)`. The double bond position and the chain's position in the lipid describe different structural features.
+
+### Peak spot curation
+
+**Standard curation tag**:
+A curation tag provided by MS-DIAL. The standard manual tags are Confirmed, Low quality spectrum, Misannotation, Coelution (mixed spectra), and Overannotation.
+
+**Confirmed**:
+A curation tag indicating that a person reviewed the current annotation of a peak or alignment spot and judged it acceptable.
+
+**Lipid RT check passed**:
+A curation tag indicating that the automated lipid retention-time check passed for the current annotation of a peak or alignment spot. The check controls this tag.
+
+**Misannotation**:
+A curation tag indicating that a person judged the current annotation to be incorrect. It can coexist with Lipid RT check passed.
+
+**Project curation tag definition**:
+A definition for a user-defined curation tag that belongs to a project and is available to anyone who opens it.
+
+**Personal curation tag defaults**:
+A user's preferred tag definitions for new analysis projects.
+
+**Tag cell**:
+The Peak spot table cell that shows pinned tags in consistent positions across rows and fills the remaining slots with tags applied to that row. A count of hidden tags opens the complete list of applied tags for the row.
+
+**Pinned curation tag**:
+A curation tag with a dedicated slot on each row of the Peak spot table, offering one-click editing for manual tags and a status indicator for Lipid RT check passed. Confirmed is the only default pin, and additional pins are personal preferences.
+
+**Basic tag filter**:
+A Peak spot table filter where each tag can be included, excluded, or left unspecified. A row must match at least one included tag when any are specified and must be free of every excluded tag.

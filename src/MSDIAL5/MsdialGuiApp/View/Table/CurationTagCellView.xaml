@@ -1,0 +1,176 @@
+<UserControl x:Class="CompMs.App.Msdial.View.Table.CurationTagCellView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Focusable="False">
+    <UserControl.Resources>
+        <Style x:Key="CompactTagBase" TargetType="ToggleButton">
+            <Setter Property="Width" Value="21"/>
+            <Setter Property="Height" Value="19"/>
+            <Setter Property="Margin" Value="0,1,1,1"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="Foreground" Value="#435262"/>
+            <Setter Property="BorderBrush" Value="#9CA8B5"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="Outline" CornerRadius="3" BorderThickness="1" ClipToBounds="True"
+                                BorderBrush="{TemplateBinding BorderBrush}" Background="{TemplateBinding Background}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Outline" Property="BorderBrush" Value="#374651"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Outline" Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}"/>
+                                <Setter TargetName="Outline" Property="BorderThickness" Value="2"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsChecked" Value="True">
+                    <Setter Property="Background" Value="#E3E9EE"/>
+                    <Setter Property="BorderBrush" Value="#718394"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="CompactTag" TargetType="ToggleButton" BasedOn="{StaticResource CompactTagBase}">
+            <Style.Triggers>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding Palette}" Value="Positive"/>
+                        <Condition Binding="{Binding IsApplied}" Value="True"/>
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Background" Value="#D9EADC"/>
+                    <Setter Property="Foreground" Value="#214C2F"/>
+                    <Setter Property="BorderBrush" Value="#7EAA8B"/>
+                </MultiDataTrigger>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding Palette}" Value="Negative"/>
+                        <Condition Binding="{Binding IsApplied}" Value="True"/>
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Background" Value="#F1E1DE"/>
+                    <Setter Property="Foreground" Value="#714438"/>
+                    <Setter Property="BorderBrush" Value="#B99588"/>
+                </MultiDataTrigger>
+            </Style.Triggers>
+        </Style>
+        <DataTemplate x:Key="ManualTagSlot">
+            <ToggleButton Content="{Binding Definition.Glyph}" Style="{StaticResource CompactTag}"
+                          IsChecked="{Binding IsApplied, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                          ToolTip="{Binding ManualToolTip}"
+                          AutomationProperties.Name="{Binding Definition.Label}"
+                          AutomationProperties.AutomationId="{Binding AutomationId}"/>
+        </DataTemplate>
+        <DataTemplate x:Key="AutomaticTagSlot">
+            <Border Width="21" Height="19" Margin="0,1,1,1" CornerRadius="3" BorderThickness="1"
+                    ToolTipService.ShowDuration="60000" ClipToBounds="True"
+                    ToolTip="{Binding Row.LipidRtCheckDetail, TargetNullValue='Lipid RT check passed (automatic)', FallbackValue='Lipid RT check passed (automatic)'}">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Background" Value="#F0F2F9"/>
+                        <Setter Property="BorderBrush" Value="#A8AFC6"/>
+                        <Setter Property="TextElement.Foreground" Value="#425070"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsApplied}" Value="True">
+                                <Setter Property="Background" Value="#4A5C80"/>
+                                <Setter Property="BorderBrush" Value="#4A5C80"/>
+                                <Setter Property="TextElement.Foreground" Value="White"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <TextBlock Text="{Binding Definition.Glyph}" FontWeight="SemiBold" FontSize="10"
+                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                           AutomationProperties.Name="{Binding AutomaticName}"
+                           AutomationProperties.AutomationId="{Binding AutomationId}"/>
+            </Border>
+        </DataTemplate>
+        <DataTemplate x:Key="ManualPopupTag">
+            <CheckBox Content="{Binding Definition.Label}" Margin="2,3"
+                      IsChecked="{Binding IsApplied, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                      AutomationProperties.AutomationId="{Binding PopupAutomationId}">
+                <CheckBox.ContentTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding}" TextWrapping="Wrap"/>
+                    </DataTemplate>
+                </CheckBox.ContentTemplate>
+            </CheckBox>
+        </DataTemplate>
+        <DataTemplate x:Key="AutomaticPopupTag">
+            <DockPanel Margin="2,3" ToolTip="{Binding Row.LipidRtCheckDetail}">
+                <TextBlock Text="Automatic" DockPanel.Dock="Right" Foreground="#425070" Margin="12,0,0,0"/>
+                <TextBlock Text="{Binding Definition.Label}" TextWrapping="Wrap"
+                           AutomationProperties.Name="{Binding AutomaticName}"
+                           AutomationProperties.AutomationId="{Binding PopupAutomationId}"/>
+            </DockPanel>
+        </DataTemplate>
+    </UserControl.Resources>
+    <StackPanel Orientation="Horizontal">
+        <ItemsControl x:Name="CompactTags" Width="88" Focusable="False">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal"/>
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <ContentControl Content="{Binding}" Focusable="False">
+                        <ContentControl.Style>
+                            <Style TargetType="ContentControl">
+                                <Setter Property="ContentTemplate" Value="{StaticResource ManualTagSlot}"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Definition.IsAutomatic}" Value="True">
+                                        <Setter Property="ContentTemplate" Value="{StaticResource AutomaticTagSlot}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ContentControl.Style>
+                    </ContentControl>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <ToggleButton x:Name="MoreTagsButton" Content="…" AutomationProperties.AutomationId="PeakSpotTagPopup"
+                      AutomationProperties.Name="Open tags" ToolTip="Open tags">
+            <ToggleButton.Style>
+                <Style TargetType="ToggleButton" BasedOn="{StaticResource CompactTagBase}">
+                    <Setter Property="Width" Value="26"/>
+                </Style>
+            </ToggleButton.Style>
+        </ToggleButton>
+        <Popup x:Name="MoreTagsPopup" PlacementTarget="{Binding ElementName=MoreTagsButton}" Placement="Bottom" StaysOpen="False"
+               Opened="OnPopupOpened" Closed="OnPopupClosed"
+               IsOpen="{Binding IsChecked, ElementName=MoreTagsButton, Mode=TwoWay}">
+            <Border Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
+                    BorderBrush="{DynamicResource {x:Static SystemColors.ActiveBorderBrushKey}}"
+                    BorderThickness="1" Padding="9" Width="260" PreviewKeyDown="OnPopupKeyDown"
+                    KeyboardNavigation.TabNavigation="Cycle">
+                <ScrollViewer MaxHeight="300" VerticalScrollBarVisibility="Auto" Focusable="False">
+                    <ItemsControl x:Name="PopupTags" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <ContentControl Content="{Binding}" Focusable="False">
+                                    <ContentControl.Style>
+                                        <Style TargetType="ContentControl">
+                                            <Setter Property="ContentTemplate" Value="{StaticResource ManualPopupTag}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Definition.IsAutomatic}" Value="True">
+                                                    <Setter Property="ContentTemplate" Value="{StaticResource AutomaticPopupTag}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ContentControl.Style>
+                                </ContentControl>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Border>
+        </Popup>
+    </StackPanel>
+</UserControl>
