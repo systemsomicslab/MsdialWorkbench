@@ -1,3 +1,4 @@
+using CompMs.Common.Enum;
 using CompMs.App.MsdialConsole.Process;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
@@ -208,7 +209,7 @@ public sealed class AutomaticRtCorrectionPreviewTests
         try {
             Console.SetOut(stdout);
             Console.SetError(stderr);
-            var result = new LcmsProcess().Run(input, output, methodFile, isProjectSaved: false, targetMz: -1f);
+            var result = new LcmsProcess().Run(input, output, methodFile, isProjectSaved: false, targetMz: -1f, acquisitionType: AcquisitionType.DDA);
             return (result, stdout.ToString(), stderr.ToString());
         }
         finally {

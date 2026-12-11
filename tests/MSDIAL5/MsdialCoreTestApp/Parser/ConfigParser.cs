@@ -33,7 +33,27 @@ namespace CompMs.App.MsdialConsole.Parser
     {
         private ConfigParser() { }
 
-        public static MethodKeyOutcome ReadCommonParameter(ParameterBase param, string method, string value) => MethodParameterReader.ReadCommonParameter(param, method, value);
+        public static MethodKeyOutcome ReadCommonParameter(ParameterBase param, string method, string value)
+            => IsAcquisitionTypeKey(method) ? MethodKeyOutcome.NotApplicable : MethodParameterReader.ReadCommonParameter(param, method, value);
+
+        /// <summary>The method-file key that used to set the acquisition type of every raw file.</summary>
+        public const string AcquisitionTypeKey = "Acquisition type";
+
+        /// <summary>
+        /// Whether <paramref name="key"/>, in any letter case, is "Acquisition type", which a method
+        /// file no longer sets.
+        /// </summary>
+        /// <remarks>
+        /// The acquisition type belongs to each raw file, not to the method. An analysis-files CSV
+        /// gives it in its acquisition_type column, and a raw-data folder or file takes it from
+        /// --acquisitiontype (CommonProcess.SetProjectProperty). A method file used to set it as
+        /// well, and with a CSV input that line was ignored without a word, so a method saying SWATH
+        /// processed the data as DDA whenever the column was blank. The line is therefore reported as
+        /// having no effect (not_applicable in the key record) instead of being applied.
+        /// </remarks>
+        public static bool IsAcquisitionTypeKey(string? key) {
+            return key is not null && string.Equals(key.Trim(), AcquisitionTypeKey, StringComparison.OrdinalIgnoreCase);
+        }
 
         public static MethodKeyOutcome ReadGcmsSpecificParameter(MsdialGcmsParameter param, string method, string value) => ReadModeParameter(param, method, value);
 
@@ -414,7 +434,9 @@ namespace CompMs.App.MsdialConsole.Parser
                     Console.WriteLine($"Method file '{name}': the parameter '{repeated.Key}' is written on {repeated.Count} lines; {used}.");
                 }
                 foreach (var (key, _) in _notApplicable) {
-                    Console.WriteLine($"Method file '{name}': '{key}' belongs to the automatic alignment RT correction, which only LC-MS runs have; it had NO EFFECT in this mode.");
+                    Console.WriteLine(IsAcquisitionTypeKey(key)
+                        ? $"Method file '{name}': '{key}' had NO EFFECT. A method file does not set the acquisition type: give it for each file in the analysis-files CSV (acquisition_type: DDA, SWATH or AIF), or with --acquisitiontype for a raw-data folder."
+                        : $"Method file '{name}': '{key}' belongs to the automatic alignment RT correction, which only LC-MS runs have; it had NO EFFECT in this mode.");
                 }
                 foreach (var overridden in _overridden) {
                     Console.WriteLine($"Method file '{name}': '{overridden["key"]}: {overridden["value"]}' is not used: {overridden["reason"]}.");

@@ -316,7 +316,7 @@ public sealed class LcmsProcess
         }
     }
 
-    public int Run(string inputFolder, string outputFolder, string methodFile, bool isProjectSaved, float targetMz)
+    public int Run(string inputFolder, string outputFolder, string methodFile, bool isProjectSaved, float targetMz, AcquisitionType? acquisitionType = null)
     {
         if (ReadMethod(methodFile, null, out _) is not { } method) {
             return -1;
@@ -334,7 +334,7 @@ public sealed class LcmsProcess
         var automaticRtCorrectionInputs = method.AutomaticRtCorrectionInputs;
         var rtCorrectionStandards = method.RtCorrectionStandards;
         var mspAnnotatorSettings = method.MspAnnotatorSettings;
-        var isCorrectlyImported = CommonProcess.SetProjectProperty(param, inputFolder, out List<AnalysisFileBean> analysisFiles, out AlignmentFileBean alignmentFile, out var orderProblems);
+        var isCorrectlyImported = CommonProcess.SetProjectProperty(param, inputFolder, out List<AnalysisFileBean> analysisFiles, out AlignmentFileBean alignmentFile, out var orderProblems, acquisitionType);
         if (!isCorrectlyImported) {
             return -1;
         }

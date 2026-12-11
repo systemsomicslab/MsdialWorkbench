@@ -1,3 +1,4 @@
+using CompMs.Common.Enum;
 using CompMs.App.MsdialConsole.Process;
 using CompMs.Common.Components;
 using CompMs.MsdialCore.Algorithm;
@@ -137,7 +138,7 @@ public sealed class AutomaticRtCorrectionSharedPathTests
         try {
             Console.SetOut(stdout);
             Console.SetError(stderr);
-            var result = new LcmsProcess().Run(input, output, methodFile, isProjectSaved: true, targetMz: -1f);
+            var result = new LcmsProcess().Run(input, output, methodFile, isProjectSaved: true, targetMz: -1f, acquisitionType: AcquisitionType.DDA);
             return (result, stdout.ToString(), stderr.ToString());
         }
         finally {

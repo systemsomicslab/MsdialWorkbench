@@ -293,7 +293,7 @@ public sealed class AutomaticRtCorrectionMethodKeyTests
         try {
             Console.SetOut(output);
             Console.SetError(error);
-            var result = new LcmsProcess().Run(input, Path.Combine(directory.Path, "output"), methodFile, isProjectSaved: false, targetMz: -1f);
+            var result = new LcmsProcess().Run(input, Path.Combine(directory.Path, "output"), methodFile, isProjectSaved: false, targetMz: -1f, acquisitionType: AcquisitionType.DDA);
             return (result, output.ToString(), error.ToString());
         }
         finally {

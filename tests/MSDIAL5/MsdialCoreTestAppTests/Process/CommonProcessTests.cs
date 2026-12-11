@@ -37,24 +37,6 @@ public sealed class CommonProcessTests
             files.Select(file => file.AcquisitionType).ToArray());
     }
 
-    [TestMethod]
-    public void SetProjectProperty_AppliesProjectAcquisitionTypeForFolderInput()
-    {
-        using var directory = new TemporaryDirectory();
-        directory.CreateFile("first.mzML");
-        directory.CreateFile("second.mzML");
-        var parameter = new MsdialLcmsParameter();
-#pragma warning disable CS0618
-        parameter.ProjectParam.AcquisitionType = AcquisitionType.AIF;
-#pragma warning restore CS0618
-
-        var result = CommonProcess.SetProjectProperty(parameter, directory.Path, out var files, out _);
-
-        Assert.IsTrue(result);
-        Assert.IsTrue(files.Count > 0);
-        Assert.IsTrue(files.All(file => file.AcquisitionType == AcquisitionType.AIF));
-    }
-
     private sealed class TemporaryDirectory : IDisposable
     {
         public TemporaryDirectory()

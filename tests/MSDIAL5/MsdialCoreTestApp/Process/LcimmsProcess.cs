@@ -31,9 +31,9 @@ using CompMs.App.MsdialConsole.Properties;
 namespace CompMs.App.MsdialConsole.Process;
 
 public sealed class LcimmsProcess {
-    public int Run(string inputFolder, string outputFolder, string methodFile, bool isProjectSaved, float targetMz) {
+    public int Run(string inputFolder, string outputFolder, string methodFile, bool isProjectSaved, float targetMz, AcquisitionType? acquisitionType = null) {
         var param = ConfigParser.ReadForLcImMsParameter(methodFile);
-        var isCorrectlyImported = CommonProcess.SetProjectProperty(param, inputFolder, out List<AnalysisFileBean> analysisFiles, out AlignmentFileBean alignmentFile);
+        var isCorrectlyImported = CommonProcess.SetProjectProperty(param, inputFolder, out List<AnalysisFileBean> analysisFiles, out AlignmentFileBean alignmentFile, acquisitionType);
         if (!isCorrectlyImported) {
             return -1;
         }
