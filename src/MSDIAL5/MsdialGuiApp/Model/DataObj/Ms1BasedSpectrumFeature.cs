@@ -115,7 +115,7 @@ namespace CompMs.App.Msdial.Model.DataObj
         public IReadOnlyList<PeakSpotTag> SelectedTags => _spectrumFeature.TagCollection.Selected;
 
         public void SwitchPeakSpotTag(PeakSpotTag tag) {
-            if (tag is not null) {
+            if (tag is not null && !tag.IsAutomatic) {
                 SetPeakSpotTag(tag, !_spectrumFeature.TagCollection.IsSelected(tag), PeakSpotTagPropertyNames.Of(tag));
             }
         }
