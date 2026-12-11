@@ -21,13 +21,13 @@ public class ChromatogramPeakFeatureModelTests
     }
 
     /// <summary>
-    /// A person turning off a Confirmed the lipid RT check set on a peak suppresses it, so hook A does not set it again
+    /// A person turning off a sourced Confirmed on a peak suppresses it, so the tool does not set it again
     /// when the file is re-annotated (addendum B1).
     /// </summary>
     [TestMethod]
     public void APersonTurningOffAToolsTagSuppressesIt() {
         var feature = new MsdialCore.DataObj.ChromatogramPeakFeature();
-        feature.TagCollection.Select(MsdialCore.DataObj.PeakSpotTag.CONFIRMED, "MsdialLipidRtCheck/1.0");
+        feature.TagCollection.Select(MsdialCore.DataObj.PeakSpotTag.CONFIRMED, "Agent/curator/2");
         var model = new ChromatogramPeakFeatureModel(feature);
 
         model.Confirmed = false;

@@ -9,7 +9,7 @@ namespace CompMs.App.Msdial.Model.DataObj
 {
     /// <summary>
     /// What a person reads in the GUI about the lipid retention-time order check on one peak or spot: the verdict, and who
-    /// set or removed its Confirmed tag (addendum B1 and B2).
+    /// set or removed its Confirmed tag.
     /// </summary>
     internal static class LipidRtCheckDescription
     {
@@ -22,34 +22,27 @@ namespace CompMs.App.Msdial.Model.DataObj
             return string.IsNullOrEmpty(verdict.Evidence) ? $"{verdict.Outcome} ({verdict.Reason})" : verdict.Evidence;
         }
 
-        /// <summary>
-        /// The text behind a Confirmed tag: who set it (or that a person removed a tool's), and the check's verdict with the
-        /// rule version and parameter hash that produced it.
-        /// </summary>
-        /// <returns>Null when there is nothing to add to the tag itself: no verdict, and Confirmed neither set by a tool
-        /// nor suppressed.</returns>
-        public static string? ConfirmedDetail(PeakSpotTagCollection tags, LipidRtVerdict? verdict) {
-            if (tags is null) {
-                throw new ArgumentNullException(nameof(tags));
-            }
-            var lines = new List<string>();
+        /// <summary>Who set or removed a sourced Confirmed tag, for the manual tag's tooltip.</summary>
+        public static string? ConfirmedDetail(PeakSpotTagCollection tags) {
             var confirmed = PeakSpotTag.CONFIRMED;
             if (tags.IsSelected(confirmed)) {
                 var source = tags.GetSource(confirmed);
-                if (source is null) {
-                    if (verdict != null) {
-                        lines.Add("Confirmed: set by a person (no tool recorded as its source).");
-                    }
-                }
-                else if (LipidRtTagProtocol.IsOwnSource(source)) {
-                    lines.Add($"Confirmed: set by the lipid RT check ({source}).");
-                }
-                else {
-                    lines.Add($"Confirmed: set by {source}.");
-                }
+                return source is null ? null : $"Confirmed: set by {source}.";
             }
-            else if (tags.IsSuppressed(confirmed)) {
-                lines.Add("Confirmed: removed by a person after a tool had set it; no tool sets it again.");
+            return tags.IsSuppressed(confirmed)
+                ? "Confirmed: removed by a person after a tool had set it."
+                : null;
+        }
+
+        /// <summary>The automatic pass provenance and the verdict, with the rules and parameters that produced it.</summary>
+        public static string? Detail(PeakSpotTagCollection tags, LipidRtVerdict? verdict) {
+            var lines = new List<string>();
+            var passed = PeakSpotTag.LIPID_RT_CHECK_PASSED;
+            if (tags.IsSelected(passed)) {
+                var source = tags.GetSource(passed);
+                lines.Add(source is null
+                    ? "Lipid RT check passed (automatic)."
+                    : $"Lipid RT check passed (automatic, {source}).");
             }
             if (verdict != null) {
                 var score = verdict.Score.HasValue ? ", score " + verdict.Score.Value.ToString("0.###", CultureInfo.InvariantCulture) : string.Empty;
@@ -81,7 +74,7 @@ namespace CompMs.App.Msdial.Model.DataObj
             }
             var lines = new List<string>
             {
-                "The lipid RT check failed during processing. These results were saved without its verdicts and Confirmed tags:",
+                "The lipid RT check failed during processing. These results were saved without its verdicts and RT pass tags:",
             };
             lines.AddRange(failed.Select(f => $"{f.Unit}: {f.Run!.Describe()}"));
             return string.Join(Environment.NewLine, lines);

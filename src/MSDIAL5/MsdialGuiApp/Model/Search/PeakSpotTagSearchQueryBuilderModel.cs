@@ -36,6 +36,12 @@ namespace CompMs.App.Msdial.Model.Search
         }
         private bool _overannotation;
 
+        public bool LipidRtCheckPassed {
+            get => _lipidRtCheckPassed;
+            set => SetProperty(ref _lipidRtCheckPassed, value);
+        }
+        private bool _lipidRtCheckPassed;
+
         public bool Excludes {
             get => _excludes;
             set => SetProperty(ref _excludes, value);
@@ -48,6 +54,7 @@ namespace CompMs.App.Msdial.Model.Search
             Misannotation = false;
             Coelution = false;
             Overannotation = false;
+            LipidRtCheckPassed = false;
             Excludes = false;
         }
 
@@ -67,6 +74,10 @@ namespace CompMs.App.Msdial.Model.Search
             }
             if (Overannotation) {
                 tags.Add(PeakSpotTag.OVERANNOTATION);
+            }
+
+            if (LipidRtCheckPassed) {
+                tags.Add(PeakSpotTag.LIPID_RT_CHECK_PASSED);
             }
 
             if (Excludes) {

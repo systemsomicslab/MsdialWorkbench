@@ -278,7 +278,7 @@ namespace CompMs.App.Msdial.Model.DataObj
                 return false;
             }
             // A person's toggle: turning a tag on makes it the person's and lifts a suppression; turning off a tag a tool
-            // set (e.g. the lipid RT check's Confirmed) also suppresses it, so the tool does not set it again.
+            // set also suppresses it, so the tool does not set it again.
             if (value) {
                 innerModel.TagCollection.SelectByPerson(tag);
             }
@@ -290,6 +290,9 @@ namespace CompMs.App.Msdial.Model.DataObj
         }
 
         public void SelectPeakSpotTagByPerson(PeakSpotTag tag) {
+            if (tag.IsAutomatic) {
+                return;
+            }
             innerModel.TagCollection.SelectByPerson(tag);
             RaiseTagChanged(PeakSpotTagPropertyNames.Of(tag));
         }
@@ -307,7 +310,7 @@ namespace CompMs.App.Msdial.Model.DataObj
         }
 
         public LipidRtCheckState CaptureLipidRtCheck() {
-            return new LipidRtCheckState(PeakSpotTagState.Capture(innerModel.TagCollection, PeakSpotTag.CONFIRMED), innerModel.LipidRtVerdict);
+            return new LipidRtCheckState(PeakSpotTagState.Capture(innerModel.TagCollection, PeakSpotTag.LIPID_RT_CHECK_PASSED), innerModel.LipidRtVerdict);
         }
 
         public void WithdrawLipidRtCheck() {
@@ -320,7 +323,7 @@ namespace CompMs.App.Msdial.Model.DataObj
             if (state is null) {
                 throw new ArgumentNullException(nameof(state));
             }
-            state.Confirmed.RestoreTo(innerModel.TagCollection);
+            state.PassTag.RestoreTo(innerModel.TagCollection);
             innerModel.LipidRtVerdict = state.Verdict;
             RaiseLipidRtCheckChanged();
         }
@@ -329,20 +332,24 @@ namespace CompMs.App.Msdial.Model.DataObj
         public LipidRtVerdict? LipidRtVerdict => innerModel.LipidRtVerdict;
 
         /// <summary>
-        /// Who set or removed the Confirmed tag, and the lipid RT check's verdict, for the tag's tooltip; null when there is
+        /// Who set or removed a sourced Confirmed tag, for the tag's tooltip; null when there is
         /// nothing to add to the tag itself.
         /// </summary>
-        public string? ConfirmedDetail => LipidRtCheckDescription.ConfirmedDetail(innerModel.TagCollection, innerModel.LipidRtVerdict);
+        public string? ConfirmedDetail => LipidRtCheckDescription.ConfirmedDetail(innerModel.TagCollection);
+
+        public bool LipidRtCheckPassed => innerModel.TagCollection.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED);
+
+        public string? LipidRtCheckDetail => LipidRtCheckDescription.Detail(innerModel.TagCollection, innerModel.LipidRtVerdict);
 
         /// <summary>
-        /// Tells the views that the lipid RT check changed this spot's Confirmed tag and verdict behind the model, as the
+        /// Tells the views that the lipid RT check changed this spot's RT pass tag and verdict behind the model, as the
         /// check works on the spot itself through the shared tag protocol.
         /// </summary>
         internal void RaiseLipidRtCheckChanged() {
-            OnPropertyChanged(nameof(Confirmed));
+            OnPropertyChanged(nameof(LipidRtCheckPassed));
             OnPropertyChanged(nameof(SelectedTags));
             OnPropertyChanged(nameof(LipidRtVerdict));
-            OnPropertyChanged(nameof(ConfirmedDetail));
+            OnPropertyChanged(nameof(LipidRtCheckDetail));
         }
 
         private void RaiseTagChanged(string propertyName) {

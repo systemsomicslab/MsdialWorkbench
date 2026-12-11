@@ -13,14 +13,9 @@ namespace CompMs.App.Msdial.Model.Table
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The decision is the person's (addendum B1). "Mark all as confirmed" leaves every row with the person's Confirmed:
-    /// it turns Confirmed on where it is off, and takes it over where a tool such as the lipid RT check had set it, so a
-    /// later run of that tool, which withdraws only its own tags, does not take back what the person confirmed. "Mark all
-    /// as unconfirmed" turns Confirmed off wherever it is on; where a tool had set it, that also suppresses it.
-    /// </para>
-    /// <para>
-    /// Undo does not toggle back; it puts each changed tag back exactly as it was, with its source and its suppression,
-    /// so the check's own tags are the check's again.
+    /// Marking all as confirmed takes ownership of any sourced Confirmed tag. Marking all as unconfirmed removes
+    /// Confirmed and records a suppression when the tag has a source. Undo restores its provenance and suppression.
+    /// The automatic RT pass tag is independent of both commands.
     /// </para>
     /// </remarks>
     internal sealed class MarkAllAsConfirmedCommand<T> : IDoCommand where T : IPeakSpotTagEditable

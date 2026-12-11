@@ -29,5 +29,5 @@ public sealed class PeakSpotTagDefinition {
     public string? CanonicalName { get; }
 
     [IgnoreMember]
-    public bool IsAutomatic => Id == 6;
+    public bool IsAutomatic => Tag.IsAutomatic;
 }

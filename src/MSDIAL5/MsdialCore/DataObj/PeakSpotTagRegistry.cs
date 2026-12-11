@@ -87,6 +87,9 @@ public sealed class PeakSpotTagRegistry {
     }
 
     internal static string DefaultGlyph(PeakSpotTag tag) {
+        if (tag.IsAutomatic) {
+            return "RT";
+        }
         if (tag.Equals(PeakSpotTag.CONFIRMED)) {
             return "+";
         }
