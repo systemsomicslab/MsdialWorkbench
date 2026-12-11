@@ -159,7 +159,8 @@ namespace CompMs.App.Msdial.Model.Setting.Tests
             fixture.ModelOf(manuallyConfirmed).Confirmed = true;
             var misannotated = fixture.Find(52, 2);
             fixture.ModelOf(misannotated).Misannotation = true;
-            var filter = new PeakSpotTagSearchQueryBuilderModel { LipidRtCheckPassed = true };
+            var filter = new PeakSpotTagSearchQueryBuilderModel();
+            filter.SetCondition(PeakSpotTag.LIPID_RT_CHECK_PASSED, PeakSpotTagFilterCondition.Include);
 
             await fixture.Model.RunAsync();
 

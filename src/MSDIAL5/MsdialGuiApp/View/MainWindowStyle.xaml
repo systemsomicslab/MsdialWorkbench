@@ -528,48 +528,9 @@
         </Setter>
     </Style>
 
-    <DataTemplate x:Key="EditPeakSpotTag">
-        <StackPanel Orientation="Horizontal">
-            <ToolTipService.ToolTip>
-                <TextBlock TextAlignment="Left">
-                    Check: Confirmed (Ctrl+1)<LineBreak/>
-                    L: Low quality spectrum (Ctrl+2)<LineBreak/>
-                    M: Misannotation (Ctrl+3)<LineBreak/>
-                    C: Coelution(mixed spectra) (Ctrl+4)<LineBreak/>
-                    O: Overannotation (Ctrl+5)
-                </TextBlock>
-            </ToolTipService.ToolTip>
-            <CheckBox IsChecked="{Binding Confirmed, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Content="&#xE73E;" FontFamily="Segoe MDL2 Assets" Foreground="White" Background="Green" Style="{StaticResource IconCheckBox}"
-                      ToolTip="{Binding ConfirmedDetail, Mode=OneWay}" ToolTipService.ShowDuration="60000"/>
-            <CheckBox IsChecked="{Binding LowQualitySpectrum, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Content="L" Foreground="White" Background="Red" Style="{StaticResource IconCheckBox}"/>
-            <CheckBox IsChecked="{Binding Misannotation, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Content="M" Foreground="White" Background="Red" Style="{StaticResource IconCheckBox}"/>
-            <CheckBox IsChecked="{Binding Coelution, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Content="C" Foreground="White" Background="Red" Style="{StaticResource IconCheckBox}"/>
-            <CheckBox IsChecked="{Binding Overannotation, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Content="O" Foreground="White" Background="Red" Style="{StaticResource IconCheckBox}"/>
-            <Border Margin="2,0,0,0" Padding="2,0" VerticalAlignment="Center" CornerRadius="2" Background="#385270"
-                    Visibility="{Binding LipidRtCheckPassed, Mode=OneWay, Converter={StaticResource BooleanToVisibility}}"
-                    ToolTip="{Binding LipidRtCheckDetail, Mode=OneWay}" ToolTipService.ShowDuration="60000">
-                <TextBlock Text="RT" FontSize="8" FontWeight="Bold" Foreground="White"
-                           AutomationProperties.Name="Lipid RT check passed (automatic)"/>
-            </Border>
-        </StackPanel>
+    <DataTemplate x:Key="EditPeakSpotTag" xmlns:curation="clr-namespace:CompMs.App.Msdial.View.Table">
+        <curation:CurationTagCellView Layout="{Binding DataContext.CurationTagLayout, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
     </DataTemplate>
-
-    <DataTemplate x:Key="FilteringPeakSpotTag" DataType="{x:Type searchVM:PeakSpotTagSearchQueryBuilderViewModel}"
-                  xmlns:searchVM="clr-namespace:CompMs.App.Msdial.ViewModel.Search">
-        <StackPanel Orientation="Horizontal">
-            <TextBlock Text="Tag filter:" FontSize="12" Margin="0,0,8,0"/>
-            <CheckBox IsChecked="{Binding Confirmed.Value, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Content="&#xE73E;" FontFamily="Segoe MDL2 Assets" Foreground="White" Background="Green" Style="{StaticResource IconCheckBox}"/>
-            <CheckBox IsChecked="{Binding LowQualitySpectrum.Value, Mode=TwoWay}" Content="L" Foreground="White" Background="Red" Style="{StaticResource IconCheckBox}"/>
-            <CheckBox IsChecked="{Binding Misannotation.Value, Mode=TwoWay}" Content="M" Foreground="White" Background="Red" Style="{StaticResource IconCheckBox}"/>
-            <CheckBox IsChecked="{Binding Coelution.Value, Mode=TwoWay}" Content="C" Foreground="White" Background="Red" Style="{StaticResource IconCheckBox}"/>
-            <CheckBox IsChecked="{Binding Overannotation.Value, Mode=TwoWay}" Content="O" Foreground="White" Background="Red" Style="{StaticResource IconCheckBox}"/>
-            <CheckBox IsChecked="{Binding LipidRtCheckPassed.Value, Mode=TwoWay}" Content="RT" Foreground="White" Background="#385270" Style="{StaticResource IconCheckBox}"
-                      ToolTip="Lipid RT check passed (automatic)" AutomationProperties.Name="Filter by Lipid RT check passed"/>
-
-            <CheckBox Content="Exclude tagged peaks" IsChecked="{Binding Excludes.Value, Mode=TwoWay}" Margin="8,0" VerticalAlignment="Center" FontSize="12"/>
-        </StackPanel>
-    </DataTemplate>
-
     <Style TargetType="RadioButton" x:Key="IconRadioButton">
         <Setter Property="Height" Value="32"/>
         <Setter Property="Width" Value="32"/>

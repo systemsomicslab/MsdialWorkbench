@@ -41,6 +41,7 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" MinHeight="50"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition />
         </Grid.RowDefinitions>
 
@@ -150,9 +151,8 @@
 
             <StackPanel Orientation="Horizontal"
                         Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3">
-                <ContentControl Content="{Binding PeakSpotNavigatorViewModel.TagSearchBuilderViewModel}"
-                                ContentTemplate="{StaticResource FilteringPeakSpotTag}"/>
                 <curation:CurationTagEditorView Margin="8,0" VerticalAlignment="Center"/>
+                <curation:CurationTagLayoutView VerticalAlignment="Center"/>
                 <Button Content="Mark all as confirmed"
                         Command="{Binding MarkAllAsConfirmedCommand, Mode=OneTime, FallbackValue={x:Static commonmvvm:NeverCommand.Instance}}"
                         Margin="8,0"
@@ -171,6 +171,8 @@
             </StackPanel>
         </Grid>
 
+        <curation:PeakSpotTagFilterView Grid.Row="1" Margin="5,0,5,5" DataContext="{Binding TagFilter}"/>
+
         <DataGrid x:Name="PeakSpotView"
                   ItemsSource="{Binding PeakSpotsView, Mode=OneWay}"
                   SelectedItem="{Binding Target.Value, Mode=TwoWay}"
@@ -186,7 +188,7 @@
                   behavior:DataGridPasteBehavior.Enable="True"
                   behavior:DataGridCommitBehavior.Enable="True"
                   behavior:DataGridScrollToSelectionBehavior.Enable="True"
-                  Grid.Row="1">
+                  Grid.Row="2">
             <DataGrid.ContextMenu>
                 <ContextMenu>
                     <MenuItem Header="Save matched spectra at each current peak spot" Command="{Binding ExportMatchedSpectraCommand, Mode=OneTime}"/>
@@ -248,7 +250,7 @@
                                     Binding="{Binding Path=Comment}"
                                     IsReadOnly="False"
                                     Width="2*" />
-                <DataGridTemplateColumn Header="Tag"
+                <DataGridTemplateColumn Header="Tag" IsReadOnly="True"
                                         Width="Auto"
                                         CellTemplate="{StaticResource EditPeakSpotTag}"/>
                 <DataGridTextColumn Header="Annotation method"

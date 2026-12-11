@@ -154,7 +154,7 @@ namespace CompMs.App.Msdial.Model.Search
         }
 
         private Predicate<T> CreateFilter(PeakFilterModel peakFilterModel, IMatchResultEvaluator<T> evaluator, PeakSpotTagSearchQueryBuilderModel tagSearchQueryBuilder) {
-            return filterable => peakFilterModel.PeakFilter(filterable, evaluator) && filterable.TagCollection.IsSelected(tagSearchQueryBuilder.CreateQuery());
+            return filterable => peakFilterModel.PeakFilter(filterable, evaluator) && tagSearchQueryBuilder.Filter(filterable);
         }
 
         private void Dispose(bool disposing) {
@@ -257,7 +257,7 @@ namespace CompMs.App.Msdial.Model.Search
 
             public IEnumerable<T> Filter(IEnumerable<T> peaks) {
                 peaks = peaks.Where(p => _peakFilterModel.PeakFilter(p, _evaluator));
-                var query = _peakSpotFiltering.TagSearchQueryBuilder.CreateQuery();
+                var query = _peakSpotFiltering.TagSearchQueryBuilder.Query;
                 peaks = peaks.Where(p => p.TagCollection.IsSelected(query));
 
                 if ((_status & FilterEnableStatus.Amplitude) != FilterEnableStatus.None) {
