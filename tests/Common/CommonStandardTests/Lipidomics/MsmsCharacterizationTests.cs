@@ -544,6 +544,42 @@ namespace CompMs.Common.Lipidomics.Tests
             //
         }
 
+        [DataTestMethod]
+        [DataRow("[M+H]+", 1092.9376, 1074.927061, false, null)]
+        [DataRow("[M+H]+", 1092.9376, 427.305415, false, null)]
+        [DataRow("[M+H]+", 1092.9376, 666.639487, false, "AHexCer (O-18:1)42:1;O3")]
+        [DataRow("[M+H]+", 1092.9376, 648.628922, false, "AHexCer (O-18:1)42:1;O3")]
+        [DataRow("[M+H]+", 1092.9376, 630.618357, false, "AHexCer (O-18:1)42:1;O3")]
+        [DataRow("[M+H]+", 1092.9376, 648.628922, true, "AHexCer (O-18:1)18:1;O2/24:0;O")]
+        [DataRow("[M+H-H2O]+", 1074.9271, 648.628922, false, "AHexCer (O-18:1)42:1;O3")]
+        [DataRow("[M+H-H2O]+", 1074.9271, 630.618357, true, "AHexCer (O-18:1)18:1;O2/24:0;O")]
+        public void PositiveAHexCerAnnotationUsesNeutralLossAndSphingoidEvidence(
+            string adductName, double precursorMz, double productMz, bool hasSphingoidIon, string expectedName)
+        {
+            var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(
+                "AHexCer (O-18:1)18:1;O2/24:0;O", "AHexCer");
+            molecule.Adduct = AdductIon.GetAdductIon(adductName);
+            molecule.Mz = (float)precursorMz;
+            var scan = new MSScanProperty
+            {
+                IonMode = IonMode.Positive,
+                PrecursorMz = precursorMz,
+                Spectrum = new List<SpectrumPeak> { new SpectrumPeak { Mass = productMz, Intensity = 50 } },
+            };
+            if (hasSphingoidIon)
+            {
+                scan.Spectrum.Add(new SpectrumPeak { Mass = 264.268576, Intensity = 50 });
+            }
+
+            var result = MsScanMatching.GetLipidMoleculeAnnotationResult(scan, molecule, 0.025);
+            if (expectedName == null)
+            {
+                Assert.IsNull(result);
+                return;
+            }
+            AssertAcylCeramideAnnotation(result, LbmClass.AHexCer, expectedName, adductName);
+        }
+
         [TestMethod()]
         public void AHexCerTest()
         {
