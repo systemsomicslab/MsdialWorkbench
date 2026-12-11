@@ -122,7 +122,7 @@ public sealed class AutomaticRtCorrectionProductionTests
             Number of threads: 2
             """);
 
-        var (result, stdout, stderr) = RunLcms(csv, output, methodFile);
+        var (result, stdout, stderr) = RunLcms(csv, output, methodFile, acquisitionType: null);
 
         Assert.AreEqual(0, result, stderr + stdout);
         StringAssert.Contains(stdout, "Alignment reference file ID: 0, the automatic alignment RT correction's reference, in place of 3");
@@ -181,7 +181,7 @@ public sealed class AutomaticRtCorrectionProductionTests
         };
     }
 
-    private static (int Result, string Output, string Error) RunLcms(string input, string output, string methodFile)
+    private static (int Result, string Output, string Error) RunLcms(string input, string output, string methodFile, AcquisitionType? acquisitionType = AcquisitionType.DDA)
     {
         var originalOut = Console.Out;
         var originalError = Console.Error;
@@ -190,7 +190,7 @@ public sealed class AutomaticRtCorrectionProductionTests
         try {
             Console.SetOut(stdout);
             Console.SetError(stderr);
-            var result = new LcmsProcess().Run(input, output, methodFile, isProjectSaved: false, targetMz: -1f);
+            var result = new LcmsProcess().Run(input, output, methodFile, isProjectSaved: false, targetMz: -1f, acquisitionType: acquisitionType);
             return (result, stdout.ToString(), stderr.ToString());
         }
         finally {

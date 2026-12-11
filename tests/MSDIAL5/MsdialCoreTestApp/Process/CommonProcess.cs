@@ -46,8 +46,8 @@ namespace CompMs.App.MsdialConsole.Process
 
     public static class CommonProcess {
 
-        public static bool SetProjectProperty(ParameterBase param, string input, out List<AnalysisFileBean> analysisFiles, out AlignmentFileBean alignmentFile) {
-            return SetProjectProperty(param, input, out analysisFiles, out alignmentFile, out _);
+        public static bool SetProjectProperty(ParameterBase param, string input, out List<AnalysisFileBean> analysisFiles, out AlignmentFileBean alignmentFile, AcquisitionType? acquisitionType = null) {
+            return SetProjectProperty(param, input, out analysisFiles, out alignmentFile, out _, acquisitionType);
         }
 
         /// <summary>
@@ -55,13 +55,18 @@ namespace CompMs.App.MsdialConsole.Process
         /// rows whose analytical_order or batch_order could not be read and were replaced
         /// (AnalysisFilesParser.ReadCsvContents); each was also said on the console.
         /// </summary>
-        public static bool SetProjectProperty(ParameterBase param, string input, out List<AnalysisFileBean> analysisFiles, out AlignmentFileBean alignmentFile, out IReadOnlyList<string> orderProblems) {
+        /// <param name="acquisitionType">
+        /// The acquisition type of every file when <paramref name="input"/> is a raw-data folder or
+        /// file (--acquisitiontype). Null for an analysis-files CSV, which gives each file's own.
+        /// </param>
+        public static bool SetProjectProperty(ParameterBase param, string input, out List<AnalysisFileBean> analysisFiles, out AlignmentFileBean alignmentFile, out IReadOnlyList<string> orderProblems, AcquisitionType? acquisitionType = null) {
 
             Console.WriteLine("Loading analysis files..");
             var problems = new List<string>();
             orderProblems = problems;
+            var acquisitionProblems = new List<string>();
             // Null when the person at the console declined the mixed formats: reported as no files.
-            analysisFiles = AnalysisFilesParser.ReadInput(input, problems) ?? new List<AnalysisFileBean>();
+            analysisFiles = AnalysisFilesParser.ReadInput(input, problems, acquisitionProblems) ?? new List<AnalysisFileBean>();
             if (analysisFiles.IsEmptyOrNull()) {
                 alignmentFile = new AlignmentFileBean();
                 Console.WriteLine(CommonProcess.NoFileError());
@@ -88,21 +93,60 @@ namespace CompMs.App.MsdialConsole.Process
             param.FileID_ClassName = analysisFiles.ToDictionary(file => file.AnalysisFileId, file => file.AnalysisFileClass);
             param.FileID_AnalysisFileType = analysisFiles.ToDictionary(file => file.AnalysisFileId, file => file.AnalysisFileType);
 
-#pragma warning disable CS0618 // Type or member is obsolete
-            if (param.ProjectParam.AcquisitionType == AcquisitionType.None) {
-                param.ProjectParam.AcquisitionType = AcquisitionType.DDA;
+            if (!SetAcquisitionTypes(param, input, analysisFiles, acquisitionType, acquisitionProblems)) {
+                return false;
             }
-            if (!AnalysisFilesParser.isCsv(input)) {
-                foreach (var analysisFile in analysisFiles) {
-                    analysisFile.AcquisitionType = param.ProjectParam.AcquisitionType;
-                }
-            }
-#pragma warning restore CS0618 // Type or member is obsolete
             if (param.GetType() == typeof(MsdialGcmsParameter)) {
                 param.Ionization = Ionization.EI;
             }
             else {
                 param.Ionization = Ionization.ESI;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Gives every analysis file its acquisition type, from the analysis-files CSV or from
+        /// --acquisitiontype, and refuses the run when it cannot be known.
+        /// </summary>
+        /// <remarks>
+        /// The acquisition type is said once, where the files are listed. An analysis-files CSV
+        /// gives each file's in its acquisition_type column, which must be DDA, SWATH or AIF on every
+        /// row; a raw-data folder or file takes one type for all from --acquisitiontype. A method
+        /// file no longer sets it (ConfigParser.IsAcquisitionTypeKey). Before, a CSV input ignored
+        /// the method file's line and made a blank or unreadable cell DDA, and a folder input fell
+        /// back to DDA, so SWATH and AIF data could be processed as DDA with nothing said.
+        ///
+        /// GC-MS has no acquisition type to choose: the acquisition_type column is not read, and
+        /// every file is read as DDA, as the GUI does, whatever the CSV says or leaves out.
+        /// </remarks>
+        internal static bool SetAcquisitionTypes(ParameterBase param, string input, List<AnalysisFileBean> analysisFiles, AcquisitionType? acquisitionType, IReadOnlyList<string> acquisitionProblems) {
+            if (param is MsdialGcmsParameter) {
+                foreach (var analysisFile in analysisFiles) {
+                    analysisFile.AcquisitionType = AcquisitionType.DDA;
+                }
+                return true;
+            }
+            if (AnalysisFilesParser.isCsv(input)) {
+                if (acquisitionType is not null) {
+                    Console.WriteLine("Error: --acquisitiontype is for a raw-data folder or file. With an analysis-files CSV, give each file's acquisition type in its acquisition_type column.");
+                    return false;
+                }
+                if (acquisitionProblems.Count > 0) {
+                    foreach (var problem in acquisitionProblems) {
+                        Console.WriteLine($"Error: {problem}.");
+                    }
+                    Console.WriteLine("Error: every file in the analysis-files CSV needs acquisition_type DDA, SWATH or AIF. The run is refused rather than processed as DDA.");
+                    return false;
+                }
+                return true;
+            }
+            if (acquisitionType is not AcquisitionType type || type == AcquisitionType.None) {
+                Console.WriteLine("Error: give the acquisition type of the raw data with --acquisitiontype DDA, SWATH or AIF. To give each file its own, list the files in an analysis-files CSV with an acquisition_type column.");
+                return false;
+            }
+            foreach (var analysisFile in analysisFiles) {
+                analysisFile.AcquisitionType = type;
             }
             return true;
         }

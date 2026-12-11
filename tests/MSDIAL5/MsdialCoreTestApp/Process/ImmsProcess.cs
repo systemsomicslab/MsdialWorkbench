@@ -31,9 +31,9 @@ namespace CompMs.App.MsdialConsole.Process;
 
 public sealed class ImmsProcess
 {
-    public int Run(string inputFolder, string outputFolder, string methodFile, bool isProjectSaved, float targetMz) {
+    public int Run(string inputFolder, string outputFolder, string methodFile, bool isProjectSaved, float targetMz, AcquisitionType? acquisitionType = null) {
         var param = ConfigParser.ReadForImmsParameter(methodFile);
-        var isCorrectlyImported = CommonProcess.SetProjectProperty(param, inputFolder, out var analysisFiles, out var alignmentFile);
+        var isCorrectlyImported = CommonProcess.SetProjectProperty(param, inputFolder, out var analysisFiles, out var alignmentFile, acquisitionType);
         if (!isCorrectlyImported) {
             return -1;
         }
