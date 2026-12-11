@@ -1,0 +1,5 @@
+# Include lipid references at coarser annotation levels
+
+For OAD and EAD, detailed candidates from a starting lipid with specified chains retain that chain composition. Include one species-level reference per lipid class, combined composition, and adduct, plus one molecular species-level reference when the starting lipid specifies sn positions. Compare these coarser references directly against the observed spectrum and end generation at those candidates, so an annotation can point to a reference at its supported level and the search stays within the starting chain composition.
+
+In the OAD workflow seeded by LBM, both stages evaluate the same observed spectrum. For a lipid such as PC, an OAD spectrum with class evidence and no evidence that resolves the chain composition supports a species-level annotation. Use a species-level OAD reference for such a match. Assigning a double bond position to a specific chain requires evidence for the chain composition, which can come from a matched CID spectrum in the [published CID and OAD workflow](https://www.nature.com/articles/s42004-022-00778-1).
