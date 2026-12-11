@@ -359,6 +359,19 @@ namespace CompMs.App.MsdialConsole.Process
             return saved;
         }
 
+        /// <summary>
+        /// How many files the processing commands export peak lists for at a time: half the
+        /// logical CPUs, and never fewer than one.
+        /// </summary>
+        /// <remarks>
+        /// The exports wait on a semaphore of this size. Without the floor, one logical CPU gives
+        /// 1 / 2 = 0, no export can start, and the run waits forever. .NET reports one CPU in a
+        /// container limited to one, or when DOTNET_PROCESSOR_COUNT is 1.
+        /// </remarks>
+        public static int PeakExportWorkers(int processorCount) {
+            return Math.Max(1, processorCount / 2);
+        }
+
         public static string NoFileError() {
             return "No input file existed.";
         }
