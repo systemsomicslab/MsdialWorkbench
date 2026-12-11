@@ -24,7 +24,8 @@ namespace CompMs.App.Msdial.ViewModel.Table
             SetUnknownCommand = setUnknownCommand ?? throw new ArgumentNullException(nameof(setUnknownCommand));
             UndoManagerViewModel = undoManagerViewModel ?? throw new ArgumentNullException(nameof(undoManagerViewModel));
             PeakSpotsView = CollectionViewSource.GetDefaultView(model.PeakSpots);
-            TagFilter = new PeakSpotTagFilterViewModel(CurationTags.Definitions, PeakSpotNavigatorViewModel.TagFilter).AddTo(Disposables);
+            CurationTagLayout = new CurationTagLayout(CurationTags, CurationTagPresentationPreferences.Default).AddTo(Disposables);
+            TagFilter = new PeakSpotTagFilterViewModel(CurationTagLayout.OrderedDefinitions, PeakSpotNavigatorViewModel.TagFilter).AddTo(Disposables);
             CustomCurationTags = new ListCollectionView((IList)CurationTags.Definitions) {
                 Filter = definition => definition is PeakSpotTagDefinition tag && tag.CanonicalName is null,
             };
@@ -36,6 +37,7 @@ namespace CompMs.App.Msdial.ViewModel.Table
 
         public ICollectionView PeakSpotsView { get; }
         public PeakSpotTagRegistry CurationTags => _model.CurationTags;
+        public CurationTagLayout CurationTagLayout { get; }
         public PeakSpotTagFilterViewModel TagFilter { get; }
         public ICollectionView CustomCurationTags { get; }
 

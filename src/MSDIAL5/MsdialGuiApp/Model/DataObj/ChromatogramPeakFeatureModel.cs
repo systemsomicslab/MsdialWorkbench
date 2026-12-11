@@ -260,7 +260,7 @@ namespace CompMs.App.Msdial.Model.DataObj
         public IReadOnlyList<PeakSpotTag> SelectedTags => innerModel.TagCollection.Selected;
 
         public void SwitchPeakSpotTag(PeakSpotTag tag) {
-            if (tag is not null) {
+            if (tag is not null && !tag.IsAutomatic) {
                 SetPeakSpotTag(tag, !innerModel.TagCollection.IsSelected(tag), PeakSpotTagPropertyNames.Of(tag));
             }
         }

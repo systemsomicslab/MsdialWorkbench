@@ -3,11 +3,13 @@ using CompMs.App.Msdial.Model.Lcms;
 using CompMs.App.Msdial.Model.Loader;
 using CompMs.App.Msdial.Model.Search;
 using CompMs.App.Msdial.Model.Service;
+using CompMs.App.Msdial.Model.Table;
 using CompMs.App.Msdial.Utility.Tests;
 using CompMs.App.Msdial.View.Lcms;
 using CompMs.App.Msdial.ViewModel.Lcms;
 using CompMs.App.Msdial.ViewModel.Search;
 using CompMs.App.Msdial.ViewModel.Service;
+using CompMs.App.Msdial.ViewModel.Table;
 using CompMs.Common.Components;
 using CompMs.Common.Enum;
 using CompMs.CommonMVVM;
@@ -62,6 +64,9 @@ public sealed class PeakSpotTagFilterViewTests {
             Layout(view);
 
             Assert.IsTrue(Descendants(view).OfType<Expander>().Single(e => Equals(e.Header, "Basic tag filter")).IsExpanded);
+            CollectionAssert.AreEqual(
+                table.CurationTagLayout.OrderedDefinitions.Select(tag => $"Include {tag.Label}").ToArray(),
+                IncludeControls(view).Select(AutomationProperties.GetName).ToArray());
 
             navigator.KeywordFilterViewModels.Single().Keywords.Value = "keep";
             Toggle(view, "Include Review again");
@@ -88,6 +93,40 @@ public sealed class PeakSpotTagFilterViewTests {
             AssertRows(view, 0, 1, 2, 3);
             Assert.AreEqual("keep", navigator.KeywordFilterViewModels.Single().Keywords.Value);
         });
+    }
+
+    [TestMethod]
+    public void ReorderingFiltersKeepsTheActiveTagCondition() {
+        TestApplication.Ensure();
+        Application.Current.Dispatcher.Invoke(() => {
+            var tags = new PeakSpotTagRegistry();
+            var review = tags.Create("Revisit", "R");
+            using var layout = new CurationTagLayout(tags, new CurationTagPresentationPreferences());
+            var builder = new PeakSpotTagSearchQueryBuilderModel();
+            using var filter = new PeakSpotTagFilterViewModel(layout.OrderedDefinitions, builder);
+            var view = new PeakSpotTagFilterView { DataContext = filter };
+            Layout(view);
+
+            var row = Peak(0, "Lipid", review.Tag);
+            var untagged = Peak(1, "Lipid");
+            Assert.AreEqual("Include Confirmed", AutomationProperties.GetName(IncludeControls(view).First()));
+            Toggle(view, "Include Revisit");
+            Assert.IsTrue(builder.Filter(row));
+            Assert.IsFalse(builder.Filter(untagged));
+
+            layout.Move(review.Id, -layout.OrderedDefinitions.IndexOf(review));
+            Layout(view);
+            var first = IncludeControls(view).First();
+            Assert.AreEqual("Include Revisit", AutomationProperties.GetName(first));
+            Assert.IsTrue(first.IsChecked == true);
+            Assert.IsTrue(builder.Filter(row));
+            Assert.IsFalse(builder.Filter(untagged));
+        });
+    }
+
+    private static IEnumerable<ToggleButton> IncludeControls(DependencyObject root) {
+        return Descendants(root).OfType<ToggleButton>()
+            .Where(element => AutomationProperties.GetName(element).StartsWith("Include ", System.StringComparison.Ordinal));
     }
 
     private static ChromatogramPeakFeatureModel Peak(int id, string name, params PeakSpotTag[] tags) {

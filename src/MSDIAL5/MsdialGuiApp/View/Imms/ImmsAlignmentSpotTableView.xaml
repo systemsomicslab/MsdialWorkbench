@@ -152,6 +152,7 @@
             <StackPanel Orientation="Horizontal"
                         Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3">
                 <curation:CurationTagEditorView Margin="8,0" VerticalAlignment="Center"/>
+                <curation:CurationTagLayoutView VerticalAlignment="Center"/>
                 <Button Content="Mark all as confirmed"
                         Command="{Binding MarkAllAsConfirmedCommand, Mode=OneTime, FallbackValue={x:Static commonmvvm:NeverCommand.Instance}}"
                         Margin="8,0"
@@ -249,7 +250,7 @@
                                     Binding="{Binding Path=Comment}"
                                     IsReadOnly="False"
                                     Width="2*" />
-                <DataGridTemplateColumn Header="Tag"
+                <DataGridTemplateColumn Header="Tag" IsReadOnly="True"
                                         Width="Auto"
                                         CellTemplate="{StaticResource EditPeakSpotTag}"/>
                 <DataGridTextColumn Header="Annotation method"

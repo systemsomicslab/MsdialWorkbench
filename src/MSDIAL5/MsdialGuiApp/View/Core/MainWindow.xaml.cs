@@ -117,6 +117,8 @@ namespace CompMs.App.Msdial.View.Core
                 .Subscribe(ShowChildView<AlignmentSpotTable>);
             broker.ToObservable<AnalysisFilePropertyResetViewModel>()
                 .Subscribe(ShowChildSettingDialog<AnalysisFilePropertyResettingView>("Analysis property setting", height: 700, width: 1000));
+            broker.ToObservable<CurationTagDefaultsViewModel>()
+                .Subscribe(ShowChildDialog<CurationTagDefaultsDialog>);
             broker.ToObservable<ProcessSettingViewModel>()
                 .Subscribe(ShowChildDialog<ProjectSettingDialog>);
             // The view model outlives the dialog, so closing it with the title-bar button must throw edits away as Cancel does.
