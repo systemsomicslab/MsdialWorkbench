@@ -27,7 +27,7 @@
 
     <StackPanel Orientation="Vertical" Margin="8">
         <TextBlock TextWrapping="Wrap" Margin="0,0,0,8"
-                   Text="Checks the retention-time order of the lipid annotations in this alignment. Spots that pass receive the read-only Lipid RT check passed tag. Rerunning updates the automatic tag and verdict. Manual tags are kept. View the verdict in the peak information panel or in the automatic tag's tooltip."/>
+                   Text="Checks the retention-time order of the lipid annotations in this alignment. Spots that pass receive the read-only Lipid RT check passed tag. Rerunning updates the automatic tag and verdict. Use Confirmed or Misannotation for manual review. View the verdict in the peak information panel or in the automatic tag's tooltip."/>
 
         <Grid>
             <Grid.ColumnDefinitions>
