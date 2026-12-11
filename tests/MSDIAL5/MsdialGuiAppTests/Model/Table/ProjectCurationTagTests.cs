@@ -30,12 +30,12 @@ public sealed class ProjectCurationTagTests {
         using var table = new DimsAlignmentSpotTableModel(rows, selected, null!, null!, null!, null!, null!, undo) {
             CurationTags = registry,
         };
-        using var filtering = new PeakSpotFiltering<AlignmentSpotPropertyModel>(FilterEnableStatus.None);
+        using var filtering = new PeakSpotFiltering<AlignmentSpotPropertyModel>(FilterEnableStatus.Amplitude);
         filtering.TagSearchQueryBuilder.SetCondition(custom, PeakSpotTagFilterCondition.Include);
         filtering.TagSearchQueryBuilder.SetCondition(PeakSpotTag.CONFIRMED, PeakSpotTagFilterCondition.Exclude);
         var view = new ListCollectionView(rows);
         var evaluator = new FacadeMatchResultEvaluator().Contramap<AlignmentSpotPropertyModel, MsScanMatchResult>(spot => spot.ScanMatchResult);
-        filtering.AttachFilter(view, new PeakFilterModel(DisplayFilter.All), evaluator, FilterEnableStatus.None);
+        filtering.AttachFilter(view, new PeakFilterModel(DisplayFilter.All), evaluator, FilterEnableStatus.Amplitude);
 
         Assert.AreSame(first, view.Cast<AlignmentSpotPropertyModel>().Single());
         table.SwitchTag(custom);
