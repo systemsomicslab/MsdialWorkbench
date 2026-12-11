@@ -1,7 +1,10 @@
+using CompMs.App.Msdial.Model.DataObj;
 using CompMs.CommonMVVM;
 using CompMs.MsdialCore.DataObj;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Linq;
+using System.Windows.Data;
 
 namespace CompMs.App.Msdial.Model.Search;
 
@@ -19,6 +22,17 @@ public sealed class PeakSpotTagSearchQueryBuilderModel : BindableBase {
     public PeakSpotTagSearchQuery Query {
         get => _query;
         private set => SetProperty(ref _query, value);
+    }
+
+    internal static void EnableLiveFiltering(ICollectionView view) {
+        if (view is ListCollectionView list) {
+            // WPF needs a changing property value. SelectedTags exposes the same collection on every edit.
+            var property = nameof(IPeakSpotTagEditable.SelectedTagsRevision);
+            if (!list.LiveFilteringProperties.Contains(property)) {
+                list.LiveFilteringProperties.Add(property);
+            }
+            list.IsLiveFiltering = true;
+        }
     }
 
     public PeakSpotTagFilterCondition GetCondition(PeakSpotTag tag) {

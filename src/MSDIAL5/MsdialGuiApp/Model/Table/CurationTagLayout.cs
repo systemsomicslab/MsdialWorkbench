@@ -5,7 +5,6 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.Linq;
-using System.Globalization;
 
 namespace CompMs.App.Msdial.Model.Table;
 
@@ -27,10 +26,10 @@ public sealed class CurationTagLayout : IDisposable {
     public ReadOnlyObservableCollection<PeakSpotTagDefinition> OrderedDefinitions { get; }
     public event EventHandler<EventArgs>? Changed;
 
-    public bool IsPinned(int id) => _preferences.IsPinned(id);
+    public bool IsPinned(int id) => EffectivePins().Any(d => d.Id == id);
 
     public bool CanPin(int id) => _orderedDefinitions.Any(d => d.Id == id)
-        && (IsPinned(id) || _orderedDefinitions.Count(d => IsPinned(d.Id)) < MaxPinnedTags);
+        && (IsPinned(id) || EffectivePins().Count() < MaxPinnedTags);
 
     public void SetPinned(int id, bool pinned) {
         if (!pinned || CanPin(id)) {
@@ -57,15 +56,19 @@ public sealed class CurationTagLayout : IDisposable {
     public CurationTagRow GetRow(IPeakSpotTagEditable row) {
         var applied = row.SelectedTags;
         var appliedIds = new HashSet<int>(applied.Select(t => t.Id));
-        var pinned = OrderedDefinitions.Where(d => IsPinned(d.Id)).Take(MaxPinnedTags).ToArray();
+        var pinned = EffectivePins().ToArray();
         var reservedIds = new HashSet<int>(pinned.Select(d => d.Id));
         var orphaned = applied.Where(t => IndexOf(t.Id) < 0)
-            .Select(t => new PeakSpotTagDefinition(t.Id, t.Label, new StringInfo(t.Label).SubstringByTextElements(0, 1)));
+            .Select(t => row.FindResultTagDefinition(t.Id)
+                ?? new PeakSpotTagDefinition(t.Id, t.Label, PeakSpotTagRegistry.DefaultGlyph(t)));
         var available = OrderedDefinitions.Where(d => !d.IsAutomatic || appliedIds.Contains(d.Id)).Concat(orphaned);
         var visible = pinned.Concat(available.Where(d => appliedIds.Contains(d.Id) && !reservedIds.Contains(d.Id)))
             .Take(MaxPinnedTags).ToArray();
         return new CurationTagRow(visible, available.ToArray(), appliedIds.Count - visible.Count(d => appliedIds.Contains(d.Id)));
     }
+
+    private IEnumerable<PeakSpotTagDefinition> EffectivePins() =>
+        OrderedDefinitions.Where(d => _preferences.IsPinned(d.Id)).Take(MaxPinnedTags);
 
     private int IndexOf(int id) {
         for (int i = 0; i < _orderedDefinitions.Count; i++) {

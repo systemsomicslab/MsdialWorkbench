@@ -2,11 +2,60 @@ using CompMs.App.Msdial.Model.DataObj;
 using CompMs.MsdialCore.DataObj;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System.Linq;
+using System.Xml.Linq;
 
 namespace CompMs.App.Msdial.Model.Table.Tests;
 
 [TestClass]
 public sealed class CurationTagLayoutTests {
+    [TestMethod]
+    public void AResultOnlyTagUsesItsSavedGlyphAndFallsBackToAWholeTextElement() {
+        var raw = new AlignmentSpotProperty();
+        PeakSpotTagXml.Apply(XElement.Parse("""
+            <PeakSpotTags>
+              <Definitions>
+                <Tag><Id>1001</Id><Label>Needs reference</Label><Glyph>?</Glyph></Tag>
+                <Tag><Id>1002</Id><Label>🧪 Sample</Label></Tag>
+              </Definitions>
+              <Peaks><Peak Id="0"><Tag>1001</Tag><Tag>1002</Tag></Peak></Peaks>
+            </PeakSpotTags>
+            """), new[] { raw }, _ => 0, spot => spot.TagCollection);
+        using var row = new AlignmentSpotPropertyModel(raw);
+        using var layout = new CurationTagLayout(new PeakSpotTagRegistry(), new CurationTagPresentationPreferences());
+
+        Assert.AreEqual("?", layout.GetRow(row).VisibleTags.Single(tag => tag.Id == 1001).Glyph);
+        Assert.AreEqual("🧪", layout.GetRow(row).PopupTags.Single(tag => tag.Id == 1002).Glyph);
+    }
+
+    [TestMethod]
+    public void ProjectsSharingPreferencesExposeOnlyTheirEffectivePins() {
+        var firstRegistry = new PeakSpotTagRegistry();
+        var secondRegistry = new PeakSpotTagRegistry();
+        var firstCustom = firstRegistry.Create("First project tag", "1");
+        var secondCustom = secondRegistry.Create("Second project tag", "2");
+        var preferences = new CurationTagPresentationPreferences();
+        using var first = new CurationTagLayout(firstRegistry, preferences);
+        using var second = new CurationTagLayout(secondRegistry, preferences);
+        first.SetPinned(firstCustom.Id, true);
+        second.SetPinned(secondCustom.Id, true);
+        first.SetPinned(PeakSpotTag.LOW_QUALITY_SPECTRUM.Id, true);
+        first.SetPinned(PeakSpotTag.MISANNOTATION.Id, true);
+
+        var combinedRegistry = new PeakSpotTagRegistry(firstRegistry.Snapshot().Append(secondCustom));
+        using var combined = new CurationTagLayout(combinedRegistry, preferences);
+        using var peak = new ChromatogramPeakFeatureModel(new ChromatogramPeakFeature());
+        CollectionAssert.AreEqual(combined.GetRow(peak).VisibleTags.Select(tag => tag.Id).ToArray(),
+            combined.OrderedDefinitions.Where(tag => combined.IsPinned(tag.Id)).Select(tag => tag.Id).ToArray());
+
+        var dormant = combined.OrderedDefinitions.Single(tag => tag.Id == firstCustom.Id && !combined.IsPinned(tag.Id)
+            || tag.Id == secondCustom.Id && !combined.IsPinned(tag.Id));
+        Assert.IsFalse(combined.CanPin(dormant.Id));
+        combined.SetPinned(PeakSpotTag.CONFIRMED.Id, false);
+        Assert.IsTrue(combined.IsPinned(dormant.Id));
+        Assert.IsTrue(first.IsPinned(firstCustom.Id));
+        Assert.IsTrue(second.IsPinned(secondCustom.Id));
+    }
+
     [TestMethod]
     public void ConfirmedStaysFirstAndThePopupCountsOnlyHiddenAppliedTags() {
         var registry = new PeakSpotTagRegistry();

@@ -79,7 +79,7 @@ public sealed class PeakSpotTagRegistry {
 
     private static string NormalizeGlyph(string label, string glyph, PeakSpotTagDefinition? previous = null) {
         if (string.IsNullOrWhiteSpace(glyph)) {
-            return StringInfo.GetNextTextElement(label);
+            return DefaultGlyph(label);
         }
         glyph = ValidateXmlText(glyph, nameof(glyph));
         var usesAutomaticDefault = previous is { IsAutomatic: true } && glyph == DefaultGlyph(previous.Tag);
@@ -98,7 +98,7 @@ public sealed class PeakSpotTagRegistry {
         }
     }
 
-    internal static string DefaultGlyph(PeakSpotTag tag) {
+    public static string DefaultGlyph(PeakSpotTag tag) {
         if (tag.IsAutomatic) {
             return "RT";
         }
@@ -108,6 +108,8 @@ public sealed class PeakSpotTagRegistry {
         if (tag.Equals(PeakSpotTag.MISANNOTATION)) {
             return "M";
         }
-        return tag.Label.Substring(0, 1);
+        return DefaultGlyph(tag.Label);
     }
+
+    internal static string DefaultGlyph(string label) => StringInfo.GetNextTextElement(label);
 }

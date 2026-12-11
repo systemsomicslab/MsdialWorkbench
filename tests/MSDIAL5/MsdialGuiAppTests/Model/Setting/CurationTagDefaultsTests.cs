@@ -8,6 +8,7 @@ using CompMs.MsdialIntegrate.Parser;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Reactive.Bindings.Notifiers;
 using System;
+using System.Collections.ObjectModel;
 using System.Configuration;
 using System.IO;
 using System.Linq;
@@ -17,6 +18,43 @@ namespace CompMs.App.Msdial.Model.Setting.Tests;
 
 [TestClass]
 public sealed class CurationTagDefaultsTests {
+    [STATestMethod]
+    public void NewlyPreparedAnalysisAndAlignmentResultsSaveWithTheProjectDefinitions() {
+        var settings = SettingsUsing(new DefaultsSettingsProvider());
+        var defaults = new PeakSpotTagRegistry();
+        var custom = defaults.Create("Check reference", "R");
+        settings.SaveCurationTagDefaults(defaults);
+
+        var directory = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))).FullName;
+        try {
+            using var broker = new MessageBroker();
+            var project = CreateProject(directory, "New analysis", broker, settings);
+            var dataset = project.DatasetSettingModel;
+            dataset.DatasetFileSettingModel.SetFiles([Path.Combine(directory, "sample1.mzML"), Path.Combine(directory, "sample2.mzML")]);
+            dataset.DatasetParameterSettingModel.Prepare();
+            var method = dataset.MethodSettingModel!;
+            Assert.IsTrue(method.AlignmentParameterSettingModel!.TryCommit());
+            Assert.AreEqual(0, project.Datasets.Count);
+
+            project.Parameter.CurationTags.UpdateDisplay(custom.Id, "Reference requested", "?");
+            foreach (var file in method.Storage.AnalysisFiles) {
+                file.SaveChromatogramPeakFeatures([new ChromatogramPeakFeature()]);
+                var peak = MsdialPeakSerializer.LoadChromatogramPeakFeatures(file.PeakAreaBeanInformationFilePath).Single();
+                Assert.AreEqual("Reference requested", peak.TagCollection.FindResultDefinition(custom.Id)?.Label);
+            }
+            var alignmentFile = method.Storage.AlignmentFiles.Single();
+            var result = new AlignmentResultContainer {
+                AlignmentSpotProperties = new ObservableCollection<AlignmentSpotProperty> { new AlignmentSpotProperty() },
+            };
+            result.Save(alignmentFile);
+            var spot = AlignmentResultContainer.Load(new AlignmentFileBean { FilePath = alignmentFile.FilePath }).AlignmentSpotProperties.Single();
+            Assert.AreEqual("Reference requested", spot.TagCollection.FindResultDefinition(custom.Id)?.Label);
+        }
+        finally {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     [TestMethod]
     public void CustomDefaultsCanBeSavedAndReadByAnotherSettingsInstance() {
         var provider = new DefaultsSettingsProvider();

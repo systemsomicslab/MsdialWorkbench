@@ -10,7 +10,10 @@ namespace CompMs.App.Msdial.Model.DataObj
     public interface IPeakSpotTagEditable
     {
         bool Confirmed { get; set; }
+        string? ConfirmedDetail { get; }
         IReadOnlyList<PeakSpotTag> SelectedTags { get; }
+        int SelectedTagsRevision { get; }
+        PeakSpotTagDefinition? FindResultTagDefinition(int tagId);
         void SwitchPeakSpotTag(PeakSpotTag tag);
 
         /// <summary>

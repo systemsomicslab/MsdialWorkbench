@@ -1,4 +1,6 @@
 using CompMs.Common.Components;
+using CompMs.MsdialCore.Algorithm.Annotation;
+using CompMs.MsdialCore.Parameter;
 using CompMs.MsdialCore.Parser;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
@@ -39,6 +41,27 @@ namespace CompMs.MsdialCore.DataObj.Tests
             if (Directory.Exists(_scratch)) {
                 Directory.Delete(_scratch, recursive: true);
             }
+        }
+
+        [TestMethod]
+        public void ProteomicsAnnotationSavesTheCurrentProjectTagDefinitions() {
+            var registry = new PeakSpotTagRegistry();
+            var custom = registry.Create("First review", "1");
+            var file = new AnalysisFileBean {
+                PeakAreaBeanInformationFilePath = Path.Combine(_scratch, "proteomics.pai"),
+                CurationTags = registry,
+            };
+            var peak = Peak(0);
+            peak.TagCollection.Select(custom.Tag, Agent);
+            file.SaveChromatogramPeakFeatures([peak]);
+            registry.UpdateDisplay(custom.Id, "Second review", "2");
+
+            new ProteomeDataAnnotator().ResetPeptideAnnotationInformationByPEPScore(
+                file, [], new FacadeMatchResultEvaluator(), new ProteomicsParameter());
+
+            var saved = MsdialPeakSerializer.LoadChromatogramPeakFeatures(file.PeakAreaBeanInformationFilePath).Single();
+            Assert.AreEqual("Second review", saved.TagCollection.FindResultDefinition(custom.Id)?.Label);
+            Assert.AreEqual(Agent, saved.TagCollection.GetSource(custom.Tag));
         }
 
         [TestMethod]

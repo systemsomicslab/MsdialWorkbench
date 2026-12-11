@@ -20,7 +20,7 @@ namespace CompMs.MsdialCore.DataObj
             ProjectParameter = projectParameter;
             InnerStorages = storages;
             foreach (var storage in storages) {
-                AttachTagDefinitions(storage);
+                AttachCurationTags(storage);
             }
             Storages = InnerStorages.AsReadOnly();
             InnerProjectParameters = Storages.Select(storage => storage.Parameter.ProjectParam).ToList();
@@ -57,7 +57,7 @@ namespace CompMs.MsdialCore.DataObj
         private static readonly string SerializationKey = "Project";
 
         public void AddStorage(IMsdialDataStorage<ParameterBase> storage) {
-            AttachTagDefinitions(storage);
+            AttachCurationTags(storage);
             InnerStorages.Add(storage);
             InnerProjectParameters.Add(storage.Parameter.ProjectParam);
         }
@@ -126,12 +126,12 @@ namespace CompMs.MsdialCore.DataObj
             }
 
             foreach (var dataset in storage.Storages) {
-                storage.AttachTagDefinitions(dataset);
+                storage.AttachCurationTags(dataset);
             }
             return storage;
         }
 
-        private void AttachTagDefinitions(IMsdialDataStorage<ParameterBase> dataset) {
+        public void AttachCurationTags(IMsdialDataStorage<ParameterBase> dataset) {
             foreach (var file in dataset.AnalysisFiles ?? Enumerable.Empty<AnalysisFileBean>()) {
                 file.CurationTags = ProjectParameter.CurationTags;
             }

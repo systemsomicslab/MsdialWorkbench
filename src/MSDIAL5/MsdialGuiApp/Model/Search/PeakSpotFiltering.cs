@@ -79,6 +79,7 @@ namespace CompMs.App.Msdial.Model.Search
         }
 
         public void AttachFilter(ICollectionView view, PeakFilterModel peakFilterModel, IMatchResultEvaluator<T> evaluator, FilterEnableStatus status) {
+            PeakSpotTagSearchQueryBuilderModel.EnableLiveFiltering(view);
             var pred = CreateFilter(peakFilterModel, evaluator, TagSearchQueryBuilder);
             AttachFilterCore(pred.Invoke, view);
             if ((status & FilterEnableStatus.Amplitude) != FilterEnableStatus.None) {

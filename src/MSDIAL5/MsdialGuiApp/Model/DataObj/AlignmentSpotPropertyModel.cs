@@ -347,20 +347,29 @@ namespace CompMs.App.Msdial.Model.DataObj
         /// </summary>
         internal void RaiseLipidRtCheckChanged() {
             OnPropertyChanged(nameof(LipidRtCheckPassed));
-            OnPropertyChanged(nameof(SelectedTags));
+            RaiseSelectedTagsChanged();
             OnPropertyChanged(nameof(LipidRtVerdict));
             OnPropertyChanged(nameof(LipidRtCheckDetail));
         }
 
         private void RaiseTagChanged(string propertyName) {
-            OnPropertyChanged(propertyName);
             if (propertyName != nameof(SelectedTags)) {
-                OnPropertyChanged(nameof(SelectedTags));
+                OnPropertyChanged(propertyName);
             }
+            RaiseSelectedTagsChanged();
             OnPropertyChanged(nameof(ConfirmedDetail));
         }
 
+        private void RaiseSelectedTagsChanged() {
+            SelectedTagsRevision++;
+            OnPropertyChanged(nameof(SelectedTags));
+            OnPropertyChanged(nameof(SelectedTagsRevision));
+        }
+
         public IReadOnlyList<PeakSpotTag> SelectedTags => innerModel.TagCollection.Selected;
+        public int SelectedTagsRevision { get; private set; }
+
+        public PeakSpotTagDefinition? FindResultTagDefinition(int tagId) => innerModel.TagCollection.FindResultDefinition(tagId);
 
         public void SwitchPeakSpotTag(PeakSpotTag tag) {
             if (tag is not null && !tag.IsAutomatic) {

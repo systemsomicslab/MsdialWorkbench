@@ -105,14 +105,19 @@ namespace CompMs.App.Msdial.Model.DataObj
         public string? LipidRtCheckDetail => LipidRtCheckDescription.Detail(_spectrumFeature.TagCollection, null);
 
         private void RaiseTagChanged(string propertyName) {
-            OnPropertyChanged(propertyName);
             if (propertyName != nameof(SelectedTags)) {
-                OnPropertyChanged(nameof(SelectedTags));
+                OnPropertyChanged(propertyName);
             }
+            SelectedTagsRevision++;
+            OnPropertyChanged(nameof(SelectedTags));
+            OnPropertyChanged(nameof(SelectedTagsRevision));
             OnPropertyChanged(nameof(ConfirmedDetail));
         }
 
         public IReadOnlyList<PeakSpotTag> SelectedTags => _spectrumFeature.TagCollection.Selected;
+        public int SelectedTagsRevision { get; private set; }
+
+        public PeakSpotTagDefinition? FindResultTagDefinition(int tagId) => _spectrumFeature.TagCollection.FindResultDefinition(tagId);
 
         public void SwitchPeakSpotTag(PeakSpotTag tag) {
             if (tag is not null && !tag.IsAutomatic) {

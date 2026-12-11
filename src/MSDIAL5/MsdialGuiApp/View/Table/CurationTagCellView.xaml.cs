@@ -141,12 +141,7 @@ public partial class CurationTagCellView : UserControl {
                     return Definition.Label;
                 }
                 var label = $"{Definition.Label} (Ctrl+{Definition.Id})";
-                var details = Definition.Tag.Equals(PeakSpotTag.CONFIRMED) ? Row switch {
-                    AlignmentSpotPropertyModel spot => spot.ConfirmedDetail,
-                    ChromatogramPeakFeatureModel peak => peak.ConfirmedDetail,
-                    Ms1BasedSpectrumFeature spectrum => spectrum.ConfirmedDetail,
-                    _ => null,
-                } : null;
+                var details = Definition.Tag.Equals(PeakSpotTag.CONFIRMED) ? Row.ConfirmedDetail : null;
                 return details is null ? label : label + Environment.NewLine + details;
             }
         }

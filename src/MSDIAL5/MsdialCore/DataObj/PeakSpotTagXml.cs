@@ -136,7 +136,7 @@ namespace CompMs.MsdialCore.DataObj
                     continue;
                 }
                 var tag = PeakSpotTag.GetById(id);
-                var glyph = (string?)element.Element("Glyph") ?? (tag is null ? label.Substring(0, 1) : PeakSpotTagRegistry.DefaultGlyph(tag));
+                var glyph = (string?)element.Element("Glyph") ?? (tag is null ? PeakSpotTagRegistry.DefaultGlyph(label) : PeakSpotTagRegistry.DefaultGlyph(tag));
                 definitions[id] = new PeakSpotTagDefinition(id, label, glyph);
             }
             return definitions;
