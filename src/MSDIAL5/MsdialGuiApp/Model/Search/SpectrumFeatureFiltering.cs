@@ -120,7 +120,7 @@ namespace CompMs.App.Msdial.Model.Search
         }
 
         private Predicate<Ms1BasedSpectrumFeature> CreateFilter(PeakFilterModel peakFilterModel, IMatchResultEvaluator<Ms1BasedSpectrumFeature> evaluator, PeakSpotTagSearchQueryBuilderModel tagSearchQueryBuilder) {
-            return spectrumFeature => peakFilterModel.AnnotationFilter(spectrumFeature, evaluator) && spectrumFeature.TagCollection.IsSelected(tagSearchQueryBuilder.CreateQuery());
+            return spectrumFeature => peakFilterModel.AnnotationFilter(spectrumFeature, evaluator) && spectrumFeature.TagCollection.IsSelected(tagSearchQueryBuilder.Query);
         }
 
         private void Dispose(bool disposing) {

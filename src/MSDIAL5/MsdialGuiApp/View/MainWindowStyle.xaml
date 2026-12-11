@@ -554,22 +554,6 @@
         </StackPanel>
     </DataTemplate>
 
-    <DataTemplate x:Key="FilteringPeakSpotTag" DataType="{x:Type searchVM:PeakSpotTagSearchQueryBuilderViewModel}"
-                  xmlns:searchVM="clr-namespace:CompMs.App.Msdial.ViewModel.Search">
-        <StackPanel Orientation="Horizontal">
-            <TextBlock Text="Tag filter:" FontSize="12" Margin="0,0,8,0"/>
-            <CheckBox IsChecked="{Binding Confirmed.Value, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Content="&#xE73E;" FontFamily="Segoe MDL2 Assets" Foreground="White" Background="Green" Style="{StaticResource IconCheckBox}"/>
-            <CheckBox IsChecked="{Binding LowQualitySpectrum.Value, Mode=TwoWay}" Content="L" Foreground="White" Background="Red" Style="{StaticResource IconCheckBox}"/>
-            <CheckBox IsChecked="{Binding Misannotation.Value, Mode=TwoWay}" Content="M" Foreground="White" Background="Red" Style="{StaticResource IconCheckBox}"/>
-            <CheckBox IsChecked="{Binding Coelution.Value, Mode=TwoWay}" Content="C" Foreground="White" Background="Red" Style="{StaticResource IconCheckBox}"/>
-            <CheckBox IsChecked="{Binding Overannotation.Value, Mode=TwoWay}" Content="O" Foreground="White" Background="Red" Style="{StaticResource IconCheckBox}"/>
-            <CheckBox IsChecked="{Binding LipidRtCheckPassed.Value, Mode=TwoWay}" Content="RT" Foreground="White" Background="#385270" Style="{StaticResource IconCheckBox}"
-                      ToolTip="Lipid RT check passed (automatic)" AutomationProperties.Name="Filter by Lipid RT check passed"/>
-
-            <CheckBox Content="Exclude tagged peaks" IsChecked="{Binding Excludes.Value, Mode=TwoWay}" Margin="8,0" VerticalAlignment="Center" FontSize="12"/>
-        </StackPanel>
-    </DataTemplate>
-
     <Style TargetType="RadioButton" x:Key="IconRadioButton">
         <Setter Property="Height" Value="32"/>
         <Setter Property="Width" Value="32"/>
