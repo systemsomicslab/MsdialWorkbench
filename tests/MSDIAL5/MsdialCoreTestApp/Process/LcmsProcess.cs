@@ -76,67 +76,94 @@ public sealed class LcmsProcess
         public IMSScanProperty Load(ChromatogramPeakFeature source) => _results[source.MasterPeakID];
     }
 
-    public int Run(string inputFolder, string outputFolder, string methodFile, bool isProjectSaved, float targetMz)
+    /// <summary>
+    /// What an LC-MS run takes from its method file, read and checked before the run reads any
+    /// raw data or annotation library.
+    /// </summary>
+    internal sealed class Method
     {
-        var param = ConfigParser.ReadForLcmsParameter(methodFile, out var unusableKeys, out var textMethodFile);
+        public MsdialLcmsParameter Parameter { get; set; } = null!;
+
+        /// <summary>The text method file, or null when the method was a binary parameter file.</summary>
+        public string? TextMethodFile { get; set; }
+        public bool IsAlignmentLightMode { get; set; }
+        public bool ExportDetailedAlignmentProvenance { get; set; }
+        public bool ExportAnnotationCandidates { get; set; }
+        public bool AutomaticRtCorrectionPreviewOnly { get; set; }
+        public bool Ms2MassAccuracyPreviewOnly { get; set; }
+        public bool AnnotationMassAccuracyPreviewOnly { get; set; }
+        public double AnnotationSearchPpm { get; set; }
+        public AutomaticRtCorrectionInputs AutomaticRtCorrectionInputs { get; set; } = null!;
+        public List<MoleculeMsReference> RtCorrectionStandards { get; set; } = null!;
+        public List<MspAnnotatorSetting> MspAnnotatorSettings { get; set; } = null!;
+    }
+
+    /// <summary>
+    /// Read the method file as a run reads it, and apply, in the run's order, every check by which
+    /// the run is refused before it reads raw data or an annotation library. Null when the run is
+    /// refused; the reason is written on the error output and returned in <paramref name="refusal"/>.
+    /// </summary>
+    /// <remarks>
+    /// THE RUN AND THE VALIDATE COMMAND BOTH START HERE, so they cannot disagree about which method
+    /// files are refused. Besides the method file this reads only the small files the run checks
+    /// before the raw data: the automatic RT correction anchor library (UserOnly and Hybrid), the RT
+    /// correction library (when Execute RT correction is True) and the MSP annotator settings table.
+    ///
+    /// Lines that contradict each other (the blank filtering keys, a preview outside LC-MS) throw
+    /// <see cref="FormatException"/> from the reader, as they always have; the key record is written
+    /// first. <paramref name="record"/> is null for a run (see <see cref="MethodFileKeyRecord"/>).
+    /// </remarks>
+    internal static Method? ReadMethod(string methodFile, MethodFileKeyRecord? record, out string? refusal)
+    {
+        refusal = null;
+        var param = ConfigParser.ReadForLcmsParameter(methodFile, out var unusableKeys, out var textMethodFile, record);
         var isAlignmentLightMode = ConfigParser.ReadAlignmentLightMode(textMethodFile);
         var exportDetailedAlignmentProvenance = ConfigParser.ReadDetailedAlignmentProvenance(textMethodFile);
         var exportAnnotationCandidates = ConfigParser.ReadAnnotationCandidateExport(textMethodFile);
         var automaticAlignmentRtCorrection = param.AlignmentBaseParam.AutomaticRtCorrection;
         if (RefuseUnreadableAutomaticRtCorrectionKeys(unusableKeys, automaticAlignmentRtCorrection.Execute) is { } unreadable) {
-            Console.Error.WriteLine(unreadable);
-            return -1;
+            return Refuse(unreadable, out refusal);
         }
         if (AutomaticAlignmentRtCorrectionWorkflow.ExclusiveWithLegacyRtCorrection(param) is string exclusive) {
-            Console.Error.WriteLine(exclusive);
-            return -1;
+            return Refuse(exclusive, out refusal);
         }
         if (automaticAlignmentRtCorrection.Execute && !param.TogetherWithAlignment) {
-            Console.Error.WriteLine("Automatic alignment RT correction requires Together with alignment: True.");
-            return -1;
+            return Refuse("Automatic alignment RT correction requires Together with alignment: True.", out refusal);
         }
         var automaticRtCorrectionPreviewOnly = ConfigParser.ReadAutomaticRtCorrectionPreviewOnly(textMethodFile, out var unusablePreviewValue);
         if (unusablePreviewValue is not null) {
             // Read as False, as an unusable value of any other setting is, this would turn the
             // preview someone asked for into the production run they meant to review first.
-            Console.Error.WriteLine($"'Automatic RT correction preview only: {unusablePreviewValue}' is neither True nor False; the run is refused rather than run in full.");
-            return -1;
+            return Refuse($"'Automatic RT correction preview only: {unusablePreviewValue}' is neither True nor False; the run is refused rather than run in full.", out refusal);
         }
         if (automaticRtCorrectionPreviewOnly && !automaticAlignmentRtCorrection.Execute) {
-            Console.Error.WriteLine("Automatic RT correction preview only requires Execute automatic RT correction for alignment: True.");
-            return -1;
+            return Refuse("Automatic RT correction preview only requires Execute automatic RT correction for alignment: True.", out refusal);
         }
         var ms2MassAccuracyPreviewOnly = ConfigParser.ReadMs2MassAccuracyPreviewOnly(textMethodFile, out var unusableMs2PreviewValue);
         if (unusableMs2PreviewValue is not null) {
-            Console.Error.WriteLine($"'MS2 mass accuracy preview only: {unusableMs2PreviewValue}' is neither True nor False; the run is refused rather than run in full.");
-            return -1;
+            return Refuse($"'MS2 mass accuracy preview only: {unusableMs2PreviewValue}' is neither True nor False; the run is refused rather than run in full.", out refusal);
         }
         var annotationMassAccuracyPreviewOnly = ConfigParser.ReadAnnotationMassAccuracyPreviewOnly(textMethodFile, out var unusableAnnotationPreviewValue);
         if (unusableAnnotationPreviewValue is not null) {
-            Console.Error.WriteLine($"'Annotation mass accuracy preview only: {unusableAnnotationPreviewValue}' is neither True nor False; the run is refused rather than run in full.");
-            return -1;
+            return Refuse($"'Annotation mass accuracy preview only: {unusableAnnotationPreviewValue}' is neither True nor False; the run is refused rather than run in full.", out refusal);
         }
         var annotationSearchPpm = ConfigParser.ReadAnnotationMassAccuracySearchWindow(textMethodFile, out var unusableSearchWindow);
         if (annotationMassAccuracyPreviewOnly && unusableSearchWindow is not null) {
-            Console.Error.WriteLine($"'Annotation mass accuracy search window (ppm): {unusableSearchWindow}' is not a positive number; the run is refused rather than run with another window.");
-            return -1;
+            return Refuse($"'Annotation mass accuracy search window (ppm): {unusableSearchWindow}' is not a positive number; the run is refused rather than run with another window.", out refusal);
         }
         if (textMethodFile is not null) {
             var massRecalibration = ConfigParser.ReadMassRecalibration(textMethodFile, out var unusableRecalibrationValue);
             if (unusableRecalibrationValue is not null) {
                 // Either reading would run another analysis than the one asked for: one whose m/z are recalibrated, or not.
-                Console.Error.WriteLine($"'Mass recalibration: {unusableRecalibrationValue}' is neither True nor False; the run is refused rather than run with or without recalibration on a guess.");
-                return -1;
+                return Refuse($"'Mass recalibration: {unusableRecalibrationValue}' is neither True nor False; the run is refused rather than run with or without recalibration on a guess.", out refusal);
             }
             var recalibrationSearchPpm = ConfigParser.ReadMassRecalibrationSearchWindow(textMethodFile, out var unusableRecalibrationWindow);
             if (massRecalibration && unusableRecalibrationWindow is not null) {
-                Console.Error.WriteLine($"'Mass recalibration search window (ppm): {unusableRecalibrationWindow}' is not a positive number; the run is refused rather than run with another window.");
-                return -1;
+                return Refuse($"'Mass recalibration search window (ppm): {unusableRecalibrationWindow}' is not a positive number; the run is refused rather than run with another window.", out refusal);
             }
             var recalibrationMinimumPpm = ConfigParser.ReadMassRecalibrationMinimumCorrection(textMethodFile, out var unusableRecalibrationMinimum);
             if (massRecalibration && unusableRecalibrationMinimum is not null) {
-                Console.Error.WriteLine($"'Mass recalibration minimum correction (ppm): {unusableRecalibrationMinimum}' is not a number of ppm, zero or more; the run is refused rather than run with another minimum.");
-                return -1;
+                return Refuse($"'Mass recalibration minimum correction (ppm): {unusableRecalibrationMinimum}' is not a number of ppm, zero or more; the run is refused rather than run with another minimum.", out refusal);
             }
             // Recorded in the project's parameter, as the GUI records its own, so a saved project says how it was run and
             // its parameter text reads back as these keys.
@@ -153,15 +180,16 @@ public sealed class LcmsProcess
             (annotationMassAccuracyPreviewOnly, "Annotation mass accuracy preview only"),
         }.Where(preview => preview.Item1).Select(preview => $"'{preview.Item2}'").ToList();
         if (previews.Count > 1) {
-            Console.Error.WriteLine($"{string.Join(" and ", previews)} are {(previews.Count == 2 ? "both" : "all")} True; run them one at a time.");
-            return -1;
+            return Refuse($"{string.Join(" and ", previews)} are {(previews.Count == 2 ? "both" : "all")} True; run them one at a time.", out refusal);
         }
         // The settings and the anchor library are checked before anything heavy is read, as the
         // RT correction library below is; the library is handed to the correction once the peaks
         // are picked.
-        var automaticRtCorrectionInputs = AutomaticAlignmentRtCorrectionWorkflow.PrepareInputs(param, ConsoleRtCorrectionReporter.Instance);
+        var rtCorrectionReporter = new RefusalRecordingReporter(ConsoleRtCorrectionReporter.Instance);
+        var automaticRtCorrectionInputs = AutomaticAlignmentRtCorrectionWorkflow.PrepareInputs(param, rtCorrectionReporter);
         if (automaticRtCorrectionInputs is null) {
-            return -1;
+            refusal = rtCorrectionReporter.LastError ?? "The automatic alignment RT correction settings cannot be used.";
+            return null;
         }
         // The RT correction library is checked here, before the analysis files, the annotation
         // libraries and the raw data are read: it is small and easy to get wrong, and a mistake
@@ -172,8 +200,7 @@ public sealed class LcmsProcess
                 rtCorrectionStandards = RetentionTimeCorrectionProcess.LoadStandards(param);
             }
             catch (Exception ex) {
-                Console.Error.WriteLine($"RT correction library could not be used: {ex.Message}");
-                return -1;
+                return Refuse($"RT correction library could not be used: {ex.Message}", out refusal);
             }
         }
         else if (!param.CompoundListForRtCorrectionPath.IsEmptyOrNull()) {
@@ -191,10 +218,122 @@ public sealed class LcmsProcess
                 mspAnnotatorSettings = ConfigParser.ReadMspAnnotatorSettings(textMethodFile, param);
             }
             catch (FormatException ex) {
-                Console.Error.WriteLine($"MSP annotator settings cannot be used: {ex.Message}");
-                return -1;
+                return Refuse($"MSP annotator settings cannot be used: {ex.Message}", out refusal);
             }
         }
+        return new Method
+        {
+            Parameter = param,
+            TextMethodFile = textMethodFile,
+            IsAlignmentLightMode = isAlignmentLightMode,
+            ExportDetailedAlignmentProvenance = exportDetailedAlignmentProvenance,
+            ExportAnnotationCandidates = exportAnnotationCandidates,
+            AutomaticRtCorrectionPreviewOnly = automaticRtCorrectionPreviewOnly,
+            Ms2MassAccuracyPreviewOnly = ms2MassAccuracyPreviewOnly,
+            AnnotationMassAccuracyPreviewOnly = annotationMassAccuracyPreviewOnly,
+            AnnotationSearchPpm = annotationSearchPpm,
+            AutomaticRtCorrectionInputs = automaticRtCorrectionInputs,
+            RtCorrectionStandards = rtCorrectionStandards,
+            MspAnnotatorSettings = mspAnnotatorSettings,
+        };
+
+        static Method? Refuse(string reason, out string? refusal) {
+            Console.Error.WriteLine(reason);
+            refusal = reason;
+            return null;
+        }
+    }
+
+    /// <summary>Why the run refuses the annotation mass accuracy preview when it has read no MSP or LBM library.</summary>
+    internal const string AnnotationPreviewNeedsALibrary = "The annotation mass accuracy preview needs an MSP or LBM library with MS/MS spectra, and none was read.";
+
+    /// <summary>
+    /// Why the run would be refused at a check it makes only after it has listed the analysis
+    /// files, as far as the method file and the existence of the files it names decide it; null
+    /// when none of these checks refuses it.
+    /// </summary>
+    /// <remarks>
+    /// FOR THE VALIDATE COMMAND. The run makes these checks where it always has, so its order of
+    /// work is unchanged; this answers, from <paramref name="method"/> alone, what they will say.
+    /// They are, in the run's order:
+    /// - With Execute RT correction True, an RT correction peak selection file that does not exist
+    ///   (<see cref="RetentionTimeCorrectionProcess.MissingPeakSelectionFile"/>): the run stops on
+    ///   it after it has detected the anchors in every raw file.
+    /// - The MS2 mass accuracy and automatic RT correction previews stop before any library is read
+    ///   and before the recalibration is set up, so nothing below applies to them.
+    /// - The annotation mass accuracy preview, and otherwise mass recalibration read from a text
+    ///   method file (a binary parameter file turns it off), search only the MSP and LBM libraries
+    ///   (<see cref="CalibrationLibraries"/>, <see cref="CalibrationLibrary.FromDataBases"/>). When
+    ///   none of the files the run reads for them exists
+    ///   (<see cref="CommonProcess.NamesAnExistingMspOrLbmFile"/>), the run reads none and refuses.
+    ///   An existing library that holds no spectrum is refused too; that depends on its content,
+    ///   which is not read here.
+    /// </remarks>
+    internal static string? RefusalAfterTheAnalysisFiles(Method method) {
+        var param = method.Parameter;
+        if (RetentionTimeCorrectionProcess.MissingPeakSelectionFile(param) is { } missingSelection) {
+            return missingSelection;
+        }
+        if (method.Ms2MassAccuracyPreviewOnly || method.AutomaticRtCorrectionPreviewOnly) {
+            return null;
+        }
+        const string noLibraryFile = "The method file names no MSP or LBM library that exists.";
+        if (method.AnnotationMassAccuracyPreviewOnly) {
+            return CommonProcess.NamesAnExistingMspOrLbmFile(param, method.MspAnnotatorSettings)
+                ? null
+                : $"{AnnotationPreviewNeedsALibrary} {noLibraryFile}";
+        }
+        if (method.TextMethodFile is null || !param.MassRecalibrationParam.IsEnabled) {
+            return null;
+        }
+        if (param.MassRecalibrationParam.Problem() is { } problem) {
+            return problem;
+        }
+        return CommonProcess.NamesAnExistingMspOrLbmFile(param, method.MspAnnotatorSettings)
+            ? null
+            : $"{MassRecalibrationProcess.NoLibraryRefusal} {noLibraryFile}";
+    }
+
+    /// <summary>
+    /// Passes every line to the Console reporter, and keeps the last error, which is why
+    /// PrepareInputs refused the settings.
+    /// </summary>
+    private sealed class RefusalRecordingReporter : IAutomaticRtCorrectionReporter
+    {
+        private readonly IAutomaticRtCorrectionReporter _inner;
+
+        public RefusalRecordingReporter(IAutomaticRtCorrectionReporter inner) {
+            _inner = inner;
+        }
+
+        public string? LastError { get; private set; }
+
+        public void Info(string line) => _inner.Info(line);
+
+        public void Error(string line) {
+            LastError = line;
+            _inner.Error(line);
+        }
+    }
+
+    public int Run(string inputFolder, string outputFolder, string methodFile, bool isProjectSaved, float targetMz)
+    {
+        if (ReadMethod(methodFile, null, out _) is not { } method) {
+            return -1;
+        }
+        var param = method.Parameter;
+        var textMethodFile = method.TextMethodFile;
+        var isAlignmentLightMode = method.IsAlignmentLightMode;
+        var exportDetailedAlignmentProvenance = method.ExportDetailedAlignmentProvenance;
+        var exportAnnotationCandidates = method.ExportAnnotationCandidates;
+        var automaticAlignmentRtCorrection = param.AlignmentBaseParam.AutomaticRtCorrection;
+        var automaticRtCorrectionPreviewOnly = method.AutomaticRtCorrectionPreviewOnly;
+        var ms2MassAccuracyPreviewOnly = method.Ms2MassAccuracyPreviewOnly;
+        var annotationMassAccuracyPreviewOnly = method.AnnotationMassAccuracyPreviewOnly;
+        var annotationSearchPpm = method.AnnotationSearchPpm;
+        var automaticRtCorrectionInputs = method.AutomaticRtCorrectionInputs;
+        var rtCorrectionStandards = method.RtCorrectionStandards;
+        var mspAnnotatorSettings = method.MspAnnotatorSettings;
         var isCorrectlyImported = CommonProcess.SetProjectProperty(param, inputFolder, out List<AnalysisFileBean> analysisFiles, out AlignmentFileBean alignmentFile, out var orderProblems);
         if (!isCorrectlyImported) {
             return -1;
@@ -259,7 +398,7 @@ public sealed class LcmsProcess
         if (annotationMassAccuracyPreviewOnly) {
             var libraries = CalibrationLibraries(param, mspDBs, lbmDB, lbmAnnotatorPriority);
             if (libraries.Count == 0) {
-                Console.Error.WriteLine("The annotation mass accuracy preview needs an MSP or LBM library with MS/MS spectra, and none was read.");
+                Console.Error.WriteLine(AnnotationPreviewNeedsALibrary);
                 return -1;
             }
             var annotationPreviewStorage = new MsdialLcmsDataStorage() {

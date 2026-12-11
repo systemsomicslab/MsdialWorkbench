@@ -194,11 +194,12 @@ class Program {
         MainProcess.SetRtCorrectionCommand(root);
         MainProcess.SetImageGenerationCommand(root);
         MainProcess.SetTemplateCommand(root);
+        MainProcess.SetValidateCommand(root);
         if (root.Options.OfType<HelpOption>().SingleOrDefault() is { Action: SynchronousCommandLineAction help } helpOption) {
             helpOption.Action = new HelpWithNotesAction(help);
         }
         var parseResult = root.Parse(args);
-        return parseResult.InvokeAsync();
+        return MainProcess.InvokeAsync(parseResult);
     }
 
     internal class VersionAction : SynchronousCommandLineAction

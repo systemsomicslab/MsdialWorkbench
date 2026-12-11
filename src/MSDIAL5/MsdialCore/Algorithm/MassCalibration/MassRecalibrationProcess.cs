@@ -80,6 +80,9 @@ public sealed class MassRecalibrationProcess
         MinimumCorrectionPpm = minimumCorrectionPpm;
     }
 
+    /// <summary>Why <see cref="FromParameter"/> refuses a recalibration when the project has no MSP or LBM library to search.</summary>
+    public const string NoLibraryRefusal = "Mass recalibration needs an MSP or LBM library with MS/MS spectra to annotate against, and none is set.";
+
     /// <summary>
     /// The recalibration a project's settings ask for, searching the project's own MSP and LBM annotators
     /// (<see cref="CalibrationLibrary.FromDataBases"/>), as the Console and the GUI both build it.
@@ -103,7 +106,7 @@ public sealed class MassRecalibrationProcess
         }
         var libraries = CalibrationLibrary.FromDataBases(dataBases, targetOmics);
         if (libraries.Count == 0) {
-            refusal = "Mass recalibration needs an MSP or LBM library with MS/MS spectra to annotate against, and none is set.";
+            refusal = NoLibraryRefusal;
             return null;
         }
         return new MassRecalibrationProcess(new AnnotationCalibrantCollector(libraries, parameter.SearchPpm), parameter.MinimumCorrectionPpm);

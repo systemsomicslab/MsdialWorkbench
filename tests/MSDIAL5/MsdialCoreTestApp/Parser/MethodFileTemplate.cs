@@ -603,6 +603,8 @@ public static class MethodFileTemplate
             Comment("A key left blank, or deleted, keeps its built-in default.");
             Comment("Relative file paths are resolved against the folder of this method file.");
             Comment($"When the run starts, what happened to each key is written beside this file as <name>.keys.json.");
+            Comment($"To check this file without processing anything: MSDIALCUI validate {CommandName(mode)} -m <this file>");
+            Comment("Its exit code is 0 when the run would start; 1 when it would start, but a key has no effect, a named file is missing, or the key record could not be written to --output; and 2 when it would be refused.");
         }
 
         public void Section(string title) {

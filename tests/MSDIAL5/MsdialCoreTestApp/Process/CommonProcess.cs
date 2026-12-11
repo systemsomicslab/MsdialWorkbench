@@ -182,6 +182,38 @@ namespace CompMs.App.MsdialConsole.Process
             }
         }
 
+        /// <summary>
+        /// The MSP annotators whose libraries a run reads: the rows of the MSP annotator settings
+        /// table that name a library or, when no row does, 'MSP file path' as one annotator, if that
+        /// file exists.
+        /// </summary>
+        /// <remarks>
+        /// ParseLibraries reads the files these name and skips, with a message, a row whose file does
+        /// not exist; 'MSP file path' is then not read, even when it exists. The validate command asks
+        /// the same question (<see cref="NamesAnExistingMspOrLbmFile"/>), so the two agree about which
+        /// MSP files a run reads.
+        /// </remarks>
+        internal static List<MspAnnotatorSetting> EffectiveMspSettings(ParameterBase param, IReadOnlyList<MspAnnotatorSetting>? mspAnnotatorSettings) {
+            var effective = mspAnnotatorSettings?
+                .Where(setting => !setting.MspFilePath.IsEmptyOrNull())
+                .ToList() ?? new List<MspAnnotatorSetting>();
+            if (effective.Count == 0 && ErrorHandler.IsFileExist(param.MspFilePath)) {
+                effective.Add(new MspAnnotatorSetting(param.MspFilePath, param.MspFilePath, 1, param.MspSearchParam));
+            }
+            return effective;
+        }
+
+        /// <summary>
+        /// Whether any of the MSP or LBM files a run reads exists. Those are the only libraries the
+        /// mass recalibration and the annotation mass accuracy preview search, so when none exists the
+        /// run refuses both. The files' content is not read: an existing library without a spectrum is
+        /// refused by the run as well, which this cannot see.
+        /// </summary>
+        internal static bool NamesAnExistingMspOrLbmFile(ParameterBase param, IReadOnlyList<MspAnnotatorSetting>? mspAnnotatorSettings) {
+            return EffectiveMspSettings(param, mspAnnotatorSettings).Any(setting => ErrorHandler.IsFileExist(Path.GetFullPath(setting.MspFilePath)))
+                || ErrorHandler.IsFileExist(param.LbmFilePath);
+        }
+
         public static void ParseLibraries(ParameterBase param, float targetMz, IReadOnlyList<MspAnnotatorSetting> mspAnnotatorSettings, IReadOnlyList<TextAnnotatorSetting> textAnnotatorSettings,
             out IupacDatabase iupacDB, out List<MspDataBaseAnnotatorSetting> mspDBs, out List<TextDataBaseAnnotatorSetting> textDBs,
             out List<MoleculeMsReference> isotopeTextDB, out List<MoleculeMsReference> compoundsInTargetMode,
@@ -194,12 +226,7 @@ namespace CompMs.App.MsdialConsole.Process
             isotopeTextDB = new List<MoleculeMsReference>();
             compoundsInTargetMode = new List<MoleculeMsReference>();
 
-            var effectiveMspSettings = mspAnnotatorSettings?
-                .Where(setting => !setting.MspFilePath.IsEmptyOrNull())
-                .ToList() ?? new List<MspAnnotatorSetting>();
-            if (effectiveMspSettings.Count == 0 && ErrorHandler.IsFileExist(param.MspFilePath)) {
-                effectiveMspSettings.Add(new MspAnnotatorSetting(param.MspFilePath, param.MspFilePath, 1, param.MspSearchParam));
-            }
+            var effectiveMspSettings = EffectiveMspSettings(param, mspAnnotatorSettings);
 
             var mspFileGroups = effectiveMspSettings
                 .GroupBy(setting => Path.GetFullPath(setting.MspFilePath), StringComparer.OrdinalIgnoreCase)

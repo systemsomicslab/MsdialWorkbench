@@ -35,6 +35,30 @@ namespace CompMs.App.MsdialConsole.Process;
 
 public sealed class GcmsProcess
 {
+    /// <summary>
+    /// Why a GC-MS run is refused because the MSP library its method file names does not exist;
+    /// null when it names none or the file exists. The run and the validate command both ask.
+    /// </summary>
+    internal static string? MissingMspLibrary(MsdialGcmsParameter param) {
+        if (!param.MspFilePath.IsEmptyOrNull() && !File.Exists(param.MspFilePath)) {
+            return $"The GC-MS MSP reference library was not found. Parsed path: '{param.MspFilePath}'. "
+                + "Check the 'Msp file path' entry in the method file.";
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Why a GC-MS run is refused because the RI dictionary map its method file names does not
+    /// exist; null when it names none or the file exists. Whether the map fits the analysis files
+    /// is checked by the run alone, once it has read them.
+    /// </summary>
+    internal static string? MissingRiDictionaryMap(MsdialGcmsParameter param) {
+        if (param.RiDictionaryFilePath != string.Empty && !File.Exists(param.RiDictionaryFilePath)) {
+            return string.Format("File '{0}' does not exist.", param.RiDictionaryFilePath);
+        }
+        return null;
+    }
+
     public int Run(string inputFolder, string outputFolder, string methodFile, bool isProjectStore)
     {
         var param = ConfigParser.ReadForGcms(methodFile);
@@ -43,17 +67,14 @@ public sealed class GcmsProcess
             return -1;
         }
 
-        if (!param.MspFilePath.IsEmptyOrNull() && !File.Exists(param.MspFilePath)) {
-            throw new FileNotFoundException(
-                $"The GC-MS MSP reference library was not found. Parsed path: '{param.MspFilePath}'. "
-                + "Check the 'Msp file path' entry in the method file.",
-                param.MspFilePath);
+        if (MissingMspLibrary(param) is { } missingMsp) {
+            throw new FileNotFoundException(missingMsp, param.MspFilePath);
         }
 
         if (param.RiDictionaryFilePath != string.Empty)
         {
-            if (!File.Exists(param.RiDictionaryFilePath)) {
-                throw new FileNotFoundException(string.Format("File '{0}' does not exist.", param.RiDictionaryFilePath));
+            if (MissingRiDictionaryMap(param) is { } missingMap) {
+                throw new FileNotFoundException(missingMap);
             }
 
             if (!CheckRiDicionaryFiles(analysisFiles, param.RiDictionaryFilePath, out var errorMessage)) {
