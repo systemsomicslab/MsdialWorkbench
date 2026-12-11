@@ -1,8 +1,9 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 
 namespace CompMs.MsdialCore.DataObj
 {
-    public sealed class PeakSpotTag
+    public sealed class PeakSpotTag : IEquatable<PeakSpotTag>
     {
         private static readonly Dictionary<int, PeakSpotTag> ID_TO_TYPES = new Dictionary<int, PeakSpotTag>();
 
@@ -16,10 +17,16 @@ namespace CompMs.MsdialCore.DataObj
         public static PeakSpotTag COELUTION { get; } = new PeakSpotTag("Coelution (mixed spectra)", 4);
         public static PeakSpotTag OVERANNOTATION { get; } = new PeakSpotTag("Overannotation", 5);
 
-        private PeakSpotTag(string label, int id) {
+        private PeakSpotTag(string label, int id, bool builtIn = true) {
             Label = label;
             Id = id;
-            ID_TO_TYPES.Add(id, this);
+            if (builtIn) {
+                ID_TO_TYPES.Add(id, this);
+            }
+        }
+
+        internal static PeakSpotTag CreateCustom(int id, string label) {
+            return new PeakSpotTag(label, id, builtIn: false);
         }
 
         public string Label { get; }
@@ -28,6 +35,10 @@ namespace CompMs.MsdialCore.DataObj
         public override string ToString() {
             return Label;
         }
+
+        public bool Equals(PeakSpotTag? other) => other is not null && Id == other.Id;
+        public override bool Equals(object? obj) => obj is PeakSpotTag tag && Equals(tag);
+        public override int GetHashCode() => Id;
 
         internal static PeakSpotTag GetById(int id) {
             return ID_TO_TYPES.TryGetValue(id, out var type) ? type : null;

@@ -1,0 +1,54 @@
+<UserControl x:Class="CompMs.App.Msdial.View.Table.CurationTagEditorView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:CompMs.App.Msdial.View.Table">
+    <UserControl.Resources>
+        <local:CurationTagSelectedConverter x:Key="IsCurationTagSelected"/>
+    </UserControl.Resources>
+    <Grid>
+        <ToggleButton x:Name="TagButton" Content="Project tags"/>
+        <Popup PlacementTarget="{Binding ElementName=TagButton}" Placement="Bottom" StaysOpen="False"
+               IsOpen="{Binding IsChecked, ElementName=TagButton, Mode=TwoWay}">
+            <Border Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
+                    BorderBrush="{DynamicResource {x:Static SystemColors.ActiveBorderBrushKey}}"
+                    BorderThickness="1" Padding="12" Width="280">
+                <StackPanel>
+                    <Label Content="_Tag name" Target="{Binding ElementName=TagName}" Padding="0,0,0,3"/>
+                    <TextBox x:Name="TagName"/>
+                    <Label Content="_Glyph (optional)" Target="{Binding ElementName=TagGlyph}" Padding="0,6,0,3"/>
+                    <TextBox x:Name="TagGlyph"/>
+                    <Button Content="_Create tag" Click="CreateTag" Margin="0,8,0,0" HorizontalAlignment="Left"/>
+                    <TextBlock x:Name="ErrorText" TextWrapping="Wrap" Visibility="Collapsed" Margin="0,4,0,0"/>
+                    <ScrollViewer MaxHeight="200" Margin="0,8,0,0" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{Binding CustomCurationTags}">
+                            <ItemsControl.Style>
+                                <Style TargetType="ItemsControl">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Target.Value}" Value="{x:Null}">
+                                            <Setter Property="IsEnabled" Value="False"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ItemsControl.Style>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <CheckBox Margin="0,3"
+                                              Content="{Binding Label}"
+                                              Command="{Binding DataContext.SwitchTagCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                              CommandParameter="{Binding Tag}">
+                                        <CheckBox.IsChecked>
+                                            <MultiBinding Mode="OneWay" Converter="{StaticResource IsCurationTagSelected}">
+                                                <Binding Path="Tag"/>
+                                                <Binding Path="DataContext.Target.Value.SelectedTags" RelativeSource="{RelativeSource AncestorType=ItemsControl}"/>
+                                            </MultiBinding>
+                                        </CheckBox.IsChecked>
+                                    </CheckBox>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </StackPanel>
+            </Border>
+        </Popup>
+    </Grid>
+</UserControl>

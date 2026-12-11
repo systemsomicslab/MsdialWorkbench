@@ -12,6 +12,7 @@ using CompMs.MsdialCore.DataObj;
 using Reactive.Bindings;
 using Reactive.Bindings.Extensions;
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Reactive.Linq;
@@ -284,15 +285,13 @@ namespace CompMs.App.Msdial.Model.DataObj
             else {
                 innerModel.TagCollection.DeselectByPerson(tag);
             }
-            OnPropertyChanged(propertyname);
-            OnPropertyChanged(nameof(ConfirmedDetail));
+            RaiseTagChanged(propertyname);
             return true;
         }
 
         public void SelectPeakSpotTagByPerson(PeakSpotTag tag) {
             innerModel.TagCollection.SelectByPerson(tag);
-            OnPropertyChanged(PeakSpotTagPropertyNames.Of(tag));
-            OnPropertyChanged(nameof(ConfirmedDetail));
+            RaiseTagChanged(PeakSpotTagPropertyNames.Of(tag));
         }
 
         public PeakSpotTagState CapturePeakSpotTag(PeakSpotTag tag) {
@@ -304,8 +303,7 @@ namespace CompMs.App.Msdial.Model.DataObj
                 throw new ArgumentNullException(nameof(state));
             }
             state.RestoreTo(innerModel.TagCollection);
-            OnPropertyChanged(PeakSpotTagPropertyNames.Of(state.Tag));
-            OnPropertyChanged(nameof(ConfirmedDetail));
+            RaiseTagChanged(PeakSpotTagPropertyNames.Of(state.Tag));
         }
 
         public LipidRtCheckState CaptureLipidRtCheck() {
@@ -342,25 +340,24 @@ namespace CompMs.App.Msdial.Model.DataObj
         /// </summary>
         internal void RaiseLipidRtCheckChanged() {
             OnPropertyChanged(nameof(Confirmed));
+            OnPropertyChanged(nameof(SelectedTags));
             OnPropertyChanged(nameof(LipidRtVerdict));
             OnPropertyChanged(nameof(ConfirmedDetail));
         }
 
+        private void RaiseTagChanged(string propertyName) {
+            OnPropertyChanged(propertyName);
+            if (propertyName != nameof(SelectedTags)) {
+                OnPropertyChanged(nameof(SelectedTags));
+            }
+            OnPropertyChanged(nameof(ConfirmedDetail));
+        }
+
+        public IReadOnlyList<PeakSpotTag> SelectedTags => innerModel.TagCollection.Selected;
+
         public void SwitchPeakSpotTag(PeakSpotTag tag) {
-            if (tag == PeakSpotTag.CONFIRMED) {
-                Confirmed = !Confirmed;
-            }
-            if (tag == PeakSpotTag.LOW_QUALITY_SPECTRUM) {
-                LowQualitySpectrum = !LowQualitySpectrum;
-            }
-            if (tag == PeakSpotTag.MISANNOTATION) {
-                Misannotation = !Misannotation;
-            }
-            if (tag == PeakSpotTag.COELUTION) {
-                Coelution = !Coelution;
-            }
-            if (tag == PeakSpotTag.OVERANNOTATION) {
-                Overannotation = !Overannotation;
+            if (tag is not null) {
+                SetPeakSpotTag(tag, !innerModel.TagCollection.IsSelected(tag), PeakSpotTagPropertyNames.Of(tag));
             }
         }
 

@@ -84,6 +84,62 @@ namespace CompMs.MsdialCore.DataObj.Tests
         }
 
         [TestMethod]
+        public void ResultSidecarsResolveCustomDefinitionsAndPreserveProvenance() {
+            var registry = new PeakSpotTagRegistry();
+            var tag = registry.Create("Needs standard", "S");
+            var unused = registry.Create("Second review", "R");
+            var peak = Peak(3);
+            peak.TagCollection.Select(tag.Tag, Agent);
+            var spot = Spot(2);
+            spot.TagCollection.SelectByPerson(tag.Tag);
+            spot.TagCollection.Suppress(unused.Tag, Agent);
+            var analysis = new AnalysisFileBean {
+                PeakAreaBeanInformationFilePath = Path.Combine(_scratch, "custom.pai"),
+                CurationTags = registry,
+            };
+            var alignment = new AlignmentFileBean {
+                FilePath = Path.Combine(_scratch, "alignment.arf"),
+                CurationTags = registry,
+            };
+            var result = new AlignmentResultContainer {
+                AlignmentSpotProperties = new ObservableCollection<AlignmentSpotProperty> { spot },
+            };
+
+            analysis.SaveChromatogramPeakFeatures([peak]);
+            result.Save(alignment);
+            registry.UpdateDisplay(tag.Id, "Standard requested", "Q");
+
+            foreach (var file in new[] { "custom_tags.xml", "alignment_tags.xml" }) {
+                var definitions = XElement.Load(Path.Combine(_scratch, file)).Element("Definitions")!;
+                var saved = definitions.Elements("Tag").Single(d => (int)d.Element("Id")! == tag.Id);
+                Assert.AreEqual("Needs standard", (string?)saved.Element("Label"));
+                Assert.AreEqual("S", (string?)saved.Element("Glyph"));
+                Assert.IsTrue(definitions.Elements("Tag").Any(d => (int)d.Element("Id")! == unused.Id));
+            }
+
+            var standalonePeak = MsdialPeakSerializer.LoadChromatogramPeakFeatures(analysis.PeakAreaBeanInformationFilePath).Single();
+            var standaloneTag = standalonePeak.TagCollection.Selected.Single();
+            Assert.AreEqual(tag.Id, standaloneTag.Id);
+            Assert.AreEqual("Needs standard", standaloneTag.Label);
+            Assert.AreEqual(Agent, standalonePeak.TagCollection.GetSource(tag.Tag));
+
+            var standaloneSpot = AlignmentResultContainer.Load(new AlignmentFileBean { FilePath = alignment.FilePath }).AlignmentSpotProperties.Single();
+            Assert.AreEqual("Needs standard", standaloneSpot.TagCollection.Selected.Single().Label);
+            Assert.AreEqual(Agent, standaloneSpot.TagCollection.GetSuppressionSource(unused.Tag));
+
+            var projectPeak = analysis.LoadChromatogramPeakFeatureCollectionAsync().GetAwaiter().GetResult().Items.Single();
+            var projectSpot = AlignmentResultContainer.LoadLazy(alignment).AlignmentSpotProperties.Single();
+            Assert.AreEqual("Standard requested", projectPeak.TagCollection.Selected.Single().Label);
+            Assert.AreEqual("Standard requested", projectSpot.TagCollection.Selected.Single().Label);
+            Assert.IsTrue(projectPeak.TagCollection.IsSelected(tag.Tag));
+            Assert.IsTrue(projectSpot.TagCollection.IsSelected(tag.Tag));
+
+            analysis.SaveChromatogramPeakFeatures([projectPeak]);
+            var resaved = XElement.Load(Path.Combine(_scratch, "custom_tags.xml")).Element("Definitions")!;
+            Assert.AreEqual("Standard requested", (string?)resaved.Elements("Tag").Single(d => (int)d.Element("Id")! == tag.Id).Element("Label"));
+        }
+
+        [TestMethod]
         public void TheFileLooksAsTheAddendumSays() {
             var peaks = new[] { Peak(123) };
             peaks[0].TagCollection.Select(PeakSpotTag.MISANNOTATION);

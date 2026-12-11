@@ -1,4 +1,5 @@
 using CompMs.MsdialCore.DataObj;
+using System.Collections.Generic;
 
 namespace CompMs.App.Msdial.Model.DataObj
 {
@@ -9,6 +10,8 @@ namespace CompMs.App.Msdial.Model.DataObj
     public interface IPeakSpotTagEditable
     {
         bool Confirmed { get; set; }
+        IReadOnlyList<PeakSpotTag> SelectedTags { get; }
+        void SwitchPeakSpotTag(PeakSpotTag tag);
 
         /// <summary>
         /// A person turns the tag on, or takes it over where a tool set it: afterwards it is selected as the person's, so
@@ -40,8 +43,7 @@ namespace CompMs.App.Msdial.Model.DataObj
             if (tag == PeakSpotTag.OVERANNOTATION) {
                 return nameof(AlignmentSpotPropertyModel.Overannotation);
             }
-            // An unknown tag: every property may have changed.
-            return string.Empty;
+            return nameof(IPeakSpotTagEditable.SelectedTags);
         }
     }
 }

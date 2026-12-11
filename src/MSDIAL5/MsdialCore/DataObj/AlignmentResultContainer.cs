@@ -50,7 +50,7 @@ namespace CompMs.MsdialCore.DataObj {
             }
 
             var tagfile = Path.Combine(Path.GetDirectoryName(file.FilePath), Path.GetFileNameWithoutExtension(file.FilePath) + "_tags.xml");
-            var doc = PeakSpotTagXml.Create(AlignmentSpotProperties.SelectMany(Flatten), spot => spot.MasterAlignmentID, spot => spot.TagCollection);
+            var doc = PeakSpotTagXml.Create(AlignmentSpotProperties.SelectMany(Flatten), spot => spot.MasterAlignmentID, spot => spot.TagCollection, file.CurationTags);
             doc.Save(tagfile);
         }
 
@@ -86,7 +86,7 @@ namespace CompMs.MsdialCore.DataObj {
             var tagfile = Path.Combine(Path.GetDirectoryName(file.FilePath), Path.GetFileNameWithoutExtension(file.FilePath) + "_tags.xml");
             if (File.Exists(tagfile)) {
                 var doc = XElement.Load(tagfile);
-                PeakSpotTagXml.Apply(doc, collection.SelectMany(Flatten), spot => spot.MasterAlignmentID, spot => spot.TagCollection);
+                PeakSpotTagXml.Apply(doc, collection.SelectMany(Flatten), spot => spot.MasterAlignmentID, spot => spot.TagCollection, file.CurationTags);
             }
             return result;
         }
@@ -139,7 +139,7 @@ namespace CompMs.MsdialCore.DataObj {
             var tagfile = Path.Combine(Path.GetDirectoryName(file.FilePath), Path.GetFileNameWithoutExtension(file.FilePath) + "_tags.xml");
             if (File.Exists(tagfile)) {
                 var doc = XElement.Load(tagfile);
-                PeakSpotTagXml.Apply(doc, collection.SelectMany(Flatten), spot => spot.MasterAlignmentID, spot => spot.TagCollection);
+                PeakSpotTagXml.Apply(doc, collection.SelectMany(Flatten), spot => spot.MasterAlignmentID, spot => spot.TagCollection, file.CurationTags);
             }
             return result;
         }

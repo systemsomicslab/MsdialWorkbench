@@ -202,8 +202,7 @@ public sealed class FileProcess : IFileProcessor
         List<ChromatogramPeakFeature> chromPeakFeatures,
         Dictionary<double, List<MSDecResult>> targetCE2MSDecResults) {
 
-        var paifile = file.PeakAreaBeanInformationFilePath;
-        MsdialPeakSerializer.SaveChromatogramPeakFeatures(paifile, chromPeakFeatures);
+        file.SaveChromatogramPeakFeatures(chromPeakFeatures);
 
         var dclfile = file.DeconvolutionFilePath;
         var dclfiles = new List<string>();

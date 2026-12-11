@@ -47,6 +47,12 @@ namespace CompMs.MsdialCore.DataObj
 
         public ReadOnlyCollection<PeakSpotTag> Selected { get; }
 
+        internal IReadOnlyDictionary<int, PeakSpotTagDefinition>? ResultDefinitions { get; set; }
+
+        public PeakSpotTagDefinition? FindResultDefinition(int tagId) {
+            return ResultDefinitions is not null && ResultDefinitions.TryGetValue(tagId, out var definition) ? definition : null;
+        }
+
         /// <summary>The tags a person removed after a tool had set them. No tool may select these again.</summary>
         public ReadOnlyCollection<PeakSpotTag> Suppressed { get; }
 

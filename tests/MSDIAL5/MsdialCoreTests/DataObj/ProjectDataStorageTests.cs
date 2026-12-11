@@ -14,6 +14,27 @@ namespace CompMs.MsdialCore.DataObj.Tests
     [TestClass()]
     public class ProjectDataStorageTests
     {
+        [TestMethod]
+        public async Task ProjectReopensWithItsCustomTagDefinition() {
+            var parameter = new ProjectParameter(DateTime.Now, "Folder", "TestProject");
+            var tag = parameter.CurationTags.Create("Needs standard", "S");
+            var project = new ProjectDataStorage(parameter);
+            using var stream = new MemoryStream();
+            using (IStreamManager streamManager = ZipStreamManager.OpenCreate(stream)) {
+                await project.Save(streamManager, new MockSerializer(), _ => null, null);
+                streamManager.Complete();
+            }
+
+            using var reader = ZipStreamManager.OpenGet(stream);
+            var loaded = await ProjectDataStorage.LoadAsync(reader, new MockSerializer(), _ => null, "Folder", null, null);
+
+            var definition = loaded.ProjectParameter.CurationTags.Find(tag.Id);
+            Assert.IsNotNull(definition);
+            Assert.AreEqual("Needs standard", definition.Label);
+            Assert.AreEqual("S", definition.Glyph);
+            Assert.AreEqual("Confirmed", loaded.ProjectParameter.CurationTags.Find(PeakSpotTag.CONFIRMED.Id).Label);
+        }
+
         [TestMethod()]
         public async Task LoadTest() {
             var projectParameter = new ProjectParameter(DateTime.Parse("2021/12/16 23:14:30+09:00"), "Folder", "TestProject");

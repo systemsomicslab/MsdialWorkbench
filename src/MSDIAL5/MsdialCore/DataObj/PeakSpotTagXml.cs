@@ -42,21 +42,24 @@ namespace CompMs.MsdialCore.DataObj
         public const string SourceAttribute = "Source";
 
         /// <summary>The tag file for the given objects; only objects with a tag or a suppression get a Peak element.</summary>
-        public static XElement Create<T>(IEnumerable<T> items, Func<T, int> id, Func<T, PeakSpotTagCollection> tags) {
-            var defsElement = new XElement("Definitions");
-            foreach (var tag in PeakSpotTag.AllTypes()) {
-                var tagElement = new XElement("Tag", new XElement("Id", tag.Id), new XElement("Label", tag.Label));
-                defsElement.Add(tagElement);
-            }
+        public static XElement Create<T>(IEnumerable<T> items, Func<T, int> id, Func<T, PeakSpotTagCollection> tags, PeakSpotTagRegistry? projectTags = null) {
+            var definitions = new Dictionary<int, PeakSpotTagDefinition>();
+            var seenSnapshots = new HashSet<IReadOnlyDictionary<int, PeakSpotTagDefinition>>();
             var peaksElement = new XElement("Peaks");
             foreach (var item in items) {
                 var collection = tags(item);
+                if (collection?.ResultDefinitions is { } snapshot && seenSnapshots.Add(snapshot)) {
+                    foreach (var definition in snapshot.Values) {
+                        definitions[definition.Id] = definition;
+                    }
+                }
                 if (collection is null || !collection.HasEntries()) {
                     continue;
                 }
                 var peakElement = new XElement("Peak");
                 peakElement.SetAttributeValue("Id", id(item));
                 foreach (var tag in collection.Selected) {
+                    AddUsedDefinition(tag, definitions);
                     var tagElement = new XElement("Tag", tag.Id);
                     var source = collection.GetSource(tag);
                     if (!string.IsNullOrEmpty(source)) {
@@ -65,6 +68,7 @@ namespace CompMs.MsdialCore.DataObj
                     peakElement.Add(tagElement);
                 }
                 foreach (var tag in collection.Suppressed) {
+                    AddUsedDefinition(tag, definitions);
                     var suppressedElement = new XElement("Suppressed", tag.Id);
                     var source = collection.GetSuppressionSource(tag);
                     if (!string.IsNullOrEmpty(source)) {
@@ -74,23 +78,68 @@ namespace CompMs.MsdialCore.DataObj
                 }
                 peaksElement.Add(peakElement);
             }
+            // Any result-only definition is kept. An open project's definition takes precedence for the same ID.
+            foreach (var definition in (projectTags ?? new PeakSpotTagRegistry(definitions.Values)).Snapshot()) {
+                definitions[definition.Id] = definition;
+            }
+            var defsElement = new XElement("Definitions", definitions.Values.OrderBy(d => d.Id).Select(WriteDefinition));
             return new XElement("PeakSpotTags", defsElement, peaksElement);
+        }
+
+        private static void AddUsedDefinition(PeakSpotTag tag, Dictionary<int, PeakSpotTagDefinition> definitions) {
+            if (tag.Id >= PeakSpotTagRegistry.MinCustomId && !definitions.ContainsKey(tag.Id)) {
+                definitions.Add(tag.Id, new PeakSpotTagDefinition(tag.Id, tag.Label, PeakSpotTagRegistry.DefaultGlyph(tag)));
+            }
+        }
+
+        private static XElement WriteDefinition(PeakSpotTagDefinition definition) {
+            var element = new XElement("Tag", new XElement("Id", definition.Id), new XElement("Label", definition.Label));
+            if (definition.CanonicalName is null || definition.Glyph != PeakSpotTagRegistry.DefaultGlyph(definition.Tag)) {
+                element.Add(new XElement("Glyph", definition.Glyph));
+            }
+            if (definition.CanonicalName is { } canonicalName && definition.Label != canonicalName) {
+                element.Add(new XElement("CanonicalName", canonicalName));
+            }
+            return element;
         }
 
         /// <summary>
         /// Sets the tags the file records on the given objects. Objects the file does not name are left as they are, and
-        /// a tag id this version does not know is skipped, as before.
+        /// a tag without a supported definition is skipped.
         /// </summary>
-        public static void Apply<T>(XElement document, IEnumerable<T> items, Func<T, int> id, Func<T, PeakSpotTagCollection> tags) {
-            var records = Read(document);
-            if (records.Count == 0) {
+        public static void Apply<T>(XElement document, IEnumerable<T> items, Func<T, int> id, Func<T, PeakSpotTagCollection> tags, PeakSpotTagRegistry? projectTags = null) {
+            var definitions = ReadDefinitions(document);
+            var projectDefinitions = projectTags?.Snapshot().ToDictionary(d => d.Id);
+            var records = Read(document, value => {
+                if (projectDefinitions is not null && projectDefinitions.TryGetValue(value, out var current)) {
+                    return current.Tag;
+                }
+                return definitions.TryGetValue(value, out var saved) ? saved.Tag : PeakSpotTag.GetById(value);
+            });
+            if (records.Count == 0 && definitions.Count == 0) {
                 return;
             }
             foreach (var item in items) {
+                var collection = tags(item);
+                collection.ResultDefinitions = definitions;
                 if (records.TryGetValue(id(item), out var record)) {
-                    tags(item).Set(record.Selected, record.Suppressed);
+                    collection.Set(record.Selected, record.Suppressed);
                 }
             }
+        }
+
+        private static Dictionary<int, PeakSpotTagDefinition> ReadDefinitions(XElement document) {
+            var definitions = new Dictionary<int, PeakSpotTagDefinition>();
+            foreach (var element in document.Element("Definitions")?.Elements("Tag") ?? Enumerable.Empty<XElement>()) {
+                var label = (string?)element.Element("Label");
+                if (!int.TryParse((string?)element.Element("Id"), out var id) || string.IsNullOrWhiteSpace(label) || !PeakSpotTagRegistry.IsValidId(id)) {
+                    continue;
+                }
+                var tag = PeakSpotTag.GetById(id);
+                var glyph = (string?)element.Element("Glyph") ?? (tag is null ? label.Substring(0, 1) : PeakSpotTagRegistry.DefaultGlyph(tag));
+                definitions[id] = new PeakSpotTagDefinition(id, label, glyph);
+            }
+            return definitions;
         }
 
         internal sealed class Record
@@ -99,7 +148,7 @@ namespace CompMs.MsdialCore.DataObj
             public List<(PeakSpotTag Tag, string Source)> Suppressed { get; } = new List<(PeakSpotTag, string)>();
         }
 
-        internal static Dictionary<int, Record> Read(XElement document) {
+        private static Dictionary<int, Record> Read(XElement document, Func<int, PeakSpotTag?> resolve) {
             var records = new Dictionary<int, Record>();
             foreach (var peakElement in document.Descendants("Peak")) {
                 if (!int.TryParse(peakElement.Attribute("Id")?.Value, out var id)) {
@@ -107,12 +156,12 @@ namespace CompMs.MsdialCore.DataObj
                 }
                 var record = new Record();
                 foreach (var element in peakElement.Elements("Tag")) {
-                    if (TryGetTag(element, out var tag)) {
+                    if (TryGetTag(element, resolve, out var tag)) {
                         record.Selected.Add((tag, element.Attribute(SourceAttribute)?.Value));
                     }
                 }
                 foreach (var element in peakElement.Elements("Suppressed")) {
-                    if (TryGetTag(element, out var tag)) {
+                    if (TryGetTag(element, resolve, out var tag)) {
                         record.Suppressed.Add((tag, element.Attribute(SourceAttribute)?.Value));
                     }
                 }
@@ -121,8 +170,8 @@ namespace CompMs.MsdialCore.DataObj
             return records;
         }
 
-        private static bool TryGetTag(XElement element, out PeakSpotTag tag) {
-            tag = int.TryParse(element.Value, out var value) ? PeakSpotTag.GetById(value) : null;
+        private static bool TryGetTag(XElement element, Func<int, PeakSpotTag?> resolve, out PeakSpotTag tag) {
+            tag = int.TryParse(element.Value, out var value) ? resolve(value) : null;
             return tag != null;
         }
     }

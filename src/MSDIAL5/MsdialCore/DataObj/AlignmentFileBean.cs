@@ -4,6 +4,9 @@ namespace CompMs.MsdialCore.DataObj;
 
 [MessagePackObject]
 public class AlignmentFileBean : IFileBean {
+    [IgnoreMember]
+    public PeakSpotTagRegistry? CurationTags { get; set; }
+
     [Key(0)]
     public int FileID { get; set; }
     [Key(1)]

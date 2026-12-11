@@ -23,6 +23,7 @@ namespace CompMs.App.Msdial.Model.DataObj
         public ReadOnlyObservableCollection<AlignmentFileBeanModel> Files { get; }
 
         public void Add(AlignmentFileBean file) {
+            file.CurationTags ??= _analysisFiles.FirstOrDefault()?.CurationTags;
             _originalFiles.Add(file);
             _files.Add(new AlignmentFileBeanModel(file, _analysisFiles).AddTo(Disposables));
         }

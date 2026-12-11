@@ -57,8 +57,8 @@ namespace CompMs.App.Msdial.Model.Core
 
         public void SetNewDataset(IDatasetModel dataset) {
             lock (lockDatasetAdd) {
-                Datasets.Add(dataset);
                 Storage.AddStorage(dataset.Storage);
+                Datasets.Add(dataset);
             }
             CurrentDataset = dataset;
             DatasetSettingModel = new DatasetSettingModel(false, SetNewDataset, _broker);
