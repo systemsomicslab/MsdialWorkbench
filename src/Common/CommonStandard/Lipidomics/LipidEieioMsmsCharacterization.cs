@@ -39,6 +39,12 @@ namespace CompMs.Common.Lipidomics
             MassDiffDictionary.OxygenMass * 2,
             Electron
         }.Sum(); // 44.998214
+        private static readonly double HCO3adduct = new[] {
+            MassDiffDictionary.CarbonMass * 1,
+            MassDiffDictionary.HydrogenMass * 1,
+            MassDiffDictionary.OxygenMass * 3,
+            Electron
+        }.Sum(); // 61.02
         private static readonly double CH2 = new[]
         {
             MassDiffDictionary.HydrogenMass * 2,
@@ -279,8 +285,12 @@ namespace CompMs.Common.Lipidomics
                 Sn3AcylChainString = sn3ChainString
             };
         }
-        public static LipidMolecule getEtherPhospholipidMoleculeObjAsPositionChain(string lipidClass, LbmClass lbmClass,
-            int sn1Carbon, int sn1Double, string sn1ChainString, int sn2Carbon, int sn2Double, string sn2ChainString, double score, string chainSuffix)
+        public static LipidMolecule getEtherPhospholipidMoleculeObjAsPositionChain(
+        string lipidClass, LbmClass lbmClass,
+        int etherCarbon, int etherDouble,
+        int acylCarbon, int acylDouble,
+        double score, string chainSuffix,
+        bool etherChainFirst = true)
         {
             var chainPrefix = chainSuffix;
             switch (chainSuffix)
@@ -292,34 +302,39 @@ namespace CompMs.Common.Lipidomics
                     chainPrefix = "P-";
                     break;
             }
-            var totalCarbon = sn1Carbon + sn2Carbon;
-            var totalDB = sn1Double + sn2Double;
-            var totalString = totalCarbon + ":" + totalDB;
-            var totalName = lipidClass + " " + chainPrefix + totalString;
 
-            //
-            var chainString = sn1ChainString + "/" + sn2ChainString;
-            var lipidName = lipidClass + " " + chainString;
+            var vinylDb = chainSuffix == "p" ? 1 : 0;
+            var totalCarbon = etherCarbon + acylCarbon;
+            var totalDB = etherDouble + acylDouble;
+            var totalString = $"{totalCarbon}:{totalDB - vinylDb}";
+            var totalName = $"{lipidClass} {chainPrefix}{totalString}";
+
+            var etherString = $"{chainPrefix}{etherCarbon}:{etherDouble - vinylDb}";
+            var acylString = $"{acylCarbon}:{acylDouble}";
+            var chainString = etherChainFirst
+                ? $"{etherString}/{acylString}"
+                : $"{acylString}/{etherString}";
 
             return new LipidMolecule()
             {
                 LipidClass = lbmClass,
                 AnnotationLevel = 2,
                 SublevelLipidName = totalName,
-                LipidName = lipidName,
+                LipidName = $"{lipidClass} {chainString}",
                 TotalCarbonCount = totalCarbon,
                 TotalDoubleBondCount = totalDB,
                 TotalChainString = totalString,
                 Score = score,
-                Sn1CarbonCount = sn1Carbon,
-                Sn1DoubleBondCount = sn1Double,
-                Sn1AcylChainString = sn1ChainString,
-                Sn2CarbonCount = sn2Carbon,
-                Sn2DoubleBondCount = sn2Double,
-                Sn2AcylChainString = sn2ChainString
+
+                // GetChains() expects the ether chain in the first chain fields.
+                Sn1CarbonCount = etherCarbon,
+                Sn1DoubleBondCount = etherDouble,
+                Sn1AcylChainString = etherString,
+                Sn2CarbonCount = acylCarbon,
+                Sn2DoubleBondCount = acylDouble,
+                Sn2AcylChainString = acylString,
             };
         }
-
 
         public static LipidMolecule JudgeIfPhosphatidylcholine(IMSScanProperty msScanProp, double ms2Tolerance,
            double theoreticalMz, int totalCarbon, int totalDoubleBond, // If the candidate PC 46:6, totalCarbon = 46 and totalDoubleBond = 6
@@ -405,10 +420,16 @@ namespace CompMs.Common.Lipidomics
                                     sn2Carbon, sn2Double, averageIntensity); // use averageIntensity (not averageIntensitySN2)
                                 candidates.Add(molecule);
                             }
-                            else
+                            else if (LipidMsmsCharacterizationUtility.isFragment1GreaterThanFragment2(spectrum, ms2Tolerance, nl_SN2_H2O_CH2, nl_SN1_H2O_CH2))
                             {
                                 var molecule = getTwoChainLipidMoleculeObjAsPositionChain("PC", LbmClass.PC, sn2Carbon, sn2Double,
                                     sn1Carbon, sn1Double, averageIntensity);
+                                candidates.Add(molecule);
+                            }
+                            else
+                            {
+                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PC", LbmClass.PC, sn1Carbon, sn1Double,
+                                    sn2Carbon, sn2Double, averageIntensity);
                                 candidates.Add(molecule);
                             }
                         }
@@ -448,6 +469,11 @@ namespace CompMs.Common.Lipidomics
                             var sn2CarbonNum = totalCarbon - sn1CarbonNum;
                             var sn2DoubleNum = totalDoubleBond - sn1DoubleNum;
                             if (sn2DoubleNum >= 7) continue;
+                            if (!LipidMsmsCharacterizationUtility.IsValidAcylChain(sn1CarbonNum, sn1DoubleNum) ||
+                                !LipidMsmsCharacterizationUtility.IsValidAcylChain(sn2CarbonNum, sn2DoubleNum))
+                            {
+                                continue;
+                            }
                             var nl_SN1 = theoreticalMz - LipidMsmsCharacterizationUtility.acylCainMass(sn1CarbonNum, sn1DoubleNum) + MassDiffDictionary.HydrogenMass;
                             var nl_SN1_H2O = nl_SN1 - H2O;
 
@@ -486,10 +512,16 @@ namespace CompMs.Common.Lipidomics
                                             sn2CarbonNum, sn2DoubleNum, averageIntensity); // use averageIntensity (not averageIntensitySN2)
                                         candidates.Add(molecule);
                                     }
-                                    else
+                                    else if (LipidMsmsCharacterizationUtility.isFragment1GreaterThanFragment2(spectrum, ms2Tolerance, nl_SN2_H2O_CH2, nl_SN1_H2O_CH2))
                                     {
                                         var molecule = getTwoChainLipidMoleculeObjAsPositionChain("PC", LbmClass.PC, sn2CarbonNum, sn2DoubleNum,
                                             sn1CarbonNum, sn1DoubleNum, averageIntensity);
+                                        candidates.Add(molecule);
+                                    }
+                                    else
+                                    {
+                                        var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PC", LbmClass.PC, sn1CarbonNum, sn1DoubleNum,
+                                            sn2CarbonNum, sn2DoubleNum, averageIntensity);
                                         candidates.Add(molecule);
                                     }
                                 }
@@ -581,10 +613,16 @@ namespace CompMs.Common.Lipidomics
                                     sn2Carbon, sn2Double, averageIntensity);
                                 candidates.Add(molecule);
                             }
-                            else
+                            else if (LipidMsmsCharacterizationUtility.isFragment1GreaterThanFragment2(spectrum, ms2Tolerance, nl_SN2_H2O_CH2, nl_SN1_H2O_CH2))
                             {
                                 var molecule = getTwoChainLipidMoleculeObjAsPositionChain("PE", LbmClass.PE, sn2Carbon, sn2Double,
                                     sn1Carbon, sn1Double, averageIntensity);
+                                candidates.Add(molecule);
+                            }
+                            else
+                            {
+                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PE", LbmClass.PE, sn1Carbon, sn1Double,
+                                sn2Carbon, sn2Double, averageIntensity);
                                 candidates.Add(molecule);
                             }
                         }
@@ -618,7 +656,11 @@ namespace CompMs.Common.Lipidomics
                             var sn2CarbonNum = totalCarbon - sn1CarbonNum;
                             var sn2DoubleNum = totalDoubleBond - sn1DoubleNum;
                             if (sn2DoubleNum >= 7) continue;
-
+                            if (!LipidMsmsCharacterizationUtility.IsValidAcylChain(sn1CarbonNum, sn1DoubleNum) ||
+                                !LipidMsmsCharacterizationUtility.IsValidAcylChain(sn2CarbonNum, sn2DoubleNum))
+                            {
+                                continue;
+                            }
                             var nl_SN1 = theoreticalMz - LipidMsmsCharacterizationUtility.acylCainMass(sn1CarbonNum, sn1DoubleNum) - MassDiffDictionary.HydrogenMass * 2;
                             var nl_SN1_H2O = nl_SN1 - MassDiffDictionary.OxygenMass;
                             var nl_SN2 = theoreticalMz - LipidMsmsCharacterizationUtility.acylCainMass(sn2CarbonNum, sn2DoubleNum) - MassDiffDictionary.HydrogenMass * 2;
@@ -656,11 +698,19 @@ namespace CompMs.Common.Lipidomics
                                             sn2CarbonNum, sn2DoubleNum, averageIntensity);
                                         candidates.Add(molecule);
                                     }
-                                    else
+                                    else if (LipidMsmsCharacterizationUtility.isFragment1GreaterThanFragment2(spectrum, ms2Tolerance, nl_SN2_H2O_CH2, nl_SN1_H2O_CH2))
                                     {
                                         var molecule = getTwoChainLipidMoleculeObjAsPositionChain("PE", LbmClass.PE, sn2CarbonNum, sn2DoubleNum,
                                             sn1CarbonNum, sn1DoubleNum, averageIntensity);
                                         candidates.Add(molecule);
+                                    }
+                                    else
+                                    {
+                                        var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PE", LbmClass.PE, sn1CarbonNum, sn1DoubleNum,
+                                            sn2CarbonNum, sn2DoubleNum,
+                                            averageIntensity);
+                                        candidates.Add(molecule);
+
                                     }
                                 }
                                 else
@@ -747,7 +797,7 @@ namespace CompMs.Common.Lipidomics
                     {
                         //check Sn2 position spectrum
                         var nl_SN1_H2O_CH2 = nl_SN1_H2O - CH2 + MassDiffDictionary.HydrogenMass;
-                        var nl_SN2_H2O_CH2 = nl_SN1_H2O - CH2 + MassDiffDictionary.HydrogenMass;
+                        var nl_SN2_H2O_CH2 = nl_SN2_H2O - CH2 + MassDiffDictionary.HydrogenMass;
                         var queryCh2 = new List<SpectrumPeak> {
                                 new SpectrumPeak() { Mass = nl_SN1_H2O_CH2, Intensity = 1.0 },
                                 new SpectrumPeak() { Mass = nl_SN2_H2O_CH2, Intensity = 1.0 },
@@ -764,10 +814,17 @@ namespace CompMs.Common.Lipidomics
                                     sn2Carbon, sn2Double, averageIntensity);
                                 candidates.Add(molecule);
                             }
-                            else
+                            else if (LipidMsmsCharacterizationUtility.isFragment1GreaterThanFragment2(spectrum, ms2Tolerance, nl_SN2_H2O_CH2, nl_SN1_H2O_CH2))
                             {
                                 var molecule = getTwoChainLipidMoleculeObjAsPositionChain("PG", LbmClass.PG, sn2Carbon, sn2Double,
                                     sn1Carbon, sn1Double, averageIntensity);
+                                candidates.Add(molecule);
+                            }
+                            else
+                            {
+                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PG", LbmClass.PG, sn1Carbon, sn1Double,
+                                    sn2Carbon, sn2Double,
+                                    averageIntensity);
                                 candidates.Add(molecule);
                             }
                         }
@@ -899,7 +956,11 @@ namespace CompMs.Common.Lipidomics
                             var sn2CarbonNum = totalCarbon - sn1CarbonNum;
                             var sn2DoubleNum = totalDoubleBond - sn1DoubleNum;
                             if (sn2DoubleNum >= 7) continue;
-                            if (sn2CarbonNum <= 0 || sn2DoubleNum < 0) continue;
+                            if (!LipidMsmsCharacterizationUtility.IsValidAcylChain(sn1CarbonNum, sn1DoubleNum) ||
+                                !LipidMsmsCharacterizationUtility.IsValidAcylChain(sn2CarbonNum, sn2DoubleNum))
+                            {
+                                continue;
+                            }
 
                             var nl_SN1 = diagnosticMz - LipidMsmsCharacterizationUtility.acylCainMass(sn1CarbonNum, sn1DoubleNum) + MassDiffDictionary.HydrogenMass;
                             var nl_SN1_H2O = nl_SN1 - H2O;
@@ -940,10 +1001,16 @@ namespace CompMs.Common.Lipidomics
                                             sn2CarbonNum, sn2DoubleNum, averageIntensity);
                                         candidates.Add(molecule);
                                     }
-                                    else
+                                    else if (LipidMsmsCharacterizationUtility.isFragment1GreaterThanFragment2(spectrum, ms2Tolerance, nl_SN2_H2O_CH2, nl_SN1_H2O_CH2))
                                     {
                                         var molecule = getTwoChainLipidMoleculeObjAsPositionChain("PS", LbmClass.PS, sn2CarbonNum, sn2DoubleNum,
                                             sn1CarbonNum, sn1DoubleNum, averageIntensity);
+                                        candidates.Add(molecule);
+                                    }
+                                    else
+                                    {
+                                        var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PS", LbmClass.PS, sn1CarbonNum, sn1DoubleNum,
+                                        sn2CarbonNum, sn2DoubleNum, averageIntensity);
                                         candidates.Add(molecule);
                                     }
                                 }
@@ -979,7 +1046,11 @@ namespace CompMs.Common.Lipidomics
                             var sn2CarbonNum = totalCarbon - sn1CarbonNum;
                             var sn2DoubleNum = totalDoubleBond - sn1DoubleNum;
                             if (sn2DoubleNum >= 7) continue;
-
+                            if (!LipidMsmsCharacterizationUtility.IsValidAcylChain(sn1CarbonNum, sn1DoubleNum) ||
+                                !LipidMsmsCharacterizationUtility.IsValidAcylChain(sn2CarbonNum, sn2DoubleNum))
+                            {
+                                continue;
+                            }
                             var nl_SN1 = theoreticalMz - LipidMsmsCharacterizationUtility.acylCainMass(sn1CarbonNum, sn1DoubleNum) + MassDiffDictionary.HydrogenMass;
                             var nl_SN1_H2O = nl_SN1 - MassDiffDictionary.OxygenMass - MassDiffDictionary.HydrogenMass;
                             var nl_SN2 = theoreticalMz - LipidMsmsCharacterizationUtility.acylCainMass(sn2CarbonNum, sn2DoubleNum) + MassDiffDictionary.HydrogenMass;
@@ -1017,11 +1088,19 @@ namespace CompMs.Common.Lipidomics
                                             sn2CarbonNum, sn2DoubleNum, averageIntensity);
                                         candidates.Add(molecule);
                                     }
-                                    else
+                                    else if (LipidMsmsCharacterizationUtility.isFragment1GreaterThanFragment2(spectrum, ms2Tolerance, nl_SN2_H2O_CH2, nl_SN1_H2O_CH2))
                                     {
                                         var molecule = getTwoChainLipidMoleculeObjAsPositionChain("PS", LbmClass.PS, sn2CarbonNum, sn2DoubleNum,
                                             sn1CarbonNum, sn1DoubleNum, averageIntensity);
                                         candidates.Add(molecule);
+                                    }
+                                    else
+                                    {
+                                        var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PS", LbmClass.PS, sn1CarbonNum, sn1DoubleNum,
+                                            sn2CarbonNum, sn2DoubleNum,
+                                            averageIntensity);
+                                        candidates.Add(molecule);
+
                                     }
                                 }
                                 else
@@ -1083,6 +1162,12 @@ namespace CompMs.Common.Lipidomics
                             var sn2CarbonNum = totalCarbon - sn1CarbonNum;
                             var sn2DoubleNum = totalDoubleBond - sn1DoubleNum;
 
+                            if (!LipidMsmsCharacterizationUtility.IsValidAcylChain(sn1CarbonNum, sn1DoubleNum) ||
+                                !LipidMsmsCharacterizationUtility.IsValidAcylChain(sn2CarbonNum, sn2DoubleNum))
+                            {
+                                continue;
+                            }
+
                             var nl_SN1 = diagnosticMz - LipidMsmsCharacterizationUtility.acylCainMass(sn1CarbonNum, sn1DoubleNum) + MassDiffDictionary.HydrogenMass;
                             var nl_SN1_H2O = nl_SN1 - H2O;
                             var nl_SN2 = diagnosticMz - LipidMsmsCharacterizationUtility.acylCainMass(sn2CarbonNum, sn2DoubleNum) + MassDiffDictionary.HydrogenMass;
@@ -1120,10 +1205,16 @@ namespace CompMs.Common.Lipidomics
                                             sn2CarbonNum, sn2DoubleNum, averageIntensity);
                                         candidates.Add(molecule);
                                     }
-                                    else
+                                    else if (LipidMsmsCharacterizationUtility.isFragment1GreaterThanFragment2(spectrum, ms2Tolerance, nl_SN2_H2O_CH2, nl_SN1_H2O_CH2))
                                     {
                                         var molecule = getTwoChainLipidMoleculeObjAsPositionChain("PI", LbmClass.PI, sn2CarbonNum, sn2DoubleNum,
                                             sn1CarbonNum, sn1DoubleNum, averageIntensity);
+                                        candidates.Add(molecule);
+                                    }
+                                    else
+                                    {
+                                        var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PI", LbmClass.PI, sn1CarbonNum, sn1DoubleNum,
+                                        sn2CarbonNum, sn2DoubleNum, averageIntensity);
                                         candidates.Add(molecule);
                                     }
                                 }
@@ -1160,7 +1251,11 @@ namespace CompMs.Common.Lipidomics
                         {
                             var sn2CarbonNum = totalCarbon - sn1CarbonNum;
                             var sn2DoubleNum = totalDoubleBond - sn1DoubleNum;
-
+                            if (!LipidMsmsCharacterizationUtility.IsValidAcylChain(sn1CarbonNum, sn1DoubleNum) ||
+                                !LipidMsmsCharacterizationUtility.IsValidAcylChain(sn2CarbonNum, sn2DoubleNum))
+                            {
+                                continue;
+                            }
                             var nl_SN1 = theoreticalMz - LipidMsmsCharacterizationUtility.acylCainMass(sn1CarbonNum, sn1DoubleNum) + MassDiffDictionary.HydrogenMass;
                             var nl_SN1_H2O = nl_SN1 - H2O;
                             var nl_SN2 = theoreticalMz - LipidMsmsCharacterizationUtility.acylCainMass(sn2CarbonNum, sn2DoubleNum) + MassDiffDictionary.HydrogenMass;
@@ -1198,10 +1293,16 @@ namespace CompMs.Common.Lipidomics
                                             sn2CarbonNum, sn2DoubleNum, averageIntensity);
                                         candidates.Add(molecule);
                                     }
-                                    else
+                                    else if (LipidMsmsCharacterizationUtility.isFragment1GreaterThanFragment2(spectrum, ms2Tolerance, nl_SN2_H2O_CH2, nl_SN1_H2O_CH2))
                                     {
                                         var molecule = getTwoChainLipidMoleculeObjAsPositionChain("PI", LbmClass.PI, sn2CarbonNum, sn2DoubleNum,
                                             sn1CarbonNum, sn1DoubleNum, averageIntensity);
+                                        candidates.Add(molecule);
+                                    }
+                                    else
+                                    {
+                                        var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PI", LbmClass.PI, sn1CarbonNum, sn1DoubleNum,
+                                        sn2CarbonNum, sn2DoubleNum, averageIntensity);
                                         candidates.Add(molecule);
                                     }
                                 }
@@ -1216,7 +1317,7 @@ namespace CompMs.Common.Lipidomics
                     }
 
                     return LipidMsmsCharacterizationUtility.returnAnnotationResult("PI", LbmClass.PI, "", theoreticalMz, adduct,
-                       totalCarbon, totalDoubleBond, 0, candidates, 1);
+                       totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
             }
             return null;
@@ -1251,7 +1352,7 @@ namespace CompMs.Common.Lipidomics
                     }
 
                     // for eieio
-                    var PEHeaderLoss = theoreticalMz - C2H8NO4P + MassDiffDictionary.ProtonMass;
+                    var PEHeaderLoss = theoreticalMz - C2H8NO4P + MassDiffDictionary.HydrogenMass;
                     var isClassIonFound2 = LipidMsmsCharacterizationUtility.isDiagnosticFragmentExist(spectrum, ms2Tolerance, PEHeaderLoss, 3.0);
                     if (isClassIonFound2 && LipidMsmsCharacterizationUtility.isFragment1GreaterThanFragment2(spectrum, ms2Tolerance, PEHeaderLoss, diagnosticMz))
                     {
@@ -1259,34 +1360,24 @@ namespace CompMs.Common.Lipidomics
                     }
 
                     var candidates = new List<LipidMolecule>();
-                    var chainSuffix = "";
-                    var diagnosticMzExist = 0.0;
-                    var diagnosticMzIntensity = 0.0;
-                    var diagnosticMzExist2 = 0.0;
-                    var diagnosticMzIntensity2 = 0.0;
 
-                    for (int i = 0; i < spectrum.Count; i++)
+                    var intensity184 = 0.0;
+                    var intensity104 = 0.0;
+
+                    foreach (var peak in spectrum)
                     {
-                        var mz = spectrum[i].Mass;
-                        var intensity = spectrum[i].Intensity;
+                        if (peak.Intensity <= threshold) continue;
 
-                        if (intensity > threshold && Math.Abs(mz - diagnosticMz) < ms2Tolerance)
-                        {
-                            diagnosticMzExist = mz;
-                            diagnosticMzIntensity = intensity;
-                        }
-                        else if (intensity > threshold && Math.Abs(mz - diagnosticMz2) < ms2Tolerance)
-                        {
-                            diagnosticMzExist2 = mz;
-                            diagnosticMzIntensity2 = intensity;
-                        }
-                    }
-                    ;
+                        if (Math.Abs(peak.Mass - diagnosticMz) < ms2Tolerance)
+                            intensity184 = Math.Max(intensity184, peak.Intensity);
 
-                    if (diagnosticMzIntensity2 / diagnosticMzIntensity > 0.3) //
-                    {
-                        chainSuffix = "/0:0";
+                        if (Math.Abs(peak.Mass - diagnosticMz2) < ms2Tolerance)
+                            intensity104 = Math.Max(intensity104, peak.Intensity);
                     }
+
+                    var chainSuffix = intensity184 > 0 && intensity104 > 0.3 * intensity184
+                        ? "/0:0"
+                        : "";
 
                     var score = 0.0;
                     if (totalCarbon < 30) score = score + 1.0;
@@ -1318,7 +1409,49 @@ namespace CompMs.Common.Lipidomics
                        totalCarbon, totalDoubleBond, 0, candidates, 1);
                 }
             }
+            else
+            {
+                if (adduct.AdductIonName == "[M+FA-H]-" || adduct.AdductIonName == "[M+Hac-H]-" ||
+                    adduct.AdductIonName == "[M+HCOO]-" || adduct.AdductIonName == "[M+CH3COO]-")
+                {
+                    if (totalCarbon > 28) return null; //  currently carbon > 28 is recognized as EtherPC
 
+                    // seek [M-CH3]-
+                    var threshold = 3.0;
+                    var diagnosticMz = adduct.AdductIonName == "[M+CH3COO]-" || adduct.AdductIonName == "[M+Hac-H]-" ?
+                        theoreticalMz - CH3 - CH3COOadduct + Electron : theoreticalMz - CH3 - HCOOadduct + Electron;
+                    var diagnosticMz2 = LipidMsmsCharacterizationUtility.fattyacidProductIon(totalCarbon, totalDoubleBond);
+                    var isClassIon1Found = LipidMsmsCharacterizationUtility.isDiagnosticFragmentExist(spectrum, ms2Tolerance, diagnosticMz, threshold);
+                    var isClassIon2Found = LipidMsmsCharacterizationUtility.isDiagnosticFragmentExist(spectrum, ms2Tolerance, diagnosticMz2, threshold);
+                    if (isClassIon1Found != true || isClassIon2Found != true) return null;
+
+                    //
+                    var candidates = new List<LipidMolecule>();
+                    //var score = 0.0;
+                    //if (totalCarbon < 30) score = score + 1.0;
+                    //var molecule = LipidMsmsCharacterizationUtility.getSingleacylchainMoleculeObjAsLevel2("LPC", LbmClass.LPC, totalCarbon, totalDoubleBond,
+                    //score);
+                    //candidates.Add(molecule);
+
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LPC", LbmClass.LPC, "", theoreticalMz, adduct,
+                       totalCarbon, totalDoubleBond, 0, candidates, 1);
+                }
+                else if (adduct.AdductIonName == "[M+HCO3]-")
+                {
+                    if (totalCarbon > 28) return null; //  currently carbon > 28 is recognized as EtherPC
+
+                    // "[M-H]- -C3H9N"
+                    var threshold = 5.0;
+                    var diagnosticMz = theoreticalMz - Proton - HCO3adduct - C3H9N;
+                    var isClassIonFound = LipidMsmsCharacterizationUtility.isDiagnosticFragmentExist(spectrum, ms2Tolerance, diagnosticMz, threshold);
+                    if (isClassIonFound == false) return null;
+
+                    var candidates = new List<LipidMolecule>();
+
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LPC", LbmClass.LPC, "", theoreticalMz, adduct,
+                       totalCarbon, totalDoubleBond, 0, candidates, 1);
+                }
+            }
             return null;
         }
 
@@ -1403,7 +1536,33 @@ namespace CompMs.Common.Lipidomics
                     }
                 }
             }
-
+            else
+            {
+                if (adduct.AdductIonName == "[M-H]-")
+                {
+                    if (totalCarbon > 28) return null; //  currently carbon > 28 is recognized as EtherPE
+                    // seek PreCursor -197(C5H12NO5P)
+                    var threshold = 10.0;
+                    var diagnosticMz = theoreticalMz
+                        - (MassDiffDictionary.CarbonMass * 5
+                            + MassDiffDictionary.HydrogenMass * 12
+                            + MassDiffDictionary.OxygenMass * 5
+                            + MassDiffDictionary.NitrogenMass * 1
+                            + MassDiffDictionary.PhosphorusMass * 1
+                        );
+                    var isClassIonFound = LipidMsmsCharacterizationUtility.isDiagnosticFragmentExist(spectrum, ms2Tolerance, diagnosticMz, threshold);
+                    if (isClassIonFound == false) return null;
+                    //
+                    var candidates = new List<LipidMolecule>();
+                    //var score = 0.0;
+                    //if (totalCarbon < 30) score = score + 1.0;
+                    //var molecule = LipidMsmsCharacterizationUtility.getSingleacylchainMoleculeObjAsLevel2("LPE", LbmClass.LPE, totalCarbon, totalDoubleBond,
+                    //score);
+                    //candidates.Add(molecule);
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LPE", LbmClass.LPE, "", theoreticalMz, adduct,
+                       totalCarbon, totalDoubleBond, 0, candidates, 1);
+                }
+            }
             return null;
         }
         public static LipidMolecule JudgeIfLysopg(IMSScanProperty msScanProp, double ms2Tolerance,
@@ -1675,25 +1834,29 @@ namespace CompMs.Common.Lipidomics
                     if (isClassIon1Found != true) return null;
                     // from here, acyl level annotation is executed.
                     var candidates = new List<LipidMolecule>();
-                    var acylCarbon = totalCarbon - sphCarbon - extCarbon;
-                    var acylDouble = totalDoubleBond - sphDouble - extDouble;
-
-                    var extAcylloss = theoreticalMz - LipidMsmsCharacterizationUtility.fattyacidProductIon(extCarbon, extDouble) - MassDiffDictionary.HydrogenMass + Electron;  // 
-                    var query = new List<SpectrumPeak> {
+                    var cerCarbon = totalCarbon - extCarbon;
+                    var cerDouble = totalDoubleBond - extDouble;
+                    var canAnnotateChains =
+                        extCarbon > 0 && extDouble >= 0 &&
+                        cerCarbon > 0 && cerDouble >= 0;
+                    if (canAnnotateChains)
+                    {
+                        var extAcylloss = theoreticalMz - LipidMsmsCharacterizationUtility.fattyacidProductIon(extCarbon, extDouble) - MassDiffDictionary.HydrogenMass + Electron;  // 
+                        var query = new List<SpectrumPeak> {
                                         new SpectrumPeak() { Mass = extAcylloss, Intensity = 1 },
                                     };
 
-                    var foundCount = 0;
-                    var averageIntensity = 0.0;
-                    LipidMsmsCharacterizationUtility.countFragmentExistence(spectrum, query, ms2Tolerance, out foundCount, out averageIntensity);
+                        var foundCount = 0;
+                        var averageIntensity = 0.0;
+                        LipidMsmsCharacterizationUtility.countFragmentExistence(spectrum, query, ms2Tolerance, out foundCount, out averageIntensity);
 
-                    if (foundCount == 1)
-                    { // 
-                        var molecule = LipidMsmsCharacterizationUtility.getAsmMoleculeObjAsLevel2_0("SM", LbmClass.ASM, "d", sphCarbon + acylCarbon,
-                               sphDouble + acylDouble, extCarbon, extDouble, averageIntensity);
-                        candidates.Add(molecule);
+                        if (foundCount == 1)
+                        { // 
+                            var molecule = LipidMsmsCharacterizationUtility.getAsmMoleculeObjAsLevel2_0("SM", LbmClass.ASM, "d", cerCarbon,
+                                   cerDouble, extCarbon, extDouble, averageIntensity);
+                            candidates.Add(molecule);
+                        }
                     }
-
                     return LipidMsmsCharacterizationUtility.returnAnnotationResult("SM", LbmClass.ASM, "d", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 3);
                 }
@@ -1721,7 +1884,7 @@ namespace CompMs.Common.Lipidomics
 
                     // seek Acyl loss
                     var acyl = LipidMsmsCharacterizationUtility.acylCainMass(totalCarbon, totalDoubleBond);
-                    var diagnosticMz2 = theoreticalMz - acyl + MassDiffDictionary.ProtonMass;
+                    var diagnosticMz2 = theoreticalMz - acyl + MassDiffDictionary.HydrogenMass;
                     var threshold2 = 0.01;
                     var isClassIonFound2 = LipidMsmsCharacterizationUtility.isDiagnosticFragmentExist(spectrum, ms2Tolerance, diagnosticMz2, threshold2);
 
@@ -1749,6 +1912,9 @@ namespace CompMs.Common.Lipidomics
             if (totalCarbon <= 28) return null; // currently carbon <= 28 is recognized as Lyso PE
             var spectrum = msScanProp.Spectrum;
             if (spectrum == null || spectrum.Count == 0) return null;
+            if (Sn1Carbon <= 0 || Sn1Double < 0 || Sn1Double > Sn1Carbon ||
+                !LipidMsmsCharacterizationUtility.IsValidAcylChain(Sn2Carbon, Sn2Double) ||
+                Sn1Carbon + Sn2Carbon != totalCarbon || Sn1Double + Sn2Double != totalDoubleBond) return null;
             if (adduct.IonMode == IonMode.Positive)
             { // positive ion mode 
                 if (adduct.AdductIonName == "[M+H]+")
@@ -1782,14 +1948,9 @@ namespace CompMs.Common.Lipidomics
                     if (foundCount >= 2)
                     {
                         var etherSuffix = "e";
-                        var sn1Double2 = Sn1Double;
-                        var EtherString = "O-" + Sn1Carbon + ":" + Sn1Double;
-                        var EsterString = Sn2Carbon + ":" + Sn2Double;
-                        if (LipidMsmsCharacterizationUtility.isDiagnosticFragmentExist(spectrum, ms2Tolerance, sn1_rearrange, 5.0))
+                        if (Sn1Double > 0 && LipidMsmsCharacterizationUtility.isDiagnosticFragmentExist(spectrum, ms2Tolerance, sn1_rearrange, 5.0))
                         {
-                            sn1Double2 = Sn1Double - 1;
                             etherSuffix = "p";
-                            EtherString = "P-" + Sn1Carbon + ":" + sn1Double2;
                         }
                         ;
 
@@ -1807,20 +1968,34 @@ namespace CompMs.Common.Lipidomics
                         {
                             if (LipidMsmsCharacterizationUtility.isFragment1GreaterThanFragment2(spectrum, ms2Tolerance, nl_SN1_H2O_CH2, nl_SN2_H2O_CH2))
                             {
-                                var molecule = getEtherPhospholipidMoleculeObjAsPositionChain("PE", LbmClass.EtherPE, Sn1Carbon, sn1Double2, EtherString,
-                                    Sn2Carbon, Sn2Double, EsterString, averageIntensity, etherSuffix); // use averageIntensity (not averageIntensitySN2)
+                                var molecule = getEtherPhospholipidMoleculeObjAsPositionChain(
+                                    "PE", LbmClass.EtherPE,
+                                    Sn1Carbon, Sn1Double,
+                                    Sn2Carbon, Sn2Double,
+                                    averageIntensity, etherSuffix,
+                                    etherChainFirst: true);
+                                candidates.Add(molecule);
+                            }
+                            else if (LipidMsmsCharacterizationUtility.isFragment1GreaterThanFragment2(spectrum, ms2Tolerance, nl_SN2_H2O_CH2, nl_SN1_H2O_CH2))
+                            {
+                                var molecule = getEtherPhospholipidMoleculeObjAsPositionChain(
+                                    "PE", LbmClass.EtherPE,
+                                    Sn1Carbon, Sn1Double,
+                                    Sn2Carbon, Sn2Double,
+                                    averageIntensity, etherSuffix,
+                                    etherChainFirst: false);
                                 candidates.Add(molecule);
                             }
                             else
                             {
-                                var molecule = getEtherPhospholipidMoleculeObjAsPositionChain("PE", LbmClass.EtherPE, Sn2Carbon, Sn2Double, EsterString,
-                                    Sn1Carbon, sn1Double2, EtherString, averageIntensity, etherSuffix);
+                                var molecule = LipidMsmsCharacterizationUtility.getEtherPhospholipidMoleculeObjAsLevel2("PE", LbmClass.EtherPE, Sn1Carbon, Sn1Double,
+                                Sn2Carbon, Sn2Double, averageIntensity, etherSuffix);
                                 candidates.Add(molecule);
                             }
                         }
                         else
                         {
-                            var molecule = LipidMsmsCharacterizationUtility.getEtherPhospholipidMoleculeObjAsLevel2("PE", LbmClass.EtherPE, Sn1Carbon, sn1Double2,
+                            var molecule = LipidMsmsCharacterizationUtility.getEtherPhospholipidMoleculeObjAsLevel2("PE", LbmClass.EtherPE, Sn1Carbon, Sn1Double,
                             Sn2Carbon, Sn2Double, averageIntensity, etherSuffix);
                             candidates.Add(molecule);
                         }
@@ -2126,8 +2301,7 @@ namespace CompMs.Common.Lipidomics
 
                     // from here, acyl level annotation is executed.
                     var candidates = new List<LipidMolecule>();
-                    if (sn2Double >= 7) return null;
-
+                    if (sn1Double >= 7 || sn2Double >= 7) return null;
                     var nl_SN1 = diagnosticMz - LipidMsmsCharacterizationUtility.acylCainMass(sn1Carbon, sn1Double) - H2O + MassDiffDictionary.HydrogenMass;
                     var nl_SN2 = diagnosticMz - LipidMsmsCharacterizationUtility.acylCainMass(sn2Carbon, sn2Double) - H2O + MassDiffDictionary.HydrogenMass;
 
@@ -2161,15 +2335,21 @@ namespace CompMs.Common.Lipidomics
                     // from here, acyl level annotation is executed.
                     var diagnosticMz = theoreticalMz;
                     var candidates = new List<LipidMolecule>();
-                    if (sn2Double >= 7) return null;
                     for (int sn1CarbonNum = 6; sn1CarbonNum <= totalCarbon; sn1CarbonNum++)
                     {
                         for (int sn1DoubleNum = 0; sn1DoubleNum <= totalDoubleBond; sn1DoubleNum++)
                         {
                             var sn2CarbonNum = totalCarbon - sn1CarbonNum;
                             var sn2DoubleNum = totalDoubleBond - sn1DoubleNum;
-                            if (sn2DoubleNum >= 7) continue;
+                            if (sn1DoubleNum >= 7 || sn2DoubleNum >= 7) continue;
 
+                            if (!LipidMsmsCharacterizationUtility.IsValidAcylChain(
+                                    sn1CarbonNum, sn1DoubleNum) ||
+                                !LipidMsmsCharacterizationUtility.IsValidAcylChain(
+                                    sn2CarbonNum, sn2DoubleNum))
+                            {
+                                continue;
+                            }
                             var nl_SN1 = diagnosticMz - LipidMsmsCharacterizationUtility.acylCainMass(sn1CarbonNum, sn1DoubleNum) - H2O + MassDiffDictionary.HydrogenMass * 2;
                             var nl_SN2 = diagnosticMz - LipidMsmsCharacterizationUtility.acylCainMass(sn2CarbonNum, sn2DoubleNum) - H2O + MassDiffDictionary.HydrogenMass * 2;
 
@@ -2239,9 +2419,6 @@ namespace CompMs.Common.Lipidomics
                     LipidMsmsCharacterizationUtility.countFragmentExistence(spectrum, query, ms2Tolerance, out foundCount, out averageIntensity);
                     if (foundCount == 1)
                     { // 
-                        var EtherString = "O-" + sn1Carbon + ":" + sn1Double;
-                        var AcylString = sn2Carbon + ":" + sn2Double;
-
                         var nl_Ether_H2O_CH2 = EtherLoss - CH2;
                         var nl_Acyl_H2O_CH2 = AcylLoss - CH2;
                         var queryCh2 = new List<SpectrumPeak> {
@@ -2256,14 +2433,24 @@ namespace CompMs.Common.Lipidomics
                         {
                             if (LipidMsmsCharacterizationUtility.isFragment1GreaterThanFragment2(spectrum, ms2Tolerance, nl_Ether_H2O_CH2, nl_Acyl_H2O_CH2))
                             {
-                                var molecule = getEtherPhospholipidMoleculeObjAsPositionChain("PC", LbmClass.EtherPC, sn1Carbon, sn1Double, EtherString,
-                                    sn2Carbon, sn2Double, AcylString, averageIntensity, "e"); // use averageIntensity (not averageIntensitySN2)
+                                var molecule = getEtherPhospholipidMoleculeObjAsPositionChain("PC", LbmClass.EtherPC, sn1Carbon, sn1Double,
+                                    sn2Carbon, sn2Double, averageIntensity, "e", etherChainFirst: true); // use averageIntensity (not averageIntensitySN2)
+                                candidates.Add(molecule);
+                            }
+                            else if (LipidMsmsCharacterizationUtility.isFragment1GreaterThanFragment2(spectrum, ms2Tolerance, nl_Acyl_H2O_CH2, nl_Ether_H2O_CH2))
+                            {
+                                var molecule = getEtherPhospholipidMoleculeObjAsPositionChain(
+                                    "PC", LbmClass.EtherPC,
+                                    sn1Carbon, sn1Double,
+                                    sn2Carbon, sn2Double,
+                                    averageIntensity, "e",
+                                    etherChainFirst: false);
                                 candidates.Add(molecule);
                             }
                             else
                             {
-                                var molecule = getEtherPhospholipidMoleculeObjAsPositionChain("PC", LbmClass.EtherPC, sn2Carbon, sn2Double, AcylString,
-                                    sn1Carbon, sn1Double, EtherString, averageIntensity, "e");
+                                var molecule = LipidMsmsCharacterizationUtility.getEtherPhospholipidMoleculeObjAsLevel2("PC", LbmClass.EtherPC, sn1Carbon, sn1Double,
+                                    sn2Carbon, sn2Double, averageIntensity, "e");
                                 candidates.Add(molecule);
                             }
                         }
@@ -2429,10 +2616,16 @@ namespace CompMs.Common.Lipidomics
                                     sn2Carbon, sn2Double, averageIntensity);
                                 candidates.Add(molecule);
                             }
-                            else
+                            else if (LipidMsmsCharacterizationUtility.isFragment1GreaterThanFragment2(spectrum, ms2Tolerance, nl_SN2_H2O_CH2, nl_SN1_H2O_CH2))
                             {
                                 var molecule = getTwoChainLipidMoleculeObjAsPositionChain("PC_d5", LbmClass.PC_d5, sn2Carbon, sn2Double,
                                     sn1Carbon, sn1Double, averageIntensity);
+                                candidates.Add(molecule);
+                            }
+                            else
+                            {
+                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PC_d5", LbmClass.PC_d5, sn1Carbon, sn1Double,
+                                    sn2Carbon, sn2Double, averageIntensity);
                                 candidates.Add(molecule);
                             }
                         }
@@ -2471,6 +2664,11 @@ namespace CompMs.Common.Lipidomics
                             var sn2CarbonNum = totalCarbon - sn1CarbonNum;
                             var sn2DoubleNum = totalDoubleBond - sn1DoubleNum;
                             if (sn2DoubleNum >= 7) continue;
+                            if (!LipidMsmsCharacterizationUtility.IsValidAcylChain(sn1CarbonNum, sn1DoubleNum) ||
+                                !LipidMsmsCharacterizationUtility.IsValidAcylChain(sn2CarbonNum, sn2DoubleNum))
+                            {
+                                continue;
+                            }
                             var nl_SN1 = theoreticalMz - LipidMsmsCharacterizationUtility.acylCainMass(sn1CarbonNum, sn1DoubleNum) + MassDiffDictionary.HydrogenMass;
                             var nl_SN1_H2O = nl_SN1 - H2O;
 
@@ -2505,13 +2703,19 @@ namespace CompMs.Common.Lipidomics
                                 {
                                     if (LipidMsmsCharacterizationUtility.isFragment1GreaterThanFragment2(spectrum, ms2Tolerance, nl_SN1_H2O_CH2, nl_SN2_H2O_CH2))
                                     {
+                                        var molecule = getTwoChainLipidMoleculeObjAsPositionChain("PC_d5", LbmClass.PC_d5, sn1CarbonNum, sn1DoubleNum,
+                                            sn2CarbonNum, sn2DoubleNum, averageIntensity);
+                                        candidates.Add(molecule);
+                                    }
+                                    else if (LipidMsmsCharacterizationUtility.isFragment1GreaterThanFragment2(spectrum, ms2Tolerance, nl_SN2_H2O_CH2, nl_SN1_H2O_CH2))
+                                    {
                                         var molecule = getTwoChainLipidMoleculeObjAsPositionChain("PC_d5", LbmClass.PC_d5, sn2CarbonNum, sn2DoubleNum,
                                             sn1CarbonNum, sn1DoubleNum, averageIntensity);
                                         candidates.Add(molecule);
                                     }
                                     else
                                     {
-                                        var molecule = getTwoChainLipidMoleculeObjAsPositionChain("PC_d5", LbmClass.PC_d5, sn1CarbonNum, sn1DoubleNum,
+                                        var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PC_d5", LbmClass.PC_d5, sn1CarbonNum, sn1DoubleNum,
                                             sn2CarbonNum, sn2DoubleNum, averageIntensity);
                                         candidates.Add(molecule);
                                     }
@@ -2645,10 +2849,16 @@ namespace CompMs.Common.Lipidomics
                                     sn2Carbon, sn2Double, averageIntensity);
                                 candidates.Add(molecule);
                             }
-                            else
+                            else if (LipidMsmsCharacterizationUtility.isFragment1GreaterThanFragment2(spectrum, ms2Tolerance, nl_SN2_H2O_CH2, nl_SN1_H2O_CH2))
                             {
                                 var molecule = getTwoChainLipidMoleculeObjAsPositionChain("PE_d5", LbmClass.PE_d5, sn2Carbon, sn2Double,
                                     sn1Carbon, sn1Double, averageIntensity);
+                                candidates.Add(molecule);
+                            }
+                            else
+                            {
+                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PE_d5", LbmClass.PE_d5, sn1Carbon, sn1Double,
+                                sn2Carbon, sn2Double, averageIntensity);
                                 candidates.Add(molecule);
                             }
                         }
@@ -2683,7 +2893,11 @@ namespace CompMs.Common.Lipidomics
                             var sn2CarbonNum = totalCarbon - sn1CarbonNum;
                             var sn2DoubleNum = totalDoubleBond - sn1DoubleNum;
                             if (sn2DoubleNum >= 7) continue;
-
+                            if (!LipidMsmsCharacterizationUtility.IsValidAcylChain(sn1CarbonNum, sn1DoubleNum) ||
+                                !LipidMsmsCharacterizationUtility.IsValidAcylChain(sn2CarbonNum, sn2DoubleNum))
+                            {
+                                continue;
+                            }
                             var nl_SN1 = theoreticalMz - LipidMsmsCharacterizationUtility.acylCainMass(sn1CarbonNum, sn1DoubleNum) - MassDiffDictionary.HydrogenMass;
                             var nl_SN1_H2O = nl_SN1 - MassDiffDictionary.OxygenMass;
                             var nl_SN2 = theoreticalMz - LipidMsmsCharacterizationUtility.acylCainMass(sn2CarbonNum, sn2DoubleNum) - MassDiffDictionary.HydrogenMass;
@@ -2720,10 +2934,17 @@ namespace CompMs.Common.Lipidomics
                                             sn2CarbonNum, sn2DoubleNum, averageIntensity);
                                         candidates.Add(molecule);
                                     }
-                                    else
+                                    else if (LipidMsmsCharacterizationUtility.isFragment1GreaterThanFragment2(spectrum, ms2Tolerance, nl_SN2_H2O_CH2, nl_SN1_H2O_CH2))
                                     {
                                         var molecule = getTwoChainLipidMoleculeObjAsPositionChain("PE_d5", LbmClass.PE_d5, sn2CarbonNum, sn2DoubleNum,
                                             sn1CarbonNum, sn1DoubleNum, averageIntensity);
+                                        candidates.Add(molecule);
+                                    }
+                                    else
+                                    {
+                                        var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PE_d5", LbmClass.PE_d5, sn1CarbonNum, sn1DoubleNum,
+                                            sn2CarbonNum, sn2DoubleNum,
+                                            averageIntensity);
                                         candidates.Add(molecule);
                                     }
                                 }
@@ -2733,7 +2954,6 @@ namespace CompMs.Common.Lipidomics
                                         sn2CarbonNum, sn2DoubleNum,
                                         averageIntensity);
                                     candidates.Add(molecule);
-
                                 }
                             }
                         }
@@ -2840,7 +3060,7 @@ namespace CompMs.Common.Lipidomics
                     { // average intensity < 30 is nessesarry to distinguish it from BMP
                         //check Sn2 position spectrum
                         var nl_SN1_H2O_CH2 = nl_SN1_H2O - CD2;
-                        var nl_SN2_H2O_CH2 = nl_SN1_H2O - CD2;
+                        var nl_SN2_H2O_CH2 = nl_SN2_H2O - CD2;
                         var queryCh2 = new List<SpectrumPeak> {
                                 new SpectrumPeak() { Mass = nl_SN1_H2O_CH2, Intensity = 1.0 },
                                 new SpectrumPeak() { Mass = nl_SN2_H2O_CH2, Intensity = 1.0 },
@@ -2857,10 +3077,17 @@ namespace CompMs.Common.Lipidomics
                                     sn2Carbon, sn2Double, averageIntensity);
                                 candidates.Add(molecule);
                             }
-                            else
+                            else if (LipidMsmsCharacterizationUtility.isFragment1GreaterThanFragment2(spectrum, ms2Tolerance, nl_SN2_H2O_CH2, nl_SN1_H2O_CH2))
                             {
                                 var molecule = getTwoChainLipidMoleculeObjAsPositionChain("PG_d5", LbmClass.PG_d5, sn2Carbon, sn2Double,
                                     sn1Carbon, sn1Double, averageIntensity);
+                                candidates.Add(molecule);
+                            }
+                            else
+                            {
+                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PG_d5", LbmClass.PG_d5, sn1Carbon, sn1Double,
+                                    sn2Carbon, sn2Double,
+                                    averageIntensity);
                                 candidates.Add(molecule);
                             }
                         }
@@ -3006,10 +3233,16 @@ namespace CompMs.Common.Lipidomics
                                     sn2Carbon, sn2Double, averageIntensity);
                                 candidates.Add(molecule);
                             }
-                            else
+                            else if (LipidMsmsCharacterizationUtility.isFragment1GreaterThanFragment2(spectrum, ms2Tolerance, nl_SN2_H2O_CH2, nl_SN1_H2O_CH2))
                             {
                                 var molecule = getTwoChainLipidMoleculeObjAsPositionChain("PS_d5", LbmClass.PS_d5, sn2Carbon, sn2Double,
                                     sn1Carbon, sn1Double, averageIntensity);
+                                candidates.Add(molecule);
+                            }
+                            else
+                            {
+                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PS_d5", LbmClass.PS_d5, sn1Carbon, sn1Double,
+                                sn2Carbon, sn2Double, averageIntensity);
                                 candidates.Add(molecule);
                             }
                         }
@@ -3045,7 +3278,11 @@ namespace CompMs.Common.Lipidomics
                             var sn2CarbonNum = totalCarbon - sn1CarbonNum;
                             var sn2DoubleNum = totalDoubleBond - sn1DoubleNum;
                             if (sn2DoubleNum >= 7) continue;
-
+                            if (!LipidMsmsCharacterizationUtility.IsValidAcylChain(sn1CarbonNum, sn1DoubleNum) ||
+                                !LipidMsmsCharacterizationUtility.IsValidAcylChain(sn2CarbonNum, sn2DoubleNum))
+                            {
+                                continue;
+                            }
                             var nl_SN1 = theoreticalMz - LipidMsmsCharacterizationUtility.acylCainMass(sn1CarbonNum, sn1DoubleNum) + MassDiffDictionary.HydrogenMass;
                             var nl_SN1_H2O = nl_SN1 - MassDiffDictionary.OxygenMass - MassDiffDictionary.HydrogenMass;
                             var nl_SN2 = theoreticalMz - LipidMsmsCharacterizationUtility.acylCainMass(sn2CarbonNum, sn2DoubleNum) + MassDiffDictionary.HydrogenMass;
@@ -3083,11 +3320,19 @@ namespace CompMs.Common.Lipidomics
                                             sn2CarbonNum, sn2DoubleNum, averageIntensity);
                                         candidates.Add(molecule);
                                     }
-                                    else
+                                    else if (LipidMsmsCharacterizationUtility.isFragment1GreaterThanFragment2(spectrum, ms2Tolerance, nl_SN2_H2O_CH2, nl_SN1_H2O_CH2))
                                     {
                                         var molecule = getTwoChainLipidMoleculeObjAsPositionChain("PS_d5", LbmClass.PS_d5, sn2CarbonNum, sn2DoubleNum,
                                             sn1CarbonNum, sn1DoubleNum, averageIntensity);
                                         candidates.Add(molecule);
+                                    }
+                                    else
+                                    {
+                                        var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PS_d5", LbmClass.PS_d5, sn1CarbonNum, sn1DoubleNum,
+                                            sn2CarbonNum, sn2DoubleNum,
+                                            averageIntensity);
+                                        candidates.Add(molecule);
+
                                     }
                                 }
                                 else
@@ -3227,10 +3472,16 @@ namespace CompMs.Common.Lipidomics
                                             sn2CarbonNum, sn2DoubleNum, averageIntensity);
                                         candidates.Add(molecule);
                                     }
-                                    else
+                                    else if (LipidMsmsCharacterizationUtility.isFragment1GreaterThanFragment2(spectrum, ms2Tolerance, nl_SN2_H2O_CH2, nl_SN1_H2O_CH2))
                                     {
                                         var molecule = getTwoChainLipidMoleculeObjAsPositionChain("PI_d5", LbmClass.PI_d5, sn2CarbonNum, sn2DoubleNum,
                                             sn1CarbonNum, sn1DoubleNum, averageIntensity);
+                                        candidates.Add(molecule);
+                                    }
+                                    else
+                                    {
+                                        var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PI_d5", LbmClass.PI_d5, sn1CarbonNum, sn1DoubleNum,
+                                        sn2CarbonNum, sn2DoubleNum, averageIntensity);
                                         candidates.Add(molecule);
                                     }
                                 }
@@ -3305,10 +3556,16 @@ namespace CompMs.Common.Lipidomics
                                             sn2CarbonNum, sn2DoubleNum, averageIntensity);
                                         candidates.Add(molecule);
                                     }
-                                    else
+                                    else if (LipidMsmsCharacterizationUtility.isFragment1GreaterThanFragment2(spectrum, ms2Tolerance, nl_SN2_H2O_CH2, nl_SN1_H2O_CH2))
                                     {
                                         var molecule = getTwoChainLipidMoleculeObjAsPositionChain("PI_d5", LbmClass.PI_d5, sn2CarbonNum, sn2DoubleNum,
                                             sn1CarbonNum, sn1DoubleNum, averageIntensity);
+                                        candidates.Add(molecule);
+                                    }
+                                    else
+                                    {
+                                        var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PI_d5", LbmClass.PI_d5, sn1CarbonNum, sn1DoubleNum,
+                                        sn2CarbonNum, sn2DoubleNum, averageIntensity);
                                         candidates.Add(molecule);
                                     }
                                 }
@@ -3391,7 +3648,7 @@ namespace CompMs.Common.Lipidomics
                     }
 
                     // for eieio
-                    var PEHeaderLoss = theoreticalMz - C2H8NO4P + MassDiffDictionary.ProtonMass;
+                    var PEHeaderLoss = theoreticalMz - C2H8NO4P + MassDiffDictionary.HydrogenMass;
                     var isClassIonFound2 = LipidMsmsCharacterizationUtility.isDiagnosticFragmentExist(spectrum, ms2Tolerance, PEHeaderLoss, 3.0);
                     if (isClassIonFound2 && LipidMsmsCharacterizationUtility.isFragment1GreaterThanFragment2(spectrum, ms2Tolerance, PEHeaderLoss, diagnosticMz))
                     {
@@ -3399,34 +3656,24 @@ namespace CompMs.Common.Lipidomics
                     }
                     //
                     var candidates = new List<LipidMolecule>();
-                    var chainSuffix = "";
-                    var diagnosticMzExist = 0.0;
-                    var diagnosticMzIntensity = 0.0;
-                    var diagnosticMzExist2 = 0.0;
-                    var diagnosticMzIntensity2 = 0.0;
 
-                    for (int i = 0; i < spectrum.Count; i++)
+                    var intensity184 = 0.0;
+                    var intensity104 = 0.0;
+
+                    foreach (var peak in spectrum)
                     {
-                        var mz = spectrum[i].Mass;
-                        var intensity = spectrum[i].Intensity;
+                        if (peak.Intensity <= threshold) continue;
 
-                        if (intensity > threshold && Math.Abs(mz - diagnosticMz) < ms2Tolerance)
-                        {
-                            diagnosticMzExist = mz;
-                            diagnosticMzIntensity = intensity;
-                        }
-                        else if (intensity > threshold && Math.Abs(mz - diagnosticMz2) < ms2Tolerance)
-                        {
-                            diagnosticMzExist2 = mz;
-                            diagnosticMzIntensity2 = intensity;
-                        }
-                    }
-                    ;
+                        if (Math.Abs(peak.Mass - diagnosticMz) < ms2Tolerance)
+                            intensity184 = Math.Max(intensity184, peak.Intensity);
 
-                    if (diagnosticMzIntensity2 / diagnosticMzIntensity > 0.3) //
-                    {
-                        chainSuffix = "/0:0";
+                        if (Math.Abs(peak.Mass - diagnosticMz2) < ms2Tolerance)
+                            intensity104 = Math.Max(intensity104, peak.Intensity);
                     }
+
+                    var chainSuffix = intensity184 > 0 && intensity104 > 0.3 * intensity184
+                        ? "/0:0"
+                        : "";
 
                     var score = 0.0;
                     if (totalCarbon < 30) score = score + 1.0;
@@ -3488,7 +3735,6 @@ namespace CompMs.Common.Lipidomics
 
                     return LipidMsmsCharacterizationUtility.returnAnnotationResult("LPC_d5", LbmClass.LPC_d5, "", theoreticalMz, adduct,
                        totalCarbon, totalDoubleBond, 0, candidates, 1);
-
                 }
             }
             return null;
@@ -3654,7 +3900,7 @@ namespace CompMs.Common.Lipidomics
                         + MassDiffDictionary.OxygenMass * 10
                         + MassDiffDictionary.PhosphorusMass * 1
                         + Electron
-                        ; // seek C9D5H11O10P- 320.087237;
+                        ; // seek C9H11D5O10P−, m/z 320.080041;
                     var threshold2 = 0;
                     var diagnosticMz3 = LipidMsmsCharacterizationUtility.fattyacidProductIon(totalCarbon, totalDoubleBond); // seek [FA-H]-
                     var threshold3 = 0;
@@ -3705,7 +3951,7 @@ namespace CompMs.Common.Lipidomics
                     // seek C3H6O5P-
 
                     //var diagnosticMz1 = C3H6O5P + Electron;  // seek C3H6O5P-
-                    var diagnosticMz1 = MassDiffDictionary.CarbonMass * 3 + MassDiffDictionary.HydrogenMass * 1 + MassDiffDictionary.Hydrogen2Mass * 5 + MassDiffDictionary.OxygenMass * 5 + MassDiffDictionary.PhosphorusMass + Electron;//158.0249
+                    var diagnosticMz1 = MassDiffDictionary.CarbonMass * 3 + MassDiffDictionary.HydrogenMass * 1 + MassDiffDictionary.Hydrogen2Mass * 5 + MassDiffDictionary.OxygenMass * 5 + MassDiffDictionary.PhosphorusMass + Electron;//C3HD5O5P- 158.027217
                     var threshold1 = 5.0;
                     var diagnosticMz2 = theoreticalMz - C3H5NO2; // seek -C3H6NO2-H
                     var threshold2 = 1.0;
@@ -3760,7 +4006,9 @@ namespace CompMs.Common.Lipidomics
 
                     // from here, acyl level annotation is executed.
                     var candidates = new List<LipidMolecule>();
-                    if (sn2Double >= 7) return null;
+                    if (sn1Double >= 7 || sn2Double >= 7) return null;
+                    if (!LipidMsmsCharacterizationUtility.IsValidAcylChain(sn1Carbon, sn1Double) ||
+                        !LipidMsmsCharacterizationUtility.IsValidAcylChain(sn2Carbon, sn2Double)) return null;
 
                     var nl_SN1 = diagnosticMz - LipidMsmsCharacterizationUtility.acylCainMass(sn1Carbon, sn1Double) - H2O + MassDiffDictionary.HydrogenMass;
                     var nl_SN2 = diagnosticMz - LipidMsmsCharacterizationUtility.acylCainMass(sn2Carbon, sn2Double) - H2O + MassDiffDictionary.HydrogenMass;
@@ -3801,8 +4049,15 @@ namespace CompMs.Common.Lipidomics
                         {
                             var sn2CarbonNum = totalCarbon - sn1CarbonNum;
                             var sn2DoubleNum = totalDoubleBond - sn1DoubleNum;
-                            if (sn2DoubleNum >= 7) continue;
+                            if (sn1DoubleNum >= 7 || sn2DoubleNum >= 7) continue;
 
+                            if (!LipidMsmsCharacterizationUtility.IsValidAcylChain(
+                                    sn1CarbonNum, sn1DoubleNum) ||
+                                !LipidMsmsCharacterizationUtility.IsValidAcylChain(
+                                    sn2CarbonNum, sn2DoubleNum))
+                            {
+                                continue;
+                            }
                             var nl_SN1 = diagnosticMz - LipidMsmsCharacterizationUtility.acylCainMass(sn1CarbonNum, sn1DoubleNum) - H2O + MassDiffDictionary.HydrogenMass;
                             var nl_SN2 = diagnosticMz - LipidMsmsCharacterizationUtility.acylCainMass(sn2CarbonNum, sn2DoubleNum) - H2O + MassDiffDictionary.HydrogenMass;
 
@@ -4349,14 +4604,32 @@ namespace CompMs.Common.Lipidomics
 
                     // from here, acyl level annotation is executed.
                     var candidates = new List<LipidMolecule>();
+                    const double subtypeThreshold = 1.0;
+
+                    if (!LipidMsmsCharacterizationUtility.TryGetBetaineSubtype(
+                            spectrum, ms2Tolerance, subtypeThreshold,
+                            out var isDgts))
+                    {
+                        return null;
+                    }
+
+                    var lipidHeader = isDgts ? "DGTS" : "DGTA";
+                    var lipidClass = isDgts ? LbmClass.DGTS : LbmClass.DGTA;
                     for (int sn1Carbon = minSnCarbon; sn1Carbon <= maxSnCarbon; sn1Carbon++)
                     {
                         for (int sn1Double = minSnDoubleBond; sn1Double <= maxSnDoubleBond; sn1Double++)
                         {
-
                             var sn2Carbon = totalCarbon - sn1Carbon;
                             var sn2Double = totalDoubleBond - sn1Double;
 
+                            if (!LipidMsmsCharacterizationUtility.IsValidAcylChain(
+                                    sn1Carbon, sn1Double) ||
+                                !LipidMsmsCharacterizationUtility.IsValidAcylChain(
+                                    sn2Carbon, sn2Double))
+                            {
+                                continue;
+                            }
+                            if (sn2Carbon <= 0 || sn2Double < 0) continue;
                             var nl_SN1 = theoreticalMz - LipidMsmsCharacterizationUtility.acylCainMass(sn1Carbon, sn1Double) + MassDiffDictionary.HydrogenMass;
                             var nl_SN1_H2O = nl_SN1 - H2O;
 
@@ -4376,20 +4649,13 @@ namespace CompMs.Common.Lipidomics
 
                             if (foundCount >= 2)
                             { // now I set 2 as the correct level
-                                var DgtsFrag = MassDiffDictionary.CarbonMass * 6 + MassDiffDictionary.HydrogenMass * 12 + MassDiffDictionary.NitrogenMass + MassDiffDictionary.OxygenMass * 2 - Electron; //130.0862 (C6H12NO2+)DGTS
-                                var DgtaFrag = MassDiffDictionary.CarbonMass * 7 + MassDiffDictionary.HydrogenMass * 14 + MassDiffDictionary.NitrogenMass + MassDiffDictionary.OxygenMass * 2 - Electron; //144.10191 (C7H14NO2+) DGTA
-
-                                var molecule = new LipidMolecule();
-                                if (LipidMsmsCharacterizationUtility.isFragment1GreaterThanFragment2(spectrum, ms2Tolerance, DgtsFrag, DgtaFrag))
-                                {
-                                    molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("DGTS", LbmClass.DGTS, sn1Carbon, sn1Double,
-                                                                        sn2Carbon, sn2Double, averageIntensity);
-                                }
-                                else
-                                {
-                                    molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("DGTA", LbmClass.DGTA, sn1Carbon, sn1Double,
-                                    sn2Carbon, sn2Double, averageIntensity);
-                                }
+                                var molecule =
+                                LipidMsmsCharacterizationUtility
+                                    .getPhospholipidMoleculeObjAsLevel2(
+                                        lipidHeader, lipidClass,
+                                        sn1Carbon, sn1Double,
+                                        sn2Carbon, sn2Double,
+                                        averageIntensity);
                                 candidates.Add(molecule);
                             }
                         }
@@ -4398,7 +4664,7 @@ namespace CompMs.Common.Lipidomics
                     //var molecule0 = getLipidAnnotaionAsLevel1("DGTS", LbmClass.DGTS, totalCarbon, totalDoubleBond, score, "");
                     //candidates.Add(molecule0);
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("DGTS", LbmClass.DGTS, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult(lipidHeader, lipidClass, "", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
             }
@@ -4439,21 +4705,23 @@ namespace CompMs.Common.Lipidomics
                     var isClassIonFound2 = LipidMsmsCharacterizationUtility.isDiagnosticFragmentExist(spectrum, ms2Tolerance, Gly_O, threshold);
                     if (!isClassIonFound1 && !isClassIonFound2) return null;
 
+                    const double subtypeThreshold = 1.0;
+
+                    if (!LipidMsmsCharacterizationUtility.TryGetBetaineSubtype(
+                            spectrum, ms2Tolerance, subtypeThreshold,
+                            out var isDgts))
+                    {
+                        return null;
+                    }
+
+                    var lipidHeader = isDgts ? "LDGTS" : "LDGTA";
+                    var lipidClass = isDgts ? LbmClass.LDGTS : LbmClass.LDGTA;
+
                     var candidates = new List<LipidMolecule>();
-                    var DgtsFrag = MassDiffDictionary.CarbonMass * 6 + MassDiffDictionary.HydrogenMass * 12 + MassDiffDictionary.NitrogenMass + MassDiffDictionary.OxygenMass * 2 - Electron; //130.0862 (C6H12NO2+)DGTS
-                    var DgtaFrag = MassDiffDictionary.CarbonMass * 7 + MassDiffDictionary.HydrogenMass * 14 + MassDiffDictionary.NitrogenMass + MassDiffDictionary.OxygenMass * 2 - Electron; //144.10191 (C7H14NO2+) DGTA
 
-                    if (LipidMsmsCharacterizationUtility.isFragment1GreaterThanFragment2(spectrum, ms2Tolerance, DgtsFrag, DgtaFrag))
-                    {
-                        return LipidMsmsCharacterizationUtility.returnAnnotationResult("LDGTS", LbmClass.LDGTS, "", theoreticalMz, adduct,
-                             totalCarbon, totalDoubleBond, 0, candidates, 1);
-                    }
-                    else
-                    {
-                        return LipidMsmsCharacterizationUtility.returnAnnotationResult("LDGTA", LbmClass.LDGTA, "", theoreticalMz, adduct,
-                             totalCarbon, totalDoubleBond, 0, candidates, 1);
-                    }
-
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult(
+                        lipidHeader, lipidClass, "", theoreticalMz, adduct,
+                        totalCarbon, totalDoubleBond, 0, candidates, 1);
                 }
             }
             return null;

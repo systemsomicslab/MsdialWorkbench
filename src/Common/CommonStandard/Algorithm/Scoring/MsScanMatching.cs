@@ -13,9 +13,11 @@ using System.Buffers;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace CompMs.Common.Algorithm.Scoring {
-   
-    public class MatchedPeak {
+namespace CompMs.Common.Algorithm.Scoring
+{
+
+    public class MatchedPeak
+    {
         public bool IsProductIonMatched { get; set; } = false;
         public bool IsNeutralLossMatched { get; set; } = false;
         public double Mass { get; set; }
@@ -24,8 +26,10 @@ namespace CompMs.Common.Algorithm.Scoring {
     }
 
     /// <summary>One pair of <see cref="MsScanMatching.MatchLegacy"/>: indices into r and e, and whether it is a product-ion match.</summary>
-    public readonly struct LegacyMatchedPair {
-        public LegacyMatchedPair(int rIndex, int eIndex, bool isProductIonMatched) {
+    public readonly struct LegacyMatchedPair
+    {
+        public LegacyMatchedPair(int rIndex, int eIndex, bool isProductIonMatched)
+        {
             RIndex = rIndex;
             EIndex = eIndex;
             IsProductIonMatched = isProductIonMatched;
@@ -37,10 +41,12 @@ namespace CompMs.Common.Algorithm.Scoring {
     }
 
     /// <summary>The result of <see cref="MsScanMatching.MatchLegacy"/>. The used flags are its own arrays, never the peaks'.</summary>
-    public sealed class LegacyMatch {
+    public sealed class LegacyMatch
+    {
         private readonly IReadOnlyList<SpectrumPeak> _e;
 
-        internal LegacyMatch(IReadOnlyList<SpectrumPeak> e, bool[] eUsed, bool[] rUsed, List<MatchedPeak> matchedPeaks, List<LegacyMatchedPair> pairs) {
+        internal LegacyMatch(IReadOnlyList<SpectrumPeak> e, bool[] eUsed, bool[] rUsed, List<MatchedPeak> matchedPeaks, List<LegacyMatchedPair> pairs)
+        {
             _e = e;
             EUsed = eUsed;
             RUsed = rUsed;
@@ -58,12 +64,15 @@ namespace CompMs.Common.Algorithm.Scoring {
         public IReadOnlyList<LegacyMatchedPair> Pairs { get; }
 
         // The used flags of whichever list the scan's spectrum is.
-        internal bool[] UsedOf(IMSScanProperty prop) {
+        internal bool[] UsedOf(IMSScanProperty prop)
+        {
             return ReferenceEquals(prop.Spectrum, _e) ? EUsed : RUsed;
         }
     }
-    public static class MsScanMatching {
-        private static bool IsComparedAvailable<T>(IReadOnlyCollection<T> obj1, IReadOnlyCollection<T> obj2) {
+    public static class MsScanMatching
+    {
+        private static bool IsComparedAvailable<T>(IReadOnlyCollection<T> obj1, IReadOnlyCollection<T> obj2)
+        {
             return obj1 is not null && obj2 is not null && obj1.Count != 0 && obj2.Count != 0;
         }
 
@@ -71,21 +80,25 @@ namespace CompMs.Common.Algorithm.Scoring {
             return SpectrumPeakData.From(obj1).Count != 0 && SpectrumPeakData.From(obj2).Count != 0;
         }
 
-        private static bool IsAvailableSpectrum(IMSScanProperty? obj) {
+        private static bool IsAvailableSpectrum(IMSScanProperty? obj)
+        {
             return obj?.Spectrum is { Count: > 0 };
         }
 
-        public static double[] GetEieioBasedLipidomicsMatchedPeaksScores(IMSScanProperty scan, MoleculeMsReference reference, 
-            float tolerance, float mzBegin, float mzEnd) {
+        public static double[] GetEieioBasedLipidomicsMatchedPeaksScores(IMSScanProperty scan, MoleculeMsReference reference,
+            float tolerance, float mzBegin, float mzEnd)
+        {
 
             var returnedObj = GetEieioBasedLipidMoleculeAnnotationResult(scan, reference, tolerance, mzBegin, mzEnd);
             return returnedObj.Item2;
         }
 
         public static (ILipid, double[]) GetEieioBasedLipidMoleculeAnnotationResult(IMSScanProperty scan, MoleculeMsReference reference,
-            float tolerance, float mzBegin, float mzEnd) {
+            float tolerance, float mzBegin, float mzEnd)
+        {
             var lipid = FacadeLipidParser.Default.Parse(reference.Name);
-            switch (lipid.LipidClass) {
+            switch (lipid.LipidClass)
+            {
                 case LbmClass.PC:
                     return PCEadMsCharacterization.Characterize(scan, (Lipid)lipid, reference, tolerance, mzBegin, mzEnd);
                 case LbmClass.PE:
@@ -202,16 +215,19 @@ namespace CompMs.Common.Algorithm.Scoring {
         }
 
         public static double[] GetEidBasedLipidomicsMatchedPeaksScores(IMSScanProperty scan, MoleculeMsReference reference,
-           float tolerance, float mzBegin, float mzEnd) {
+           float tolerance, float mzBegin, float mzEnd)
+        {
 
             var returnedObj = GetEidBasedLipidMoleculeAnnotationResult(scan, reference, tolerance, mzBegin, mzEnd);
             return returnedObj.Item2;
         }
 
         public static (ILipid, double[]) GetEidBasedLipidMoleculeAnnotationResult(IMSScanProperty scan, MoleculeMsReference reference,
-            float tolerance, float mzBegin, float mzEnd) {
+            float tolerance, float mzBegin, float mzEnd)
+        {
             var lipid = FacadeLipidParser.Default.Parse(reference.Name);
-            switch (lipid.LipidClass) {
+            switch (lipid.LipidClass)
+            {
                 case LbmClass.PC:
                 case LbmClass.PE:
                 case LbmClass.PS:
@@ -279,16 +295,19 @@ namespace CompMs.Common.Algorithm.Scoring {
 
 
         public static double[] GetOadBasedLipidomicsMatchedPeaksScores(IMSScanProperty scan, MoleculeMsReference reference,
-           float tolerance, float mzBegin, float mzEnd) {
+           float tolerance, float mzBegin, float mzEnd)
+        {
 
             var returnedObj = GetOadBasedLipidMoleculeAnnotationResult(scan, reference, tolerance, mzBegin, mzEnd);
             return returnedObj.Item2;
         }
 
         public static (ILipid, double[]) GetOadBasedLipidMoleculeAnnotationResult(IMSScanProperty scan, MoleculeMsReference reference,
-            float tolerance, float mzBegin, float mzEnd) {
+            float tolerance, float mzBegin, float mzEnd)
+        {
             var lipid = FacadeLipidParser.Default.Parse(reference.Name);
-            switch (lipid.LipidClass) {
+            switch (lipid.LipidClass)
+            {
                 case LbmClass.PC:
                 case LbmClass.PE:
                 case LbmClass.PS:
@@ -411,16 +430,19 @@ namespace CompMs.Common.Algorithm.Scoring {
 
         public static MsScanMatchResult CompareMS2ScanProperties(IMSScanProperty scanProp, MoleculeMsReference refSpec, MsRefSearchParameterBase param,
             TargetOmics targetOmics = TargetOmics.Metabolomics, double scanCCS = -1.0,
-            IReadOnlyList<IsotopicPeak> scanIsotopes = null, IReadOnlyList<IsotopicPeak> refIsotopes = null, 
-            double andromedaDelta = 100, int andromedaMaxPeaks = 12) {
+            IReadOnlyList<IsotopicPeak> scanIsotopes = null, IReadOnlyList<IsotopicPeak> refIsotopes = null,
+            double andromedaDelta = 100, int andromedaMaxPeaks = 12)
+        {
 
             MsScanMatchResult result = null;
-            if (targetOmics == TargetOmics.Metabolomics) {
+            if (targetOmics == TargetOmics.Metabolomics)
+            {
                 result = CompareMSScanProperties(scanProp, refSpec, param, param.Ms2Tolerance, param.MassRangeBegin, param.MassRangeEnd);
-            } 
-            else if (targetOmics == TargetOmics.Lipidomics) {
+            }
+            else if (targetOmics == TargetOmics.Lipidomics)
+            {
                 result = CompareMS2LipidomicsScanProperties(scanProp, refSpec, param);
-            } 
+            }
 
             var isotopeSimilarity = GetIsotopeRatioSimilarity(scanIsotopes, refIsotopes, scanProp.PrecursorMz, param.Ms1Tolerance);
             result.IsotopeSimilarity = (float)isotopeSimilarity;
@@ -440,10 +462,12 @@ namespace CompMs.Common.Algorithm.Scoring {
         public static MsScanMatchResult CompareMS2ScanProperties(IMSScanProperty scanProp, int chargestate, PeptideMsReference refSpec, MsRefSearchParameterBase param,
             TargetOmics targetOmics = TargetOmics.Metabolomics, double scanCCS = -1.0,
             IReadOnlyList<IsotopicPeak> scanIsotopes = null, IReadOnlyList<IsotopicPeak> refIsotopes = null,
-            double andromedaDelta = 100, int andromedaMaxPeaks = 12) {
+            double andromedaDelta = 100, int andromedaMaxPeaks = 12)
+        {
 
             MsScanMatchResult result = null;
-            if (targetOmics == TargetOmics.Proteomics) {
+            if (targetOmics == TargetOmics.Proteomics)
+            {
                 result = CompareMS2ProteomicsScanProperties(scanProp, chargestate, refSpec, param, (float)andromedaDelta, andromedaMaxPeaks);
             }
 
@@ -480,7 +504,8 @@ namespace CompMs.Common.Algorithm.Scoring {
         //    return result;
         //}
 
-        public static MsScanMatchResult CompareMS2LipidomicsScanProperties(IMSScanProperty scanProp, MoleculeMsReference refSpec, MsRefSearchParameterBase param) {
+        public static MsScanMatchResult CompareMS2LipidomicsScanProperties(IMSScanProperty scanProp, MoleculeMsReference refSpec, MsRefSearchParameterBase param)
+        {
 
             var result = CompareBasicMSScanProperties(scanProp, refSpec, param, param.Ms2Tolerance, param.MassRangeBegin, param.MassRangeEnd);
             var matchedPeaksScores = GetLipidomicsMatchedPeaksScores(scanProp, refSpec, param.Ms2Tolerance, param.MassRangeBegin, param.MassRangeEnd);
@@ -491,7 +516,8 @@ namespace CompMs.Common.Algorithm.Scoring {
                 result.SquaredSimpleDotProduct >= param.SquaredSimpleDotProductCutOff &&
                 result.SquaredReverseDotProduct >= param.SquaredReverseDotProductCutOff &&
                 result.MatchedPeaksPercentage >= param.MatchedPeaksPercentageCutOff &&
-                result.MatchedPeaksCount >= param.MinimumSpectrumMatch) {
+                result.MatchedPeaksCount >= param.MinimumSpectrumMatch)
+            {
                 result.IsSpectrumMatch = true;
             }
 
@@ -515,8 +541,9 @@ namespace CompMs.Common.Algorithm.Scoring {
             return result;
         }
 
-        public static MsScanMatchResult CompareMS2ProteomicsScanProperties(IMSScanProperty scanProp, int chargestate, PeptideMsReference refSpec, 
-            MsRefSearchParameterBase param, float andromedaDelta, float andromedaMaxPeaks) {
+        public static MsScanMatchResult CompareMS2ProteomicsScanProperties(IMSScanProperty scanProp, int chargestate, PeptideMsReference refSpec,
+            MsRefSearchParameterBase param, float andromedaDelta, float andromedaMaxPeaks)
+        {
 
             var result = CompareBasicMSScanProperties(scanProp, refSpec, param, param.Ms2Tolerance, param.MassRangeBegin, param.MassRangeEnd);
             var matchedPeaks = GetMachedSpectralPeaks(scanProp, chargestate, refSpec, param.Ms2Tolerance, param.MassRangeBegin, param.MassRangeEnd);
@@ -531,7 +558,8 @@ namespace CompMs.Common.Algorithm.Scoring {
                 result.SquaredReverseDotProduct >= param.SquaredReverseDotProductCutOff &&
                 result.MatchedPeaksPercentage >= param.MatchedPeaksPercentageCutOff &&
                 result.MatchedPeaksCount >= param.MinimumSpectrumMatch &&
-                result.AndromedaScore >= param.AndromedaScoreCutOff) {
+                result.AndromedaScore >= param.AndromedaScoreCutOff)
+            {
                 result.IsSpectrumMatch = true;
             }
             result.TotalScore = (float)GetTotalScore(result, param);
@@ -546,25 +574,30 @@ namespace CompMs.Common.Algorithm.Scoring {
         /// RetentionMatchPolicy. Left at MaxValue by callers that are not annotating -- notably
         /// the peak joiners, which compare two acquired spectra to each other.
         /// </param>
-        public static MsScanMatchResult CompareEIMSScanProperties(IMSScanProperty scanProp, MoleculeMsReference refSpec, 
-            MsRefSearchParameterBase param, bool isUseRetentionIndex = false, double retentionMatchTolerance = double.MaxValue) {
+        public static MsScanMatchResult CompareEIMSScanProperties(IMSScanProperty scanProp, MoleculeMsReference refSpec,
+            MsRefSearchParameterBase param, bool isUseRetentionIndex = false, double retentionMatchTolerance = double.MaxValue)
+        {
             var result = CompareMSScanProperties(scanProp, refSpec, param, param.Ms1Tolerance, param.MassRangeBegin, param.MassRangeEnd);
             // Narrowed here, before IsReferenceMatched is derived from it below. The cap can only
             // take a verdict away, never grant one: the inner comparison has already refused the
             // pair if either side carries no value.
-            if (isUseRetentionIndex) {
+            if (isUseRetentionIndex)
+            {
                 result.IsRiMatch = result.IsRiMatch
                     && Math.Abs(scanProp.ChromXs.RI.Value - refSpec.ChromXs.RI.Value) <= retentionMatchTolerance;
             }
-            else {
+            else
+            {
                 result.IsRtMatch = result.IsRtMatch
                     && Math.Abs(scanProp.ChromXs.RT.Value - refSpec.ChromXs.RT.Value) <= retentionMatchTolerance;
             }
             var msMatchedScore = GetIntegratedSpectraSimilarity(result);
-            if (isUseRetentionIndex) {
+            if (isUseRetentionIndex)
+            {
                 result.TotalScore = (float)GetTotalSimilarity(result.RiSimilarity, msMatchedScore, param.IsUseTimeForAnnotationScoring);
             }
-            else {
+            else
+            {
                 result.TotalScore = (float)GetTotalSimilarity(result.RtSimilarity, msMatchedScore, param.IsUseTimeForAnnotationScoring);
             }
             result.IsReferenceMatched = result.IsSpectrumMatch
@@ -574,21 +607,24 @@ namespace CompMs.Common.Algorithm.Scoring {
         }
 
         public static MsScanMatchResult CompareEIMSScanProperties(IMSScanProperty scan1, IMSScanProperty scan2,
-            MsRefSearchParameterBase param, double eiFactor, double riFactor, bool isUseRetentionIndex = false) {
+            MsRefSearchParameterBase param, double eiFactor, double riFactor, bool isUseRetentionIndex = false)
+        {
             var result = CompareMSScanProperties(scan1, scan2, param, param.Ms1Tolerance, param.MassRangeBegin, param.MassRangeEnd);
             var msMatchedScore = GetIntegratedSpectraSimilarity(result);
-            if (isUseRetentionIndex) {
+            if (isUseRetentionIndex)
+            {
                 result.TotalScore = (float)GetTotalSimilarity(result.RiSimilarity, riFactor, msMatchedScore, eiFactor);
             }
-            else {
+            else
+            {
                 result.TotalScore = (float)GetTotalSimilarity(result.RtSimilarity, riFactor, msMatchedScore, eiFactor);
             }
             return result;
         }
 
         public static MsScanMatchResult CompareEIMSScanProperties(
-            IMSScanProperty scan1, IMSScanProperty scan2, 
-            MsRefSearchParameterBase param, 
+            IMSScanProperty scan1, IMSScanProperty scan2,
+            MsRefSearchParameterBase param,
             double eiThreshold, double rtTol, double riTol,
             double eiFactor, double riFactor, bool isUseRetentionIndex = false) {
             var result = CompareEIMSScanProperties(scan1, scan2, param, rtTol, riTol, eiFactor, riFactor, isUseRetentionIndex);
@@ -614,26 +650,31 @@ namespace CompMs.Common.Algorithm.Scoring {
             if (isUseRetentionIndex) {
                 result.TotalScore = (float)GetTotalSimilarity(result.RiSimilarity, riFactor, msMatchedScore, eiFactor);
             }
-            else {
+            else
+            {
                 result.TotalScore = (float)GetTotalSimilarity(result.RtSimilarity, riFactor, msMatchedScore, eiFactor);
             }
             return result;
         }
 
         public static MsScanMatchResult CompareEIMSScanProperties(IMSScanProperty scan1, IMSScanProperty scan2,
-            MsRefSearchParameterBase param, bool isUseRetentionIndex = false) {
+            MsRefSearchParameterBase param, bool isUseRetentionIndex = false)
+        {
             var result = CompareMSScanProperties(scan1, scan2, param, param.Ms1Tolerance, param.MassRangeBegin, param.MassRangeEnd);
             var msMatchedScore = GetIntegratedSpectraSimilarity(result);
-            if (isUseRetentionIndex) {
+            if (isUseRetentionIndex)
+            {
                 result.TotalScore = (float)GetTotalSimilarity(result.RiSimilarity, msMatchedScore);
             }
-            else {
+            else
+            {
                 result.TotalScore = (float)GetTotalSimilarity(result.RtSimilarity, msMatchedScore);
             }
             return result;
         }
 
-        public static double GetIntegratedSpectraSimilarity(MsScanMatchResult result) {
+        public static double GetIntegratedSpectraSimilarity(MsScanMatchResult result)
+        {
             var dotproductFact = 3.0;
             var revDotproductFact = 2.0;
             var matchedRatioFact = 1.0;
@@ -642,8 +683,9 @@ namespace CompMs.Common.Algorithm.Scoring {
         }
 
 
-        public static MsScanMatchResult CompareMSScanProperties(IMSScanProperty scanProp, MoleculeMsReference refSpec, MsRefSearchParameterBase param, 
-            float ms2Tol, float massRangeBegin, float massRangeEnd) {
+        public static MsScanMatchResult CompareMSScanProperties(IMSScanProperty scanProp, MoleculeMsReference refSpec, MsRefSearchParameterBase param,
+            float ms2Tol, float massRangeBegin, float massRangeEnd)
+        {
 
             var result = CompareMSScanProperties(scanProp, (IMSScanProperty)refSpec, param, ms2Tol, massRangeBegin, massRangeEnd);
             result.Name = refSpec.Name;
@@ -653,15 +695,16 @@ namespace CompMs.Common.Algorithm.Scoring {
         }
 
         public static MsScanMatchResult CompareMSScanProperties(
-            IMSScanProperty scanProp, 
+            IMSScanProperty scanProp,
             IMSScanProperty refSpec,
             MsRefSearchParameterBase param,
             float rtTol,
             float riTol,
             float ms1Tol,
-            float ms2Tol, 
-            float massRangeBegin, 
-            float massRangeEnd) {
+            float ms2Tol,
+            float massRangeBegin,
+            float massRangeEnd)
+        {
 
             var result = CompareBasicMSScanProperties(scanProp, refSpec, rtTol, riTol, ms1Tol, ms2Tol, massRangeBegin, massRangeEnd);
             var matchedPeaksScores = GetMatchedPeaksScores(scanProp, refSpec, ms2Tol, massRangeBegin, massRangeEnd);
@@ -672,7 +715,8 @@ namespace CompMs.Common.Algorithm.Scoring {
                 result.SquaredSimpleDotProduct >= param.SquaredSimpleDotProductCutOff &&
                 result.SquaredReverseDotProduct >= param.SquaredReverseDotProductCutOff &&
                 result.MatchedPeaksPercentage >= param.MatchedPeaksPercentageCutOff &&
-                result.MatchedPeaksCount >= param.MinimumSpectrumMatch) {
+                result.MatchedPeaksCount >= param.MinimumSpectrumMatch)
+            {
                 result.IsSpectrumMatch = true;
             }
 
@@ -680,7 +724,8 @@ namespace CompMs.Common.Algorithm.Scoring {
         }
 
         public static MsScanMatchResult CompareMSScanProperties(IMSScanProperty scanProp, IMSScanProperty refSpec, MsRefSearchParameterBase param,
-           float ms2Tol, float massRangeBegin, float massRangeEnd) {
+           float ms2Tol, float massRangeBegin, float massRangeEnd)
+        {
 
             var result = CompareBasicMSScanProperties(scanProp, refSpec, param, ms2Tol, massRangeBegin, massRangeEnd);
             var matchedPeaksScores = GetMatchedPeaksScores(scanProp, refSpec, ms2Tol, massRangeBegin, massRangeEnd);
@@ -691,7 +736,8 @@ namespace CompMs.Common.Algorithm.Scoring {
                 result.SquaredSimpleDotProduct >= param.SquaredSimpleDotProductCutOff &&
                 result.SquaredReverseDotProduct >= param.SquaredReverseDotProductCutOff &&
                 result.MatchedPeaksPercentage >= param.MatchedPeaksPercentageCutOff &&
-                result.MatchedPeaksCount >= param.MinimumSpectrumMatch) {
+                result.MatchedPeaksCount >= param.MinimumSpectrumMatch)
+            {
                 result.IsSpectrumMatch = true;
             }
 
@@ -699,7 +745,8 @@ namespace CompMs.Common.Algorithm.Scoring {
         }
 
         public static MsScanMatchResult CompareBasicMSScanProperties(IMSScanProperty scanProp, MoleculeMsReference refSpec, MsRefSearchParameterBase param,
-           float ms2Tol, float massRangeBegin, float massRangeEnd) {
+           float ms2Tol, float massRangeBegin, float massRangeEnd)
+        {
             var result = CompareMSScanProperties(scanProp, (IMSScanProperty)refSpec, param, ms2Tol, massRangeBegin, massRangeEnd);
             result.Name = refSpec.Name;
             result.LibraryID = refSpec.ScanID;
@@ -708,12 +755,14 @@ namespace CompMs.Common.Algorithm.Scoring {
         }
 
         public static MsScanMatchResult CompareBasicMSScanProperties(IMSScanProperty scanProp, IMSScanProperty refSpec, MsRefSearchParameterBase param,
-           float ms2Tol, float massRangeBegin, float massRangeEnd) {
+           float ms2Tol, float massRangeBegin, float massRangeEnd)
+        {
             return CompareBasicMSScanProperties(scanProp, refSpec, param.RtTolerance, param.RiTolerance, param.Ms1Tolerance, ms2Tol, massRangeBegin, massRangeEnd);
         }
 
         public static MsScanMatchResult CompareBasicMSScanProperties(IMSScanProperty scanProp, IMSScanProperty refSpec, float rttolerance, float ritolerance, float ms1tolerance,
-           float ms2Tol, float massRangeBegin, float massRangeEnd) {
+           float ms2Tol, float massRangeBegin, float massRangeEnd)
+        {
 
             var isRtMatch = false;
             var isRiMatch = false;
@@ -727,17 +776,24 @@ namespace CompMs.Common.Algorithm.Scoring {
 
             var ms1Tol = ms1tolerance;
             var ppm = Math.Abs(MolecularFormulaUtility.PpmCalculator(500.00, 500.00 + ms1Tol));
-            if (scanProp.PrecursorMz > 500) {
+            if (scanProp.PrecursorMz > 500)
+            {
                 ms1Tol = (float)MolecularFormulaUtility.ConvertPpmToMassAccuracy(scanProp.PrecursorMz, ppm);
             }
             var ms1Similarity = GetGaussianSimilarity(scanProp.PrecursorMz, refSpec.PrecursorMz, ms1Tol, out isMs1Match);
 
-            var result = new MsScanMatchResult() {
+            var result = new MsScanMatchResult()
+            {
                 LibraryID = refSpec.ScanID,
                 SquaredWeightedDotProduct = (float)sqweightedDotProduct,
-                SquaredSimpleDotProduct = (float)sqsimpleDotProduct, SquaredReverseDotProduct = (float)sqreverseDotProduct,
+                SquaredSimpleDotProduct = (float)sqsimpleDotProduct,
+                SquaredReverseDotProduct = (float)sqreverseDotProduct,
                 AcurateMassSimilarity = (float)ms1Similarity,
-                RtSimilarity = (float)rtSimilarity, RiSimilarity = (float)riSimilarity, IsPrecursorMzMatch = isMs1Match, IsRtMatch = isRtMatch, IsRiMatch = isRiMatch,
+                RtSimilarity = (float)rtSimilarity,
+                RiSimilarity = (float)riSimilarity,
+                IsPrecursorMzMatch = isMs1Match,
+                IsRtMatch = isRtMatch,
+                IsRiMatch = isRiMatch,
                 // Every basic and EI comparison funnels through here, so recording the terms here
                 // covers all of them. The callers that go on to add the matched-peaks terms need add
                 // nothing: those share the dot products' availability gate. The isotope and CCS terms
@@ -773,7 +829,8 @@ namespace CompMs.Common.Algorithm.Scoring {
         /// <returns>
         /// The similarity score which is standadized from 0 (no similarity) to 1 (consistency) will be return.
         /// </returns>
-        public static double GetIsotopeRatioSimilarity(IReadOnlyList<IsotopicPeak> peaks1, IReadOnlyList<IsotopicPeak> peaks2, double targetedMz, double tolerance) {
+        public static double GetIsotopeRatioSimilarity(IReadOnlyList<IsotopicPeak> peaks1, IReadOnlyList<IsotopicPeak> peaks2, double targetedMz, double tolerance)
+        {
             if (!IsComparedAvailable(peaks1, peaks2)) return -1;
 
             double similarity = 0;
@@ -781,16 +838,20 @@ namespace CompMs.Common.Algorithm.Scoring {
             if (peaks1[0].RelativeAbundance <= 0 || peaks2[0].RelativeAbundance <= 0) return -1;
 
             var minimum = Math.Min(peaks1.Count, peaks2.Count);
-            for (int i = 1; i < minimum; i++) {
+            for (int i = 1; i < minimum; i++)
+            {
                 ratio1 = peaks1[i].RelativeAbundance / peaks1[0].RelativeAbundance;
                 ratio2 = peaks2[i].RelativeAbundance / peaks2[0].RelativeAbundance;
 
                 if (ratio1 <= 1 && ratio2 <= 1) similarity += Math.Abs(ratio1 - ratio2);
-                else {
-                    if (ratio1 > ratio2) {
+                else
+                {
+                    if (ratio1 > ratio2)
+                    {
                         similarity += 1 - ratio2 / ratio1;
                     }
-                    else if (ratio2 > ratio1) {
+                    else if (ratio2 > ratio1)
+                    {
                         similarity += 1 - ratio1 / ratio2;
                     }
                 }
@@ -854,7 +915,8 @@ namespace CompMs.Common.Algorithm.Scoring {
                     else { remaindIndexL = i; break; }
                 }
 
-                if (sumL >= 0.01 * maxLibIntensity) {
+                if (sumL >= 0.01 * maxLibIntensity)
+                {
                     libCounter++;
                 }
 
@@ -867,7 +929,8 @@ namespace CompMs.Common.Algorithm.Scoring {
                     else { remaindIndexM = i; break; }
                 }
 
-                if (sumM > 0 && sumL >= 0.01 * maxLibIntensity) {
+                if (sumM > 0 && sumL >= 0.01 * maxLibIntensity)
+                {
                     counter++;
                 }
 
@@ -900,14 +963,18 @@ namespace CompMs.Common.Algorithm.Scoring {
             // (Li et al., Nat. Methods 18, 1524 (2021); Li & Fiehn, Nat. Methods 20, 1475 (2023)).
             var similarity = 0d;
             int i = 0, j = 0;
-            while (i < p.Count && j < q.Count) {
-                if (p.Frames[i] < q.Frames[j]) {
+            while (i < p.Count && j < q.Count)
+            {
+                if (p.Frames[i] < q.Frames[j])
+                {
                     i++;
                 }
-                else if (q.Frames[j] < p.Frames[i]) {
+                else if (q.Frames[j] < p.Frames[i])
+                {
                     j++;
                 }
-                else {
+                else
+                {
                     var pi = NonNegative(p.Intensities[i++]) / totalP;
                     var qj = NonNegative(q.Intensities[j++]) / totalQ;
                     similarity += XLog2X(pi + qj) - XLog2X(pi) - XLog2X(qj);
@@ -917,7 +984,8 @@ namespace CompMs.Common.Algorithm.Scoring {
         }
 
         public static double GetSpectralEntropy(
-            List<SpectrumPeak> peaks) {
+            List<SpectrumPeak> peaks)
+        {
             var sumIntensity = peaks.Sum(n => NonNegative(n.Intensity));
             return -1 * peaks.Sum(n => XLog2X(NonNegative(n.Intensity) / sumIntensity));
         }
@@ -929,9 +997,11 @@ namespace CompMs.Common.Algorithm.Scoring {
         // not as NaN. In the similarity this applies to a frame's summed intensity.
         private static double NonNegative(double intensity) => Math.Max(intensity, 0d);
 
-        private static double NonNegativeTotal(FrameBinnedSpectrum spectrum) {
+        private static double NonNegativeTotal(FrameBinnedSpectrum spectrum)
+        {
             var total = 0d;
-            for (int i = 0; i < spectrum.Count; i++) {
+            for (int i = 0; i < spectrum.Count; i++)
+            {
                 total += NonNegative(spectrum.Intensities[i]);
             }
             return total;
@@ -953,11 +1023,13 @@ namespace CompMs.Common.Algorithm.Scoring {
             IMSScanProperty prop2,
             double massTolerance = 0.05,
             MassToleranceType massToleranceType = MassToleranceType.Da
-            ) {
+            )
+        {
             var match = MatchLegacyByPrecursor(prop1, prop2, massTolerance, massToleranceType);
             var matchedPeaks = match.MatchedPeaks;
 
-            if (matchedPeaks.Count == 0) {
+            if (matchedPeaks.Count == 0)
+            {
                 return new double[] { 0, 0 };
             }
 
@@ -978,11 +1050,13 @@ namespace CompMs.Common.Algorithm.Scoring {
             IMSScanProperty prop1,
             IMSScanProperty prop2,
             double massTolerance = 0.05,
-            MassToleranceType massToleranceType = MassToleranceType.Da) {
+            MassToleranceType massToleranceType = MassToleranceType.Da)
+        {
             var match = MatchLegacyByPrecursor(prop1, prop2, massTolerance, massToleranceType);
             var matchedPeaks = match.MatchedPeaks;
 
-            if (matchedPeaks.Count == 0) {
+            if (matchedPeaks.Count == 0)
+            {
                 return new double[] { 0, 0 };
             }
 
@@ -1001,11 +1075,13 @@ namespace CompMs.Common.Algorithm.Scoring {
             IMSScanProperty prop1,
             IMSScanProperty prop2,
             double massTolerance = 0.05,
-            MassToleranceType massToleranceType = MassToleranceType.Da) {
+            MassToleranceType massToleranceType = MassToleranceType.Da)
+        {
             var match = MatchLegacyByPrecursor(prop1, prop2, massTolerance, massToleranceType);
             var matchedPeaks = match.MatchedPeaks;
 
-            if (matchedPeaks.Count == 0) {
+            if (matchedPeaks.Count == 0)
+            {
                 return new double[] { 0, 0, 0, 0 };
             }
 
@@ -1032,16 +1108,20 @@ namespace CompMs.Common.Algorithm.Scoring {
         // The sum of squared intensities of the peaks the matching did not use, in list order and as the
         // same LINQ expression the kernels always used, so that the floating-point summation order, and
         // therefore every bit of the result, is unchanged.
-        private static double UnmatchedSquareSum(List<SpectrumPeak> peaks, bool[] used) {
+        private static double UnmatchedSquareSum(List<SpectrumPeak> peaks, bool[] used)
+        {
             return peaks.Where((n, index) => !used[index]).Sum(n => Math.Pow(n.Intensity, 2));
         }
 
         // The spectrum with the smaller precursor takes the e role; on equal precursors, prop2 does.
-        private static LegacyMatch MatchLegacyByPrecursor(IMSScanProperty prop1, IMSScanProperty prop2, double massTolerance, MassToleranceType massToleranceType) {
-            if (prop1.PrecursorMz < prop2.PrecursorMz) {
+        private static LegacyMatch MatchLegacyByPrecursor(IMSScanProperty prop1, IMSScanProperty prop2, double massTolerance, MassToleranceType massToleranceType)
+        {
+            if (prop1.PrecursorMz < prop2.PrecursorMz)
+            {
                 return MatchLegacy(prop1.Spectrum, prop1.PrecursorMz, prop2.Spectrum, prop2.PrecursorMz, massTolerance, massToleranceType);
             }
-            else {
+            else
+            {
                 return MatchLegacy(prop2.Spectrum, prop2.PrecursorMz, prop1.Spectrum, prop1.PrecursorMz, massTolerance, massToleranceType);
             }
         }
@@ -1050,22 +1130,26 @@ namespace CompMs.Common.Algorithm.Scoring {
             IMSScanProperty prop1,
             IMSScanProperty prop2,
             double massTolerance = 0.05,
-            MassToleranceType massToleranceType = MassToleranceType.Da) {
+            MassToleranceType massToleranceType = MassToleranceType.Da)
+        {
 
             var sqscore = 0.0;
             var matched = 0.0;
-            if (prop1.PrecursorMz < prop2.PrecursorMz) {
+            if (prop1.PrecursorMz < prop2.PrecursorMz)
+            {
                 sqscore = GetSimpleDotProduct(prop2, prop1, massTolerance, 0, Math.Min(prop1.PrecursorMz, prop2.PrecursorMz));
                 var matchedscores = GetMatchedPeaksScores(prop2, prop1, massTolerance, 0, Math.Min(prop1.PrecursorMz, prop2.PrecursorMz));
                 matched = matchedscores[1];
             }
-            else {
+            else
+            {
                 sqscore = GetSimpleDotProduct(prop1, prop2, massTolerance, 0, Math.Min(prop1.PrecursorMz, prop2.PrecursorMz));
                 var matchedscores = GetMatchedPeaksScores(prop1, prop2, massTolerance, 0, Math.Min(prop1.PrecursorMz, prop2.PrecursorMz));
                 matched = matchedscores[1];
             }
 
-            if (matched == 0) {
+            if (matched == 0)
+            {
                 return new double[] { 0, 0 };
             }
             return new double[] { sqscore, matched };
@@ -1086,7 +1170,8 @@ namespace CompMs.Common.Algorithm.Scoring {
             double rPrecursor, // large precursor
             double massTolerance,
             MassToleranceType massTolType,
-            out List<MatchedPeak> matchedPeaks) {
+            out List<MatchedPeak> matchedPeaks)
+        {
             var match = MatchLegacy(ePeaks, ePrecursor, rPeaks, rPrecursor, massTolerance, massTolType);
             for (int j = 0; j < ePeaks.Count; j++) ePeaks[j].IsMatched = match.EUsed[j];
             for (int i = 0; i < rPeaks.Count; i++) rPeaks[i].IsMatched = match.RUsed[i];
@@ -1113,7 +1198,8 @@ namespace CompMs.Common.Algorithm.Scoring {
             IReadOnlyList<SpectrumPeak> rPeaks,
             double rPrecursor,
             double massTolerance,
-            MassToleranceType massTolType) {
+            MassToleranceType massTolType)
+        {
             var eUsed = new bool[ePeaks.Count];
             var rUsed = ReferenceEquals(ePeaks, rPeaks) ? eUsed : new bool[rPeaks.Count];
             var matchedPeaks = new List<MatchedPeak>();
@@ -1122,26 +1208,32 @@ namespace CompMs.Common.Algorithm.Scoring {
             //match definition: if product ion or neutral loss are within the mass tolerance, it will be recognized as MATCH.
             //The smallest intensity difference will be recognized as highest match.
             var precursorDiff = rPrecursor - ePrecursor;
-            for (int i = 0; i < rPeaks.Count; i++) {
+            for (int i = 0; i < rPeaks.Count; i++)
+            {
                 var rPeak = rPeaks[i];
                 var massTol = massTolType == MassToleranceType.Da ? massTolerance : MolecularFormulaUtility.ConvertPpmToMassAccuracy(rPeak.Mass, massTolerance);
                 var minPeakID = -1;
                 var minIntensityDiff = double.MaxValue;
                 var isProduct = false;
-                for (int j = 0; j < ePeaks.Count; j++) {
+                for (int j = 0; j < ePeaks.Count; j++)
+                {
                     var ePeak = ePeaks[j];
                     if (eUsed[j]) continue;
-                    if (Math.Abs(ePeak.Mass - rPeak.Mass) < massTol) {
+                    if (Math.Abs(ePeak.Mass - rPeak.Mass) < massTol)
+                    {
                         var intensityDiff = Math.Abs(ePeak.Intensity - rPeak.Intensity);
-                        if (intensityDiff < minIntensityDiff) {
+                        if (intensityDiff < minIntensityDiff)
+                        {
                             minIntensityDiff = intensityDiff;
                             minPeakID = j;
                             isProduct = true;
                         }
                     }
-                    else if (Math.Abs(precursorDiff + ePeak.Mass - rPeak.Mass) < massTol) {
+                    else if (Math.Abs(precursorDiff + ePeak.Mass - rPeak.Mass) < massTol)
+                    {
                         var intensityDiff = Math.Abs(ePeak.Intensity - rPeak.Intensity);
-                        if (intensityDiff < minIntensityDiff) {
+                        if (intensityDiff < minIntensityDiff)
+                        {
                             minIntensityDiff = intensityDiff;
                             minPeakID = j;
                             isProduct = false;
@@ -1149,12 +1241,14 @@ namespace CompMs.Common.Algorithm.Scoring {
                     }
                 }
 
-                if (minPeakID >= 0) {
+                if (minPeakID >= 0)
+                {
                     rUsed[i] = true;
                     eUsed[minPeakID] = true;
                     pairs.Add(new LegacyMatchedPair(i, minPeakID, isProduct));
                     matchedPeaks.Add(
-                        new MatchedPeak() {
+                        new MatchedPeak()
+                        {
                             Mass = rPeak.Mass,
                             Intensity = rPeak.Intensity,
                             MatchedIntensity = ePeaks[minPeakID].Intensity,
@@ -1172,7 +1266,7 @@ namespace CompMs.Common.Algorithm.Scoring {
             double minMz = 0.0,
             double maxMz = 10000,
             double relativeAbundanceCutOff = 0.1, // 0.1%
-            double absoluteAbundanceCutOff = 50.0, 
+            double absoluteAbundanceCutOff = 50.0,
             double massTolerance = 0.05,
             double massBinningValue = 1.0,
             double intensityScaleFactor = 0.5,
@@ -1182,7 +1276,8 @@ namespace CompMs.Common.Algorithm.Scoring {
             MassToleranceType massToleranceType = MassToleranceType.Da,
             bool isBrClConsideredForIsotopes = false,
             bool isRemoveIsotopes = false,
-            bool removeAfterPrecursor = true) {
+            bool removeAfterPrecursor = true)
+        {
             //Console.WriteLine("Original peaks");
             //foreach (var peak in peaks) {
             //    Console.WriteLine(peak.Mass + "\t" + peak.Intensity);
@@ -1201,7 +1296,8 @@ namespace CompMs.Common.Algorithm.Scoring {
             //    Console.WriteLine(peak.Mass + "\t" + peak.Intensity);
             //}
 
-            if (massDelta > 1) { // meaning the peaks are selected by ordering the intensity values
+            if (massDelta > 1)
+            { // meaning the peaks are selected by ordering the intensity values
                 peaks = SpectrumHandler.GetBinnedSpectrum(peaks, massDelta, maxPeakNumInDelta);
             }
             peaks = SpectrumHandler.GetNormalizedPeaks(peaks, intensityScaleFactor, scaledMaxValue);
@@ -1218,14 +1314,16 @@ namespace CompMs.Common.Algorithm.Scoring {
         /// </summary>
         /// <param name="peaks"></param>
         /// <returns></returns>
-        public static double GetAndromedaScore(List<SpectrumPeak> peaks, double andromedaDelta, double andromedaMaxPeak) {
+        public static double GetAndromedaScore(List<SpectrumPeak> peaks, double andromedaDelta, double andromedaMaxPeak)
+        {
             var p = andromedaMaxPeak / andromedaDelta;
             var q = 1 - p;
             var n = peaks.Count;
             var k = peaks.Count(spec => spec.IsMatched == true);
 
             var sum = 0.0;
-            for (int j = k; j <= n; j++) {
+            for (int j = k; j <= n; j++)
+            {
                 var bc = Mathematics.Basic.BasicMathematics.BinomialCoefficient(n, j);
                 var p_prob = Math.Pow(p, j);
                 var q_prob = Math.Pow(q, n - j);
@@ -1246,7 +1344,8 @@ namespace CompMs.Common.Algorithm.Scoring {
         /// Add the bin value to merge the abundance of m/z.
         /// </param>
         public static List<SpectrumPeak> GetMachedSpectralPeaks(IMSScanProperty prop1, int chargeState, IMSScanProperty prop2, double bin,
-           double massBegin, double massEnd) {
+           double massBegin, double massEnd)
+        {
             if (!IsComparedAvailable(prop1, prop2)) return new List<SpectrumPeak>();
 
             var peaks1 = prop1.Spectrum;
@@ -1256,24 +1355,30 @@ namespace CompMs.Common.Algorithm.Scoring {
 
             // at this moment...
             var finalPeaks = new List<SpectrumPeak>();
-            foreach (var group in searchedPeaks.GroupBy(n => n.PeakID)) {
+            foreach (var group in searchedPeaks.GroupBy(n => n.PeakID))
+            {
                 var isParentExist = false;
-                foreach (var peak in group) {
-                    if (peak.SpectrumComment.HasFlag(SpectrumComment.b) && peak.IsMatched) {
+                foreach (var peak in group)
+                {
+                    if (peak.SpectrumComment.HasFlag(SpectrumComment.b) && peak.IsMatched)
+                    {
                         isParentExist = true;
                     }
-                    if (peak.SpectrumComment.HasFlag(SpectrumComment.y) && peak.IsMatched) {
+                    if (peak.SpectrumComment.HasFlag(SpectrumComment.y) && peak.IsMatched)
+                    {
                         isParentExist = true;
                     }
                 }
-                foreach (var peak in group) {
+                foreach (var peak in group)
+                {
                     if (peak.SpectrumComment.HasFlag(SpectrumComment.precursor)) continue; // exclude
                     if (chargeState <= 2 && (peak.SpectrumComment.HasFlag(SpectrumComment.b2) || peak.SpectrumComment.HasFlag(SpectrumComment.y2))) continue; // exclude
                     if (!isParentExist &&
                         (peak.SpectrumComment.HasFlag(SpectrumComment.b_h2o) ||
                          peak.SpectrumComment.HasFlag(SpectrumComment.b_nh3) ||
                          peak.SpectrumComment.HasFlag(SpectrumComment.y_h2o) ||
-                         peak.SpectrumComment.HasFlag(SpectrumComment.y_nh3))) {
+                         peak.SpectrumComment.HasFlag(SpectrumComment.y_nh3)))
+                    {
                         continue;
                     }
                     finalPeaks.Add(peak);
@@ -1284,7 +1389,8 @@ namespace CompMs.Common.Algorithm.Scoring {
         }
 
         public static List<SpectrumPeak> GetMachedSpectralPeaks(List<SpectrumPeak> peaks1, List<SpectrumPeak> peaks2, double bin,
-           double massBegin, double massEnd) {
+           double massBegin, double massEnd)
+        {
             if (!IsComparedAvailable(peaks1, peaks2)) return new List<SpectrumPeak>();
             var minMz = Math.Max(peaks2[0].Mass, massBegin);
             var maxMz = Math.Min(peaks2[peaks2.Count - 1].Mass, massEnd);
@@ -1293,13 +1399,17 @@ namespace CompMs.Common.Algorithm.Scoring {
             int remaindIndexM = 0, remaindIndexL = 0;
             var searchedPeaks = new List<SpectrumPeak>();
 
-            while (focusedMz <= maxMz) {
+            while (focusedMz <= maxMz)
+            {
                 var maxRefIntensity = double.MinValue;
                 var maxRefID = -1;
-                for (int i = remaindIndexL; i < peaks2.Count; i++) {
+                for (int i = remaindIndexL; i < peaks2.Count; i++)
+                {
                     if (peaks2[i].Mass < focusedMz - bin) continue;
-                    else if (Math.Abs(focusedMz - peaks2[i].Mass) < bin) {
-                        if (maxRefIntensity < peaks2[i].Intensity) {
+                    else if (Math.Abs(focusedMz - peaks2[i].Mass) < bin)
+                    {
+                        if (maxRefIntensity < peaks2[i].Intensity)
+                        {
                             maxRefIntensity = peaks2[i].Intensity;
                             maxRefID = i;
                         }
@@ -1308,16 +1418,19 @@ namespace CompMs.Common.Algorithm.Scoring {
                 }
 
                 SpectrumPeak spectrumPeak = maxRefID >= 0 ? peaks2[maxRefID].Clone() : null;
-                if (spectrumPeak == null) {
+                if (spectrumPeak == null)
+                {
                     focusedMz = peaks2[remaindIndexL].Mass;
                     if (remaindIndexL == peaks2.Count - 1) break;
                     continue;
                 }
                 var sumintensity = 0.0;
                 var sumintensity_original = 0.0;
-                for (int i = remaindIndexM; i < peaks1.Count; i++) {
+                for (int i = remaindIndexM; i < peaks1.Count; i++)
+                {
                     if (peaks1[i].Mass < focusedMz - bin) continue;
-                    else if (Math.Abs(focusedMz - peaks1[i].Mass) < bin) {
+                    else if (Math.Abs(focusedMz - peaks1[i].Mass) < bin)
+                    {
                         sumintensity += peaks1[i].Intensity;
                         sumintensity_original += peaks1[i].Resolution;
                         spectrumPeak.IsMatched = true;
@@ -1336,7 +1449,7 @@ namespace CompMs.Common.Algorithm.Scoring {
             return searchedPeaks;
         }
 
-        
+
 
         /// <summary>
         /// This method returns the presence similarity (% of matched fragments) between the experimental MS/MS spectrum and the standard MS/MS spectrum.
@@ -1358,10 +1471,11 @@ namespace CompMs.Common.Algorithm.Scoring {
         /// [1] MatchedPeaksCount is also returned.
         /// </returns>
         public static double[] GetLipidomicsMatchedPeaksScores(IMSScanProperty msScanProp, MoleculeMsReference molMsRef,
-            double bin, double massBegin, double massEnd) {
+            double bin, double massBegin, double massEnd)
+        {
 
             if (!IsComparedAvailable(msScanProp, molMsRef)) return new double[] { -1, -1 };
-           
+
             // in lipidomics project, currently, the well-known lipid classes now including
             // PC, PE, PI, PS, PG, BMP, SM, TAG are now evaluated.
             // if the lipid class diagnostic fragment (like m/z 184 in PC and SM in ESI(+)) is observed, 
@@ -1370,41 +1484,50 @@ namespace CompMs.Common.Algorithm.Scoring {
             var resultArray = GetMatchedPeaksScores(msScanProp, molMsRef, bin, massBegin, massEnd); // [0] matched ratio [1] matched count
             var compClass = molMsRef.CompoundClass;
             var comment = molMsRef.Comment;
-            if (comment != "SPLASH" && compClass != "Unknown" && compClass != "Others") {
+            if (comment != "SPLASH" && compClass != "Unknown" && compClass != "Others")
+            {
                 var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(molMsRef);
                 if (molecule == null || !molecule.IsValidatedFormat) return resultArray;
                 if (molecule.LipidClass == LbmClass.EtherPE && molMsRef.GetSpectrumPeakData().Count == 3 && msScanProp.IonMode == IonMode.Positive) return resultArray;
 
                 var result = GetLipidMoleculeAnnotationResult(msScanProp, molecule, bin);
-                if (result != null) {
-                    if (result.AnnotationLevel == 1) {
-                        if (compClass == "SM" && (molecule.LipidName.Contains("3O") || molecule.LipidName.Contains("O3"))) {
+                if (result != null)
+                {
+                    if (result.AnnotationLevel == 1)
+                    {
+                        if (compClass == "SM" && (molecule.LipidName.Contains("3O") || molecule.LipidName.Contains("O3")))
+                        {
                             resultArray[0] = 2.0;
                             return resultArray; // add bonus
                         }
-                        else {
+                        else
+                        {
                             resultArray[0] = 1.0;
                             return resultArray; // add bonus
                         }
                     }
-                    else if (result.AnnotationLevel >= 2) {
+                    else if (result.AnnotationLevel >= 2)
+                    {
                         resultArray[0] = 2.0;
                         return resultArray; // add bonus
                     }
                     else
                         return resultArray;
                 }
-                else {
+                else
+                {
                     return resultArray;
                 }
             }
-            else { // currently default value is retured for other lipids
+            else
+            { // currently default value is retured for other lipids
                 return resultArray;
             }
         }
 
         public static double[] GetLipidomicsMoleculerSpeciesLevelAnnotationPeaksScoresForEIEIO(IMSScanProperty msScanProp, MoleculeMsReference molMsRef,
-            double bin, double massBegin, double massEnd) {
+            double bin, double massBegin, double massEnd)
+        {
 
             if (!IsComparedAvailable(msScanProp, molMsRef)) return new double[] { -1, -1 };
 
@@ -1416,42 +1539,51 @@ namespace CompMs.Common.Algorithm.Scoring {
             var resultArray = GetMatchedPeaksScores(msScanProp, molMsRef, bin, massBegin, massEnd); // [0] matched ratio [1] matched count
             var compClass = molMsRef.CompoundClass;
             var comment = molMsRef.Comment;
-            if (comment != "SPLASH" && compClass != "Unknown" && compClass != "Others") {
+            if (comment != "SPLASH" && compClass != "Unknown" && compClass != "Others")
+            {
                 var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(molMsRef);
                 if (molecule == null || !molecule.IsValidatedFormat) return resultArray;
                 //if (molecule.LipidClass == LbmClass.EtherPE && molMsRef.Spectrum.Count == 3 && msScanProp.IonMode == IonMode.Positive) return resultArray;
 
                 var result = GetLipidMoleculerSpeciesLevelAnnotationResultForEIEIO(msScanProp, molecule, bin);
-                if (result != null) {
-                    if (result.AnnotationLevel == 1) {
-                        if (compClass == "SM" && (molecule.LipidName.Contains("3O") || molecule.LipidName.Contains("O3"))) {
+                if (result != null)
+                {
+                    if (result.AnnotationLevel == 1)
+                    {
+                        if (compClass == "SM" && (molecule.LipidName.Contains("3O") || molecule.LipidName.Contains("O3")))
+                        {
                             resultArray[0] = 2.0;
                             return resultArray; // add bonus
                         }
-                        else {
+                        else
+                        {
                             resultArray[0] = 1.0;
                             return resultArray; // add bonus
                         }
                     }
-                    else if (result.AnnotationLevel >= 2) {
+                    else if (result.AnnotationLevel >= 2)
+                    {
                         resultArray[0] = 2.0;
                         return resultArray; // add bonus
                     }
                     else
                         return resultArray;
                 }
-                else {
+                else
+                {
                     return resultArray;
                 }
             }
-            else { // currently default value is retured for other lipids
+            else
+            { // currently default value is retured for other lipids
                 if (comment == "SPLASH" && compClass == "CE") return new double[] { -1, -1 };
                 return resultArray;
             }
         }
 
         public static double[] GetLipidomicsMoleculerSpeciesLevelAnnotationPeaksScoresForOAD(IMSScanProperty msScanProp, MoleculeMsReference molMsRef,
-            double bin, double massBegin, double massEnd) {
+            double bin, double massBegin, double massEnd)
+        {
 
             if (!IsComparedAvailable(msScanProp, molMsRef)) return new double[] { -1, -1 };
 
@@ -1463,60 +1595,78 @@ namespace CompMs.Common.Algorithm.Scoring {
             var resultArray = GetMatchedPeaksScores(msScanProp, molMsRef, bin, massBegin, massEnd); // [0] matched ratio [1] matched count
             var compClass = molMsRef.CompoundClass;
             var comment = molMsRef.Comment;
-            if (comment != "SPLASH" && compClass != "Unknown" && compClass != "Others") {
+            if (comment != "SPLASH" && compClass != "Unknown" && compClass != "Others")
+            {
                 var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(molMsRef);
                 if (molecule == null || !molecule.IsValidatedFormat) return resultArray;
                 //if (molecule.LipidClass == LbmClass.EtherPE && molMsRef.Spectrum.Count == 3 && msScanProp.IonMode == IonMode.Positive) return resultArray;
 
                 var result = GetLipidMoleculerSpeciesLevelAnnotationResultForOAD(msScanProp, molecule, bin);
-                if (result != null) {
-                    if (result.AnnotationLevel == 1) {
-                        if (compClass == "SM" && (molecule.LipidName.Contains("3O") || molecule.LipidName.Contains("O3"))) {
+                if (result != null)
+                {
+                    if (result.AnnotationLevel == 1)
+                    {
+                        if (compClass == "SM" && (molecule.LipidName.Contains("3O") || molecule.LipidName.Contains("O3")))
+                        {
                             resultArray[0] = 2.0;
                             return resultArray; // add bonus
-                        } else {
+                        }
+                        else
+                        {
                             resultArray[0] = 1.0;
                             return resultArray; // add bonus
                         }
                     }
-                    else if (result.AnnotationLevel >= 2) {
+                    else if (result.AnnotationLevel >= 2)
+                    {
                         resultArray[0] = 2.0;
                         return resultArray; // add bonus
                     }
                     else
                         return resultArray;
-                } else {
+                }
+                else
+                {
                     return resultArray;
                 }
-            } else { // currently default value is retured for other lipids
+            }
+            else
+            { // currently default value is retured for other lipids
                 if (comment == "SPLASH" && compClass == "CE") return new double[] { -1, -1 };
                 return resultArray;
             }
         }
 
-        public static string GetLipidNameFromReference(MoleculeMsReference reference) {
+        public static string GetLipidNameFromReference(MoleculeMsReference reference)
+        {
             var compClass = reference.CompoundClass;
             var comment = reference.Comment;
-            if (comment != "SPLASH" && compClass != "Unknown" && compClass != "Others") {
+            if (comment != "SPLASH" && compClass != "Unknown" && compClass != "Others")
+            {
                 var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(reference);
-                if (molecule == null || !molecule.IsValidatedFormat) {
+                if (molecule == null || !molecule.IsValidatedFormat)
+                {
                     return reference.Name;
                 }
                 var refinedName = string.Empty;
-                if (molecule.SublevelLipidName == molecule.LipidName) {
+                if (molecule.SublevelLipidName == molecule.LipidName)
+                {
                     return molecule.SublevelLipidName;
                 }
-                else {
+                else
+                {
                     return molecule.SublevelLipidName + "|" + molecule.LipidName;
                 }
             }
-            else {
+            else
+            {
                 return reference.Name;
             }
         }
 
         public static string GetRefinedLipidAnnotationLevel(IMSScanProperty msScanProp, MoleculeMsReference molMsRef, double bin,
-            out bool isLipidClassMatched, out bool isLipidChainMatched, out bool isLipidPositionMatched, out bool isOthers) {
+            out bool isLipidClassMatched, out bool isLipidChainMatched, out bool isLipidPositionMatched, out bool isOthers)
+        {
 
             isLipidClassMatched = false;
             isLipidChainMatched = false;
@@ -1531,60 +1681,71 @@ namespace CompMs.Common.Algorithm.Scoring {
 
             var compClass = molMsRef.CompoundClass;
             var comment = molMsRef.Comment;
-           
-            if (comment != "SPLASH" && compClass != "Unknown" && compClass != "Others") {
+
+            if (comment != "SPLASH" && compClass != "Unknown" && compClass != "Others")
+            {
 
                 if (compClass == "Cholesterol" || compClass == "CholesterolSulfate" ||
                     compClass == "Undefined" || compClass == "BileAcid" ||
                     compClass == "Ac2PIM1" || compClass == "Ac2PIM2" || compClass == "Ac3PIM2" || compClass == "Ac4PIM2" ||
-                    compClass == "LipidA") {
+                    compClass == "LipidA")
+                {
                     isOthers = true;
                     return molMsRef.Name; // currently default value is retured for these lipids
                 }
 
                 var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(molMsRef);
-                if (molecule == null || !molecule.IsValidatedFormat) {
+                if (molecule == null || !molecule.IsValidatedFormat)
+                {
                     isOthers = true;
                     return molMsRef.Name;
                 }
 
                 var result = GetLipidMoleculeAnnotationResult(msScanProp, molecule, bin);
-                if (result != null) {
+                if (result != null)
+                {
                     var refinedName = string.Empty;
-                    if (result.AnnotationLevel == 1) {
+                    if (result.AnnotationLevel == 1)
+                    {
                         refinedName = result.SublevelLipidName;
                         isLipidClassMatched = true;
                         isLipidChainMatched = false;
                         isLipidPositionMatched = false;
                     }
-                    else if (result.AnnotationLevel >= 2) {
+                    else if (result.AnnotationLevel >= 2)
+                    {
                         isLipidClassMatched = true;
                         isLipidChainMatched = true;
                         isLipidPositionMatched = false;
-                        if (result.SublevelLipidName == result.LipidName) {
+                        if (result.SublevelLipidName == result.LipidName)
+                        {
                             refinedName = result.SublevelLipidName;
                         }
-                        else {
+                        else
+                        {
                             refinedName = result.SublevelLipidName + "|" + result.LipidName;
                         }
                     }
                     else
                         return string.Empty;
-                    
+
                     return refinedName;
                 }
-                else {
+                else
+                {
                     return string.Empty;
                 }
             }
-            else { // currently default value is retured for other lipids
+            else
+            { // currently default value is retured for other lipids
                 isOthers = true;
                 return molMsRef.Name;
             }
         }
 
         public static string GetRefinedLipidAnnotationLevelForEIEIO(IMSScanProperty msScanProp, MoleculeMsReference molMsRef, double bin,
-            out bool isLipidClassMatched, out bool isLipidChainMatched, out bool isLipidPositionMatched, out bool isOthers) {
+            out bool isLipidClassMatched, out bool isLipidChainMatched, out bool isLipidPositionMatched, out bool isOthers)
+        {
 
             isLipidClassMatched = false;
             isLipidChainMatched = false;
@@ -1600,39 +1761,47 @@ namespace CompMs.Common.Algorithm.Scoring {
             var compClass = molMsRef.CompoundClass;
             var comment = molMsRef.Comment;
 
-            if (comment != "SPLASH" && compClass != "Unknown" && compClass != "Others") {
+            if (comment != "SPLASH" && compClass != "Unknown" && compClass != "Others")
+            {
 
                 if (compClass == "Cholesterol" || compClass == "CholesterolSulfate" ||
                     compClass == "Undefined" || compClass == "BileAcid" ||
                     compClass == "Ac2PIM1" || compClass == "Ac2PIM2" || compClass == "Ac3PIM2" || compClass == "Ac4PIM2" ||
-                    compClass == "LipidA") {
+                    compClass == "LipidA")
+                {
                     isOthers = true;
                     return molMsRef.Name; // currently default value is retured for these lipids
                 }
 
                 var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(molMsRef);
-                if (molecule == null || !molecule.IsValidatedFormat) {
+                if (molecule == null || !molecule.IsValidatedFormat)
+                {
                     isOthers = true;
                     return molMsRef.Name;
                 }
 
                 var result = GetLipidMoleculerSpeciesLevelAnnotationResultForEIEIO(msScanProp, molecule, bin);
-                if (result != null) {
+                if (result != null)
+                {
                     var refinedName = string.Empty;
-                    if (result.AnnotationLevel == 1) {
+                    if (result.AnnotationLevel == 1)
+                    {
                         refinedName = result.SublevelLipidName;
                         isLipidClassMatched = true;
                         isLipidChainMatched = false;
                         isLipidPositionMatched = false;
                     }
-                    else if (result.AnnotationLevel >= 2) {
+                    else if (result.AnnotationLevel >= 2)
+                    {
                         isLipidClassMatched = true;
                         isLipidChainMatched = true;
                         isLipidPositionMatched = false;
-                        if (result.SublevelLipidName == result.LipidName) {
+                        if (result.SublevelLipidName == result.LipidName)
+                        {
                             refinedName = result.SublevelLipidName;
                         }
-                        else {
+                        else
+                        {
                             refinedName = result.SublevelLipidName + "|" + result.LipidName;
                         }
                     }
@@ -1641,11 +1810,13 @@ namespace CompMs.Common.Algorithm.Scoring {
 
                     return refinedName;
                 }
-                else {
+                else
+                {
                     return string.Empty;
                 }
             }
-            else { // currently default value is retured for other lipids
+            else
+            { // currently default value is retured for other lipids
                 isOthers = true;
                 return molMsRef.Name;
             }
@@ -1653,7 +1824,8 @@ namespace CompMs.Common.Algorithm.Scoring {
 
 
         public static LipidMolecule GetLipidMoleculerSpeciesLevelAnnotationResultForEIEIO(IMSScanProperty msScanProp,
-            LipidMolecule molecule, double ms2tol) {
+            LipidMolecule molecule, double ms2tol)
+        {
             var lipidclass = molecule.LipidClass;
             var refMz = molecule.Mz;
             var adduct = molecule.Adduct;
@@ -1671,7 +1843,8 @@ namespace CompMs.Common.Algorithm.Scoring {
             var lipidheader = LipidomicsConverter.GetLipidHeaderString(molecule.LipidName);
             // Console.WriteLine(lipidheader + "\t" + lipidclass.ToString());
 
-            switch (lipidclass) {
+            switch (lipidclass)
+            {
                 case LbmClass.PC: //EIEIO
                     return LipidEieioMsmsCharacterization.JudgeIfPhosphatidylcholine(msScanProp, ms2tol, refMz,
                         totalCarbon, totalDbBond, sn1Carbon, totalCarbon - sn1Carbon, sn1DbBond, totalDbBond - sn1DbBond, adduct);
@@ -1680,7 +1853,7 @@ namespace CompMs.Common.Algorithm.Scoring {
                         totalCarbon, totalDbBond, sn1Carbon, totalCarbon - sn1Carbon, sn1DbBond, totalDbBond - sn1DbBond, adduct);
                 case LbmClass.PS: //EIEIO
                     return LipidEieioMsmsCharacterization.JudgeIfPhosphatidylserine(msScanProp, ms2tol, refMz,
-                        totalCarbon, totalDbBond, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, adduct);
+                        totalCarbon, totalDbBond, sn1Carbon, totalCarbon - sn1Carbon, sn1DbBond, totalDbBond - sn1DbBond, adduct);
                 case LbmClass.PG: //EIEIO
                     return LipidEieioMsmsCharacterization.JudgeIfPhosphatidylglycerol(msScanProp, ms2tol, refMz,
                         totalCarbon, totalDbBond, sn1Carbon, totalCarbon - sn1Carbon, sn1DbBond, totalDbBond - sn1DbBond, adduct);
@@ -1689,13 +1862,15 @@ namespace CompMs.Common.Algorithm.Scoring {
                         totalCarbon, totalDbBond, sn1Carbon, totalCarbon - sn1Carbon, sn1DbBond, totalDbBond - sn1DbBond, adduct);
                 case LbmClass.PI: //EIEIO
                     return LipidEieioMsmsCharacterization.JudgeIfPhosphatidylinositol(msScanProp, ms2tol, refMz,
-                        totalCarbon, totalDbBond, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, adduct);
+                        totalCarbon, totalDbBond, sn1Carbon, totalCarbon - sn1Carbon, sn1DbBond, totalDbBond - sn1DbBond, adduct);
                 case LbmClass.SM: //EIEIO
-                    if (molecule.TotalChainString.Contains("O3")) {
+                    if (molecule.TotalChainString.Contains("O3"))
+                    {
                         return LipidMsmsCharacterization.JudgeIfSphingomyelinPhyto(msScanProp, ms2tol, refMz,
                        totalCarbon, totalDbBond, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, adduct);
                     }
-                    else {
+                    else
+                    {
                         return LipidEieioMsmsCharacterization.JudgeIfSphingomyelin(msScanProp, ms2tol, refMz,
                         totalCarbon, totalDbBond, sn1Carbon, totalCarbon - sn1Carbon, sn1DbBond, totalDbBond - sn1DbBond, adduct);
                     }
@@ -2002,12 +2177,12 @@ namespace CompMs.Common.Algorithm.Scoring {
                     return LipidMsmsCharacterization.JudgeIfAcylcerbds(msScanProp, ms2tol, refMz,
                          totalCarbon, totalDbBond, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, sn2Carbon, sn2Carbon, sn2DbBond, sn2DbBond, adduct);
 
-                case LbmClass.AHexCer: 
+                case LbmClass.AHexCer:
                     sn2Carbon = molecule.Sn2CarbonCount;
                     sn2DbBond = molecule.Sn2DoubleBondCount;
                     return LipidMsmsCharacterization.JudgeIfAcylhexcer(msScanProp, ms2tol, refMz,
                          totalCarbon, totalDbBond, totalOxidized, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, sn2Carbon, sn2Carbon, sn2DbBond, sn2DbBond, adduct);
- 
+
                 case LbmClass.ASHexCer:
                     sn2Carbon = molecule.Sn2CarbonCount;
                     sn2DbBond = molecule.Sn2DoubleBondCount;
@@ -2019,11 +2194,13 @@ namespace CompMs.Common.Algorithm.Scoring {
                     sn2DbBond = molecule.Sn2DoubleBondCount;
                     var sn3Carbon = molecule.Sn3CarbonCount;
                     var sn3DbBond = molecule.Sn3DoubleBondCount;
-                    if (sn3Carbon < 1) {
+                    if (sn3Carbon < 1)
+                    {
                         return LipidMsmsCharacterization.JudgeIfCardiolipin(msScanProp, ms2tol, refMz,
                         totalCarbon, totalDbBond, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, adduct);
                     }
-                    else {
+                    else
+                    {
                         return LipidMsmsCharacterization.JudgeIfCardiolipin(msScanProp, ms2tol, refMz,
                         totalCarbon, totalDbBond, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond,
                         sn2Carbon, sn2Carbon, sn2DbBond, sn2DbBond, sn3Carbon, sn3Carbon, sn3DbBond, sn3DbBond, adduct);
@@ -2073,22 +2250,26 @@ namespace CompMs.Common.Algorithm.Scoring {
                         totalCarbon, totalDbBond, adduct);
 
                 case LbmClass.NAGly:
-                    if (totalCarbon == sn1Carbon) {
+                    if (totalCarbon == sn1Carbon)
+                    {
                         return LipidEieioMsmsCharacterization.JudgeIfNAcylGlyOxFa(msScanProp, ms2tol, refMz,
                              totalCarbon, totalDbBond, totalOxidized, adduct);
                     }
-                    else {
+                    else
+                    {
                         return LipidMsmsCharacterization.JudgeIfFahfamidegly(msScanProp, ms2tol, refMz,
                          totalCarbon, totalDbBond, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, adduct);
                     }
 
 
                 case LbmClass.NAGlySer:
-                    if (totalCarbon == sn1Carbon) {
+                    if (totalCarbon == sn1Carbon)
+                    {
                         return LipidMsmsCharacterization.JudgeIfNAcylGlySerOxFa(msScanProp, ms2tol, refMz,
                              totalCarbon, totalDbBond, totalOxidized, adduct);
                     }
-                    else {
+                    else
+                    {
                         return LipidMsmsCharacterization.JudgeIfFahfamideglyser(msScanProp, ms2tol, refMz,
                              totalCarbon, totalDbBond, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, adduct);
                     }
@@ -2125,11 +2306,13 @@ namespace CompMs.Common.Algorithm.Scoring {
 
 
                 case LbmClass.NAOrn:
-                    if (totalCarbon == sn1Carbon) {
+                    if (totalCarbon == sn1Carbon)
+                    {
                         return LipidMsmsCharacterization.JudgeIfNAcylOrnOxFa(msScanProp, ms2tol, refMz,
                          totalCarbon, totalDbBond, totalOxidized, adduct);
                     }
-                    else {
+                    else
+                    {
                         return LipidMsmsCharacterization.JudgeIfFahfamideorn(msScanProp, ms2tol, refMz,
                          totalCarbon, totalDbBond, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, adduct);
                     }
@@ -2409,8 +2592,8 @@ namespace CompMs.Common.Algorithm.Scoring {
                     sn2Carbon = molecule.Sn2CarbonCount;
                     sn2DbBond = molecule.Sn2DoubleBondCount;
                     return LipidEieioMsmsCharacterization.JudgeIfTriacylglycerolD5(msScanProp, ms2tol, refMz,
-                        totalCarbon, totalDbBond, 
-                        sn1Carbon, sn2Carbon, totalCarbon - sn1Carbon - sn2Carbon, 
+                        totalCarbon, totalDbBond,
+                        sn1Carbon, sn2Carbon, totalCarbon - sn1Carbon - sn2Carbon,
                         sn1DbBond, sn2DbBond, totalDbBond - sn1DbBond - sn2DbBond, adduct);
                 case LbmClass.DG_d5: //EIEIO
                     return LipidEieioMsmsCharacterization.JudgeIfDagD5(msScanProp, ms2tol, refMz,
@@ -2428,10 +2611,22 @@ namespace CompMs.Common.Algorithm.Scoring {
                 case LbmClass.bmPC:
                     return LipidMsmsCharacterization.JudgeIfBetaMethylPhosphatidylcholine(msScanProp, ms2tol, refMz,
                         totalCarbon, totalDbBond, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, adduct);
-                //20230612
+                //20230612 modified 20261207
                 case LbmClass.NATryA:
-                    return LipidMsmsCharacterization.JudgeIfNAcylTryA(msScanProp, ms2tol, refMz,
-                     totalCarbon, totalDbBond, totalOxidized, sn1Carbon, totalCarbon - sn1Carbon, sn1DbBond, totalDbBond - sn1DbBond, adduct);
+                    if (molecule.Sn2CarbonCount > 0)
+                    {
+                        return LipidMsmsCharacterization.JudgeIfFahfamideTrya(
+                            msScanProp, ms2tol, refMz,
+                            totalCarbon, totalDbBond,
+                            sn1Carbon, sn1Carbon,
+                            sn1DbBond, sn1DbBond,
+                            adduct);
+                    }
+                    else
+                    {
+                        return LipidMsmsCharacterization.JudgeIfNAcylTryA(msScanProp, ms2tol, refMz,
+                         totalCarbon, totalDbBond, totalOxidized, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, adduct);
+                    }
                 case LbmClass.NA5HT:
                     return LipidMsmsCharacterization.JudgeIfNAcyl5HT(msScanProp, ms2tol, refMz,
                      totalCarbon, totalDbBond, totalOxidized, adduct);
@@ -2473,7 +2668,8 @@ namespace CompMs.Common.Algorithm.Scoring {
         }
 
         public static string GetRefinedLipidAnnotationLevelForOAD(IMSScanProperty msScanProp, MoleculeMsReference molMsRef, double bin,
-            out bool isLipidClassMatched, out bool isLipidChainMatched, out bool isLipidPositionMatched, out bool isOthers) {
+            out bool isLipidClassMatched, out bool isLipidChainMatched, out bool isLipidPositionMatched, out bool isOthers)
+        {
 
             isLipidClassMatched = false;
             isLipidChainMatched = false;
@@ -2489,45 +2685,56 @@ namespace CompMs.Common.Algorithm.Scoring {
             var compClass = molMsRef.CompoundClass;
             var comment = molMsRef.Comment;
 
-            if (comment != "SPLASH" && compClass != "Unknown" && compClass != "Others") {
+            if (comment != "SPLASH" && compClass != "Unknown" && compClass != "Others")
+            {
 
                 if (compClass == "Cholesterol" || compClass == "CholesterolSulfate" ||
                     compClass == "Undefined" || compClass == "BileAcid" ||
                     compClass == "Ac2PIM1" || compClass == "Ac2PIM2" || compClass == "Ac3PIM2" || compClass == "Ac4PIM2" ||
-                    compClass == "LipidA") {
+                    compClass == "LipidA")
+                {
                     isOthers = true;
                     return molMsRef.Name; // currently default value is retured for these lipids
                 }
 
                 var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(molMsRef);
-                if (molecule == null || !molecule.IsValidatedFormat) {
+                if (molecule == null || !molecule.IsValidatedFormat)
+                {
                     isOthers = true;
                     return molMsRef.Name;
                 }
 
                 var result = GetLipidMoleculerSpeciesLevelAnnotationResultForOAD(msScanProp, molecule, bin);
-                if (result != null) {
+                if (result != null)
+                {
                     var refinedName = string.Empty;
-                    if (result.AnnotationLevel == 1) {
+                    if (result.AnnotationLevel == 1)
+                    {
                         refinedName = result.SublevelLipidName;
                         isLipidClassMatched = true;
                         isLipidChainMatched = false;
                         isLipidPositionMatched = false;
                     }
-                    else if (result.AnnotationLevel >= 2) {
+                    else if (result.AnnotationLevel >= 2)
+                    {
                         isLipidClassMatched = true;
                         isLipidChainMatched = true;
                         isLipidPositionMatched = false;
-                        if (result.SublevelLipidName == result.LipidName) {
+                        if (result.SublevelLipidName == result.LipidName)
+                        {
                             refinedName = result.SublevelLipidName;
-                        } else {
+                        }
+                        else
+                        {
                             refinedName = result.SublevelLipidName + "|" + result.LipidName;
                         }
                     }
                     else
                         return string.Empty;
                     return refinedName;
-                } else {
+                }
+                else
+                {
                     return string.Empty;
                 }
             }
@@ -2539,7 +2746,8 @@ namespace CompMs.Common.Algorithm.Scoring {
         }
 
         public static LipidMolecule GetLipidMoleculerSpeciesLevelAnnotationResultForOAD(IMSScanProperty msScanProp,
-            LipidMolecule molecule, double ms2tol) {
+            LipidMolecule molecule, double ms2tol)
+        {
             var lipidclass = molecule.LipidClass;
             var refMz = molecule.Mz;
             var adduct = molecule.Adduct;
@@ -2557,7 +2765,8 @@ namespace CompMs.Common.Algorithm.Scoring {
             var lipidheader = LipidomicsConverter.GetLipidHeaderString(molecule.LipidName);
             // Console.WriteLine(lipidheader + "\t" + lipidclass.ToString());
 
-            switch (lipidclass) {
+            switch (lipidclass)
+            {
                 case LbmClass.PC: //OAD
                     return LipidOadMsmsCharacterization.JudgeIfPhosphatidylcholine(msScanProp, ms2tol, refMz,
                         totalCarbon, totalDbBond, sn1Carbon, totalCarbon - sn1Carbon, sn1DbBond, totalDbBond - sn1DbBond, adduct);
@@ -2566,7 +2775,7 @@ namespace CompMs.Common.Algorithm.Scoring {
                         totalCarbon, totalDbBond, sn1Carbon, totalCarbon - sn1Carbon, sn1DbBond, totalDbBond - sn1DbBond, adduct);
                 case LbmClass.PS: //OAD
                     return LipidOadMsmsCharacterization.JudgeIfPhosphatidylserine(msScanProp, ms2tol, refMz,
-                        totalCarbon, totalDbBond, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, adduct);
+                        totalCarbon, totalDbBond, sn1Carbon, totalCarbon - sn1Carbon, sn1DbBond, totalDbBond - sn1DbBond, adduct);
                 case LbmClass.PG: //OAD
                     return LipidOadMsmsCharacterization.JudgeIfPhosphatidylglycerol(msScanProp, ms2tol, refMz,
                         totalCarbon, totalDbBond, sn1Carbon, totalCarbon - sn1Carbon, sn1DbBond, totalDbBond - sn1DbBond, adduct);
@@ -2575,12 +2784,15 @@ namespace CompMs.Common.Algorithm.Scoring {
                         totalCarbon, totalDbBond, sn1Carbon, totalCarbon - sn1Carbon, sn1DbBond, totalDbBond - sn1DbBond, adduct);
                 case LbmClass.PI: //OAD
                     return LipidOadMsmsCharacterization.JudgeIfPhosphatidylinositol(msScanProp, ms2tol, refMz,
-                        totalCarbon, totalDbBond, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, adduct);
+                        totalCarbon, totalDbBond, sn1Carbon, totalCarbon - sn1Carbon, sn1DbBond, totalDbBond - sn1DbBond, adduct);
                 case LbmClass.SM: //OAD
-                    if (molecule.TotalChainString.Contains("O3")) {
+                    if (molecule.TotalChainString.Contains("O3"))
+                    {
                         return LipidOadMsmsCharacterization.JudgeIfSphingomyelinPhyto(msScanProp, ms2tol, refMz,
                        totalCarbon, totalDbBond, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, adduct);
-                    } else {
+                    }
+                    else
+                    {
                         return LipidOadMsmsCharacterization.JudgeIfSphingomyelin(msScanProp, ms2tol, refMz,
                         totalCarbon, totalDbBond, sn1Carbon, totalCarbon - sn1Carbon, sn1DbBond, totalDbBond - sn1DbBond, adduct);
                     }
@@ -2886,7 +3098,8 @@ namespace CompMs.Common.Algorithm.Scoring {
                     sn2DbBond = molecule.Sn2DoubleBondCount;
                     var sn3Carbon = molecule.Sn3CarbonCount;
                     var sn3DbBond = molecule.Sn3DoubleBondCount;
-                    if (sn3Carbon < 1) {
+                    if (sn3Carbon < 1)
+                    {
                         return LipidMsmsCharacterization.JudgeIfCardiolipin(msScanProp, ms2tol, refMz,
                         totalCarbon, totalDbBond, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, adduct);
                     }
@@ -2934,19 +3147,25 @@ namespace CompMs.Common.Algorithm.Scoring {
                         totalCarbon, totalDbBond, adduct);
 
                 case LbmClass.NAGly:
-                    if (totalCarbon == sn1Carbon) {
+                    if (totalCarbon == sn1Carbon)
+                    {
                         return LipidOadMsmsCharacterization.JudgeIfNAcylGlyOxFa(msScanProp, ms2tol, refMz,
                              totalCarbon, totalDbBond, totalOxidized, adduct);
-                    } else {
+                    }
+                    else
+                    {
                         return LipidMsmsCharacterization.JudgeIfFahfamidegly(msScanProp, ms2tol, refMz,
                          totalCarbon, totalDbBond, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, adduct);
                     }
 
                 case LbmClass.NAGlySer:
-                    if (totalCarbon == sn1Carbon) {
+                    if (totalCarbon == sn1Carbon)
+                    {
                         return LipidMsmsCharacterization.JudgeIfNAcylGlySerOxFa(msScanProp, ms2tol, refMz,
                              totalCarbon, totalDbBond, totalOxidized, adduct);
-                    } else {
+                    }
+                    else
+                    {
                         return LipidMsmsCharacterization.JudgeIfFahfamideglyser(msScanProp, ms2tol, refMz,
                              totalCarbon, totalDbBond, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, adduct);
                     }
@@ -2981,10 +3200,13 @@ namespace CompMs.Common.Algorithm.Scoring {
 
 
                 case LbmClass.NAOrn:
-                    if (totalCarbon == sn1Carbon) {
+                    if (totalCarbon == sn1Carbon)
+                    {
                         return LipidMsmsCharacterization.JudgeIfNAcylOrnOxFa(msScanProp, ms2tol, refMz,
                          totalCarbon, totalDbBond, totalOxidized, adduct);
-                    } else {
+                    }
+                    else
+                    {
                         return LipidMsmsCharacterization.JudgeIfFahfamideorn(msScanProp, ms2tol, refMz,
                          totalCarbon, totalDbBond, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, adduct);
                     }
@@ -3083,7 +3305,7 @@ namespace CompMs.Common.Algorithm.Scoring {
                 case LbmClass.EtherSMGDG:
                     return LipidMsmsCharacterization.JudgeIfEtherSmgdg(msScanProp, ms2tol, refMz,
                          totalCarbon, totalDbBond, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, adduct);
-                
+
                 case LbmClass.LCAE:
                     return LipidMsmsCharacterization.JudgeIfLcae(msScanProp, ms2tol, refMz,
                         totalCarbon, totalDbBond, adduct, totalOxidized);
@@ -3112,7 +3334,7 @@ namespace CompMs.Common.Algorithm.Scoring {
                 case LbmClass.DEGSE:
                     return LipidMsmsCharacterization.JudgeIfDehydroErgoSESpecies(msScanProp, ms2tol, refMz,
                          totalCarbon, totalDbBond, adduct);
-                
+
                 case LbmClass.OxTG:
                     sn2Carbon = molecule.Sn2CarbonCount;
                     sn2DbBond = molecule.Sn2DoubleBondCount;
@@ -3128,7 +3350,7 @@ namespace CompMs.Common.Algorithm.Scoring {
                         totalCarbon, totalDbBond, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond,
                         sn2Carbon, sn2Carbon, sn2DbBond, sn2DbBond,
                         sn3Carbon, sn3Carbon, sn3DbBond, sn3DbBond, adduct);
-                
+
                 case LbmClass.DSMSE:
                     return LipidMsmsCharacterization.JudgeIfDesmosterolSpecies(msScanProp, ms2tol, refMz,
                          totalCarbon, totalDbBond, adduct);
@@ -3187,18 +3409,18 @@ namespace CompMs.Common.Algorithm.Scoring {
                 case LbmClass.STSPHex:
                     return LipidMsmsCharacterization.JudgeIfSteroidWithPa(molecule.LipidName, molecule.LipidClass,
                         msScanProp, ms2tol, refMz, totalCarbon, totalDbBond, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, adduct);
-                
+
                 case LbmClass.SPE:
                     return LipidMsmsCharacterization.JudgeIfSpeSpecies(molecule.LipidName, molecule.LipidClass,
                         msScanProp, ms2tol, refMz, totalCarbon, totalDbBond, adduct);
-                
+
                 case LbmClass.NAPhe:
                     return LipidMsmsCharacterization.JudgeIfNAcylPheFa(msScanProp, ms2tol, refMz,
                      totalCarbon, totalDbBond, totalOxidized, adduct);
                 case LbmClass.NATau:
                     return LipidMsmsCharacterization.JudgeIfNAcylTauFa(msScanProp, ms2tol, refMz,
                      totalCarbon, totalDbBond, totalOxidized, adduct);
-                
+
                 case LbmClass.PT:
                     return LipidMsmsCharacterization.JudgeIfPhosphatidylThreonine(msScanProp, ms2tol, refMz,
                         totalCarbon, totalDbBond, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, adduct);
@@ -3252,21 +3474,33 @@ namespace CompMs.Common.Algorithm.Scoring {
                 case LbmClass.Cer_NS_d7: //OAD
                     return LipidOadMsmsCharacterization.JudgeIfCeramidensD7(msScanProp, ms2tol, refMz,
                          totalCarbon, totalDbBond, sn1Carbon, totalCarbon - sn1Carbon, sn1DbBond, totalDbBond - sn1DbBond, adduct);
-                
+
                 case LbmClass.bmPC:
                     return LipidMsmsCharacterization.JudgeIfBetaMethylPhosphatidylcholine(msScanProp, ms2tol, refMz,
                         totalCarbon, totalDbBond, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, adduct);
-                //20230612
+                //20230612 modified 20261207
                 case LbmClass.NATryA:
-                    return LipidMsmsCharacterization.JudgeIfNAcylTryA(msScanProp, ms2tol, refMz,
-                     totalCarbon, totalDbBond, totalOxidized, sn1Carbon, totalCarbon - sn1Carbon, sn1DbBond, totalDbBond - sn1DbBond, adduct);
+                    if (molecule.Sn2CarbonCount > 0)
+                    {
+                        return LipidMsmsCharacterization.JudgeIfFahfamideTrya(
+                            msScanProp, ms2tol, refMz,
+                            totalCarbon, totalDbBond,
+                            sn1Carbon, sn1Carbon,
+                            sn1DbBond, sn1DbBond,
+                            adduct);
+                    }
+                    else
+                    {
+                        return LipidMsmsCharacterization.JudgeIfNAcylTryA(msScanProp, ms2tol, refMz,
+                         totalCarbon, totalDbBond, totalOxidized, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, adduct);
+                    }
                 case LbmClass.NA5HT:
                     return LipidMsmsCharacterization.JudgeIfNAcyl5HT(msScanProp, ms2tol, refMz,
                      totalCarbon, totalDbBond, totalOxidized, adduct);
                 case LbmClass.WE:
                     return LipidMsmsCharacterization.JudgeIfWaxEster(msScanProp, ms2tol, refMz,
                          totalCarbon, totalDbBond, totalOxidized, sn1Carbon, totalCarbon - sn1Carbon, sn1DbBond, totalDbBond - sn1DbBond, adduct);
-                
+
                 case LbmClass.NAAla:
                     return LipidMsmsCharacterization.JudgeIfNAcylAla(msScanProp, ms2tol, refMz,
                      totalCarbon, totalDbBond, totalOxidized, adduct);
@@ -3292,7 +3526,8 @@ namespace CompMs.Common.Algorithm.Scoring {
 
 
         public static LipidMolecule GetLipidMoleculeAnnotationResult(IMSScanProperty msScanProp,
-            LipidMolecule molecule, double ms2tol) {
+            LipidMolecule molecule, double ms2tol)
+        {
 
             var lipidclass = molecule.LipidClass;
             var refMz = molecule.Mz;
@@ -3311,7 +3546,8 @@ namespace CompMs.Common.Algorithm.Scoring {
             var lipidheader = LipidomicsConverter.GetLipidHeaderString(molecule.LipidName);
             // Console.WriteLine(lipidheader + "\t" + lipidclass.ToString());
 
-            switch (lipidclass) {
+            switch (lipidclass)
+            {
                 case LbmClass.PC:
                     return LipidMsmsCharacterization.JudgeIfPhosphatidylcholine(msScanProp, ms2tol, refMz,
                         totalCarbon, totalDbBond, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, adduct);
@@ -3331,11 +3567,13 @@ namespace CompMs.Common.Algorithm.Scoring {
                     return LipidMsmsCharacterization.JudgeIfPhosphatidylinositol(msScanProp, ms2tol, refMz,
                         totalCarbon, totalDbBond, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, adduct);
                 case LbmClass.SM:
-                    if (molecule.TotalChainString.Contains("O3")) {
+                    if (molecule.TotalChainString.Contains("O3"))
+                    {
                         return LipidMsmsCharacterization.JudgeIfSphingomyelinPhyto(msScanProp, ms2tol, refMz,
                        totalCarbon, totalDbBond, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, adduct);
                     }
-                    else {
+                    else
+                    {
                         return LipidMsmsCharacterization.JudgeIfSphingomyelin(msScanProp, ms2tol, refMz,
                         totalCarbon, totalDbBond, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, adduct);
                     }
@@ -3660,11 +3898,13 @@ namespace CompMs.Common.Algorithm.Scoring {
                     sn2DbBond = molecule.Sn2DoubleBondCount;
                     var sn3Carbon = molecule.Sn3CarbonCount;
                     var sn3DbBond = molecule.Sn3DoubleBondCount;
-                    if (sn3Carbon < 1) {
+                    if (sn3Carbon < 1)
+                    {
                         return LipidMsmsCharacterization.JudgeIfCardiolipin(msScanProp, ms2tol, refMz,
                         totalCarbon, totalDbBond, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, adduct);
                     }
-                    else {
+                    else
+                    {
                         return LipidMsmsCharacterization.JudgeIfCardiolipin(msScanProp, ms2tol, refMz,
                         totalCarbon, totalDbBond, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond,
                         sn2Carbon, sn2Carbon, sn2DbBond, sn2DbBond, sn3Carbon, sn3Carbon, sn3DbBond, sn3DbBond, adduct);
@@ -3718,7 +3958,8 @@ namespace CompMs.Common.Algorithm.Scoring {
                         return LipidMsmsCharacterization.JudgeIfNAcylGlyOxFa(msScanProp, ms2tol, refMz,
                              totalCarbon, totalDbBond, totalOxidized, adduct);
                     }
-                    else {
+                    else
+                    {
                         return LipidMsmsCharacterization.JudgeIfFahfamidegly(msScanProp, ms2tol, refMz,
                          totalCarbon, totalDbBond, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, adduct);
                     }
@@ -3730,7 +3971,8 @@ namespace CompMs.Common.Algorithm.Scoring {
                         return LipidMsmsCharacterization.JudgeIfNAcylGlySerOxFa(msScanProp, ms2tol, refMz,
                              totalCarbon, totalDbBond, totalOxidized, adduct);
                     }
-                    else {
+                    else
+                    {
                         return LipidMsmsCharacterization.JudgeIfFahfamideglyser(msScanProp, ms2tol, refMz,
                              totalCarbon, totalDbBond, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, adduct);
                     }
@@ -3772,7 +4014,8 @@ namespace CompMs.Common.Algorithm.Scoring {
                         return LipidMsmsCharacterization.JudgeIfNAcylOrnOxFa(msScanProp, ms2tol, refMz,
                          totalCarbon, totalDbBond, totalOxidized, adduct);
                     }
-                    else {
+                    else
+                    {
                         return LipidMsmsCharacterization.JudgeIfFahfamideorn(msScanProp, ms2tol, refMz,
                          totalCarbon, totalDbBond, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, adduct);
                     }
@@ -3983,7 +4226,7 @@ namespace CompMs.Common.Algorithm.Scoring {
                          totalCarbon, totalDbBond, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, adduct);
 
                 case LbmClass.ST:
-                    return LipidMsmsCharacterization.JudgeIfnoChainSterol(molecule.LipidName, molecule.LipidClass, 
+                    return LipidMsmsCharacterization.JudgeIfnoChainSterol(molecule.LipidName, molecule.LipidClass,
                         msScanProp, ms2tol, refMz, totalCarbon, totalDbBond, adduct);
 
                 case LbmClass.CSLPHex:
@@ -4099,18 +4342,23 @@ namespace CompMs.Common.Algorithm.Scoring {
                 case LbmClass.BisMeLPA:
                     return LipidMsmsCharacterization.JudgeIfBismelpa(msScanProp, ms2tol, refMz,
                      totalCarbon, totalDbBond, totalOxidized, adduct);
-                //20230630
+                //20230630 modified 20261207
                 case LbmClass.NATryA:
-                    if (totalCarbon < 29)
+                    if (molecule.Sn2CarbonCount > 0)
+                    {
+                        return LipidMsmsCharacterization.JudgeIfFahfamideTrya(
+                            msScanProp, ms2tol, refMz,
+                            totalCarbon, totalDbBond,
+                            sn1Carbon, sn1Carbon,
+                            sn1DbBond, sn1DbBond,
+                            adduct);
+                    }
+                    else
                     {
                         return LipidMsmsCharacterization.JudgeIfNAcylTryA(msScanProp, ms2tol, refMz,
                          totalCarbon, totalDbBond, totalOxidized, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, adduct);
                     }
-                    else
-                    {
-                        return LipidMsmsCharacterization.JudgeIfFahfamideTrya(msScanProp, ms2tol, refMz,
-                         totalCarbon, totalDbBond, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond, adduct);
-                    }
+
                 case LbmClass.NAGABA:
                     return LipidMsmsCharacterization.JudgeIfNAcylGaba(msScanProp, ms2tol, refMz,
                      totalCarbon, totalDbBond, totalOxidized, adduct);
@@ -4147,7 +4395,8 @@ namespace CompMs.Common.Algorithm.Scoring {
         /// This value represents the square of a typical dot product.
         /// </remarks>>
         public static double GetReverseDotProduct(IMSScanProperty prop1, IMSScanProperty prop2, double bin,
-            double massBegin, double massEnd) {
+            double massBegin, double massEnd)
+        {
             double scalarM = 0, scalarR = 0, covariance = 0;
             double sumM = 0, sumL = 0;
             var peaks1 = SpectrumPeakData.From(prop1);
@@ -4172,7 +4421,8 @@ namespace CompMs.Common.Algorithm.Scoring {
 
             double sumMeasure = 0, sumReference = 0, baseM = double.MinValue, baseR = double.MinValue;
 
-            while (focusedMz <= maxMz) {
+            while (focusedMz <= maxMz)
+            {
                 sumL = 0;
                 for (int i = remaindIndexL; i < count2; i++) {
                     var mass = peaks2.MassAt(i);
@@ -4191,14 +4441,16 @@ namespace CompMs.Common.Algorithm.Scoring {
                     else { remaindIndexM = i; break; }
                 }
 
-                if (sumM <= 0) {
+                if (sumM <= 0)
+                {
                     measuredMassBuffer[size] = new SummedPeak(focusedMz: focusedMz, intensity: sumM);
                     if (sumM > baseM) baseM = sumM;
 
                     referenceMassBuffer[size] = new SummedPeak(focusedMz: focusedMz, intensity: sumL);
                     if (sumL > baseR) baseR = sumL;
                 }
-                else {
+                else
+                {
                     measuredMassBuffer[size] = new SummedPeak(focusedMz: focusedMz, intensity: sumM);
                     if (sumM > baseM) baseM = sumM;
 
@@ -4213,7 +4465,8 @@ namespace CompMs.Common.Algorithm.Scoring {
                 focusedMz = peaks2.MassAt(remaindIndexL);
             }
 
-            if (baseM == 0 || baseR == 0) {
+            if (baseM == 0 || baseR == 0)
+            {
                 ArrayPool<SummedPeak>.Shared.Return(measuredMassBuffer);
                 ArrayPool<SummedPeak>.Shared.Return(referenceMassBuffer);
                 return 0;
@@ -4221,7 +4474,8 @@ namespace CompMs.Common.Algorithm.Scoring {
 
             var eSpectrumCounter = 0;
             var lSpectrumCounter = 0;
-            for (int i = 0; i < size; i++) {
+            for (int i = 0; i < size; i++)
+            {
                 measuredMassBuffer[i] = new SummedPeak(focusedMz: measuredMassBuffer[i].FocusedMz, intensity: measuredMassBuffer[i].Intensity / baseM);
                 referenceMassBuffer[i] = new SummedPeak(focusedMz: referenceMassBuffer[i].FocusedMz, intensity: referenceMassBuffer[i].Intensity / baseR);
                 sumMeasure += measuredMassBuffer[i].Intensity;
@@ -4247,7 +4501,8 @@ namespace CompMs.Common.Algorithm.Scoring {
 
             var cutoff = 0.01;
 
-            for (int i = 0; i < size; i++) {
+            for (int i = 0; i < size; i++)
+            {
                 if (referenceMassBuffer[i].Intensity < cutoff)
                     continue;
 
@@ -4296,7 +4551,8 @@ namespace CompMs.Common.Algorithm.Scoring {
         /// https://pubs.acs.org/doi/10.1021/acs.analchem.5c02047
         /// </remarks>
         public static double GetEnhancedDotProduct(IMSScanProperty prop1, IMSScanProperty prop2, double bin,
-            double massBegin, double massEnd, double penalty) {
+            double massBegin, double massEnd, double penalty)
+        {
             double scalarM = 0, scalarR = 0, covariance = 0;
             double sumM = 0, sumL = 0;
             var peaks1 = SpectrumPeakData.From(prop1);
@@ -4318,7 +4574,8 @@ namespace CompMs.Common.Algorithm.Scoring {
 
             double sumMeasure = 0, sumReference = 0, baseM = double.MinValue, baseR = double.MinValue;
 
-            while (focusedMz <= maxMz) {
+            while (focusedMz <= maxMz)
+            {
                 sumL = 0;
                 for (int i = remaindIndexL; i < count2; i++) {
                     var mass = peaks2.MassAt(i);
@@ -4337,14 +4594,16 @@ namespace CompMs.Common.Algorithm.Scoring {
                     else { remaindIndexM = i; break; }
                 }
 
-                if (sumM <= 0) {
+                if (sumM <= 0)
+                {
                     measuredMassBuffer[size] = new SummedPeak(focusedMz: focusedMz, intensity: sumM);
                     if (sumM > baseM) baseM = sumM;
 
                     referenceMassBuffer[size] = new SummedPeak(focusedMz: focusedMz, intensity: sumL);
                     if (sumL > baseR) baseR = sumL;
                 }
-                else {
+                else
+                {
                     measuredMassBuffer[size] = new SummedPeak(focusedMz: focusedMz, intensity: sumM);
                     if (sumM > baseM) baseM = sumM;
 
@@ -4364,7 +4623,8 @@ namespace CompMs.Common.Algorithm.Scoring {
                     focusedMz = Math.Min(peaks1.MassAt(remaindIndexM), peaks2.MassAt(remaindIndexL));
             }
 
-            if (baseM == 0 || baseR == 0) {
+            if (baseM == 0 || baseR == 0)
+            {
                 ArrayPool<SummedPeak>.Shared.Return(measuredMassBuffer);
                 ArrayPool<SummedPeak>.Shared.Return(referenceMassBuffer);
                 return 0;
@@ -4372,7 +4632,8 @@ namespace CompMs.Common.Algorithm.Scoring {
 
             var eSpectrumCounter = 0;
             var lSpectrumCounter = 0;
-            for (int i = 0; i < size; i++) {
+            for (int i = 0; i < size; i++)
+            {
                 measuredMassBuffer[i] = new SummedPeak(focusedMz: measuredMassBuffer[i].FocusedMz, intensity: measuredMassBuffer[i].Intensity / baseM);
                 referenceMassBuffer[i] = new SummedPeak(focusedMz: referenceMassBuffer[i].FocusedMz, intensity: referenceMassBuffer[i].Intensity / baseR);
                 sumMeasure += measuredMassBuffer[i].Intensity;
@@ -4383,15 +4644,19 @@ namespace CompMs.Common.Algorithm.Scoring {
             }
 
             var cutoff = 0.01;
-            for (int i = 0; i < size; i++) {
-                if (referenceMassBuffer[i].Intensity < cutoff) {
+            for (int i = 0; i < size; i++)
+            {
+                if (referenceMassBuffer[i].Intensity < cutoff)
+                {
                     continue;
                 }
 
-                if (measuredMassBuffer[i].Intensity == 0d) {
+                if (measuredMassBuffer[i].Intensity == 0d)
+                {
                     scalarM += measuredMassBuffer[i].Intensity * (1 - penalty) * measuredMassBuffer[i].FocusedMz;
                 }
-                else {
+                else
+                {
                     scalarM += measuredMassBuffer[i].Intensity * measuredMassBuffer[i].FocusedMz;
                 }
                 scalarR += referenceMassBuffer[i].Intensity * referenceMassBuffer[i].FocusedMz;
@@ -4407,10 +4672,12 @@ namespace CompMs.Common.Algorithm.Scoring {
             else if (lSpectrumCounter == 3) peakCountPenalty = 0.94;
             else if (lSpectrumCounter == 4) peakCountPenalty = 0.97;
 
-            if (scalarM == 0 || scalarR == 0) {
+            if (scalarM == 0 || scalarR == 0)
+            {
                 return 0;
             }
-            else {
+            else
+            {
                 return Math.Pow(covariance, 2) / scalarM / scalarR * peakCountPenalty;
             }
         }
@@ -4436,7 +4703,8 @@ namespace CompMs.Common.Algorithm.Scoring {
         /// This value represents the square of a typical dot product.
         /// </remarks>>
         public static double GetWeightedDotProduct(IMSScanProperty prop1, IMSScanProperty prop2, double bin,
-            double massBegin, double massEnd) {
+            double massBegin, double massEnd)
+        {
             double scalarM = 0, scalarR = 0, covariance = 0;
             double sumM = 0, sumR = 0;
 
@@ -4461,7 +4729,8 @@ namespace CompMs.Common.Algorithm.Scoring {
 
             double sumMeasure = 0, sumReference = 0, baseM = double.MinValue, baseR = double.MinValue;
 
-            while (focusedMz <= maxMz) {
+            while (focusedMz <= maxMz)
+            {
                 sumM = 0;
                 for (int i = remaindIndexM; i < count1; i++) {
                     var mass = peaks1.MassAt(i);
@@ -4479,14 +4748,16 @@ namespace CompMs.Common.Algorithm.Scoring {
                     else { remaindIndexL = i; break; }
                 }
 
-                if (sumM <= 0 && sumR > 0) {
+                if (sumM <= 0 && sumR > 0)
+                {
                     measuredMassBuffer[size] = new SummedPeak(focusedMz: focusedMz, intensity: sumM);
                     if (sumM > baseM) baseM = sumM;
 
                     referenceMassBuffer[size] = new SummedPeak(focusedMz: focusedMz, intensity: sumR);
                     if (sumR > baseR) baseR = sumR;
                 }
-                else {
+                else
+                {
                     measuredMassBuffer[size] = new SummedPeak(focusedMz: focusedMz, intensity: sumM);
                     if (sumM > baseM) baseM = sumM;
 
@@ -4504,7 +4775,8 @@ namespace CompMs.Common.Algorithm.Scoring {
                     focusedMz = Math.Min(peaks1.MassAt(remaindIndexM), peaks2.MassAt(remaindIndexL));
             }
 
-            if (baseM == 0 || baseR == 0) {
+            if (baseM == 0 || baseR == 0)
+            {
                 ArrayPool<SummedPeak>.Shared.Return(measuredMassBuffer);
                 ArrayPool<SummedPeak>.Shared.Return(referenceMassBuffer);
                 return 0;
@@ -4512,9 +4784,10 @@ namespace CompMs.Common.Algorithm.Scoring {
 
             var eSpectrumCounter = 0;
             var lSpectrumCounter = 0;
-            for (int i = 0; i < size; i++) {
-                measuredMassBuffer[i] = new SummedPeak (focusedMz: measuredMassBuffer[i].FocusedMz, intensity: measuredMassBuffer[i].Intensity / baseM);
-                referenceMassBuffer[i] = new SummedPeak (focusedMz: referenceMassBuffer[i].FocusedMz, intensity: referenceMassBuffer[i].Intensity / baseR);
+            for (int i = 0; i < size; i++)
+            {
+                measuredMassBuffer[i] = new SummedPeak(focusedMz: measuredMassBuffer[i].FocusedMz, intensity: measuredMassBuffer[i].Intensity / baseM);
+                referenceMassBuffer[i] = new SummedPeak(focusedMz: referenceMassBuffer[i].FocusedMz, intensity: referenceMassBuffer[i].Intensity / baseR);
                 sumMeasure += measuredMassBuffer[i].Intensity;
                 sumReference += referenceMassBuffer[i].Intensity;
 
@@ -4537,7 +4810,8 @@ namespace CompMs.Common.Algorithm.Scoring {
             else wR = 1 / (sumReference - 0.5);
 
             var cutoff = 0.01;
-            for (int i = 0; i < size; i++) {
+            for (int i = 0; i < size; i++)
+            {
                 if (measuredMassBuffer[i].Intensity < cutoff)
                     continue;
 
@@ -4559,7 +4833,8 @@ namespace CompMs.Common.Algorithm.Scoring {
         /// <remarks>
         /// This value represents the square of a typical dot product.
         /// </remarks>>
-        public static double GetSimpleDotProduct(IMSScanProperty prop1, IMSScanProperty prop2, double bin, double massBegin, double massEnd) {
+        public static double GetSimpleDotProduct(IMSScanProperty prop1, IMSScanProperty prop2, double bin, double massBegin, double massEnd)
+        {
             double scalarM = 0, scalarR = 0, covariance = 0;
             double sumM = 0, sumR = 0;
 
@@ -4589,7 +4864,8 @@ namespace CompMs.Common.Algorithm.Scoring {
 
             double baseM = double.MinValue, baseR = double.MinValue;
 
-            while (focusedMz <= maxMz) {
+            while (focusedMz <= maxMz)
+            {
                 sumM = 0;
                 for (int i = remaindIndexM; i < count1; remaindIndexM = ++i) {
                     var mass = peaks1.MassAt(i);
@@ -4629,18 +4905,21 @@ namespace CompMs.Common.Algorithm.Scoring {
                     focusedMz = Math.Min(peaks1.MassAt(remaindIndexM), peaks2.MassAt(remaindIndexL));
             }
 
-            if (baseM == 0 || baseR == 0) {
+            if (baseM == 0 || baseR == 0)
+            {
                 ArrayPool<SummedPeak>.Shared.Return(measuredMassBuffer);
                 ArrayPool<SummedPeak>.Shared.Return(referenceMassBuffer);
                 return 0;
             }
 
-            for (int i = 0; i < size; i++) {
+            for (int i = 0; i < size; i++)
+            {
                 measuredMassBuffer[i] = new SummedPeak(focusedMz: measuredMassBuffer[i].FocusedMz, intensity: measuredMassBuffer[i].Intensity / baseM * 999);
                 referenceMassBuffer[i] = new SummedPeak(focusedMz: referenceMassBuffer[i].FocusedMz, intensity: referenceMassBuffer[i].Intensity / baseR * 999);
             }
 
-            for (int i = 0; i < size; i++) {
+            for (int i = 0; i < size; i++)
+            {
                 scalarM += measuredMassBuffer[i].Intensity;
                 scalarR += referenceMassBuffer[i].Intensity;
                 covariance += Math.Sqrt(measuredMassBuffer[i].Intensity * referenceMassBuffer[i].Intensity);
@@ -4649,14 +4928,17 @@ namespace CompMs.Common.Algorithm.Scoring {
             ArrayPool<SummedPeak>.Shared.Return(measuredMassBuffer);
             ArrayPool<SummedPeak>.Shared.Return(referenceMassBuffer);
             if (scalarM == 0 || scalarR == 0) { return 0; }
-            else {
+            else
+            {
                 return Math.Pow(covariance, 2) / scalarM / scalarR;
             }
         }
 
-        public static double[][] GetBatchSimpleDotProduct(IReadOnlyList<IMSScanProperty?> props, double bin, double massBegin, double massEnd) {
+        public static double[][] GetBatchSimpleDotProduct(IReadOnlyList<IMSScanProperty?> props, double bin, double massBegin, double massEnd)
+        {
             var result = new double[props.Count][];
-            for (int i = 0; i < props.Count; i++) {
+            for (int i = 0; i < props.Count; i++)
+            {
                 result[i] = new double[props.Count];
 #if NETSTANDARD2_1_OR_GREATER || NET6_0_OR_GREATER
                 Array.Fill(result[i], -1);
@@ -4673,9 +4955,11 @@ namespace CompMs.Common.Algorithm.Scoring {
             var totPeaks = availableIndex.Select(k => props[k].Spectrum.Count).Sum();
             var mergedPeaks = new (double Mz, double Intensity, int ID)[totPeaks];
             var used = 0;
-            for (int k = 0; k < availableIndex.Count; k++) {
+            for (int k = 0; k < availableIndex.Count; k++)
+            {
                 var peaks = props[availableIndex[k]].Spectrum;
-                for (int l = 0; l < peaks.Count; l++) {
+                for (int l = 0; l < peaks.Count; l++)
+                {
                     mergedPeaks[l + used] = (peaks[l].Mass, peaks[l].Intensity, k);
                 }
                 used += peaks.Count;
@@ -4692,8 +4976,10 @@ namespace CompMs.Common.Algorithm.Scoring {
             double focusedMz = mergedPeaks.Any() ? Math.Max(mergedPeaks.First().Mz, massBegin) : massBegin;
             double maxMz = mergedPeaks.Any() ? Math.Min(massEnd, mergedPeaks.Last().Mz) : massEnd;
 
-            for (int k = 0; k < mergedPeaks.Length; k++) {
-                if (mergedPeaks[k].Mz < massBegin - bin) {
+            for (int k = 0; k < mergedPeaks.Length; k++)
+            {
+                if (mergedPeaks[k].Mz < massBegin - bin)
+                {
                     continue;
                 }
                 var focus = mergedPeaks[k];
@@ -4701,9 +4987,11 @@ namespace CompMs.Common.Algorithm.Scoring {
 
                 var p = k;
                 var existsIDIdx = 0;
-                while (p < mergedPeaks.Length && mergedPeaks[p].Mz < focus.Mz + bin) {
+                while (p < mergedPeaks.Length && mergedPeaks[p].Mz < focus.Mz + bin)
+                {
                     var (_, intensity, ID) = mergedPeaks[p++];
-                    if (!isExists[ID]) {
+                    if (!isExists[ID])
+                    {
                         isExists[ID] = true;
                         summed[ID] = 0d;
                     }
@@ -4712,27 +5000,35 @@ namespace CompMs.Common.Algorithm.Scoring {
 
                 p = k;
                 existsIDIdx = 0;
-                for (int l = 0; l < isExists.Length; l++) {
+                for (int l = 0; l < isExists.Length; l++)
+                {
                     isExists[l] = false;
                 }
-                while (p < mergedPeaks.Length && mergedPeaks[p].Mz < focus.Mz + bin) {
+                while (p < mergedPeaks.Length && mergedPeaks[p].Mz < focus.Mz + bin)
+                {
                     var (_, _, ID) = mergedPeaks[p++];
-                    if (!isExists[ID]) {
+                    if (!isExists[ID])
+                    {
                         isExists[ID] = true;
                         existsID[existsIDIdx++] = ID;
                     }
                 }
 
-                while (--existsIDIdx >= 0) {
+                while (--existsIDIdx >= 0)
+                {
                     var anotherID = existsID[existsIDIdx];
                     isExists[anotherID] = false;
-                    if (anotherID != focus.ID && focus.Mz - bin < focusedlasts[anotherID][focus.ID]) {
+                    if (anotherID != focus.ID && focus.Mz - bin < focusedlasts[anotherID][focus.ID])
+                    {
                         continue;
                     }
                     focusedlasts[anotherID][focus.ID] = focusedlasts[focus.ID][anotherID] = focus.Mz;
-                    if (anotherID == focus.ID) {
-                        for (int l = 0; l < availableIndex.Count; l++) {
-                            if (focusedlasts[l][focus.ID] < focus.Mz - bin) {
+                    if (anotherID == focus.ID)
+                    {
+                        for (int l = 0; l < availableIndex.Count; l++)
+                        {
+                            if (focusedlasts[l][focus.ID] < focus.Mz - bin)
+                            {
                                 focusedlasts[focus.ID][l] = focusedlasts[l][focus.ID] = focus.Mz;
                             }
                         }
@@ -4742,8 +5038,10 @@ namespace CompMs.Common.Algorithm.Scoring {
                 }
             }
 
-            for (int i = 0; i < availableIndex.Count; i++) {
-                for (int j = i + 1; j < availableIndex.Count; j++) {
+            for (int i = 0; i < availableIndex.Count; i++)
+            {
+                for (int j = i + 1; j < availableIndex.Count; j++)
+                {
                     result[availableIndex[j]][availableIndex[i]] = result[availableIndex[i]][availableIndex[j]] = scalars[i] != 0d && scalars[j] != 0d
                         ? Math.Pow(covariances[i][j], 2) / scalars[i] / scalars[j]
                         : 0;
@@ -4756,7 +5054,8 @@ namespace CompMs.Common.Algorithm.Scoring {
             return result;
         }
 
-        public static double GetGaussianSimilarity(IChromX actual, IChromX reference, double tolerance, out bool isInTolerance) {
+        public static double GetGaussianSimilarity(IChromX actual, IChromX reference, double tolerance, out bool isInTolerance)
+        {
             isInTolerance = false;
             if (actual == null || reference == null) return -1;
             if (actual.Value <= 0 || reference.Value <= 0) return -1;
@@ -4765,7 +5064,8 @@ namespace CompMs.Common.Algorithm.Scoring {
             return similarity;
         }
 
-        public static double GetGaussianSimilarity(double actual, double reference, double tolerance, out bool isInTolerance) {
+        public static double GetGaussianSimilarity(double actual, double reference, double tolerance, out bool isInTolerance)
+        {
             isInTolerance = false;
             if (actual <= 0 || reference <= 0) return -1;
             if (Math.Abs(actual - reference) <= tolerance) isInTolerance = true;
@@ -4789,7 +5089,8 @@ namespace CompMs.Common.Algorithm.Scoring {
         /// <returns>
         /// The similarity score which is standadized from 0 (no similarity) to 1 (consistency) will be return.
         /// </returns>
-        public static double GetGaussianSimilarity(double actual, double reference, double tolrance) {
+        public static double GetGaussianSimilarity(double actual, double reference, double tolrance)
+        {
             return Math.Exp(-0.5 * Math.Pow((actual - reference) / tolrance, 2));
         }
 
@@ -4807,7 +5108,8 @@ namespace CompMs.Common.Algorithm.Scoring {
         /// The similarity score which is standadized from 0 (no similarity) to 1 (consistency) will be return.
         /// </returns>
         public static double GetTotalSimilarity(double accurateMassSimilarity, double rtSimilarity, double isotopeSimilarity,
-            double spectraSimilarity, double reverseSearchSimilarity, double presenceSimilarity, bool spectrumPenalty, TargetOmics targetOmics, bool isUseRT) {
+            double spectraSimilarity, double reverseSearchSimilarity, double presenceSimilarity, bool spectrumPenalty, TargetOmics targetOmics, bool isUseRT)
+        {
             var dotProductFactor = 3.0;
             var revesrseDotProdFactor = 2.0;
             var presensePercentageFactor = 1.0;
@@ -4817,7 +5119,8 @@ namespace CompMs.Common.Algorithm.Scoring {
             var massFactor = 1.0;
             var isotopeFactor = 0.0;
 
-            if (targetOmics == TargetOmics.Lipidomics) {
+            if (targetOmics == TargetOmics.Lipidomics)
+            {
                 dotProductFactor = 1.0; revesrseDotProdFactor = 2.0; presensePercentageFactor = 3.0; msmsFactor = 1.5; rtFactor = 0.5;
             }
 
@@ -4827,30 +5130,38 @@ namespace CompMs.Common.Algorithm.Scoring {
 
             if (spectrumPenalty == true && targetOmics == TargetOmics.Metabolomics) msmsSimilarity = msmsSimilarity * 0.5;
 
-            if (!isUseRT) {
-                if (isotopeSimilarity < 0) {
+            if (!isUseRT)
+            {
+                if (isotopeSimilarity < 0)
+                {
                     return (msmsFactor * msmsSimilarity + massFactor * accurateMassSimilarity)
                         / (msmsFactor + massFactor);
                 }
-                else {
+                else
+                {
                     return (msmsFactor * msmsSimilarity + massFactor * accurateMassSimilarity + isotopeFactor * isotopeSimilarity)
                         / (msmsFactor + massFactor + isotopeFactor);
                 }
             }
-            else {
-                if (rtSimilarity < 0 && isotopeSimilarity < 0) {
+            else
+            {
+                if (rtSimilarity < 0 && isotopeSimilarity < 0)
+                {
                     return (msmsFactor * msmsSimilarity + massFactor * accurateMassSimilarity)
                         / (msmsFactor + massFactor + rtFactor);
                 }
-                else if (rtSimilarity < 0 && isotopeSimilarity >= 0) {
+                else if (rtSimilarity < 0 && isotopeSimilarity >= 0)
+                {
                     return (msmsFactor * msmsSimilarity + massFactor * accurateMassSimilarity + isotopeFactor * isotopeSimilarity)
                         / (msmsFactor + massFactor + isotopeFactor + rtFactor);
                 }
-                else if (isotopeSimilarity < 0 && rtSimilarity >= 0) {
+                else if (isotopeSimilarity < 0 && rtSimilarity >= 0)
+                {
                     return (msmsFactor * msmsSimilarity + massFactor * accurateMassSimilarity + rtFactor * rtSimilarity)
                         / (msmsFactor + massFactor + rtFactor);
                 }
-                else {
+                else
+                {
                     return (msmsFactor * msmsSimilarity + massFactor * accurateMassSimilarity + rtFactor * rtSimilarity + isotopeFactor * isotopeSimilarity)
                         / (msmsFactor + massFactor + rtFactor + isotopeFactor);
                 }
@@ -4858,7 +5169,8 @@ namespace CompMs.Common.Algorithm.Scoring {
         }
 
         public static double GetTotalSimilarity(double accurateMassSimilarity, double rtSimilarity, double ccsSimilarity, double isotopeSimilarity,
-            double spectraSimilarity, double reverseSearchSimilarity, double presenceSimilarity, bool spectrumPenalty, TargetOmics targetOmics, bool isUseRT, bool isUseCcs) {
+            double spectraSimilarity, double reverseSearchSimilarity, double presenceSimilarity, bool spectrumPenalty, TargetOmics targetOmics, bool isUseRT, bool isUseCcs)
+        {
             var dotProductFactor = 3.0;
             var revesrseDotProdFactor = 2.0;
             var presensePercentageFactor = 1.0;
@@ -4869,7 +5181,8 @@ namespace CompMs.Common.Algorithm.Scoring {
             var isotopeFactor = 0.0;
             var ccsFactor = 2.0;
 
-            if (targetOmics == TargetOmics.Lipidomics) {
+            if (targetOmics == TargetOmics.Lipidomics)
+            {
                 dotProductFactor = 1.0; revesrseDotProdFactor = 2.0; presensePercentageFactor = 3.0; msmsFactor = 1.5; rtFactor = 0.5; ccsFactor = 1.0F;
             }
 
@@ -4886,35 +5199,43 @@ namespace CompMs.Common.Algorithm.Scoring {
             if (!isUseCcs || ccsSimilarity < 0) useCcsScore = false;
             if (isotopeSimilarity < 0) useIsotopicScore = false;
 
-            if (useRtScore == true && useCcsScore == true && useIsotopicScore == true) {
+            if (useRtScore == true && useCcsScore == true && useIsotopicScore == true)
+            {
                 return (msmsFactor * msmsSimilarity + massFactor * accurateMassSimilarity + rtFactor * rtSimilarity + isotopeFactor * isotopeSimilarity + ccsFactor * ccsSimilarity)
                         / (msmsFactor + massFactor + rtFactor + isotopeFactor + ccsFactor);
             }
-            else if (useRtScore == true && useCcsScore == true && useIsotopicScore == false) {
+            else if (useRtScore == true && useCcsScore == true && useIsotopicScore == false)
+            {
                 return (msmsFactor * msmsSimilarity + massFactor * accurateMassSimilarity + rtFactor * rtSimilarity + ccsFactor * ccsSimilarity)
                         / (msmsFactor + massFactor + rtFactor + ccsFactor);
             }
-            else if (useRtScore == true && useCcsScore == false && useIsotopicScore == true) {
+            else if (useRtScore == true && useCcsScore == false && useIsotopicScore == true)
+            {
                 return (msmsFactor * msmsSimilarity + massFactor * accurateMassSimilarity + rtFactor * rtSimilarity + isotopeFactor * isotopeSimilarity)
                         / (msmsFactor + massFactor + rtFactor + isotopeFactor);
             }
-            else if (useRtScore == false && useCcsScore == true && useIsotopicScore == true) {
+            else if (useRtScore == false && useCcsScore == true && useIsotopicScore == true)
+            {
                 return (msmsFactor * msmsSimilarity + massFactor * accurateMassSimilarity + isotopeFactor * isotopeSimilarity + ccsFactor * ccsSimilarity)
                         / (msmsFactor + massFactor + isotopeFactor + ccsFactor);
             }
-            else if (useRtScore == false && useCcsScore == true && useIsotopicScore == false) {
+            else if (useRtScore == false && useCcsScore == true && useIsotopicScore == false)
+            {
                 return (msmsFactor * msmsSimilarity + massFactor * accurateMassSimilarity + ccsFactor * ccsSimilarity)
                       / (msmsFactor + massFactor + ccsFactor);
             }
-            else if (useRtScore == true && useCcsScore == false && useIsotopicScore == false) {
+            else if (useRtScore == true && useCcsScore == false && useIsotopicScore == false)
+            {
                 return (msmsFactor * msmsSimilarity + massFactor * accurateMassSimilarity + rtFactor * rtSimilarity)
                         / (msmsFactor + massFactor + rtFactor);
             }
-            else if (useRtScore == false && useCcsScore == false && useIsotopicScore == true) {
+            else if (useRtScore == false && useCcsScore == false && useIsotopicScore == true)
+            {
                 return (msmsFactor * msmsSimilarity + massFactor * accurateMassSimilarity + isotopeFactor * isotopeSimilarity)
                         / (msmsFactor + massFactor + isotopeFactor);
             }
-            else {
+            else
+            {
                 return (msmsFactor * msmsSimilarity + massFactor * accurateMassSimilarity)
                         / (msmsFactor + massFactor);
             }
@@ -4978,32 +5299,42 @@ namespace CompMs.Common.Algorithm.Scoring {
         /// <returns>
         /// The similarity score which is standadized from 0 (no similarity) to 1 (consistency) will be return.
         /// </returns>
-        public static double GetTotalSimilarity(double accurateMassSimilarity, double rtSimilarity, double isotopeSimilarity, bool isUseRT) {
-            if (!isUseRT) {
-                if (isotopeSimilarity < 0) {
+        public static double GetTotalSimilarity(double accurateMassSimilarity, double rtSimilarity, double isotopeSimilarity, bool isUseRT)
+        {
+            if (!isUseRT)
+            {
+                if (isotopeSimilarity < 0)
+                {
                     return accurateMassSimilarity;
                 }
-                else {
+                else
+                {
                     return (accurateMassSimilarity + 0.5 * isotopeSimilarity) / 1.5;
                 }
             }
-            else {
-                if (rtSimilarity < 0 && isotopeSimilarity < 0) {
+            else
+            {
+                if (rtSimilarity < 0 && isotopeSimilarity < 0)
+                {
                     return accurateMassSimilarity * 0.5;
                 }
-                else if (rtSimilarity < 0 && isotopeSimilarity >= 0) {
+                else if (rtSimilarity < 0 && isotopeSimilarity >= 0)
+                {
                     return (accurateMassSimilarity + 0.5 * isotopeSimilarity) / 2.5;
                 }
-                else if (isotopeSimilarity < 0 && rtSimilarity >= 0) {
+                else if (isotopeSimilarity < 0 && rtSimilarity >= 0)
+                {
                     return (accurateMassSimilarity + rtSimilarity) * 0.5;
                 }
-                else {
+                else
+                {
                     return (accurateMassSimilarity + rtSimilarity + 0.5 * isotopeSimilarity) * 0.4;
                 }
             }
         }
 
-        public static double GetTotalSimilarity(double accurateMassSimilarity, double rtSimilarity, double ccsSimilarity, double isotopeSimilarity, bool isUseRT, bool isUseCcs) {
+        public static double GetTotalSimilarity(double accurateMassSimilarity, double rtSimilarity, double ccsSimilarity, double isotopeSimilarity, bool isUseRT, bool isUseCcs)
+        {
 
             var rtFactor = 1.0;
             var massFactor = 1.0;
@@ -5017,42 +5348,51 @@ namespace CompMs.Common.Algorithm.Scoring {
             if (!isUseCcs || ccsSimilarity < 0) useCcsScore = false;
             if (isotopeSimilarity < 0) useIsotopicScore = false;
 
-            if (useRtScore == true && useCcsScore == true && useIsotopicScore == true) {
+            if (useRtScore == true && useCcsScore == true && useIsotopicScore == true)
+            {
                 return (massFactor * accurateMassSimilarity + rtFactor * rtSimilarity + isotopeFactor * isotopeSimilarity + ccsFactor * ccsSimilarity)
                         / (massFactor + rtFactor + isotopeFactor + ccsFactor);
             }
-            else if (useRtScore == true && useCcsScore == true && useIsotopicScore == false) {
+            else if (useRtScore == true && useCcsScore == true && useIsotopicScore == false)
+            {
                 return (massFactor * accurateMassSimilarity + rtFactor * rtSimilarity + ccsFactor * ccsSimilarity)
                         / (massFactor + rtFactor + ccsFactor);
             }
-            else if (useRtScore == true && useCcsScore == false && useIsotopicScore == true) {
+            else if (useRtScore == true && useCcsScore == false && useIsotopicScore == true)
+            {
                 return (massFactor * accurateMassSimilarity + rtFactor * rtSimilarity + isotopeFactor * isotopeSimilarity)
                         / (massFactor + rtFactor + isotopeFactor);
             }
-            else if (useRtScore == false && useCcsScore == true && useIsotopicScore == true) {
+            else if (useRtScore == false && useCcsScore == true && useIsotopicScore == true)
+            {
                 return (massFactor * accurateMassSimilarity + isotopeFactor * isotopeSimilarity + ccsFactor * ccsSimilarity)
                         / (massFactor + isotopeFactor + ccsFactor);
             }
-            else if (useRtScore == false && useCcsScore == true && useIsotopicScore == false) {
+            else if (useRtScore == false && useCcsScore == true && useIsotopicScore == false)
+            {
                 return (massFactor * accurateMassSimilarity + ccsFactor * ccsSimilarity)
                       / (massFactor + ccsFactor);
             }
-            else if (useRtScore == true && useCcsScore == false && useIsotopicScore == false) {
+            else if (useRtScore == true && useCcsScore == false && useIsotopicScore == false)
+            {
                 return (massFactor * accurateMassSimilarity + rtFactor * rtSimilarity)
                         / (massFactor + rtFactor);
             }
-            else if (useRtScore == false && useCcsScore == false && useIsotopicScore == true) {
+            else if (useRtScore == false && useCcsScore == false && useIsotopicScore == true)
+            {
                 return (massFactor * accurateMassSimilarity + isotopeFactor * isotopeSimilarity)
                         / (massFactor + isotopeFactor);
             }
-            else {
+            else
+            {
                 return (massFactor * accurateMassSimilarity)
                         / massFactor;
             }
         }
 
         public static double GetTotalSimilarityUsingSimpleDotProduct(double accurateMassSimilarity, double rtSimilarity, double isotopeSimilarity,
-            double dotProductSimilarity, bool spectrumPenalty, TargetOmics targetOmics, bool isUseRT) {
+            double dotProductSimilarity, bool spectrumPenalty, TargetOmics targetOmics, bool isUseRT)
+        {
             var msmsFactor = 2.0;
             var rtFactor = 1.0;
             var massFactor = 1.0;
@@ -5062,82 +5402,106 @@ namespace CompMs.Common.Algorithm.Scoring {
 
             if (spectrumPenalty == true && targetOmics == TargetOmics.Metabolomics) msmsSimilarity = msmsSimilarity * 0.5;
 
-            if (!isUseRT) {
-                if (isotopeSimilarity < 0) {
+            if (!isUseRT)
+            {
+                if (isotopeSimilarity < 0)
+                {
                     return (msmsFactor * msmsSimilarity + massFactor * accurateMassSimilarity)
                         / (msmsFactor + massFactor);
                 }
-                else {
+                else
+                {
                     return (msmsFactor * msmsSimilarity + massFactor * accurateMassSimilarity + isotopeFactor * isotopeSimilarity)
                         / (msmsFactor + massFactor + isotopeFactor);
                 }
             }
-            else {
-                if (rtSimilarity < 0 && isotopeSimilarity < 0) {
+            else
+            {
+                if (rtSimilarity < 0 && isotopeSimilarity < 0)
+                {
                     return (msmsFactor * msmsSimilarity + massFactor * accurateMassSimilarity)
                         / (msmsFactor + massFactor + rtFactor);
                 }
-                else if (rtSimilarity < 0 && isotopeSimilarity >= 0) {
+                else if (rtSimilarity < 0 && isotopeSimilarity >= 0)
+                {
                     return (msmsFactor * msmsSimilarity + massFactor * accurateMassSimilarity + isotopeFactor * isotopeSimilarity)
                         / (msmsFactor + massFactor + isotopeFactor + rtFactor);
                 }
-                else if (isotopeSimilarity < 0 && rtSimilarity >= 0) {
+                else if (isotopeSimilarity < 0 && rtSimilarity >= 0)
+                {
                     return (msmsFactor * msmsSimilarity + massFactor * accurateMassSimilarity + rtFactor * rtSimilarity)
                         / (msmsFactor + massFactor + rtFactor);
                 }
-                else {
+                else
+                {
                     return (msmsFactor * msmsSimilarity + massFactor * accurateMassSimilarity + rtFactor * rtSimilarity + isotopeFactor * isotopeSimilarity)
                         / (msmsFactor + massFactor + rtFactor + isotopeFactor);
                 }
             }
         }
 
-        public static double GetTotalScore(MsScanMatchResult result, MsRefSearchParameterBase param) {
+        public static double GetTotalScore(MsScanMatchResult result, MsRefSearchParameterBase param)
+        {
             var totalScore = 0.0;
-            if (param.IsUseTimeForAnnotationScoring && result.RtSimilarity > 0) {
+            if (param.IsUseTimeForAnnotationScoring && result.RtSimilarity > 0)
+            {
                 totalScore += result.RtSimilarity;
             }
-            if (param.IsUseCcsForAnnotationScoring && result.CcsSimilarity > 0) {
+            if (param.IsUseCcsForAnnotationScoring && result.CcsSimilarity > 0)
+            {
                 totalScore += result.CcsSimilarity;
             }
-            if (result.AcurateMassSimilarity > 0) {
+            if (result.AcurateMassSimilarity > 0)
+            {
                 totalScore += result.AcurateMassSimilarity;
             }
-            if (result.IsotopeSimilarity > 0) {
+            if (result.IsotopeSimilarity > 0)
+            {
                 totalScore += result.IsotopeSimilarity;
             }
-            if (result.WeightedDotProduct > 0) {
+            if (result.WeightedDotProduct > 0)
+            {
                 totalScore += (result.WeightedDotProduct + result.SimpleDotProduct + result.ReverseDotProduct) / 3.0;
             }
-            if (result.MatchedPeaksPercentage > 0) {
+            if (result.MatchedPeaksPercentage > 0)
+            {
                 totalScore += result.MatchedPeaksPercentage;
             }
-            if (result.AndromedaScore > 0) {
+            if (result.AndromedaScore > 0)
+            {
                 totalScore += result.AndromedaScore;
             }
             return totalScore;
         }
 
-        public static double GetTotalSimilarity(double rtSimilarity, double eiSimilarity, bool isUseRT = true) {
-            if (rtSimilarity < 0 || !isUseRT) {
+        public static double GetTotalSimilarity(double rtSimilarity, double eiSimilarity, bool isUseRT = true)
+        {
+            if (rtSimilarity < 0 || !isUseRT)
+            {
                 return eiSimilarity;
             }
-            else {
+            else
+            {
                 return (0.6 * eiSimilarity + 0.4 * rtSimilarity);
             }
         }
 
-        public static double GetTotalSimilarity(double rtSimilarity, double rtFactor, double eiSimilarity, double eiFactor, bool isUseRT = true) {
-            if (rtSimilarity < 0 || !isUseRT) {
+        public static double GetTotalSimilarity(double rtSimilarity, double rtFactor, double eiSimilarity, double eiFactor, bool isUseRT = true)
+        {
+            if (rtSimilarity < 0 || !isUseRT)
+            {
                 return eiSimilarity;
             }
-            else {
+            else
+            {
                 return eiFactor * eiSimilarity + rtFactor * rtSimilarity;
             }
         }
 
-        readonly struct SummedPeak {
-            public SummedPeak(double focusedMz, double intensity) {
+        readonly struct SummedPeak
+        {
+            public SummedPeak(double focusedMz, double intensity)
+            {
                 FocusedMz = focusedMz;
                 Intensity = intensity;
             }

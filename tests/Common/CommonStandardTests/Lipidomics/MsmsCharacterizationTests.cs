@@ -1,15 +1,16 @@
-﻿using CompMs.Common.Components;
+﻿using CompMs.Common.Algorithm.Scoring;
+using CompMs.Common.Components;
 using CompMs.Common.DataObj.Property;
 using CompMs.Common.DataObj.Result;
 using CompMs.Common.Enum;
+using CompMs.Common.FormulaGenerator.Function;
 using CompMs.Common.Interfaces;
 using CompMs.Common.Parameter;
 using CompMs.Common.Parser;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
-using System.Linq;
+
 
 namespace CompMs.Common.Lipidomics.Tests
 {
@@ -21,8 +22,11 @@ namespace CompMs.Common.Lipidomics.Tests
         [TestMethod()]
         public void ASHexCerCharacterizationTest()
         {
-            //
-            var target = new MSScanProperty
+            //ASHexCer (O-16:0)42:2;O2
+            var name1 = "ASHexCer (O-16:0)42:2;O2";
+            var PRECURSORTYPE1 = "[M-H]-";
+            var molecule1 = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(name1, "ASHexCer");
+            var target1 = new MSScanProperty
             {
                 PrecursorMz = 1126.85547,
                 Spectrum = new List<SpectrumPeak>
@@ -42,130 +46,95 @@ namespace CompMs.Common.Lipidomics.Tests
                     new SpectrumPeak { Mass = 1126.85461, Intensity =656581, },
                 }
             };
-            var totalCarbon = 58;
-            var totalDbBond = 2;
-            var totalOxidized = 2;
-            var sn1Carbon = 18;
-            var sn1DbBond = 1;
-            var sn2Carbon = 24;
-            var sn2DbBond = 1;
-            var sn3Carbon = 16;
-            var sn3DbBond = 0;
-            //public static LipidMolecule JudgeIfAshexcer(IMSScanProperty msScanProp, double ms2Tolerance,
-            //    double theoreticalMz, int totalCarbon, int totalDoubleBond, int totalOxidized,// If the candidate PC 46:6, totalCarbon = 46 and totalDoubleBond = 6
-            //    int minExtAcylCarbon, int maxExtAcylCarbon, int minExtAcylDoubleBond, int maxExtAcylDoubleBond,
-            //    int minSphCarbon, int maxSphCarbon, int minSphDoubleBond, int maxSphDoubleBond,
-            //    AdductIon adduct)
+            molecule1.Adduct = AdductIon.GetAdductIon(PRECURSORTYPE1);
+            molecule1.Mz = (float)target1.PrecursorMz;
+            var result1 = MsScanMatching.GetLipidMoleculeAnnotationResult(target1, molecule1, 0.025);
+            //var totalCarbon = 58;
+            //var totalDbBond = 2;
+            //var totalOxidized = 2;
+            //var sn1Carbon = 18;
+            //var sn1DbBond = 1;
+            //var sn2Carbon = 24;
+            //var sn2DbBond = 1;
+            //var sn3Carbon = 16;
+            //var sn3DbBond = 0;
+            Console.WriteLine("Test 1: ASHexCer(NStype)[M-H]-");
+            Assert.AreEqual(name1, result1.LipidName);
+            Console.WriteLine($"LipidName:{result1.LipidName}");
+            Console.WriteLine($"AnnotationLevel:{result1.AnnotationLevel}");
+            Assert.AreEqual(2, result1.AnnotationLevel);
 
-            var result = LipidMsmsCharacterization.JudgeIfAshexcer(target, 0.025,
-                1126.8536f, totalCarbon, totalDbBond, totalOxidized,
-                         sn3Carbon, sn3Carbon, sn3DbBond, sn3DbBond,
-                         sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond,
-                         adduct = AdductIon.GetAdductIon("[M-H]-"));
-            Console.WriteLine($"{result.LipidName}");
-            Console.WriteLine($"{result.AnnotationLevel}");
-        }
-        [TestMethod()]
-        public void ASHexCerCharacterizationTest2()
-        {
-            //
-            var target = new MSScanProperty
+            //ASHexCer (O-16:0)42:2;O3
+            var name2 = "ASHexCer (O-16:0)42:2;O3";
+            var PRECURSORTYPE2 = "[M-H]-";
+            var molecule2 = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(name2, "ASHexCer");
+            var target2 = new MSScanProperty
             {
-                PrecursorMz = 1144.8656,
+                PrecursorMz = 1142.8486,
                 Spectrum = new List<SpectrumPeak>
                 {
-                    new SpectrumPeak { Mass = 79.95629, Intensity =8127, },
-                    new SpectrumPeak { Mass = 96.95882, Intensity =101070, },
-                    new SpectrumPeak { Mass = 105.31581, Intensity =5056, },
-                    new SpectrumPeak { Mass = 113.02306, Intensity =6497, },
-                    new SpectrumPeak { Mass = 177.77856, Intensity =4869, },
-                    new SpectrumPeak { Mass = 184.79161, Intensity =4649, },
-                    new SpectrumPeak { Mass = 255.23222, Intensity =37471, },
-                    new SpectrumPeak { Mass = 656.82147, Intensity =7909, },
-                    new SpectrumPeak { Mass = 1144.86572, Intensity =550451, },
+                    new SpectrumPeak { Mass = 1142.848588, Intensity =999, },
+                    new SpectrumPeak { Mass = 886.608357, Intensity =20, },
+                    new SpectrumPeak { Mass = 255.232954, Intensity =200, },
+                    new SpectrumPeak { Mass = 96.960103, Intensity =200, },
                 }
             };
-            var totalCarbon = 58;
-            var totalDbBond = 2;
-            var totalOxidized = 3;
-            var sn1Carbon = 18;
-            var sn1DbBond = 1;
-            var sn2Carbon = 24;
-            var sn2DbBond = 0;
-            var sn3Carbon = 16;
-            var sn3DbBond = 0;
-            //public static LipidMolecule JudgeIfAshexcer(IMSScanProperty msScanProp, double ms2Tolerance,
-            //    double theoreticalMz, int totalCarbon, int totalDoubleBond, int totalOxidized,// If the candidate PC 46:6, totalCarbon = 46 and totalDoubleBond = 6
-            //    int minExtAcylCarbon, int maxExtAcylCarbon, int minExtAcylDoubleBond, int maxExtAcylDoubleBond,
-            //    int minSphCarbon, int maxSphCarbon, int minSphDoubleBond, int maxSphDoubleBond,
-            //    AdductIon adduct)
+            molecule2.Adduct = AdductIon.GetAdductIon(PRECURSORTYPE2);
+            molecule2.Mz = (float)target2.PrecursorMz;
+            var result2 = MsScanMatching.GetLipidMoleculeAnnotationResult(target2, molecule2, 0.025);
+            //var totalCarbon = 58;
+            //var totalDbBond = 2;
+            //var totalOxidized = 2;
+            //var sn1Carbon = 18;
+            //var sn1DbBond = 1;
+            //var sn2Carbon = 24;
+            //var sn2DbBond = 1;
+            //var sn3Carbon = 16;
+            //var sn3DbBond = 0;
+            Console.WriteLine("Test 2: ASHexCer(AStype)[M-H]-");
+            Assert.AreEqual(name2, result2.LipidName);
+            Console.WriteLine($"LipidName:{result2.LipidName}");
+            Console.WriteLine($"AnnotationLevel:{result2.AnnotationLevel}");
+            Assert.AreEqual(2, result2.AnnotationLevel);
 
-            var result = LipidMsmsCharacterization.JudgeIfAshexcer(target, 0.025,
-                1144.8643f, totalCarbon, totalDbBond, totalOxidized,
-                         sn3Carbon, sn3Carbon, sn3DbBond, sn3DbBond,
-                         sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond,
-                         adduct = AdductIon.GetAdductIon("[M-H]-"));
-            Console.WriteLine($"{result.LipidName}");
-            Console.WriteLine($"{result.AnnotationLevel}");
-        }
-        [TestMethod()]
-        public void ASHexCerCharacterizationTest3()
-        {
-            //
-            var target = new MSScanProperty
+            //ASHexCer (O-16:0)18:1;O2/24:1;O
+            var name3 = "ASHexCer (O-16:0)18:1;O2/24:1;O";
+            var PRECURSORTYPE3 = "[M+H]+";
+            var molecule3 = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(name3, "ASHexCer");
+            var target3 = new MSScanProperty
             {
-                PrecursorMz = 1128.8693,
+                PrecursorMz = 1144.86314,
                 Spectrum = new List<SpectrumPeak>
                 {
-                    new SpectrumPeak { Mass = 92.75924, Intensity =4142, },
-                    new SpectrumPeak { Mass = 96.9588, Intensity =65543, },
-                    new SpectrumPeak { Mass = 184.65691, Intensity =5017, },
-                    new SpectrumPeak { Mass = 203.88467, Intensity =6886, },
-                    new SpectrumPeak { Mass = 203.90297, Intensity =5302, },
-                    new SpectrumPeak { Mass = 255.233, Intensity =32080, },
-                    new SpectrumPeak { Mass = 266.48315, Intensity =5206, },
-                    new SpectrumPeak { Mass = 422.24164, Intensity =5518, },
-                    new SpectrumPeak { Mass = 872.61127, Intensity =7763, },
-                    new SpectrumPeak { Mass = 1128.86804, Intensity =356477, },
+                    new SpectrumPeak { Mass = 1144.86314, Intensity =50, },
+                    new SpectrumPeak { Mass = 1126.852576, Intensity =50, },
+                    new SpectrumPeak { Mass = 1046.895761, Intensity =200, },
+                    new SpectrumPeak { Mass = 646.613272, Intensity =150, },
+                    new SpectrumPeak { Mass = 628.602707, Intensity =150, },
+                    new SpectrumPeak { Mass = 282.279141, Intensity =100, },
+                    new SpectrumPeak { Mass = 264.268576, Intensity =999, },
+                    new SpectrumPeak { Mass = 252.268576, Intensity =50, },
                 }
             };
-            var totalCarbon = 58;
-            var totalDbBond = 1;
-            var totalOxidized = 2;
-            var sn1Carbon = 18;
-            var sn1DbBond = 1;
-            var sn2Carbon = 24;
-            var sn2DbBond = 0;
-            var sn3Carbon = 16;
-            var sn3DbBond = 0;
-            //public static LipidMolecule JudgeIfAshexcer(IMSScanProperty msScanProp, double ms2Tolerance,
-            //    double theoreticalMz, int totalCarbon, int totalDoubleBond, int totalOxidized,// If the candidate PC 46:6, totalCarbon = 46 and totalDoubleBond = 6
-            //    int minExtAcylCarbon, int maxExtAcylCarbon, int minExtAcylDoubleBond, int maxExtAcylDoubleBond,
-            //    int minSphCarbon, int maxSphCarbon, int minSphDoubleBond, int maxSphDoubleBond,
-            //    AdductIon adduct)
-
-            var result = LipidMsmsCharacterization.JudgeIfAshexcer(target, 0.025,
-                1128.8693f, totalCarbon, totalDbBond, totalOxidized,
-                         sn3Carbon, sn3Carbon, sn3DbBond, sn3DbBond,
-                         sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond,
-                         adduct = AdductIon.GetAdductIon("[M-H]-"));
-            //var result2 = LipidAnnotation.Characterize(1128.8693f, 0.025,
-            //             target, 
-            //             new List<LipidMolecule>() {
-            //                 new LipidMolecule() { 
-            //                     LipidName = "(O-16:0)18:1;O2/24:0" ,
-            //                     Adduct = new AdductIon() { AdductIonName = "[M-H]-", IonMode = IonMode.Negative } ,
-            //                     Mz =1128.8693f
-            //                 } 
-            //             },
-            //             IonMode.Negative,
-            //             0.01,0.025);
-            Console.WriteLine($"{result.LipidName}");
-            Console.WriteLine($"{result.AnnotationLevel}");
-            //    Console.WriteLine($"{result2.LipidName}");
-            //    Console.WriteLine($"{result.AnnotationLevel}");
-            //
+            molecule3.Adduct = AdductIon.GetAdductIon(PRECURSORTYPE3);
+            molecule3.Mz = (float)target3.PrecursorMz;
+            var result3 = MsScanMatching.GetLipidMoleculeAnnotationResult(target3, molecule3, 0.025);
+            //var totalCarbon = 58;
+            //var totalDbBond = 2;
+            //var totalOxidized = 2;
+            //var sn1Carbon = 18;
+            //var sn1DbBond = 1;
+            //var sn2Carbon = 24;
+            //var sn2DbBond = 1;
+            //var sn3Carbon = 16;
+            //var sn3DbBond = 0;
+            Console.WriteLine("Test 3: ASHexCer(AStype)[M+H]+");
+            Assert.AreEqual(name3, result3.LipidName);
+            Console.WriteLine($"LipidName:{result3.LipidName}");
+            Console.WriteLine($"AnnotationLevel:{result3.AnnotationLevel}");
+            Assert.AreEqual(2, result3.AnnotationLevel);
         }
+
 
         [TestMethod()]
         public void CeramideNPTest()
@@ -2150,6 +2119,115 @@ namespace CompMs.Common.Lipidomics.Tests
             Console.WriteLine($"AnnotationLevel:{result2.AnnotationLevel}");
         }
         [TestMethod()]
+        public void EtherPECharacterizationTest_PlasmalogenPreservesVinylDoubleBond()
+        {
+            var target = new MSScanProperty
+            {
+                PrecursorMz = 704.5589,
+                Spectrum = new List<SpectrumPeak>
+        {
+            new SpectrumPeak { Mass = 704.558867, Intensity = 100, },
+            new SpectrumPeak { Mass = 563.539773, Intensity = 200, },
+            new SpectrumPeak { Mass = 392.292422, Intensity = 500, },
+            new SpectrumPeak { Mass = 313.273721, Intensity = 999, },
+            new SpectrumPeak { Mass = 294.315527, Intensity = 200, },
+        }
+            };
+
+            string lipidName = "PE P-18:0_16:0";
+            var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(lipidName, "EtherPE");
+            Assert.IsTrue(molecule.IsValidatedFormat);
+            Assert.AreEqual(LbmClass.EtherPE, molecule.LipidClass);
+            Assert.AreEqual(lipidName, molecule.LipidName);
+
+            var totalCarbon = molecule.TotalCarbonCount;
+            var totalDbBond = molecule.TotalDoubleBondCount;
+            var Sn1Carbon = molecule.Sn1CarbonCount;
+            var Sn1DbBond = molecule.Sn1DoubleBondCount;
+            var Sn2Carbon = molecule.Sn2CarbonCount;
+            var Sn2DbBond = molecule.Sn2DoubleBondCount;
+
+            // The input DB count includes the vinyl double bond.
+            var result = LipidMsmsCharacterization.JudgeIfEtherpe(target, 0.025,
+                target.PrecursorMz, totalCarbon, totalDbBond,
+                Sn1Carbon, Sn1Carbon, Sn1DbBond, Sn1DbBond,
+                AdductIon.GetAdductIon("[M+H]+"));
+
+            Assert.IsNotNull(result);
+            Assert.AreEqual(LbmClass.EtherPE, result.LipidClass);
+            Assert.AreEqual(2, result.AnnotationLevel);
+            Assert.AreEqual("PE P-18:0_16:0", result.LipidName);
+            Assert.AreEqual("PE P-34:0", result.SublevelLipidName);
+            Assert.AreEqual(1, result.TotalDoubleBondCount);
+            Assert.AreEqual(1, result.Sn1DoubleBondCount);
+            Assert.AreEqual(0, result.Sn2DoubleBondCount);
+
+            var expected = new EtherPELipidParser().Parse("PE P-18:0_16:0");
+            Assert.IsNotNull(expected);
+            Assert.AreEqual(expected.Chains.Mass, result.GetChains().Mass, 1e-6);
+        }
+
+        [TestMethod()]
+        public void EtherPECharacterizationTest_AlkylEtherPreservesSumDoubleBondCount()
+        {
+            var target = new MSScanProperty
+            {
+                PrecursorMz = 704.5589,
+                Spectrum = new List<SpectrumPeak>
+        {
+            new SpectrumPeak { Mass = 704.558867, Intensity = 1, },
+            new SpectrumPeak { Mass = 563.539773, Intensity = 999, },
+            new SpectrumPeak { Mass = 239.236942, Intensity = 1, },
+        }
+            };
+
+            string lipidName = "PE O-18:1_16:0";
+            var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(lipidName, "EtherPE");
+            Assert.IsTrue(molecule.IsValidatedFormat);
+            Assert.AreEqual(LbmClass.EtherPE, molecule.LipidClass);
+            Assert.AreEqual(lipidName, molecule.LipidName);
+
+            var totalCarbon = molecule.TotalCarbonCount;
+            var totalDbBond = molecule.TotalDoubleBondCount;
+            var Sn1Carbon = molecule.Sn1CarbonCount;
+            var Sn1DbBond = molecule.Sn1DoubleBondCount;
+            var Sn2Carbon = molecule.Sn2CarbonCount;
+            var Sn2DbBond = molecule.Sn2DoubleBondCount;
+
+            // The input DB count includes the vinyl double bond.
+            var result = LipidMsmsCharacterization.JudgeIfEtherpe(target, 0.025,
+                target.PrecursorMz, totalCarbon, totalDbBond,
+                Sn1Carbon, Sn1Carbon, Sn1DbBond, Sn1DbBond,
+                AdductIon.GetAdductIon("[M+H]+"));
+
+            Assert.IsNotNull(result);
+            Assert.AreEqual(LbmClass.EtherPE, result.LipidClass);
+            Assert.AreEqual(1, result.AnnotationLevel);
+            Assert.AreEqual("PE O-34:1", result.LipidName);
+            Assert.AreEqual(1, result.TotalDoubleBondCount);
+
+            var expected = new EtherPELipidParser().Parse("PE O-34:1");
+            Assert.IsNotNull(expected);
+            Assert.AreEqual(expected.Chains.Mass, result.GetChains().Mass, 1e-6);
+        }
+
+        [TestMethod()]
+        public void EtherPECharacterizationTest_PlasmalogenSumNameExcludesVinylDoubleBond()
+        {
+            var result = LipidMsmsCharacterizationUtility
+                .getPlasmalogenPhospholipidMoleculeObjAsLevel1(
+                    "PE", LbmClass.EtherPE, 18, 1, 16, 0, 0.0, "p");
+
+            Assert.AreEqual(1, result.AnnotationLevel);
+            Assert.AreEqual("PE P-34:0", result.LipidName);
+            Assert.AreEqual(1, result.TotalDoubleBondCount);
+
+            var expected = new EtherPELipidParser().Parse("PE P-34:0");
+            Assert.IsNotNull(expected);
+            Assert.AreEqual(expected.Chains.Mass, result.GetChains().Mass, 1e-6);
+        }
+
+        [TestMethod()]
         public void SMadductHCO3Test()
         {
             //SM 18:1;O2/12:0
@@ -2656,6 +2734,83 @@ namespace CompMs.Common.Lipidomics.Tests
             Console.WriteLine($"AnnotationLevel:{result.AnnotationLevel}");
 
         }
+
+        [TestMethod()]
+        public void ASMCharacterizationTest()
+        {
+            var target = new MSScanProperty
+            {
+                PrecursorMz = 941.8045,
+                Spectrum = new List<SpectrumPeak>
+        {
+            new SpectrumPeak { Mass = 941.804517, Intensity = 50 },
+            new SpectrumPeak { Mass = 685.564287, Intensity = 10 },
+            new SpectrumPeak { Mass = 184.073321, Intensity = 999 },
+        },
+            };
+            var target2 = new MSScanProperty
+            {
+                PrecursorMz = 985.7954,
+                Spectrum = new List<SpectrumPeak>
+        {
+            new SpectrumPeak { Mass = 985.795443, Intensity = 150 },
+            new SpectrumPeak { Mass = 925.774314, Intensity = 999 },
+            new SpectrumPeak { Mass = 669.534084, Intensity = 150 },
+            new SpectrumPeak { Mass = 255.232954, Intensity = 125 },
+            new SpectrumPeak { Mass = 168.043118, Intensity = 100 },
+        },
+            };
+
+            string lipidName = "SM 34:1;O2(FA 16:0)";
+            var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(lipidName, "ASM");
+
+            Assert.IsTrue(molecule.IsValidatedFormat);
+            Assert.AreEqual(LbmClass.ASM, molecule.LipidClass);
+            Assert.AreEqual(lipidName, molecule.LipidName);
+
+            var totalCarbon = molecule.TotalCarbonCount;
+            var totalDbBond = molecule.TotalDoubleBondCount;
+            var cerCarbon = molecule.Sn1CarbonCount;
+            var cerDbBond = molecule.Sn1DoubleBondCount;
+            var extCarbon = molecule.Sn2CarbonCount;
+            var extDbBond = molecule.Sn2DoubleBondCount;
+
+
+            var result = LipidMsmsCharacterization.JudgeIfAcylsm(
+                target, 0.025, target.PrecursorMz, totalCarbon, totalDbBond,
+                cerCarbon, cerCarbon, cerDbBond, cerDbBond,
+                extCarbon, extCarbon, extDbBond, extDbBond,
+                AdductIon.GetAdductIon("[M+H]+"));
+
+            var result2 = LipidMsmsCharacterization.JudgeIfAcylsm(
+            target2, 0.025, target2.PrecursorMz, totalCarbon, totalDbBond,
+            cerCarbon, cerCarbon, cerDbBond, cerDbBond,
+            extCarbon, extCarbon, extDbBond, extDbBond,
+            AdductIon.GetAdductIon("[M+HCOO]-"));
+
+            Assert.IsNotNull(result);
+            Assert.AreEqual(LbmClass.ASM, result.LipidClass);
+            Assert.AreEqual("SM 34:1;O2(FA 16:0)", result.LipidName);
+            Assert.AreEqual(2, result.AnnotationLevel);
+
+            Console.WriteLine($"ASM test (SM 34:1;O2(FA 16:0))");
+
+            Console.WriteLine("lipid parser");
+            Console.WriteLine(molecule.SublevelLipidName+"|"+ molecule.Sn1AcylChainString + "(FA "+ molecule.Sn2AcylChainString + ")");
+
+            Console.WriteLine("[M+H]+ annotation");
+            Console.WriteLine($"LipidName:{result.LipidName}");
+            Console.WriteLine($"AnnotationLevel:{result.AnnotationLevel}");
+
+            Assert.IsNotNull(result2);
+            Assert.AreEqual(LbmClass.ASM, result2.LipidClass);
+            Assert.AreEqual("SM 34:1;O2(FA 16:0)", result2.LipidName);
+            Assert.AreEqual(2, result2.AnnotationLevel);
+
+            Console.WriteLine("[M+HCOO]- annotation");
+            Console.WriteLine($"LipidName:{result2.LipidName}");
+            Console.WriteLine($"AnnotationLevel:{result2.AnnotationLevel}");
+        }
         [TestMethod()]
         public void SPEHexTest()
         {
@@ -2786,7 +2941,7 @@ namespace CompMs.Common.Lipidomics.Tests
             Assert.AreEqual("LPE P-16:0", result.LipidName);
             Assert.AreEqual(2, result.AnnotationLevel);
             Assert.AreEqual(16, result.TotalCarbonCount);
-            Assert.AreEqual(0, result.TotalDoubleBondCount);
+            Assert.AreEqual(1, result.TotalDoubleBondCount);
         }
 
         [TestMethod()]
@@ -2819,6 +2974,57 @@ namespace CompMs.Common.Lipidomics.Tests
             Assert.AreEqual(1, result.TotalDoubleBondCount);
         }
 
-    }
+        [TestMethod()]
+        public void NATryAFahfaTest()
+        {
+            // NATryA 18:1;O(FA 20:4)
+            var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2("NATryA 18:1;O(FA 20:4)", "NATryA");
 
+            
+            var PRECURSORTYPE = "[M-H]-";
+            var target = new MSScanProperty
+            {
+                PrecursorMz = 725.5627,
+                Spectrum = new List<SpectrumPeak>
+        {
+            new SpectrumPeak { Mass = 725.562668, Intensity = 500, },
+            new SpectrumPeak { Mass = 439.333002, Intensity = 999, },
+            new SpectrumPeak { Mass = 303.232954, Intensity = 800, },
+        }
+            };
+            molecule.Adduct = AdductIon.GetAdductIon(PRECURSORTYPE);
+            molecule.Mz = (float)target.PrecursorMz;
+            var result1 = MsScanMatching.GetLipidMoleculeAnnotationResult(target, molecule, 0.025);
+            Assert.IsNotNull(result1);
+            // NATryA 18:1;O(FA 20:4)
+            var PRECURSORTYPE2 = "[M+H]+";
+            var target2 = new MSScanProperty
+            {
+                PrecursorMz = 727.5772,
+                Spectrum = new List<SpectrumPeak>
+        {
+            new SpectrumPeak { Mass = 727.577221, Intensity = 200, },
+            new SpectrumPeak { Mass = 441.347555, Intensity = 200, },
+            new SpectrumPeak { Mass = 144.080776, Intensity = 999, },
+        }
+            };
+            molecule.Adduct = AdductIon.GetAdductIon(PRECURSORTYPE2);
+            molecule.Mz = (float)target2.PrecursorMz;
+            var result2 = MsScanMatching.GetLipidMoleculeAnnotationResult(target2, molecule, 0.025);
+            Assert.IsNotNull(result2);
+
+            Console.WriteLine("NATryA Fahfa type test (NATryA 18:1;O(FA 20:4))");
+            Console.WriteLine(PRECURSORTYPE);
+            Assert.AreEqual("NATryA 18:1;O(FA 20:4)", result1.LipidName);
+
+            Console.WriteLine($"LipidName:{result1.LipidName}");
+            Console.WriteLine($"AnnotationLevel:{result1.AnnotationLevel}");
+
+            Console.WriteLine(PRECURSORTYPE2);
+            Assert.AreEqual("NATryA 18:1;O(FA 20:4)", result2.LipidName);
+            Console.WriteLine($"LipidName:{result2.LipidName}");
+            Console.WriteLine($"AnnotationLevel:{result2.AnnotationLevel}");
+            Assert.AreEqual(2, result2.AnnotationLevel);
+        }
+    }
 }
