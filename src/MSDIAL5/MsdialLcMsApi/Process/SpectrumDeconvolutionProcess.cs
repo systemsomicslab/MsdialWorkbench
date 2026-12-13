@@ -13,9 +13,22 @@ namespace CompMs.MsdialLcMsApi.Process
     public sealed class SpectrumDeconvolutionProcess
     {
         private readonly IMsdialDataStorage<MsdialLcmsParameter> _storage;
+        private readonly int _numThreads;
 
-        public SpectrumDeconvolutionProcess(IMsdialDataStorage<MsdialLcmsParameter> storage) {
+        /// <summary>
+        /// Deconvolutes on <see cref="LcmsThreadBudget.ThreadsPerFile(CompMs.MsdialCore.Parameter.ProcessBaseParameter)"/>
+        /// threads: "Threads per file" when set, otherwise 2 (1 for "Number of threads: 1").
+        /// </summary>
+        public SpectrumDeconvolutionProcess(IMsdialDataStorage<MsdialLcmsParameter> storage) : this(storage, numThreads: 0) {
+        }
+
+        /// <param name="numThreads">The threads of each file's deconvolution; 0 decides as the other constructor does.</param>
+        public SpectrumDeconvolutionProcess(IMsdialDataStorage<MsdialLcmsParameter> storage, int numThreads) {
+            if (numThreads < 0) {
+                throw new ArgumentOutOfRangeException(nameof(numThreads), numThreads, "The threads must be 0 (from the parameter) or more.");
+            }
             _storage = storage ?? throw new ArgumentNullException(nameof(storage));
+            _numThreads = numThreads;
         }
 
         public List<MSDecResultCollection> Deconvolute(IDataProvider provider, IReadOnlyList<ChromatogramPeakFeature> chromPeakFeatures, AnalysisFileBean analysisFile, ChromatogramPeaksDataSummaryDto summaryDto, IProgress<int>? progress, CancellationToken token) {
@@ -33,7 +46,7 @@ namespace CompMs.MsdialLcMsApi.Process
                     }
                     var max_msdec_aif = max_msdec / ceList.Count;
                     var initial_msdec_aif = initial_msdec + max_msdec_aif * i;
-                    var results = new Ms2Dec(initial_msdec_aif, max_msdec_aif).GetMS2DecResults(analysisFile, provider, chromPeakFeatures, _storage.Parameter, summary, _storage.IupacDatabase, progress, token, targetCE);
+                    var results = new Ms2Dec(initial_msdec_aif, max_msdec_aif, _numThreads).GetMS2DecResults(analysisFile, provider, chromPeakFeatures, _storage.Parameter, summary, _storage.IupacDatabase, progress, token, targetCE);
                     mSDecREsultCollections.Add(new MSDecResultCollection(results, targetCE));
                 }
                 if (mSDecREsultCollections.Count == 0) {
@@ -46,7 +59,7 @@ namespace CompMs.MsdialLcMsApi.Process
             }
             else {
                 var targetCE = ceList.IsEmptyOrNull() ? -1 : ceList[0];
-                var results = new Ms2Dec(initial_msdec, max_msdec).GetMS2DecResults(analysisFile, provider, chromPeakFeatures, _storage.Parameter, summary, _storage.IupacDatabase, progress, token);
+                var results = new Ms2Dec(initial_msdec, max_msdec, _numThreads).GetMS2DecResults(analysisFile, provider, chromPeakFeatures, _storage.Parameter, summary, _storage.IupacDatabase, progress, token);
                 mSDecREsultCollections.Add(new MSDecResultCollection(results, targetCE));
             }
             CleanByEntropy(mSDecREsultCollections, analysisFile);

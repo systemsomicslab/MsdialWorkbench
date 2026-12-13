@@ -28,11 +28,31 @@ public sealed class FileProcess : IFileProcessor {
     private readonly ConcurrentQueue<(string File, LipidRtUnitRun Run)> _lipidRtFailures = new ConcurrentQueue<(string, LipidRtUnitRun)>();
     private readonly MassRecalibrationProcess? _massRecalibration;
 
+    /// <summary>
+    /// Processes each file on <see cref="LcmsThreadBudget.ThreadsPerFile(CompMs.MsdialCore.Parameter.ProcessBaseParameter)"/>
+    /// threads: "Threads per file" when set, otherwise 2 (1 for "Number of threads: 1"). A caller that knows how many
+    /// files it processes at once passes <see cref="LcmsThreadBudget.ThreadsPerFile(CompMs.MsdialCore.Parameter.ProcessBaseParameter, int, int, int)"/>
+    /// to the other constructor instead.
+    /// </summary>
     /// <param name="massRecalibration">
     /// The first pass of a two-pass annotation, which recalibrates a file's m/z before its peaks are picked for good;
     /// null, the default, picks every file from its m/z as recorded, as before the recalibration existed.
     /// </param>
-    public FileProcess(IDataProviderFactory<AnalysisFileBean> factory, IMsdialDataStorage<MsdialLcmsParameter> storage, IAnnotationProcess annotationProcess, IMatchResultEvaluator<MsScanMatchResult> evaluator, MassRecalibrationProcess? massRecalibration = null) {
+    public FileProcess(IDataProviderFactory<AnalysisFileBean> factory, IMsdialDataStorage<MsdialLcmsParameter> storage, IAnnotationProcess annotationProcess, IMatchResultEvaluator<MsScanMatchResult> evaluator, MassRecalibrationProcess? massRecalibration = null)
+        : this(factory, storage, annotationProcess, evaluator, threadsPerFile: 0, massRecalibration) {
+    }
+
+    /// <param name="threadsPerFile">
+    /// The threads each file's peak spotting, MS/MS deconvolution and annotation may use, from
+    /// <see cref="LcmsThreadBudget.ThreadsPerFile(CompMs.MsdialCore.Parameter.ProcessBaseParameter, int, int, int)"/>;
+    /// 0 decides as the other constructor does. The results do not depend on it.
+    /// </param>
+    /// <param name="massRecalibration">As for the other constructor.</param>
+    public FileProcess(IDataProviderFactory<AnalysisFileBean> factory, IMsdialDataStorage<MsdialLcmsParameter> storage, IAnnotationProcess annotationProcess, IMatchResultEvaluator<MsScanMatchResult> evaluator, int threadsPerFile, MassRecalibrationProcess? massRecalibration = null) {
+        if (threadsPerFile < 0) {
+            throw new ArgumentOutOfRangeException(nameof(threadsPerFile), threadsPerFile, "The threads must be 0 (from the parameter) or more.");
+        }
+
         if (storage is null) {
             throw new ArgumentNullException(nameof(storage));
         }
@@ -48,9 +68,9 @@ public sealed class FileProcess : IFileProcessor {
         _factory = factory ?? throw new ArgumentNullException(nameof(factory));
         _parameter = storage.Parameter;
         _predictedLibraryAnnotators = LipidRtInputBuilder.PredictedLibraryAnnotators(storage.DataBases);
-        _peakPickProcess = new PeakPickProcess(storage);
-        _spectrumDeconvolutionProcess = new SpectrumDeconvolutionProcess(storage);
-        _peakAnnotationProcess = new PeakAnnotationProcess(annotationProcess, storage, evaluator);
+        _peakPickProcess = new PeakPickProcess(storage, threadsPerFile);
+        _spectrumDeconvolutionProcess = new SpectrumDeconvolutionProcess(storage, threadsPerFile);
+        _peakAnnotationProcess = new PeakAnnotationProcess(annotationProcess, storage, evaluator, threadsPerFile);
         _massRecalibration = massRecalibration;
     }
 

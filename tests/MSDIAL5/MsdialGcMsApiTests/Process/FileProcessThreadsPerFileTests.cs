@@ -6,8 +6,8 @@ namespace CompMs.MsdialGcMsApi.Process.Tests
 {
     /// <summary>
     /// The per-file thread budget never changes which peak-spotting path a run takes: 1 stays the
-    /// single-thread path (a different peak list by design), and anything above stays the
-    /// multi-thread path, whose peaks do not depend on the thread count. Annotation's degree is the
+    /// single-thread path, and anything above stays the multi-thread path. Neither path's peaks
+    /// depend on the thread count, and the two give the same peak list (PeakSpottingCore). Annotation's degree is the
     /// machine's cores shared among the files processed at once, so a lone file keeps every core.
     /// </summary>
     [TestClass()]
