@@ -395,57 +395,129 @@ namespace CompMs.MsdialCore.Utility {
             return chromPeaks;
         }
 
-        
+        /// <summary>
+        /// The MS/MS traces of <paramref name="pMzValues"/>: one array per product m/z, in the order given, holding one
+        /// peak per product-ion scan in [<paramref name="startScanID"/>, <paramref name="endScanID"/>] whose isolation
+        /// window holds <paramref name="precursorMz"/> (and, when <paramref name="targetCE"/> is 0 or more, whose collision
+        /// energy is within 1 of it), in scan order, with the intensity <see cref="RetrieveIntensitiesFromMzValues(IReadOnlyList{double}, IReadOnlyList{RawPeakElement}, double)"/>
+        /// sums for that m/z in that scan.
+        /// </summary>
+        /// <remarks>
+        /// The scans are walked once first, to know which contribute, so every array is made at its final length and one
+        /// intensity buffer serves every scan; the spectrum collection is taken from the provider once, at the first scan,
+        /// instead of once per scan. The scans, peaks and sums, and their order, are those of the former version, which
+        /// grew one list per product m/z and allocated an intensity array per scan.
+        /// </remarks>
         public static List<ValuePeak[]> GetMs2ValuePeaks(IDataProvider provider, double precursorMz,
             int startScanID, int endScanID, IReadOnlyList<double> pMzValues, ParameterBase param, AcquisitionType acquisitionType,
             double targetCE = -1, ChromXType type = ChromXType.RT, ChromXUnit unit = ChromXUnit.Min) {
+            var mzValues = new double[pMzValues.Count];
+            for (int j = 0; j < mzValues.Length; j++) {
+                mzValues[j] = pMzValues[j];
+            }
 
-var valuePeakLists = new List<ValuePeak>[pMzValues.Count];
-for (int j = 0; j < valuePeakLists.Length; j++) {
-    valuePeakLists[j] = new List<ValuePeak>();
-}
+            // provider.LoadMsSpectrumFromIndex(i) is provider.LoadMsSpectrums()[i], or null when i < 0.
+            IReadOnlyList<RawSpectrum>? spectra = null;
+            var scans = new List<RawSpectrum>();
             for (int i = startScanID; i <= endScanID; i++) {
-                var spec = provider.LoadMsSpectrumFromIndex(i);
+                var spec = i < 0 ? null : (spectra ??= provider.LoadMsSpectrums())[i];
                 if (spec.MsLevel == 2 && spec.Precursor != null) {
                     if (targetCE >= 0 && spec.CollisionEnergy >= 0 && Math.Abs(targetCE - spec.CollisionEnergy) > 1) continue; // for AIF mode
 
                     if (IsInMassWindow(precursorMz, spec, param.CentroidMs1Tolerance, acquisitionType)) {
-                        var chromX = type == ChromXType.Drift ? spec.DriftTime : spec.ScanStartTime;
-                        var id = type == ChromXType.Drift ? spec.OriginalIndex : spec.Index;
-                        var intensities = RetrieveIntensitiesFromMzValues(pMzValues, spec.Spectrum, param.CentroidMs2Tolerance);
-
-                        for (int j = 0; j < pMzValues.Count; j++) { 
-                            valuePeakLists[j].Add(new ValuePeak(id, chromX, pMzValues[j], intensities[j]));
-                        }
+                        scans.Add(spec);
                     }
                 }
             }
-var results = new List<ValuePeak[]>(valuePeakLists.Length);
-for (int j = 0; j < valuePeakLists.Length; j++) {
-    results.Add(valuePeakLists[j].ToArray());
-}
-return results;
+
+            var traces = new ValuePeak[mzValues.Length][];
+            for (int j = 0; j < traces.Length; j++) {
+                traces[j] = new ValuePeak[scans.Count];
+            }
+            var intensities = new double[mzValues.Length];
+            double bin = param.CentroidMs2Tolerance;
+            for (int t = 0; t < scans.Count; t++) {
+                var spec = scans[t];
+                var chromX = type == ChromXType.Drift ? spec.DriftTime : spec.ScanStartTime;
+                var id = type == ChromXType.Drift ? spec.OriginalIndex : spec.Index;
+                RetrieveIntensitiesFromMzValues(mzValues, spec.Spectrum, bin, intensities);
+                for (int j = 0; j < mzValues.Length; j++) {
+                    traces[j][t] = new ValuePeak(id, chromX, mzValues[j], intensities[j]);
+                }
+            }
+            return new List<ValuePeak[]>(traces);
         }
 
+        /// <summary>
+        /// For each m/z of <paramref name="mzValues"/>, in the order given, the sum of the intensities of the peaks within
+        /// <paramref name="bin"/> of it, added in peak order.
+        /// </summary>
+        /// <remarks>
+        /// One forward walk over <paramref name="peaks"/>, whose ways are kept as they always were:
+        /// <list type="bullet">
+        /// <item>each m/z starts at the peak that ended the previous m/z's walk (its first peak neither below nor inside
+        /// the window), or where the previous walk started when no peak ended it, so a peak behind that point is not read
+        /// again, whatever the order of the m/z values or of the peaks;</item>
+        /// <item>a peak below the window is passed over and the walk goes on;</item>
+        /// <item>when the peak that ended a walk is the last peak, every later m/z gets 0.</item>
+        /// </list>
+        /// </remarks>
         public static double[] RetrieveIntensitiesFromMzValues(
             IReadOnlyList<double> mzValues,
             IReadOnlyList<RawPeakElement> peaks, double bin) {
             double[] searchedPeaks = new double[mzValues.Count];
+            if (searchedPeaks.Length == 0) {
+                return searchedPeaks;
+            }
+            if (mzValues is not double[] mzArray) {
+                mzArray = new double[searchedPeaks.Length];
+                for (int i = 0; i < mzArray.Length; i++) {
+                    mzArray[i] = mzValues[i];
+                }
+            }
+            if (peaks is not RawPeakElement[] peakArray) {
+                peakArray = new RawPeakElement[peaks.Count];
+                for (int j = 0; j < peakArray.Length; j++) {
+                    peakArray[j] = peaks[j];
+                }
+            }
+            RetrieveIntensitiesFromMzValues(mzArray, peakArray, bin, searchedPeaks);
+            return searchedPeaks;
+        }
+
+        /// <summary>
+        /// <see cref="RetrieveIntensitiesFromMzValues(IReadOnlyList{double}, IReadOnlyList{RawPeakElement}, double)"/> into
+        /// <paramref name="destination"/>, whose first <c>mzValues.Length</c> entries are all written, on arrays (the list
+        /// interfaces cost a call for every read of a peak, and the walk reads tens of thousands of peaks per scan).
+        /// </summary>
+        internal static void RetrieveIntensitiesFromMzValues(double[] mzValues, RawPeakElement[] peaks, double bin, double[] destination) {
             int remaindIndexM = 0;
-            for (int i = 0; i < mzValues.Count; i++) {
+            int i = 0;
+            for (; i < mzValues.Length; i++) {
                 var mz = mzValues[i];
+                var lower = mz - bin;
                 var sumintensity = 0.0;
-                for (int j = remaindIndexM; j < peaks.Count; j++) {
-                    if (peaks[j].Mz < mz - bin) continue;
+                var j = remaindIndexM;
+                // The leading peaks below the window, which the loop below would pass over one at a time.
+                while (j < peaks.Length && peaks[j].Mz < lower) {
+                    j++;
+                }
+                for (; j < peaks.Length; j++) {
+                    if (peaks[j].Mz < lower) continue;
                     else if (Math.Abs(mz - peaks[j].Mz) < bin) {
                         sumintensity += peaks[j].Intensity;
                     }
                     else { remaindIndexM = j; break; }
                 }
-                searchedPeaks[i] = sumintensity;
-                if (remaindIndexM == peaks.Count - 1) break;
+                destination[i] = sumintensity;
+                if (remaindIndexM == peaks.Length - 1) {
+                    i++;
+                    break;
+                }
             }
-            return searchedPeaks;
+            for (; i < mzValues.Length; i++) {
+                destination[i] = 0d;
+            }
         }
 
         private static bool IsInMassWindow(double mass, RawSpectrum spec, double msTol, AcquisitionType type) {
