@@ -147,6 +147,35 @@ namespace CompMs.Common.Parser.Tests
         }
 
         [TestMethod]
+        [DeploymentItem(@"Resources\Parser\msp_spectra_check.msp", @"Resources\Parser\")]
+        [DataRow(@"Resources\Parser\msp_spectra_check.msp")]
+        [DeploymentItem(@"Resources\Parser\msp_name_check.msp", @"Resources\Parser\")]
+        [DataRow(@"Resources\Parser\msp_name_check.msp")]
+        public void ReadMspFileWithCompactTimingReadsTheSameRecordsTest(string testFile) {
+            var plain = MspFileParser.MspFileReader(testFile, compactSpectra: true);
+            var calls = 0;
+            var timed = MspFileParser.MspFileReader(testFile, compactSpectra: true, compactTicks: ticks => {
+                Assert.IsTrue(ticks >= 0);
+                calls++;
+            });
+
+            Assert.AreEqual(plain.Count, timed.Count);
+            Assert.AreEqual(plain.Count, calls, "One timing per record compacted.");
+            var plainText = new MemoryStream();
+            MspFileParser.WriteAsMsp(plainText, plain);
+            var timedText = new MemoryStream();
+            MspFileParser.WriteAsMsp(timedText, timed);
+            CollectionAssert.AreEqual(plainText.ToArray(), timedText.ToArray());
+            for (var i = 0; i < plain.Count; i++) {
+                Assert.AreEqual(plain[i].ScanID, timed[i].ScanID);
+            }
+
+            var notCompacted = 0;
+            MspFileParser.MspFileReader(testFile, compactSpectra: false, compactTicks: _ => notCompacted++);
+            Assert.AreEqual(0, notCompacted, "Nothing to time when nothing is compacted.");
+        }
+
+        [TestMethod]
         public void GetAdductsPerSolventType()
         {
             var queries = new List<string>

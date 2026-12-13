@@ -35,6 +35,14 @@ namespace CompMs.Common.Parser
             => MspFileReader(filepath, compactSpectra: false);
 
         public static List<MoleculeMsReference> MspFileReader(string filepath, bool compactSpectra)
+            => MspFileReader(filepath, compactSpectra, compactTicks: null);
+
+        /// <summary>
+        /// As <see cref="MspFileReader(string, bool)"/>, and tells <paramref name="compactTicks"/>, when it is not
+        /// null, how long each record's compaction took, in <see cref="System.Diagnostics.Stopwatch"/> ticks. For
+        /// speed measurements only: the records read are the same either way.
+        /// </summary>
+        public static List<MoleculeMsReference> MspFileReader(string filepath, bool compactSpectra, Action<long> compactTicks)
         {
             var mspFields = new List<MoleculeMsReference>();
             var counter = 0;
@@ -61,7 +69,16 @@ namespace CompMs.Common.Parser
                             var isSpecRetrieved = SetMspField(mspField, fieldName, fieldValue, sr);
                             if (isSpecRetrieved) break;
                         }
-                        if (compactSpectra) { mspField.TryCompactSpectrum(); }
+                        if (compactSpectra) {
+                            if (compactTicks is null) {
+                                mspField.TryCompactSpectrum();
+                            }
+                            else {
+                                var compactStart = System.Diagnostics.Stopwatch.GetTimestamp();
+                                mspField.TryCompactSpectrum();
+                                compactTicks(System.Diagnostics.Stopwatch.GetTimestamp() - compactStart);
+                            }
+                        }
                         mspFields.Add(mspField);
                         counter++;
                     }

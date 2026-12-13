@@ -1,5 +1,7 @@
-﻿using CompMs.Common.MessagePack;
+﻿using CompMs.Common.DataObj.Result;
+using CompMs.Common.MessagePack;
 using CompMs.MsdialCore.Parser;
+using CompMs.MsdialCore.Utility;
 using MessagePack;
 using System.Collections.Generic;
 using System.IO;
@@ -54,24 +56,56 @@ namespace CompMs.MsdialCore.DataObj
         private static readonly string ProteomicsDataBasePath = "ProteomicsDB";
         private static readonly string EadLipidomicsDataBasePath = "EadLipidomicsDB";
         public void Save(Stream stream) {
+            // With the stage timing on, each library's entry is a row labelled by its kind and ordinal, never by its
+            // id, which the Console makes from the library's file name when it reads more than one.
+            var labels = StageTiming.IsEnabled ? new LibraryLabels() : null;
             using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true)) {
                 foreach (var item in MetabolomicsDataBases) {
-                    item.Save(archive, MetabolomicsDataBasePath);
+                    item.Save(archive, MetabolomicsDataBasePath, labels?.Next(KindOf(item.DataBase.DataBaseSource)));
                 }
 
                 foreach (var item in ProteomicsDataBases) {
-                    item.Save(archive, ProteomicsDataBasePath);
+                    item.Save(archive, ProteomicsDataBasePath, labels?.Next("fasta"));
                 }
 
                 foreach (var item in EadLipidomicsDatabases) {
-                    item.Save(archive, EadLipidomicsDataBasePath);
+                    item.Save(archive, EadLipidomicsDataBasePath, labels?.Next("generated"));
                     item.DataBase.SwitchTo(LipidDatabaseFormat.Dictionary);
                 }
 
-                var storageEntry = archive.CreateEntry(StoragePath);
-                using (var storageStream = storageEntry.Open()) {
-                    MessagePackDefaultHandler.SaveToStream(this, storageStream);
+                using (StageTiming.Measure(null, "dbs storage entry")) {
+                    var storageEntry = archive.CreateEntry(StoragePath);
+                    using (var storageStream = storageEntry.Open()) {
+                        MessagePackDefaultHandler.SaveToStream(this, storageStream);
+                    }
                 }
+            }
+        }
+
+        /// <summary>The kind of a molecule library in the stage timing labels.</summary>
+        internal static string KindOf(DataBaseSource source) {
+            switch (source) {
+                case DataBaseSource.Msp:
+                case DataBaseSource.PredictedMsp:
+                    return "msp";
+                case DataBaseSource.Lbm:
+                    return "lbm";
+                case DataBaseSource.Text:
+                    return "text";
+                default:
+                    return "other";
+            }
+        }
+
+        /// <summary>Hands out <see cref="StageTiming.LibraryLabel"/>s, numbering each kind from 1 in the order asked.</summary>
+        private sealed class LibraryLabels
+        {
+            private readonly Dictionary<string, int> _counts = new Dictionary<string, int>();
+
+            public string Next(string kind) {
+                _counts.TryGetValue(kind, out var count);
+                _counts[kind] = ++count;
+                return StageTiming.LibraryLabel(kind, count);
             }
         }
 

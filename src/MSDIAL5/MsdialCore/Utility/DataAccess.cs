@@ -399,6 +399,16 @@ namespace CompMs.MsdialCore.Utility {
         public static List<ValuePeak[]> GetMs2ValuePeaks(IDataProvider provider, double precursorMz,
             int startScanID, int endScanID, IReadOnlyList<double> pMzValues, ParameterBase param, AcquisitionType acquisitionType,
             double targetCE = -1, ChromXType type = ChromXType.RT, ChromXUnit unit = ChromXUnit.Min) {
+            return GetMs2ValuePeaks(provider, precursorMz, startScanID, endScanID, pMzValues, param, acquisitionType, targetCE, type, unit, StageAccumulator.Off);
+        }
+
+        /// <summary>
+        /// As the overload without <paramref name="retrieveTiming"/>, and adds to it, for the stage timing, the time of
+        /// each <see cref="RetrieveIntensitiesFromMzValues"/> call. The peaks are the same.
+        /// </summary>
+        public static List<ValuePeak[]> GetMs2ValuePeaks(IDataProvider provider, double precursorMz,
+            int startScanID, int endScanID, IReadOnlyList<double> pMzValues, ParameterBase param, AcquisitionType acquisitionType,
+            double targetCE, ChromXType type, ChromXUnit unit, StageAccumulator retrieveTiming) {
 
 var valuePeakLists = new List<ValuePeak>[pMzValues.Count];
 for (int j = 0; j < valuePeakLists.Length; j++) {
@@ -412,7 +422,10 @@ for (int j = 0; j < valuePeakLists.Length; j++) {
                     if (IsInMassWindow(precursorMz, spec, param.CentroidMs1Tolerance, acquisitionType)) {
                         var chromX = type == ChromXType.Drift ? spec.DriftTime : spec.ScanStartTime;
                         var id = type == ChromXType.Drift ? spec.OriginalIndex : spec.Index;
-                        var intensities = RetrieveIntensitiesFromMzValues(pMzValues, spec.Spectrum, param.CentroidMs2Tolerance);
+                        double[] intensities;
+                        using (retrieveTiming.Measure()) {
+                            intensities = RetrieveIntensitiesFromMzValues(pMzValues, spec.Spectrum, param.CentroidMs2Tolerance);
+                        }
 
                         for (int j = 0; j < pMzValues.Count; j++) { 
                             valuePeakLists[j].Add(new ValuePeak(id, chromX, pMzValues[j], intensities[j]));

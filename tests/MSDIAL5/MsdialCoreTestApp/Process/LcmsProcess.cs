@@ -423,7 +423,10 @@ public sealed class LcmsProcess
         // Created before the libraries: the generated lipid annotator looks up the molecule
         // library's match through it, and SetDataBaseMapper fills it once they are all added.
         var dataBaseMapper = new DataBaseMapper();
-        var dbStorage = CreateDataBaseStorage(param, mspDBs, lbmDB, lbmAnnotatorPriority, textDBs, ConfigParser.ReadGeneratedLipidAnnotatorSetting(textMethodFile), dataBaseMapper);
+        DataBaseStorage dbStorage;
+        using (StageTiming.Measure(null, "console database storage")) {
+            dbStorage = CreateDataBaseStorage(param, mspDBs, lbmDB, lbmAnnotatorPriority, textDBs, ConfigParser.ReadGeneratedLipidAnnotatorSetting(textMethodFile), dataBaseMapper);
+        }
         container.DataBaseMapper = dataBaseMapper;
         container.DataBases = dbStorage;
         container.DataBases.SetDataBaseMapper(container.DataBaseMapper);
@@ -472,12 +475,22 @@ public sealed class LcmsProcess
         GeneratedLipidAnnotatorSetting generatedLipidSetting,
         DataBaseMapper dataBaseMapper) {
 
+        // Stage rows (MSDIAL_STAGE_TIMING) label each library by its kind and its ordinal among the libraries read, as
+        // CommonProcess.ParseLibraries does, never by its id, which is made from the file name of each of several MSPs.
         var dbStorage = DataBaseStorage.CreateEmpty();
-        foreach (var mspDB in mspDBs.Where(db => db.DataBase is { Database.Count: > 0 })) {
+        for (var i = 0; i < mspDBs.Count; i++) {
+            var mspDB = mspDBs[i];
+            if (mspDB.DataBase is not { Database.Count: > 0 }) {
+                continue;
+            }
+            var label = StageTiming.IsEnabled ? StageTiming.LibraryLabel("msp", i + 1) : null;
+            using var timing = StageTiming.Measure(label, "annotator build");
             var annotatorPairs = new List<IAnnotatorParameterPair<MoleculeDataBase>>();
             foreach (var setting in mspDB.AnnotatorSettings) {
                 var targetOmics = setting.TargetOmics ?? param.TargetOmics;
-                var annotator = new LcmsMspAnnotator(mspDB.DataBase, setting.SearchParameter, targetOmics, param.CollistionType, setting.AnnotatorId, setting.Priority, setting.AllowsSuggestions);
+                var annotator = new LcmsMspAnnotator(mspDB.DataBase, setting.SearchParameter, targetOmics, param.CollistionType, setting.AnnotatorId, setting.Priority, setting.AllowsSuggestions) {
+                    StageTimingLabel = label,
+                };
                 annotatorPairs.Add(new MetabolomicsAnnotatorParameterPair(annotator.Save(), new AnnotationQueryFactory(annotator, param.PeakPickBaseParam, setting.SearchParameter, ignoreIsotopicPeak: true)));
             }
             if (annotatorPairs.Count > 0) {
@@ -485,12 +498,21 @@ public sealed class LcmsProcess
             }
         }
         if (lbmDB is { Database.Count: > 0 }) {
-            var lbmAnnotator = new LcmsMspAnnotator(lbmDB, param.LbmSearchParam, TargetOmics.Lipidomics, param.CollistionType, CommonProcess.LbmAnnotatorId(param.LbmFilePath), lbmAnnotatorPriority);
+            var label = StageTiming.IsEnabled ? StageTiming.LibraryLabel("lbm", 1) : null;
+            using var timing = StageTiming.Measure(label, "annotator build");
+            var lbmAnnotator = new LcmsMspAnnotator(lbmDB, param.LbmSearchParam, TargetOmics.Lipidomics, param.CollistionType, CommonProcess.LbmAnnotatorId(param.LbmFilePath), lbmAnnotatorPriority) {
+                StageTimingLabel = label,
+            };
             dbStorage.AddMoleculeDataBase(lbmDB, [
                 new MetabolomicsAnnotatorParameterPair(lbmAnnotator.Save(), new AnnotationQueryFactory(lbmAnnotator, param.PeakPickBaseParam, param.LbmSearchParam, ignoreIsotopicPeak: true)),
             ]);
         }
-        foreach (var textDB in textDBs.Where(db => db.DataBase is { Database.Count: > 0 })) {
+        for (var i = 0; i < textDBs.Count; i++) {
+            var textDB = textDBs[i];
+            if (textDB.DataBase is not { Database.Count: > 0 }) {
+                continue;
+            }
+            using var timing = StageTiming.Measure(StageTiming.IsEnabled ? StageTiming.LibraryLabel("text", i + 1) : null, "annotator build");
             var annotatorPairs = new List<IAnnotatorParameterPair<MoleculeDataBase>>();
             foreach (var setting in textDB.AnnotatorSettings) {
                 var annotator = new LcmsTextDBAnnotator(textDB.DataBase, setting.SearchParameter, setting.AnnotatorId, setting.Priority);
@@ -500,7 +522,9 @@ public sealed class LcmsProcess
                 dbStorage.AddMoleculeDataBase(textDB.DataBase, annotatorPairs);
             }
         }
-        GeneratedLipidLibrary.AddTo(dbStorage, param, generatedLipidSetting, dataBaseMapper);
+        using (StageTiming.Measure(null, "generated lipid build")) {
+            GeneratedLipidLibrary.AddTo(dbStorage, param, generatedLipidSetting, dataBaseMapper);
+        }
         return dbStorage;
     }
 
@@ -1004,7 +1028,11 @@ public sealed class LcmsProcess
                     automaticRtCorrectionInputs,
                     outputFolder,
                     file => MsdialPeakSerializer.LoadChromatogramPeakFeatures(file.PeakAreaBeanInformationFilePath),
-                    (file, anchors) => AutomaticAlignmentRtCorrectionWorkflow.ReadRawFile(file, providerFactory.Create(file), storage.Parameter, anchors),
+                    (file, anchors) => {
+                        using (StageTiming.Measure(file.AnalysisFileName, "console rt correction read")) {
+                            return AutomaticAlignmentRtCorrectionWorkflow.ReadRawFile(file, providerFactory.Create(file), storage.Parameter, anchors);
+                        }
+                    },
                     "Run",
                     ConsoleRtCorrectionReporter.Instance);
             }
@@ -1082,7 +1110,9 @@ public sealed class LcmsProcess
                     result.Save(alignmentFile);
                 }
                 if (automaticRtCorrectionResult is not null) {
-                    WriteRtCorrectionMap(alignmentFile, automaticRtCorrectionResult.Correction, files);
+                    using (StageTiming.Measure(null, "console rt correction map export")) {
+                        WriteRtCorrectionMap(alignmentFile, automaticRtCorrectionResult.Correction, files);
+                    }
                 }
                 using (StageTiming.Measure(null, "console representative deconvolutions")) {
                     align_decResults = LoadRepresentativeDeconvolutions(storage, result.AlignmentSpotProperties).ToList();
@@ -1113,6 +1143,7 @@ public sealed class LcmsProcess
             CollectAlignmentLightExportGarbage(isAlignmentLightMode);
 
             var peakIdOutputFile = Path.Combine(outputFolder, alignmentFile.FileName + ".mdpeakid.tsv");
+            using (StageTiming.Measure(null, "console peak id matrix export"))
             using (var peakIdStream = File.Open(peakIdOutputFile, FileMode.Create, FileAccess.Write)) {
                 var peakIdExporter = new AlignmentPeakIdMatrixExporter();
                 if (alignmentLightPeakStore is null) {
@@ -1126,6 +1157,7 @@ public sealed class LcmsProcess
 
             if (exportAnnotationCandidates) {
                 var candidateOutputFile = Path.Combine(outputFolder, alignmentFile.FileName + ".mdcandidate.tsv");
+                using (StageTiming.Measure(null, "console candidate export"))
                 using (var candidateStream = File.Open(candidateOutputFile, FileMode.Create, FileAccess.Write)) {
                     new AlignmentCandidateExporter(storage.DataBaseMapper, storage.DataBases, storage.Parameter.MachineCategory)
                         .Export(candidateStream, result.AlignmentSpotProperties);
@@ -1135,6 +1167,7 @@ public sealed class LcmsProcess
 
             if (exportDetailedAlignmentProvenance) {
                 var provenanceOutputFile = Path.Combine(outputFolder, alignmentFile.FileName + ".mdprovenance.tsv");
+                using (StageTiming.Measure(null, "console provenance export"))
                 using (var provenanceStream = File.Open(provenanceOutputFile, FileMode.Create, FileAccess.Write)) {
                     var provenanceExporter = new AlignmentProvenanceExporter(rtAxis is null ? null : rtAxis.ToOriginal);
                     if (alignmentLightPeakStore is null) {
