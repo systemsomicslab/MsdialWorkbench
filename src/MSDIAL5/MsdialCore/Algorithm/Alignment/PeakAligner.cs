@@ -16,6 +16,7 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading;
 
 namespace CompMs.MsdialCore.Algorithm.Alignment;
 
@@ -46,6 +47,21 @@ public class PeakAligner {
     /// (<see cref="LipidRtInputBuilder.PredictedLibraryAnnotators"/>). Null when the factory does not know them.
     /// </summary>
     public ISet<string>? PredictedLibraryAnnotators { get; set; }
+
+    /// <summary>
+    /// How many analysis files' raw spectra the collect step may decode ahead of the file it is gap-filling, and the
+    /// memory rule that bounds it (<see cref="AlignmentSpectraPrefetch"/>). Off unless the factory sets it: only the
+    /// LC-MS factory does, so GC-MS, IM-MS and DI-MS align as before.
+    /// </summary>
+    public PrefetchSettings SpectraPrefetch { get; set; } = PrefetchSettings.Off;
+
+    /// <summary>
+    /// Whether <see cref="CollectAlignmentPeaks"/> takes its spectra from <see cref="LoadSpectra"/>, so that they may be
+    /// decoded ahead. An aligner that reads its data another way returns false.
+    /// </summary>
+    protected virtual bool SupportsSpectraPrefetch => true;
+
+    private SpectraPrefetchRun? _prefetch;
 
     public PeakAligner(AlignmentProcessFactory factory, IProgress<int>? progress) {
         Accessor = factory.CreateDataAccessor();
@@ -146,13 +162,29 @@ public class PeakAligner {
         foreach (var spot in spots) {
             SetRepresentativeFileIDs(spot);
         }
-        foreach (var (analysisFile, file_) in analysisFiles.ZipInternal(tempFiles)) {
-            var peaks = new List<AlignmentChromPeakFeature>(spots.Count);
-            foreach (var spot in spots) {
-                peaks.Add(spot.AlignedPeakProperties.FirstOrDefault(peak => peak.FileID == analysisFile.AnalysisFileId));
+        // The files are still gap-filled, spilled and reported one after another in order; with a prefetch the next
+        // files' spectra are decoded meanwhile. Disposing the prefetch (also when a file fails) cancels and waits for
+        // the decodes still running, before Alignment deletes the spills.
+        using (var prefetch = StartSpectraPrefetch(analysisFiles)) {
+            _prefetch = prefetch;
+            try {
+                var index = 0;
+                foreach (var (analysisFile, file_) in analysisFiles.ZipInternal(tempFiles)) {
+                    if (prefetch is not null) {
+                        prefetch.Current = index;
+                    }
+                    var peaks = new List<AlignmentChromPeakFeature>(spots.Count);
+                    foreach (var spot in spots) {
+                        peaks.Add(spot.AlignedPeakProperties.FirstOrDefault(peak => peak.FileID == analysisFile.AnalysisFileId));
+                    }
+                    _ = CollectAlignmentPeaks(analysisFile, peaks, spots, file_, chromPeakInfoSerializer);
+                    reporter.Report(++counter, analysisFiles.Count - 1);
+                    index++;
+                }
             }
-            _ = CollectAlignmentPeaks(analysisFile, peaks, spots, file_, chromPeakInfoSerializer);
-            reporter.Report(++counter, analysisFiles.Count - 1);
+            finally {
+                _prefetch = null;
+            }
         }
         foreach (var spot in spots) {
             SetRepresentativeProperties(spot);
@@ -170,20 +202,7 @@ public class PeakAligner {
         string tempFile,
         ChromatogramSerializer<ChromatogramPeakInfo> serializer = null) {
 
-        IReadOnlyList<RawSpectrum> spectra;
-        using (StageTiming.Measure(analysisFile.AnalysisFileName, "alignment load spectra")) {
-            var provider = ProviderFactory?.Create(analysisFile);
-            spectra = provider?.LoadMs1Spectrums();
-            if (spectra == null) {
-                using (var rawDataAccess = new RawDataAccess(analysisFile.AnalysisFilePath, 0, false, false, true, analysisFile.RetentionTimeCorrectionBean.PredictedRt)) {
-                    var measured = rawDataAccess.GetMeasurement()?.SpectrumList;
-                    if (measured != null) {
-                        analysisFile.MassRecalibration?.ApplyTo(measured);
-                    }
-                    spectra = measured;
-                }
-            }
-        }
+        var spectra = AcquireSpectra(analysisFile);
         using var timing = StageTiming.Measure(analysisFile.AnalysisFileName, "alignment gap fill");
         var ms1Spectra = new Ms1Spectra(spectra, Param.IonMode, analysisFile.AcquisitionType);
         var rawSpectra = new RawSpectra(spectra, Param.IonMode, analysisFile.AcquisitionType);
@@ -213,6 +232,89 @@ public class PeakAligner {
 
         serializer?.SerializeAllToFile(tempFile, peakInfos);
         return tempFile;
+    }
+
+    /// <summary>
+    /// Decodes the spectra the collect step reads for <paramref name="analysisFile"/>: through <see cref="ProviderFactory"/>
+    /// when it is set (the GUI), otherwise with <see cref="RawDataAccess"/> and the file's mass recalibration (the Console).
+    /// Null when the raw data cannot be read: the reader reports that by returning null, and the collect step then fails
+    /// on it as it always has. It may run on a background thread, ahead of the file being gap-filled.
+    /// </summary>
+    /// <param name="token">Cancelled when a prefetched decode is no longer wanted; default for a decode in order.</param>
+    protected virtual IReadOnlyList<RawSpectrum>? LoadSpectra(AnalysisFileBean analysisFile, CancellationToken token) {
+        var provider = token.CanBeCanceled && ProviderFactory is StandardDataProviderFactory standard
+            ? standard.Create(analysisFile, token)
+            : ProviderFactory?.Create(analysisFile);
+        IReadOnlyList<RawSpectrum>? spectra = provider?.LoadMs1Spectrums();
+        if (spectra == null) {
+            using (var rawDataAccess = new RawDataAccess(analysisFile.AnalysisFilePath, 0, false, false, true, analysisFile.RetentionTimeCorrectionBean.PredictedRt)) {
+                var measured = rawDataAccess.GetMeasurement()?.SpectrumList;
+                if (measured != null) {
+                    analysisFile.MassRecalibration?.ApplyTo(measured);
+                }
+                spectra = measured;
+            }
+        }
+        return spectra;
+    }
+
+    private IReadOnlyList<RawSpectrum>? AcquireSpectra(AnalysisFileBean analysisFile) {
+        var prefetch = _prefetch;
+        // Without a prefetch, or for a call the collect loop did not make for its current file (a subclass may call this
+        // for another file, or twice), the file is decoded here and now, as it always was.
+        if (prefetch is null || prefetch.Current <= prefetch.Taken || !ReferenceEquals(prefetch.Files[prefetch.Current], analysisFile)) {
+            using (StageTiming.Measure(analysisFile.AnalysisFileName, "alignment load spectra")) {
+                return LoadSpectra(analysisFile, CancellationToken.None);
+            }
+        }
+        IReadOnlyList<RawSpectrum>? spectra;
+        // The main thread's stall; the decode itself is timed as "alignment load spectra" on the thread that ran it.
+        using (StageTiming.Measure(analysisFile.AnalysisFileName, "alignment load wait")) {
+            prefetch.Taken = prefetch.Current;
+            spectra = prefetch.Prefetcher.Take(prefetch.Current);
+        }
+        if (StageTiming.IsEnabled) {
+            // The effective depth while this file is gap-filled: the files after it being decoded or decoded already.
+            using (StageTiming.Measure(analysisFile.AnalysisFileName, "alignment prefetch depth=" + prefetch.Prefetcher.Ahead.ToString(System.Globalization.CultureInfo.InvariantCulture))) { }
+        }
+        return spectra;
+    }
+
+    private SpectraPrefetchRun? StartSpectraPrefetch(IReadOnlyList<AnalysisFileBean> analysisFiles) {
+        var settings = SpectraPrefetch ?? PrefetchSettings.Off;
+        if (!SupportsSpectraPrefetch
+            || settings.DepthFor(analysisFiles.Count) <= 0
+            || analysisFiles.Any(file => AlignmentSpectraPrefetch.IsSharedStateFormat(file.AnalysisFilePath))) {
+            return null;
+        }
+        var prefetcher = new OrderedPrefetcher<IReadOnlyList<RawSpectrum>>(
+            analysisFiles.Count,
+            (index, token) => {
+                var file = analysisFiles[index];
+                using (StageTiming.Measure(file.AnalysisFileName, "alignment load spectra")) {
+                    return LoadSpectra(file, token);
+                }
+            },
+            AlignmentSpectraPrefetch.EstimateDecodedBytes,
+            settings);
+        return new SpectraPrefetchRun(analysisFiles, prefetcher);
+    }
+
+    private sealed class SpectraPrefetchRun : IDisposable
+    {
+        public SpectraPrefetchRun(IReadOnlyList<AnalysisFileBean> files, OrderedPrefetcher<IReadOnlyList<RawSpectrum>> prefetcher) {
+            Files = files;
+            Prefetcher = prefetcher;
+        }
+
+        public IReadOnlyList<AnalysisFileBean> Files { get; }
+        public OrderedPrefetcher<IReadOnlyList<RawSpectrum>> Prefetcher { get; }
+        public int Current { get; set; }
+        public int Taken { get; set; } = -1;
+
+        public void Dispose() {
+            Prefetcher.Dispose();
+        }
     }
 
     private AlignmentResultContainer PackingSpots(List<AlignmentSpotProperty> alignmentSpots) {
