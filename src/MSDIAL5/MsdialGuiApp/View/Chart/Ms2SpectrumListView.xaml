@@ -78,6 +78,7 @@
                                          MinimumRelativeOrder="0.05"
                                          Format="F4"
                                          Brush="Black"
+                                         IsThresholdRelativeToView="True"
                                          LabelPlacement="{StaticResource SpectrumLabelPlacement}"
                                          ClipToBounds="True"/>
                         <TextBlock Text="No MS2" FontSize="20" Foreground="Gray"
@@ -130,6 +131,7 @@
                                          MinimumRelativeOrder="0.05"
                                          Format="F4"
                                          Brush="Black"
+                                         IsThresholdRelativeToView="True"
                                          LabelPlacement="{StaticResource SpectrumLabelPlacement}"
                                          ClipToBounds="True"/>
                         <TextBlock Text="No MS2" FontSize="20" Foreground="Gray"

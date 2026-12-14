@@ -336,7 +336,7 @@ namespace CompMs.Graphics.Chart
 
         /// <summary>
         /// Minimum fraction of the maximum ordering value in the full source required for a label.
-        /// Filtering precedes view clipping and axis transforms.
+        /// Filtering precedes view clipping and axis transforms, unless <see cref="IsThresholdRelativeToView"/> is set.
         /// </summary>
         public double MinimumRelativeOrder {
             get => (double)GetValue(MinimumRelativeOrderProperty);
@@ -354,6 +354,20 @@ namespace CompMs.Graphics.Chart
         public double MinimumOrder {
             get => (double)GetValue(MinimumOrderProperty);
             set => SetValue(MinimumOrderProperty, value);
+        }
+
+        public static readonly DependencyProperty IsThresholdRelativeToViewProperty = DependencyProperty.Register(
+            nameof(IsThresholdRelativeToView), typeof(bool), typeof(Annotator),
+            new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
+
+        /// <summary>
+        /// When true, <see cref="MinimumRelativeOrder"/> and <see cref="MinimumOrder"/> are scaled to the tallest peak
+        /// that is fully visible in the current view, so zooming in reveals labels of weak peaks.
+        /// The unzoomed view keeps the full-source thresholds.
+        /// </summary>
+        public bool IsThresholdRelativeToView {
+            get => (bool)GetValue(IsThresholdRelativeToViewProperty);
+            set => SetValue(IsThresholdRelativeToViewProperty, value);
         }
 
         protected override void OnRender(DrawingContext drawingContext)
@@ -413,10 +427,25 @@ namespace CompMs.Graphics.Chart
             var repHeight = repText?.Height ?? 0d;
             var repVec = new Vector(repWidth / 2, repHeight / 2);
             var minimumRelativeOrder = MinimumRelativeOrder;
+            var fullMaximum = datas.Select(data => data.order).DefaultIfEmpty(0d).Max();
+            var referenceMaximum = fullMaximum;
+            var isThresholdRelativeToView = IsThresholdRelativeToView;
+            if (isThresholdRelativeToView) {
+                // Peaks cut off at the top of the view do not set the reference: their visible part is not their height.
+                var verticalMaximum = vAxis.Range.Maximum;
+                referenceMaximum = Math.Min(fullMaximum, datas
+                    .Where(data => hAxis.Range.Contains(data.X) && data.Y <= verticalMaximum)
+                    .Select(data => data.order).DefaultIfEmpty(0d).Max());
+            }
             var minimumOrder = minimumRelativeOrder > 0d
-                ? datas.Select(data => data.order).DefaultIfEmpty(0d).Max() * minimumRelativeOrder
+                ? referenceMaximum * minimumRelativeOrder
                 : double.NegativeInfinity;
-            minimumOrder = Math.Max(minimumOrder, MinimumOrder);
+            var absoluteMinimumOrder = MinimumOrder;
+            if (isThresholdRelativeToView && fullMaximum > 0d && referenceMaximum < fullMaximum
+                && absoluteMinimumOrder > 0d && !double.IsPositiveInfinity(absoluteMinimumOrder)) {
+                absoluteMinimumOrder *= Math.Max(0d, referenceMaximum) / fullMaximum;
+            }
+            minimumOrder = Math.Max(minimumOrder, absoluteMinimumOrder);
             foreach(var data in datas.OrderByDescending(d => d.order)) {
                 if (TopN.HasValue && texts.Count >= TopN)
                     break;

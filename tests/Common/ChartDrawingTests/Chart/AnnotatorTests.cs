@@ -63,6 +63,49 @@ public class AnnotatorTests
     }
 
     [STATestMethod]
+    public void ViewRelativeThreshold_LabelsWeakPeaksWhenTheBasePeakIsZoomedOut() {
+        var chart = CreateChart(new[] { Peak(30d, 1000d), Peak(90d, 6d), Peak(95d, .01d) });
+        chart.MinimumRelativeOrder = .01d;
+        chart.IsThresholdRelativeToView = true;
+        CollectionAssert.AreEqual(new[] { "30.0000" }, RenderLabels(chart));
+
+        AxisRangeRecalculationBehavior.SetIsEnabled(chart, false);
+        var axis = new ContinuousAxisManager<double>(new AxisRange(0d, 200d), new AxisRange(80d, 100d));
+        chart.HorizontalAxis = axis;
+        axis.Focus(new AxisRange(80d, 100d));
+
+        CollectionAssert.AreEqual(new[] { "90.0000" }, RenderLabels(chart));
+    }
+
+    [STATestMethod]
+    public void ViewRelativeThreshold_ScalesTheAbsoluteMinimumWithTheView() {
+        var chart = CreateChart(new[] { Peak(30d, 1000d), Peak(90d, 6d), Peak(95d, .01d) });
+        chart.MinimumOrder = 10d;
+        chart.IsThresholdRelativeToView = true;
+        CollectionAssert.AreEqual(new[] { "30.0000" }, RenderLabels(chart));
+
+        AxisRangeRecalculationBehavior.SetIsEnabled(chart, false);
+        var axis = new ContinuousAxisManager<double>(new AxisRange(0d, 200d), new AxisRange(80d, 100d));
+        chart.HorizontalAxis = axis;
+        axis.Focus(new AxisRange(80d, 100d));
+
+        CollectionAssert.AreEqual(new[] { "90.0000" }, RenderLabels(chart));
+    }
+
+    [STATestMethod]
+    public void ViewRelativeThreshold_IgnoresPeaksCutOffAtTheTopOfTheView() {
+        var chart = CreateChart(new[] { Peak(30d, 1000d), Peak(90d, 6d) });
+        chart.MinimumRelativeOrder = .01d;
+        chart.IsThresholdRelativeToView = true;
+        AxisRangeRecalculationBehavior.SetIsEnabled(chart, false);
+        var axis = new ContinuousAxisManager<double>(new AxisRange(0d, 1200d), new AxisRange(0d, 10d));
+        chart.VerticalAxis = axis;
+        axis.Focus(new AxisRange(0d, 10d));
+
+        CollectionAssert.AreEqual(new[] { "90.0000" }, RenderLabels(chart));
+    }
+
+    [STATestMethod]
     public void RelativeThreshold_UsesRawIntensityOnLogarithmicAxes() {
         var chart = CreateChart(new[] { Peak(30d, 1000d), Peak(90d, 6d) });
         chart.VerticalAxis = new LogScaleAxisManager<double>(1d, 1200d);

@@ -149,6 +149,7 @@
                                          OrderingPropertyName="Intensity"
                                          Brush="Black"
                                          MinimumRelativeOrder="0.01"
+                                         IsThresholdRelativeToView="True"
                                          LabelPlacement="{StaticResource SpectrumLabelPlacement}"
                                          Format="F4"
                                          ClipToBounds="True"/>
@@ -181,6 +182,7 @@
                                          ContentAlignment="BottomCenter"
                                          Brush="Black"
                                          MinimumRelativeOrder="0.01"
+                                         IsThresholdRelativeToView="True"
                                          LabelPlacement="{StaticResource SpectrumLabelPlacement}"
                                          Format="F4"
                                          ClipToBounds="True"/>

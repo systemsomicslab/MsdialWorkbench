@@ -52,6 +52,7 @@
                                  LabelPropertyName="{Binding HorizontalProperty, Mode=OneTime}"
                                  TopN="5"
                                  MinimumRelativeOrder="0.01"
+                                 IsThresholdRelativeToView="True"
                                  LabelPlacement="{StaticResource SpectrumLabelPlacement}"/>
             </Grid>
         </chart:SimpleChartControl>

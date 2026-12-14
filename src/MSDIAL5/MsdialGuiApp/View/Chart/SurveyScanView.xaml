@@ -115,6 +115,7 @@
                              Brush="Black"
                              Format="N4"
                              MinimumRelativeOrder="0.01"
+                             IsThresholdRelativeToView="True"
                              LabelPlacement="{StaticResource SpectrumLabelPlacement}"
                              ClipToBounds="True"
                              IsHitTestVisible="False"/>

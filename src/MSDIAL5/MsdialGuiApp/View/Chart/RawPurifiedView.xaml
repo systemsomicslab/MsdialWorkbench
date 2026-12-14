@@ -85,6 +85,7 @@
                                              OrderingPropertyName="{Binding Labels.AnnotationOrderProperty}"
                                              Brush="Black"
                                              MinimumOrder="{Binding MinimumAnnotationOrder.Value}"
+                                             IsThresholdRelativeToView="True"
                                              LabelPlacement="{StaticResource SpectrumLabelPlacement}"
                                              ClipToBounds="True"/>
                         </Grid>
@@ -140,6 +141,7 @@
                                              OrderingPropertyName="{Binding Labels.AnnotationOrderProperty}"
                                              Brush="Black"
                                              MinimumOrder="{Binding MinimumAnnotationOrder.Value}"
+                                             IsThresholdRelativeToView="True"
                                              LabelPlacement="{StaticResource SpectrumLabelPlacement}"
                                              FontSize="17"/>
                         </Grid>

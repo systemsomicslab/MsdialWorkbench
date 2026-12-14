@@ -199,6 +199,7 @@
                                  ContentAlignment="BottomCenter"
                                  Brush="Black"
                                  MinimumOrder="{Binding MinimumAnnotationOrder.Value}"
+                                 IsThresholdRelativeToView="True"
                                  LabelPlacement="{StaticResource SpectrumLabelPlacement}"
                                  Format="F4"
                                  ClipToBounds="True"/>

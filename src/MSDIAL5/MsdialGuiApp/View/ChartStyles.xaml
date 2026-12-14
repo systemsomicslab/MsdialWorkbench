@@ -22,6 +22,7 @@
                              OrderingPropertyName="{Binding Labels.AnnotationOrderProperty}"
                              MinimumOrder="{Binding MinimumAnnotationOrder.Value}"
                              Brush="Black"
+                             IsThresholdRelativeToView="True"
                              LabelPlacement="{StaticResource SpectrumLabelPlacement}"
                              Format="F4"
                              ClipToBounds="True"

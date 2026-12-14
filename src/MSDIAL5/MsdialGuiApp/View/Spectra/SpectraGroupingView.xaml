@@ -206,6 +206,7 @@
                                      LabelPropertyName="Mass"
                                      OrderingPropertyName="Intensity"
                                      MinimumRelativeOrder="0.01"
+                                     IsThresholdRelativeToView="True"
                                      LabelPlacement="{StaticResource SpectrumLabelPlacement}"/>
                 </Grid>
                 <chart:SimpleChartControl.ContextMenu>
@@ -252,6 +253,7 @@
                                      LabelPropertyName="Mass"
                                      OrderingPropertyName="Intensity"
                                      MinimumRelativeOrder="0.01"
+                                     IsThresholdRelativeToView="True"
                                      LabelPlacement="{StaticResource SpectrumLabelPlacement}"/>
                 </Grid>
                 <chart:SimpleChartControl.ContextMenu>
