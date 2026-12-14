@@ -12,12 +12,13 @@ namespace CompMs.App.Msdial.Model.Chart;
 /// </summary>
 internal sealed class Ms2SpectrumListItem
 {
-    public Ms2SpectrumListItem(string title, string detail, bool isRepresentative, IReadOnlyList<SpectrumPeak>? spectrum, string? collisionEnergy = null) {
+    public Ms2SpectrumListItem(string title, string detail, bool isRepresentative, IReadOnlyList<SpectrumPeak>? spectrum, string? collisionEnergy = null, string? group = null) {
         Title = title ?? string.Empty;
         Detail = detail ?? string.Empty;
         IsRepresentative = isRepresentative;
         Spectrum = new MsSpectrum(spectrum ?? []);
         CollisionEnergy = collisionEnergy;
+        Group = group;
     }
 
     public string Title { get; }
@@ -28,6 +29,32 @@ internal sealed class Ms2SpectrumListItem
 
     /// <summary>The collision energy, shown on its own next to the title: "CE 35 eV", "CE n/a", or null where there is no MS2.</summary>
     public string? CollisionEnergy { get; }
+
+    /// <summary>The class of the sample the spectrum comes from, which the list can be grouped by; null for the MS2 scans of a peak.</summary>
+    public string? Group { get; }
+}
+
+/// <summary>How the reference spectrum of the current annotation is drawn in the list.</summary>
+internal enum Ms2SpectrumReferenceMode
+{
+    /// <summary>As one spectrum of its own, ahead of the measured ones.</summary>
+    Panel,
+    /// <summary>Under every measured spectrum, in a lower pane that meets it at the m/z axis.</summary>
+    Mirror,
+    Hidden,
+}
+
+/// <summary>A run of spectra drawn together under one heading.</summary>
+internal sealed class Ms2SpectrumListGroup<T>
+{
+    public Ms2SpectrumListGroup(string? name, IReadOnlyList<T> items) {
+        Name = name;
+        Items = items;
+    }
+
+    /// <summary>The heading; null when the list is not grouped.</summary>
+    public string? Name { get; }
+    public IReadOnlyList<T> Items { get; }
 }
 
 /// <summary>One sample's MS2 of an alignment spot, as read from that sample's deconvolution result.</summary>
@@ -91,6 +118,26 @@ internal static class Ms2SpectrumList
         return kept.Where(item => item.IsRepresentative).Concat(kept.Where(item => !item.IsRepresentative)).ToList();
     }
 
+    public const string NoClass = "No class";
+
+    /// <summary>
+    /// Groups arranged spectra by the class of their sample. The groups follow the order in which their classes first
+    /// appear, so the representative's class comes first, and the spectra keep their order within a group.
+    /// Without <paramref name="byClass"/>, one group without a name holds them all.
+    /// </summary>
+    public static IReadOnlyList<Ms2SpectrumListGroup<T>> Group<T>(IReadOnlyList<T> items, Func<T, string?> group, bool byClass) {
+        if (items is null || items.Count == 0) {
+            return [];
+        }
+        if (!byClass) {
+            return [new Ms2SpectrumListGroup<T>(null, items)];
+        }
+        return items
+            .GroupBy(item => string.IsNullOrEmpty(group(item)) ? NoClass : group(item)!)
+            .Select(g => new Ms2SpectrumListGroup<T>(g.Key, g.ToList()))
+            .ToList();
+    }
+
     /// <summary>The m/z range that covers every given spectrum; (0, 1) when none has a peak.</summary>
     public static (double Minimum, double Maximum) GetMassRange(IEnumerable<MsSpectrum?> spectra) {
         var masses = (spectra ?? []).Where(s => s is not null && s.HasSpectrum).SelectMany(s => s!.Spectrum).Select(peak => peak.Mass).ToList();
@@ -139,7 +186,7 @@ internal static class Ms2SpectrumList
             }
             parts.Add(DescribePeakCount(count));
             var ce = count > 0 ? DescribeCollisionEnergy(sample.CollisionEnergy) : null;
-            return new Ms2SpectrumListItem(sample.FileName, string.Join(", ", parts), sample.FileId == representativeFileId, sample.Spectrum, ce);
+            return new Ms2SpectrumListItem(sample.FileName, string.Join(", ", parts), sample.FileId == representativeFileId, sample.Spectrum, ce, sample.FileClass);
         }).ToList();
     }
 

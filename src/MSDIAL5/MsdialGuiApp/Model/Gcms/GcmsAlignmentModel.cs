@@ -158,6 +158,7 @@ namespace CompMs.App.Msdial.Model.Gcms
                 Observable.Return(referenceExporter),
                 null,
                 spectraLoader).AddTo(Disposables);
+            MsSpectrumModel.Candidates = MatchResultCandidatesModel;
 
             // Class intensity bar chart
             var classBrush = projectBaseParameter.ClassProperties

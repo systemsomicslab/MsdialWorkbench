@@ -151,6 +151,9 @@ namespace CompMs.App.Msdial.Model.Chart
             LowerSpectrumModel.Save(stream);
         }
 
+        /// <summary>The reference candidates of the selected spot's annotation, offered in the MS2 spectrum list.</summary>
+        public Information.MatchResultCandidatesModel? Candidates { get; set; }
+
         /// <summary>
         /// The MS2 spectra of every sample of the selected spot, the representative sample first.
         /// It follows the selected spot until it is disposed.
@@ -163,7 +166,8 @@ namespace CompMs.App.Msdial.Model.Chart
                 DescribeSpot,
                 _loader.LoadMs2SpectrumListAsync,
                 _spectraManager.ReferenceSpectrum,
-                UpperVerticalAxisSelector.GetAxisItemAsObservable().Select(item => (string?)item?.Label));
+                UpperVerticalAxisSelector.GetAxisItemAsObservable().Select(item => (string?)item?.Label),
+                Candidates);
         }
 
         private static string DescribeSpot(AlignmentSpotPropertyModel spot) {

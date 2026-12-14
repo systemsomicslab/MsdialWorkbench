@@ -129,6 +129,7 @@ namespace CompMs.App.Msdial.Model.Imms
                 Observable.Return(referenceExporter),
                 null,
                 spectraLoader).AddTo(Disposables);
+            Ms2SpectrumModel.Candidates = MatchResultCandidatesModel;
 
             var classBrush = projectBaseParameter.ClassProperties
                 .CollectionChangedAsObservable().ToUnit()
