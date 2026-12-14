@@ -237,6 +237,30 @@
                         <TextBlock Text="{Binding Title}" FontWeight="Bold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/>
                     </DockPanel>
                     <TextBlock Text="{Binding Detail}" Foreground="DimGray" FontSize="11" TextTrimming="CharacterEllipsis" ToolTip="{Binding Detail}"/>
+                    <!-- The scores against the reference, as for an annotation; colored by the dot product. -->
+                    <Border CornerRadius="3" Padding="4,0" Margin="0,1,0,0" HorizontalAlignment="Left"
+                            ToolTip="Similarity to the reference, scored as an annotation is: weighted dot product and reverse dot product (x1000), and the share of the reference peaks found. Green: dot 800 or more; amber: 600 or more; red: below.">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="#FCEBEB"/>
+                                <Setter Property="TextElement.Foreground" Value="#A32D2D"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ScoreText}" Value="{x:Null}">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding ScoreLevel}" Value="High">
+                                        <Setter Property="Background" Value="#EAF3DE"/>
+                                        <Setter Property="TextElement.Foreground" Value="#27500A"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding ScoreLevel}" Value="Medium">
+                                        <Setter Property="Background" Value="#FAEEDA"/>
+                                        <Setter Property="TextElement.Foreground" Value="#854F0B"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <TextBlock Text="{Binding ScoreText}" FontSize="11"/>
+                    </Border>
                 </StackPanel>
             </DataTemplate>
 

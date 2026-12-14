@@ -1,3 +1,4 @@
+using CompMs.Common.Algorithm.Scoring;
 using CompMs.Common.Components;
 using System;
 using System.Collections.Generic;
@@ -42,6 +43,56 @@ internal enum Ms2SpectrumReferenceMode
     /// <summary>Under every measured spectrum, in a lower pane that meets it at the m/z axis.</summary>
     Mirror,
     Hidden,
+}
+
+/// <summary>
+/// How alike a measured spectrum and the reference are, scored as MS-DIAL scores an annotation:
+/// the dot product, the reverse dot product and the share of the reference's peaks that are found.
+/// </summary>
+internal sealed class Ms2SpectrumSimilarity
+{
+    public Ms2SpectrumSimilarity(double dotProduct, double reverseDotProduct, double matchedPeaksRatio) {
+        DotProduct = dotProduct;
+        ReverseDotProduct = reverseDotProduct;
+        MatchedPeaksRatio = matchedPeaksRatio;
+    }
+
+    /// <summary>The weighted dot product, from 0 to 1, as shown for an annotation.</summary>
+    public double DotProduct { get; }
+    /// <summary>The reverse dot product, from 0 to 1: how well the reference's peaks are found, whatever else the spectrum has.</summary>
+    public double ReverseDotProduct { get; }
+    /// <summary>The share, from 0 to 1, of the reference's peaks found in the spectrum.</summary>
+    public double MatchedPeaksRatio { get; }
+
+    /// <summary>"Dot 945  Rev 969  Matched 83%": the products times 1000, as MS-DIAL shows them, and the share in percent.</summary>
+    public string Describe() {
+        return string.Format(CultureInfo.InvariantCulture, "Dot {0:F0}  Rev {1:F0}  Matched {2:F0}%", DotProduct * 1000d, ReverseDotProduct * 1000d, MatchedPeaksRatio * 100d);
+    }
+
+    /// <summary>
+    /// Scores <paramref name="measured"/> against <paramref name="reference"/> with the functions of the annotation,
+    /// peaks within <paramref name="tolerance"/> Da counted as one; null when either has no peak.
+    /// </summary>
+    public static Ms2SpectrumSimilarity? Calculate(MsSpectrum measured, MsSpectrum? reference, double tolerance) {
+        if (measured is null || reference is null || !measured.HasSpectrum || !reference.HasSpectrum || !(tolerance > 0d)) {
+            return null;
+        }
+        var scan = ToScan(measured);
+        var library = ToScan(reference);
+        // The full m/z range: the list shows the spectra whole.
+        const double begin = 0d, end = double.MaxValue;
+        var dot = MsScanMatching.GetWeightedDotProduct(scan, library, tolerance, begin, end);
+        var reverse = MsScanMatching.GetReverseDotProduct(scan, library, tolerance, begin, end);
+        var matched = MsScanMatching.GetMatchedPeaksScores(scan.Spectrum, library.Spectrum, tolerance, begin, end);
+        // The scoring returns squared products, as stored in a match result; the annotation shows their square roots.
+        return new Ms2SpectrumSimilarity(Root(dot), Root(reverse), Math.Max(matched[0], 0d));
+    }
+
+    private static double Root(double squared) => Math.Sqrt(Math.Max(squared, 0d));
+
+    private static MSScanProperty ToScan(MsSpectrum spectrum) {
+        return new MSScanProperty { Spectrum = spectrum.Spectrum.OrderBy(peak => peak.Mass).ToList() };
+    }
 }
 
 /// <summary>A run of spectra drawn together under one heading.</summary>

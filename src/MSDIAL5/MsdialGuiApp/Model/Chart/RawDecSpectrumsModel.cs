@@ -73,6 +73,9 @@ namespace CompMs.App.Msdial.Model.Chart
         /// <summary>The reference candidates of the selected peak's annotation, offered in the MS2 spectrum list.</summary>
         public Information.MatchResultCandidatesModel? Candidates { get; set; }
 
+        /// <summary>The project's MS2 tolerance in Da, with which the MS2 spectrum list scores the spectra against the reference.</summary>
+        public double Ms2Tolerance { get; set; } = Ms2SpectrumListModel.DefaultMs2Tolerance;
+
         /// <summary>
         /// The MS2 spectra of every MS2 scan of the selected peak, the representative scan first.
         /// It follows the selected peak, and the vertical axis type of <paramref name="spectrumModel"/> when given, until it is disposed.
@@ -89,7 +92,8 @@ namespace CompMs.App.Msdial.Model.Chart
                 loader.LoadMs2SpectrumListAsync,
                 _referenceSpectrum,
                 spectrumModel?.UpperVerticalAxisSelector.GetAxisItemAsObservable().Select(item => (string?)item?.Label),
-                Candidates);
+                Candidates,
+                Ms2Tolerance);
         }
 
         private static string DescribePeak(ChromatogramPeakFeatureModel peak) {

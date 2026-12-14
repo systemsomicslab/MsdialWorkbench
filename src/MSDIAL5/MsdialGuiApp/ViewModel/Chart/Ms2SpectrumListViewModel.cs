@@ -229,7 +229,7 @@ internal sealed class Ms2SpectrumListViewModel : ViewModelBase, IDialogPropertie
 
         var groups = Ms2SpectrumList.Group(items, item => item.Group, groupByClass);
         var tileGroups = groups
-            .Select(g => (g.Name, Tiles: (IReadOnlyList<Ms2SpectrumListTileViewModel>)g.Items.Select(item => CreateTile(item, massRange, horizontalAxis, mirroredReference, referenceAxis, axisType, disposables)).ToList()))
+            .Select(g => (g.Name, Tiles: (IReadOnlyList<Ms2SpectrumListTileViewModel>)g.Items.Select(item => CreateTile(item, massRange, horizontalAxis, mirroredReference, referenceAxis, axisType, disposables, similarity: Ms2SpectrumSimilarity.Calculate(item.Spectrum, reference, _model.Ms2Tolerance))).ToList()))
             .ToList();
         var tiles = tileGroups.SelectMany(g => g.Tiles).ToList();
 
@@ -279,16 +279,16 @@ internal sealed class Ms2SpectrumListViewModel : ViewModelBase, IDialogPropertie
         disposables.Add(horizontalAxis);
         var referenceAxis = CreateVerticalAxis(tile.AxisType, tile.MirroredReference);
         disposables.Add((IDisposable)referenceAxis);
-        var chart = CreateTile(tile.Item, tile.MassRange, horizontalAxis, tile.MirroredReference, referenceAxis, tile.AxisType, disposables, tile.IsReference);
+        var chart = CreateTile(tile.Item, tile.MassRange, horizontalAxis, tile.MirroredReference, referenceAxis, tile.AxisType, disposables, tile.IsReference, tile.Similarity);
         _enlargedAxes.Disposable = disposables;
         return chart;
     }
 
-    private static Ms2SpectrumListTileViewModel CreateTile(Ms2SpectrumListItem item, (double Minimum, double Maximum) massRange, ContinuousAxisManager<double> horizontalAxis, MsSpectrum? mirroredReference, IAxisManager<double> referenceAxis, Ms2SpectrumAxisType axisType, CompositeDisposable disposables, bool isReference = false) {
+    private static Ms2SpectrumListTileViewModel CreateTile(Ms2SpectrumListItem item, (double Minimum, double Maximum) massRange, ContinuousAxisManager<double> horizontalAxis, MsSpectrum? mirroredReference, IAxisManager<double> referenceAxis, Ms2SpectrumAxisType axisType, CompositeDisposable disposables, bool isReference = false, Ms2SpectrumSimilarity? similarity = null) {
         // Like the main MS/MS view, each spectrum gets its own vertical axis over its own intensities.
         var verticalAxis = CreateVerticalAxis(axisType, item.Spectrum);
         disposables.Add((IDisposable)verticalAxis);
-        return new Ms2SpectrumListTileViewModel(item, massRange, horizontalAxis, verticalAxis, referenceAxis, mirroredReference, axisType, Ms2SpectrumList.GetAxisTitle(axisType), isReference);
+        return new Ms2SpectrumListTileViewModel(item, massRange, horizontalAxis, verticalAxis, referenceAxis, mirroredReference, axisType, Ms2SpectrumList.GetAxisTitle(axisType), isReference, similarity);
     }
 
     /// <summary>Margins in pixels, as in the main MS/MS view, leave room for the m/z labels of the outermost peaks.</summary>
@@ -324,9 +324,13 @@ internal sealed class Ms2SpectrumListTileViewModel
     private static readonly IBrushMapper MeasuredBrush = new ConstantBrushMapper(Brushes.Blue);
     private static readonly IBrushMapper ReferenceBrush = new ConstantBrushMapper(Brushes.Red);
 
-    public Ms2SpectrumListTileViewModel(Ms2SpectrumListItem item, (double Minimum, double Maximum) massRange, IAxisManager<double> horizontalAxis, IAxisManager<double> verticalAxis, IAxisManager<double> referenceVerticalAxis, MsSpectrum? mirroredReference, Ms2SpectrumAxisType axisType, string verticalTitle, bool isReference = false) {
+    public Ms2SpectrumListTileViewModel(Ms2SpectrumListItem item, (double Minimum, double Maximum) massRange, IAxisManager<double> horizontalAxis, IAxisManager<double> verticalAxis, IAxisManager<double> referenceVerticalAxis, MsSpectrum? mirroredReference, Ms2SpectrumAxisType axisType, string verticalTitle, bool isReference = false, Ms2SpectrumSimilarity? similarity = null) {
         Item = item;
         IsReference = isReference;
+        Similarity = similarity;
+        // Each spectrum is scored against the reference of the annotation, as the annotation is.
+        ScoreText = similarity?.Describe();
+        ScoreLevel = similarity is null ? null : GetScoreLevel(similarity.DotProduct);
         // The reference is drawn red, as in the main MS/MS view.
         LineBrush = isReference ? ReferenceBrush : MeasuredBrush;
         MassRange = massRange;
@@ -359,6 +363,17 @@ internal sealed class Ms2SpectrumListTileViewModel
     public bool IsRepresentative { get; }
     /// <summary>Whether this is the reference spectrum drawn on its own, ahead of the measured ones.</summary>
     public bool IsReference { get; }
+    /// <summary>How alike the spectrum and the reference are; null without a reference or without peaks.</summary>
+    public Ms2SpectrumSimilarity? Similarity { get; }
+    /// <summary>"Dot 945  Rev 969  Matched 83%"; null when not scored.</summary>
+    public string? ScoreText { get; }
+    /// <summary>"High", "Medium" or "Low" by the dot product, to color the scores; null when not scored.</summary>
+    public string? ScoreLevel { get; }
+    /// <summary>The dot products from which the scores are colored green, and amber; below, red.</summary>
+    public const double HighScore = .8d;
+    public const double MediumScore = .6d;
+
+    internal static string GetScoreLevel(double dotProduct) => dotProduct >= HighScore ? "High" : dotProduct >= MediumScore ? "Medium" : "Low";
     public IBrushMapper LineBrush { get; }
     public bool HasSpectrum { get; }
     public List<SpectrumPeak> Peaks { get; }

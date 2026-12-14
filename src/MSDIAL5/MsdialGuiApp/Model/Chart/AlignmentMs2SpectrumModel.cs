@@ -154,6 +154,9 @@ namespace CompMs.App.Msdial.Model.Chart
         /// <summary>The reference candidates of the selected spot's annotation, offered in the MS2 spectrum list.</summary>
         public Information.MatchResultCandidatesModel? Candidates { get; set; }
 
+        /// <summary>The project's MS2 tolerance in Da, with which the MS2 spectrum list scores the spectra against the reference.</summary>
+        public double Ms2Tolerance { get; set; } = Ms2SpectrumListModel.DefaultMs2Tolerance;
+
         /// <summary>
         /// The MS2 spectra of every sample of the selected spot, the representative sample first.
         /// It follows the selected spot until it is disposed.
@@ -167,7 +170,8 @@ namespace CompMs.App.Msdial.Model.Chart
                 _loader.LoadMs2SpectrumListAsync,
                 _spectraManager.ReferenceSpectrum,
                 UpperVerticalAxisSelector.GetAxisItemAsObservable().Select(item => (string?)item?.Label),
-                Candidates);
+                Candidates,
+                Ms2Tolerance);
         }
 
         private static string DescribeSpot(AlignmentSpotPropertyModel spot) {

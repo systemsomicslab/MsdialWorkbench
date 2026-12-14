@@ -248,6 +248,7 @@ namespace CompMs.App.Msdial.Model.Lcimms
             var ms2ScanMatching = MatchResultCandidatesModel.GetCandidatesScorer(compoundSearchers).Publish();
             Ms2SpectrumModel = new RawDecSpectrumsModel(rawSpectrumModel, decSpectrumModel, referenceSpectrumModel, ms2ScanMatching, rawLoader, Target).AddTo(Disposables);
             Ms2SpectrumModel.Candidates = MatchResultCandidatesModel;
+            Ms2SpectrumModel.Ms2Tolerance = parameter.MspSearchParam.Ms2Tolerance;
             Disposables.Add(ms2ScanMatching.Connect());
 
             // Ms2 chromatogram

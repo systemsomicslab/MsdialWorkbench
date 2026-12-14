@@ -424,6 +424,71 @@ namespace CompMs.App.Msdial.Model.Chart.Tests
         }
 
         [TestMethod()]
+        public void SpectraAreScoredAgainstTheReferenceAsAnAnnotationIs() {
+            var reference = new MsSpectrum(Peaks((100, 100), (150, 50), (200, 20)));
+            var measured = new MsSpectrum(Peaks((100, 100), (150, 50), (200, 20)));
+            var same = Ms2SpectrumSimilarity.Calculate(measured, reference, .025d);
+            Assert.IsNotNull(same);
+            // The same numbers as an annotation shows: the square roots of the scores MS-DIAL stores. For a spectrum
+            // with few peaks they stay a little under 1 even for a perfect match.
+            var scan = new MSScanProperty { Spectrum = measured.Spectrum };
+            var library = new MSScanProperty { Spectrum = reference.Spectrum };
+            Assert.AreEqual(Math.Sqrt(CompMs.Common.Algorithm.Scoring.MsScanMatching.GetWeightedDotProduct(scan, library, .025d, 0d, double.MaxValue)), same!.DotProduct, 1e-9);
+            Assert.AreEqual(Math.Sqrt(CompMs.Common.Algorithm.Scoring.MsScanMatching.GetReverseDotProduct(scan, library, .025d, 0d, double.MaxValue)), same.ReverseDotProduct, 1e-9);
+            Assert.IsTrue(same.DotProduct > .95d);
+            Assert.AreEqual(1d, same.MatchedPeaksRatio, 1e-6);
+
+            // Extra peaks lower the dot product, but not the reverse dot product, which looks at the reference's peaks only.
+            var extra = Ms2SpectrumSimilarity.Calculate(new MsSpectrum(Peaks((100, 100), (150, 50), (200, 20), (300, 90))), reference, .025d)!;
+            Assert.IsTrue(extra.DotProduct < same.DotProduct - .1d);
+            Assert.AreEqual(same.ReverseDotProduct, extra.ReverseDotProduct, .01d);
+
+            var third = Ms2SpectrumSimilarity.Calculate(new MsSpectrum(Peaks((100, 100), (260, 50))), reference, .025d)!;
+            Assert.AreEqual(1d / 3d, third.MatchedPeaksRatio, 1e-6);
+
+            Assert.IsNull(Ms2SpectrumSimilarity.Calculate(new MsSpectrum([]), reference, .025d), "No peaks, no score.");
+            Assert.IsNull(Ms2SpectrumSimilarity.Calculate(new MsSpectrum(Peaks((100, 1))), null, .025d));
+        }
+
+        [TestMethod()]
+        public void ScoresAreShownAsMsDialShowsThem() {
+            Assert.AreEqual("Dot 945  Rev 969  Matched 83%", new Ms2SpectrumSimilarity(.9454d, .9686d, 5d / 6d).Describe(), "The products times 1000, the share in percent.");
+            Assert.AreEqual("Dot 0  Rev 0  Matched 0%", new Ms2SpectrumSimilarity(0d, 0d, 0d).Describe());
+
+            // Colored by the dot product: green from 800, amber from 600, red below.
+            Assert.AreEqual("High", Ms2SpectrumListTileViewModel.GetScoreLevel(.8d));
+            Assert.AreEqual("Medium", Ms2SpectrumListTileViewModel.GetScoreLevel(.799d));
+            Assert.AreEqual("Medium", Ms2SpectrumListTileViewModel.GetScoreLevel(.6d));
+            Assert.AreEqual("Low", Ms2SpectrumListTileViewModel.GetScoreLevel(.599d));
+        }
+
+        [TestMethod()]
+        public async Task EveryTileShowsItsScoresAgainstTheReference() {
+            var target = new ReactivePropertySlim<string?>("spot");
+            var reference = new ReactivePropertySlim<MsSpectrum?>(new MsSpectrum(Peaks((100, 100), (150, 50), (200, 20))));
+            using var model = Ms2SpectrumListModel.Create("title", "samples", target, t => t,
+                _ => Task.FromResult<IReadOnlyList<Ms2SpectrumListItem>>([
+                    new Ms2SpectrumListItem("Rep", "", true, Peaks((100, 100), (150, 50), (200, 20))),
+                    new Ms2SpectrumListItem("Empty", "", false, null),
+                ]),
+                reference);
+            using var vm = new Ms2SpectrumListViewModel(model);
+            vm.ShowEmpty.Value = true;
+            await WaitUntilAsync(() => vm.Tiles.Value.Count == 2);
+
+            var expected = Ms2SpectrumSimilarity.Calculate(vm.Tiles.Value[0].Item.Spectrum, reference.Value, Ms2SpectrumListModel.DefaultMs2Tolerance)!.Describe();
+            Assert.AreEqual(expected, vm.Tiles.Value[0].ScoreText);
+            StringAssert.EndsWith(vm.Tiles.Value[0].ScoreText, "Matched 100%");
+            Assert.AreEqual("High", vm.Tiles.Value[0].ScoreLevel);
+            Assert.IsNull(vm.Tiles.Value[1].ScoreText, "A sample without MS2 has no score.");
+            Assert.IsNull(vm.Tiles.Value[1].ScoreLevel);
+            Assert.IsNull(vm.ReferenceTile.Value?.ScoreText, "The reference is not scored against itself.");
+
+            reference.Value = null;
+            Assert.IsTrue(vm.Tiles.Value.All(t => t.ScoreText is null), "Without a reference, no scores.");
+        }
+
+        [TestMethod()]
         public async Task TilesShowTheCollisionEnergyApart() {
             var target = new ReactivePropertySlim<string?>("spot");
             using var model = Ms2SpectrumListModel.Create("title", "samples", target, t => t,

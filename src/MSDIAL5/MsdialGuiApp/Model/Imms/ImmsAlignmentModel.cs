@@ -130,6 +130,7 @@ namespace CompMs.App.Msdial.Model.Imms
                 null,
                 spectraLoader).AddTo(Disposables);
             Ms2SpectrumModel.Candidates = MatchResultCandidatesModel;
+            Ms2SpectrumModel.Ms2Tolerance = parameter.MspSearchParam.Ms2Tolerance;
 
             var classBrush = projectBaseParameter.ClassProperties
                 .CollectionChangedAsObservable().ToUnit()

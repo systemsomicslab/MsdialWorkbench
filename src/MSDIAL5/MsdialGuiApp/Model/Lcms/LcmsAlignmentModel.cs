@@ -184,6 +184,7 @@ namespace CompMs.App.Msdial.Model.Lcms
                 null,
                 spectraLoader).AddTo(Disposables);
             Ms2SpectrumModel.Candidates = MatchResultCandidatesModel;
+            Ms2SpectrumModel.Ms2Tolerance = parameter.MspSearchParam.Ms2Tolerance;
 
             // Class intensity bar chart
             var classBrush = projectBaseParameter.ClassProperties
