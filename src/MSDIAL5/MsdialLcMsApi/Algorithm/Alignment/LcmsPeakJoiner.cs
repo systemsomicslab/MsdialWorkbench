@@ -77,7 +77,11 @@ public class LcmsPeakJoiner : IPeakJoiner
         var referenceFile = analysisFiles.FirstOrDefault(file => file.AnalysisFileId == referenceId);
         if (referenceFile is null) return [];
 
-        IEnumerable<ChromatogramPeakFeature> scans = accessor.GetMSScanProperties(referenceFile);
+        using var loads = StageTiming.Accumulate(null, "alignment join load", "master");
+        IEnumerable<ChromatogramPeakFeature> scans;
+        using (loads.Measure()) {
+            scans = accessor.GetMSScanProperties(referenceFile);
+        }
         if (_parameter.UseRefMatchedPeaksOnly) {
             scans = scans.Where(prop => prop.IsReferenceMatched(_evaluator));
         }
@@ -93,7 +97,10 @@ public class LcmsPeakJoiner : IPeakJoiner
                 continue;
             }
 
-            IEnumerable<ChromatogramPeakFeature> target = accessor.GetMSScanProperties(analysisFile);
+            IEnumerable<ChromatogramPeakFeature> target;
+            using (loads.Measure()) {
+                target = accessor.GetMSScanProperties(analysisFile);
+            }
             if (_parameter.UseRefMatchedPeaksOnly) {
                 target = target.Where(prop => prop.IsReferenceMatched(_evaluator));
             }
@@ -134,10 +141,17 @@ public class LcmsPeakJoiner : IPeakJoiner
         var result = GetSpots(master, analysisFiles);
         var counter = 0;
         ReportProgress reporter = ReportProgress.FromLength(_progress, 20.0, 20.0);
+        using var loads = StageTiming.Accumulate(null, "alignment join load", "join");
+        using var aligns = StageTiming.Accumulate(null, "alignment join align", "join");
         foreach (var analysisFile in analysisFiles) {
             reporter.Report(++counter, analysisFiles.Count - 1);
-            var chromatogram = accessor.GetMSScanProperties(analysisFile);
-            AlignPeaksToMaster(result, master, chromatogram, analysisFile.AnalysisFileId);
+            List<ChromatogramPeakFeature> chromatogram;
+            using (loads.Measure()) {
+                chromatogram = accessor.GetMSScanProperties(analysisFile);
+            }
+            using (aligns.Measure()) {
+                AlignPeaksToMaster(result, master, chromatogram, analysisFile.AnalysisFileId);
+            }
         }
 
         return result;

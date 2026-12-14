@@ -78,20 +78,28 @@ namespace CompMs.MsdialLcMsApi.Algorithm.Alignment
             //checking alignment spot variable correlations
             var rtMargin = 0.06F;
             if (!_skipIonAbundanceCorrelationLinks) {
-                AssignLinksByIonAbundanceCorrelations(alignments, rtMargin);
+                using (StageTiming.Measure(null, "alignment links correlation")) {
+                    AssignLinksByIonAbundanceCorrelations(alignments, rtMargin);
+                }
             }
 
             // assigning peak characters from the identified spots
-            AssignLinksByIdentifiedIonFeatures(alignments);
+            using (StageTiming.Measure(null, "alignment links identified")) {
+                AssignLinksByIdentifiedIonFeatures(alignments);
+            }
 
             // assigning peak characters from the representative file information
-            alignments.Sort((x, y) => x.HeightAverage.CompareTo(y.HeightAverage));
-            alignments.Reverse();
-            AssignLinksByRepresentativeIonFeatures(alignments);
+            using (StageTiming.Measure(null, "alignment links representative")) {
+                alignments.Sort((x, y) => x.HeightAverage.CompareTo(y.HeightAverage));
+                alignments.Reverse();
+                AssignLinksByRepresentativeIonFeatures(alignments);
+            }
 
             // assign putative group IDs
-            alignments.Sort((x, y) => x.AlignmentID.CompareTo(y.AlignmentID));
-            AssignPutativePeakgroupIDs(alignments);
+            using (StageTiming.Measure(null, "alignment links group ids")) {
+                alignments.Sort((x, y) => x.AlignmentID.CompareTo(y.AlignmentID));
+                AssignPutativePeakgroupIDs(alignments);
+            }
         }
 
         private static void TryMergeToMaster(AlignmentSpotProperty spot, List<AlignmentSpotProperty> cSpots, HashSet<int> donelist, ParameterBase param) {
