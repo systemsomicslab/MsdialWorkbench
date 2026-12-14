@@ -1,5 +1,6 @@
 ﻿using CompMs.App.Msdial.Common;
 using CompMs.App.Msdial.Model.DataObj;
+using CompMs.App.Msdial.Utility;
 using CompMs.Common.Enum;
 using CompMs.Common.Extension;
 using CompMs.CommonMVVM;
@@ -62,7 +63,7 @@ namespace CompMs.App.Msdial.Model.Setting
 
             FileModels.Clear();
             var checker = new FileTypeChecker();
-            foreach ((var file, var i) in files.OrderBy(file => file).WithIndex()) {
+            foreach ((var file, var i) in files.OrderBy(file => file, NaturalStringComparer.Instance).WithIndex()) {
                 var folder = Path.GetDirectoryName(file);
                 var name = Path.GetFileNameWithoutExtension(file);
                 var bean = new AnalysisFileBean

@@ -1,4 +1,5 @@
-using CompMs.App.Msdial.Model.DataObj.Tests;
+﻿using CompMs.App.Msdial.Model.DataObj.Tests;
+using CompMs.App.Msdial.Utility;
 using CompMs.App.Msdial.View.Setting;
 using CompMs.App.Msdial.ViewModel.DataObj;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -68,5 +69,50 @@ public class AnalysisFileSortingTests {
         Assert.IsNull(row.BatchSortValue);
         Assert.IsNull(row.DilutionFactorSortValue);
         Assert.IsNull(row.ResponseVariableSortValue);
+    }
+    [TestMethod]
+    public void NamesWithNumbersSortLikeExplorer() {
+        var names = new[] { "20261210_s1_POS_1", "20261210_s10_POS_1", "20261210_s11_POS_1", "20261210_s12_POS_1", "20261210_s2_POS_1", "20261210_s3_POS_1", "20261210_s9_POS_1" };
+        CollectionAssert.AreEqual(
+            new[] { "20261210_s1_POS_1", "20261210_s2_POS_1", "20261210_s3_POS_1", "20261210_s9_POS_1", "20261210_s10_POS_1", "20261210_s11_POS_1", "20261210_s12_POS_1" },
+            names.OrderBy(n => n, NaturalStringComparer.Instance).ToArray());
+        CollectionAssert.AreEqual(new[] { "QC", "s01", "S2", "s010", "Sample" }, new[] { "Sample", "s010", "S2", "QC", "s01" }.OrderBy(n => n, NaturalStringComparer.Instance).ToArray());
+        CollectionAssert.AreEqual(new[] { "a", "a1", "a_1", "ab" }, new[] { "ab", "a_1", "a1", "a" }.OrderBy(n => n, NaturalStringComparer.Instance).ToArray());
+        Assert.AreNotEqual(0, NaturalStringComparer.Instance.Compare("s1", "s01"));
+        Assert.AreEqual(0, NaturalStringComparer.Instance.Compare("s1", "s1"));
+        Assert.IsTrue(NaturalStringComparer.Instance.Compare(null, "a") < 0);
+        Assert.IsTrue(NaturalStringComparer.Instance.Compare("99999999999999999999999", "100000000000000000000000") < 0);
+    }
+
+    [TestMethod]
+    public void NameAndPathColumnsSortNumbersNumerically() {
+        Exception error = null;
+        var thread = new Thread(() => {
+            try {
+                foreach (var view in new UserControl[] { new DatasetFileSettingView(), new AnalysisFilePropertyResettingView() }) {
+                    var grid = (DataGrid)view.FindName("Datagrid_AnalysisFileProperties");
+                    foreach (var header in new[] { "File name", "File path" }) {
+                        var column = grid.Columns.SingleOrDefault(c => Equals(c.Header, header));
+                        if (column == null) continue;
+                        var rows = new[] { "s1", "s10", "s2" }.Select(name => {
+                            var model = AnalysisFileBeanModelTestHelper.Create();
+                            model.AnalysisFileName = name;
+                            model.AnalysisFilePath = $@"C:\data\{name}.abf";
+                            return new AnalysisFileBeanViewModel(model);
+                        }).ToArray();
+                        var collection = new ListCollectionView(rows);
+                        collection.SortDescriptions.Add(new SortDescription(column.SortMemberPath, ListSortDirection.Ascending));
+                        var actual = collection.Cast<AnalysisFileBeanViewModel>().Select(row => row.AnalysisFileName.Value).ToArray();
+                        CollectionAssert.AreEqual(new[] { "s1", "s2", "s10" }, actual, $"{view.GetType().Name}: {header}: {string.Join(", ", actual)}");
+                        foreach (var row in rows) row.Dispose();
+                    }
+                }
+            }
+            catch (Exception ex) { error = ex; }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        if (error != null) throw error;
     }
 }

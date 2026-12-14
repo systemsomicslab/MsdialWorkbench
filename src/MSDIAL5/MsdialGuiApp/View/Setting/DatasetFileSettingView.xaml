@@ -6,7 +6,7 @@
              xmlns:local="clr-namespace:CompMs.App.Msdial.View.Setting"
              xmlns:system="clr-namespace:System;assembly=mscorlib"
              xmlns:vm="clr-namespace:CompMs.App.Msdial.ViewModel.Setting"
-             xmlns:behavior="clr-namespace:CompMs.Graphics.Behavior;assembly=ChartDrawing"
+             xmlns:table="clr-namespace:CompMs.App.Msdial.View.Table"
              xmlns:common="clr-namespace:CompMs.Common.Enum;assembly=Common"
              mc:Ignorable="d"
              d:Background="White"
@@ -82,6 +82,11 @@
                     Margin="8,0"/>
         </StackPanel>
         
+        <!--
+            The table works as a spreadsheet (SpreadsheetDataGrid): a click selects a cell, a drag or Shift+click a range, a row header a row.
+            Typing, F2 or a double click edits a cell. Ctrl+C copies the selected cells, Ctrl+V pastes cells copied from Excel
+            (from the top left selected cell; a single value fills every selected cell), Delete clears them, and Ctrl+Z / Ctrl+Y undo and redo.
+        -->
         <DataGrid ClipboardCopyMode="IncludeHeader" x:Name="Datagrid_AnalysisFileProperties" Style="{StaticResource ResourceKey=ToolTipErrorStyleDataGrid}" 
                   ItemsSource="{Binding Path=AnalysisFilePropertyCollection, UpdateSourceTrigger=PropertyChanged}" 
                   ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto" HorizontalAlignment="Stretch" 
@@ -90,7 +95,7 @@
                   AllowDrop="True" Margin="16,8"
                   IsReadOnly="{Binding IsReadOnly, Mode=OneTime}"
                   Drop="ExecuteDrop"
-                  behavior:DataGridPasteBehavior.Enable="True"
+                  table:SpreadsheetDataGrid.IsEnabled="True"
                   Grid.Row="1" >
             
             <DataGrid.ColumnHeaderStyle>
@@ -100,27 +105,29 @@
             </DataGrid.ColumnHeaderStyle>
             
             <DataGrid.Columns>
-                <DataGridTemplateColumn SortMemberPath="AnalysisFilePath.Value" Width="2*" Header="File path" IsReadOnly="True" ClipboardContentBinding="{Binding Path=AnalysisFilePath.Value}">
+                <DataGridTemplateColumn SortMemberPath="FilePathSortValue" Width="2*" Header="File path" IsReadOnly="True" ClipboardContentBinding="{Binding Path=AnalysisFilePath.Value}">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
-                            <TextBox Style="{StaticResource ResourceKey=ToolTipErrorStyle}" Text="{Binding Path=AnalysisFilePath.Value}" VerticalContentAlignment="Center" IsReadOnly="True" />
+                            <Grid Background="Transparent" ToolTip="{Binding Path=AnalysisFilePath.Value}">
+                                <TextBox Style="{StaticResource CellValueTextBox}" Text="{Binding Path=AnalysisFilePath.Value, Mode=OneWay}"/>
+                            </Grid>
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
 
-                <DataGridTemplateColumn SortMemberPath="AnalysisFileName.Value" Width="1*" Header="File name" IsReadOnly="False" ClipboardContentBinding="{Binding Path=AnalysisFileName.Value}">
+                <DataGridTemplateColumn SortMemberPath="FileNameSortValue" Width="1*" Header="File name" IsReadOnly="False" ClipboardContentBinding="{Binding Path=AnalysisFileName.Value}">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
-                            <TextBox Name="TextBox_FileName" Style="{StaticResource ResourceKey=ToolTipErrorStyle}" VerticalContentAlignment="Center"
-                                     Text="{Binding Path=AnalysisFileName.Value, UpdateSourceTrigger=PropertyChanged}"
-                                     IsReadOnly="{Binding IsReadOnly, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                            <Grid Background="Transparent" ToolTip="{Binding Path=(Validation.Errors)/ErrorContent, ElementName=TextBox_FileName}">
+                                <TextBox Name="TextBox_FileName" Style="{StaticResource CellValueTextBox}" Text="{Binding Path=AnalysisFileName.Value, Mode=OneWay}"/>
+                            </Grid>
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
 
                     <DataGridTemplateColumn.CellEditingTemplate>
                         <DataTemplate>
                             <Grid  FocusManager.FocusedElement="{Binding ElementName=TextBox_FileName}">
-                                <TextBox Name="TextBox_FileName" Text="{Binding AnalysisFileName.Value, UpdateSourceTrigger=PropertyChanged}" />
+                                <TextBox Name="TextBox_FileName" VerticalContentAlignment="Center" Text="{Binding AnalysisFileName.Value, UpdateSourceTrigger=PropertyChanged}" />
                             </Grid>
                         </DataTemplate>
                     </DataGridTemplateColumn.CellEditingTemplate>
@@ -134,18 +141,16 @@
                 <DataGridTemplateColumn Width="0.8*" Header="Class ID" IsReadOnly="False" ClipboardContentBinding="{Binding Path=AnalysisFileClass.Value}">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
-                            <TextBox Name="TextBox_FileClass"
-                                     Style="{StaticResource ResourceKey=ToolTipErrorStyle}"
-                                     Text="{Binding Path=AnalysisFileClass.Value, UpdateSourceTrigger=PropertyChanged}"
-                                     IsReadOnly="{Binding IsReadOnly, RelativeSource={RelativeSource AncestorType=DataGrid}}"
-                                     VerticalContentAlignment="Center"/>
+                            <Grid Background="Transparent" ToolTip="{Binding Path=(Validation.Errors)/ErrorContent, ElementName=TextBox_FileClass}">
+                                <TextBox Name="TextBox_FileClass" Style="{StaticResource CellValueTextBox}" Text="{Binding Path=AnalysisFileClass.Value, Mode=OneWay}"/>
+                            </Grid>
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
 
                     <DataGridTemplateColumn.CellEditingTemplate>
                         <DataTemplate>
                             <Grid  FocusManager.FocusedElement="{Binding ElementName=TextBox_FileClass}">
-                                <TextBox Name="TextBox_FileClass" Text="{Binding AnalysisFileClass.Value, UpdateSourceTrigger=PropertyChanged}" />
+                                <TextBox Name="TextBox_FileClass" VerticalContentAlignment="Center" Text="{Binding AnalysisFileClass.Value, UpdateSourceTrigger=PropertyChanged}" />
                             </Grid>
                         </DataTemplate>
                     </DataGridTemplateColumn.CellEditingTemplate>
@@ -176,26 +181,34 @@
                 <DataGridTemplateColumn SortMemberPath="BatchSortValue" Width="0.5*" Header="Batch" IsReadOnly="False" ClipboardContentBinding="{Binding Path=AnalysisBatch.Value}">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
-                            <TextBox Name="TextBox_AnalyticalBatch" Style="{StaticResource ResourceKey=ToolTipErrorStyle}" VerticalContentAlignment="Center"
-                                     Text="{Binding Path=AnalysisBatch.Value, UpdateSourceTrigger=PropertyChanged}"
-                                     IsReadOnly="{Binding IsReadOnly, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                            <Grid Background="Transparent" ToolTip="{Binding Path=(Validation.Errors)/ErrorContent, ElementName=TextBox_AnalyticalBatch}">
+                                <TextBox Name="TextBox_AnalyticalBatch" Style="{StaticResource CellValueTextBox}" Text="{Binding Path=AnalysisBatch.Value, Mode=OneWay}"/>
+                            </Grid>
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
+
+                    <DataGridTemplateColumn.CellEditingTemplate>
+                        <DataTemplate>
+                            <Grid  FocusManager.FocusedElement="{Binding ElementName=TextBox_AnalyticalBatch}">
+                                <TextBox Name="TextBox_AnalyticalBatch" VerticalContentAlignment="Center" Text="{Binding AnalysisBatch.Value, UpdateSourceTrigger=PropertyChanged}" />
+                            </Grid>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellEditingTemplate>
                 </DataGridTemplateColumn>
                 
                 <DataGridTemplateColumn SortMemberPath="AnalyticalOrderSortValue" Width="1*" Header="Analytical order" IsReadOnly="False" ClipboardContentBinding="{Binding Path=AnalysisFileAnalyticalOrder.Value}">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
-                            <TextBox Name="TextBox_AnalyticalOrder" Style="{StaticResource ResourceKey=ToolTipErrorStyle}" VerticalContentAlignment="Center"
-                                     Text="{Binding Path=AnalysisFileAnalyticalOrder.Value, UpdateSourceTrigger=PropertyChanged}"
-                                     IsReadOnly="{Binding IsReadOnly, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                            <Grid Background="Transparent" ToolTip="{Binding Path=(Validation.Errors)/ErrorContent, ElementName=TextBox_AnalyticalOrder}">
+                                <TextBox Name="TextBox_AnalyticalOrder" Style="{StaticResource CellValueTextBox}" Text="{Binding Path=AnalysisFileAnalyticalOrder.Value, Mode=OneWay}"/>
+                            </Grid>
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
 
                     <DataGridTemplateColumn.CellEditingTemplate>
                         <DataTemplate>
                             <Grid  FocusManager.FocusedElement="{Binding ElementName=TextBox_AnalyticalOrder}">
-                                <TextBox Name="TextBox_AnalyticalOrder" Text="{Binding AnalysisFileAnalyticalOrder.Value, UpdateSourceTrigger=PropertyChanged}" />
+                                <TextBox Name="TextBox_AnalyticalOrder" VerticalContentAlignment="Center" Text="{Binding AnalysisFileAnalyticalOrder.Value, UpdateSourceTrigger=PropertyChanged}" />
                             </Grid>
                         </DataTemplate>
                     </DataGridTemplateColumn.CellEditingTemplate>
@@ -205,17 +218,17 @@
                                         Header="Factor" IsReadOnly="False" ClipboardContentBinding="{Binding Path=DilutionFactor.Value}">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
-                            <TextBox Name="TextBox_DilutionFactor" Style="{StaticResource ResourceKey=ToolTipErrorStyle}" VerticalContentAlignment="Center"
-                                     Text="{Binding Path=DilutionFactor.Value, UpdateSourceTrigger=PropertyChanged}"
-                                     IsReadOnly="{Binding IsReadOnly, RelativeSource={RelativeSource AncestorType=DataGrid}}"
-                                     ToolTipService.ToolTip="Multiply this value after Normalization is performed."/>
+                            <Grid Background="Transparent"
+                                  ToolTip="{Binding Path=(Validation.Errors)/ErrorContent, ElementName=TextBox_DilutionFactor, FallbackValue='Multiply this value after Normalization is performed.'}">
+                                <TextBox Name="TextBox_DilutionFactor" Style="{StaticResource CellValueTextBox}" Text="{Binding Path=DilutionFactor.Value, Mode=OneWay}"/>
+                            </Grid>
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
 
                     <DataGridTemplateColumn.CellEditingTemplate>
                         <DataTemplate>
                             <Grid  FocusManager.FocusedElement="{Binding ElementName=TextBox_DilutionFactor}">
-                                <TextBox Name="TextBox_DilutionFactor" Text="{Binding DilutionFactor.Value, UpdateSourceTrigger=PropertyChanged}"
+                                <TextBox Name="TextBox_DilutionFactor" VerticalContentAlignment="Center" Text="{Binding DilutionFactor.Value, UpdateSourceTrigger=PropertyChanged}"
                                          ToolTipService.ToolTip="Multiply this value after Normalization is performed."/>
                             </Grid>
                         </DataTemplate>
