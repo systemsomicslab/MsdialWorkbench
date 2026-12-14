@@ -63,7 +63,13 @@ public sealed class PeakSpotTagFilterViewTests {
             var view = new LcmsAnalysisPeakTableView { DataContext = table };
             Layout(view);
 
-            Assert.IsTrue(Descendants(view).OfType<Expander>().Single(e => Equals(e.Header, "Basic tag filter")).IsExpanded);
+            var expander = Descendants(view).OfType<Expander>().Single(e => Equals(e.Header, "Tag filter"));
+            Assert.IsTrue(expander.IsExpanded);
+            Assert.IsTrue(Descendants(expander).OfType<CurationTagEditorView>().Any());
+            Assert.IsTrue(Descendants(expander).OfType<CurationTagLayoutView>().Any());
+            var tagActions = Descendants(expander).OfType<Button>().ToArray();
+            Assert.IsTrue(tagActions.Any(button => button.Command == table.MarkAllAsConfirmedCommand));
+            Assert.IsTrue(tagActions.Any(button => button.Command == table.MarkAllAsUnconfirmedCommand));
             CollectionAssert.AreEqual(
                 table.CurationTagLayout.OrderedDefinitions.Select(tag => $"Include {tag.Label}").ToArray(),
                 IncludeControls(view).Select(AutomationProperties.GetName).ToArray());
@@ -104,7 +110,13 @@ public sealed class PeakSpotTagFilterViewTests {
             using var layout = new CurationTagLayout(tags, new CurationTagPresentationPreferences());
             var builder = new PeakSpotTagSearchQueryBuilderModel();
             using var filter = new PeakSpotTagFilterViewModel(layout.OrderedDefinitions, builder);
-            var view = new PeakSpotTagFilterView { DataContext = filter };
+            var view = new PeakSpotTagFilterView {
+                DataContext = new {
+                    TagFilter = filter,
+                    MarkAllAsConfirmedCommand = NeverCommand.Instance,
+                    MarkAllAsUnconfirmedCommand = NeverCommand.Instance,
+                },
+            };
             Layout(view);
 
             var row = Peak(0, "Lipid", review.Tag);

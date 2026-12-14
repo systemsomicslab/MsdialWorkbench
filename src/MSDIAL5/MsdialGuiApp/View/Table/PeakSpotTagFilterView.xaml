@@ -1,6 +1,8 @@
 <UserControl x:Class="CompMs.App.Msdial.View.Table.PeakSpotTagFilterView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:CompMs.App.Msdial.View.Table"
+             xmlns:commonmvvm="clr-namespace:CompMs.CommonMVVM;assembly=CommonMVVM">
     <UserControl.Resources>
         <Style x:Key="FilterToggle" TargetType="ToggleButton">
             <Setter Property="MinWidth" Value="32"/>
@@ -47,22 +49,14 @@
             </Style.Triggers>
         </Style>
     </UserControl.Resources>
-    <Expander Header="Basic tag filter"
+    <Expander Header="Tag filter"
               IsExpanded="True"
               AutomationProperties.AutomationId="BasicTagFilter">
-        <DockPanel Margin="2,2,0,0">
-            <Button DockPanel.Dock="Right"
-                    Content="Clear tags"
-                    AutomationProperties.Name="Clear tag filters"
-                    AutomationProperties.AutomationId="ClearTagFilters"
-                    Command="{Binding ClearCommand}"
-                    Padding="6,1" Margin="5,3,0,0"
-                    VerticalAlignment="Top"/>
-            <TextBlock DockPanel.Dock="Top" Margin="1,0,0,3" Text="+ Include     &#x2212; Exclude"/>
+        <StackPanel Margin="2,2,0,0">
             <ScrollViewer MaxHeight="116"
                           HorizontalScrollBarVisibility="Disabled"
                           VerticalScrollBarVisibility="Auto">
-                <ItemsControl ItemsSource="{Binding Tags}">
+                <ItemsControl ItemsSource="{Binding TagFilter.Tags}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                             <WrapPanel/>
@@ -92,6 +86,21 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
             </ScrollViewer>
-        </DockPanel>
+            <WrapPanel Margin="0,3,0,0">
+                <Button Content="Clear tags"
+                        AutomationProperties.Name="Clear tag filters"
+                        AutomationProperties.AutomationId="ClearTagFilters"
+                        Command="{Binding TagFilter.ClearCommand}"
+                        Padding="6,1" Margin="0,2,6,0"/>
+                <local:CurationTagEditorView Margin="0,2,6,0"/>
+                <local:CurationTagLayoutView Margin="0,2,6,0"/>
+                <Button Content="Mark all as confirmed"
+                        Command="{Binding MarkAllAsConfirmedCommand, Mode=OneTime, FallbackValue={x:Static commonmvvm:NeverCommand.Instance}}"
+                        Padding="6,1" Margin="0,2,6,0"/>
+                <Button Content="Mark all as unconfirmed"
+                        Command="{Binding MarkAllAsUnconfirmedCommand, Mode=OneTime, FallbackValue={x:Static commonmvvm:NeverCommand.Instance}}"
+                        Padding="6,1" Margin="0,2,6,0"/>
+            </WrapPanel>
+        </StackPanel>
     </Expander>
 </UserControl>

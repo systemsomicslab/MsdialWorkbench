@@ -82,5 +82,5 @@ The Peak spot table cell that shows pinned tags in consistent positions across r
 **Pinned curation tag**:
 A curation tag with a dedicated slot on each row of the Peak spot table, offering one-click editing for manual tags and a status indicator for Lipid RT check passed. Confirmed is the only default pin, and additional pins are personal preferences.
 
-**Basic tag filter**:
+**Tag filter**:
 A Peak spot table filter where each tag can be included, excluded, or left unspecified. A row must match at least one included tag when any are specified and must be free of every excluded tag.
