@@ -17,17 +17,10 @@
                     <ControlTemplate TargetType="ToggleButton">
                         <Border x:Name="Outline" CornerRadius="3" BorderThickness="1" Padding="3,0"
                                 Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}">
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                <ContentPresenter RecognizesAccessKey="True"/>
-                                <Path x:Name="CheckMark" Data="M 0,3 L 3,6 L 8,0" StrokeThickness="1.5"
-                                      Stroke="{TemplateBinding Foreground}" Margin="3,0,0,0"
-                                      VerticalAlignment="Center" Visibility="Collapsed"/>
-                            </StackPanel>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              RecognizesAccessKey="True"/>
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="CheckMark" Property="Visibility" Value="Visible"/>
-                            </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Outline" Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"/>
                             </Trigger>
