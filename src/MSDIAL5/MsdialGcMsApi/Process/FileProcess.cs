@@ -67,9 +67,9 @@ namespace CompMs.MsdialGcMsApi.Process
         /// NumThreads 16. The multi-thread path writes each mass slice to its own index, so its peaks do
         /// not depend on this number.
         ///
-        /// A run of "Number of threads: 1" keeps 1, the single-thread peak-spotting path, which yields a
-        /// different peak list by design. Otherwise at least 2, so a run never falls onto that path. A
-        /// lone file gets min(NumThreads, ProcessorCount), so the GUI's default of 2 stays 2.
+        /// A run of "Number of threads: 1" keeps 1, the single-thread peak-spotting path, which visits
+        /// the same mass slices and so gives the same peak list (PeakSpottingCore). Otherwise at least 2.
+        /// A lone file gets min(NumThreads, ProcessorCount), so the GUI's default of 2 stays 2.
         /// </remarks>
         public static int PeakSpottingThreadsPerFile(ProcessBaseParameter parameter, int numParallel, int fileCount) {
             if (parameter.NumThreads <= 1) {

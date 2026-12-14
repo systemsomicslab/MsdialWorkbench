@@ -87,6 +87,7 @@ namespace CompMs.MsdialIntegrate.Parser
         public const string SpectrumSimilarityFactorForAlignment = "spectrum similarity factor for alignment";
         public const string SpectrumSimilarityToleranceForAlignment = "spectrum similarity tolerance for alignment";
         public const string SplitSpotJoinWindow = "split spot join window";
+        public const string ThreadsPerFile = "threads per file";
         public const string TogetherWithAlignment = "together with alignment";
     }
 }

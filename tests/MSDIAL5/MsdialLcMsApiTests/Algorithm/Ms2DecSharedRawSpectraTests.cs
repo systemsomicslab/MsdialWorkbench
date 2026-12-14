@@ -16,7 +16,7 @@ namespace CompMs.MsdialLcMsApi.Algorithm.Tests;
 /// <summary>
 /// The deconvolution of a file builds the MS1 spectra of its DIA features once, for all of them, instead of once per
 /// feature. Every feature's result must be the one a feature deconvoluted on its own gets, bit for bit, on the
-/// single-thread path and with workers sharing the spectra.
+/// single-thread path and with any number of workers sharing the spectra.
 /// </summary>
 [TestClass]
 public sealed class Ms2DecSharedRawSpectraTests
@@ -28,6 +28,8 @@ public sealed class Ms2DecSharedRawSpectraTests
     [DataRow(AcquisitionType.AIF, 2)]
     [DataRow(AcquisitionType.SWATH, 1)]
     [DataRow(AcquisitionType.SWATH, 2)]
+    [DataRow(AcquisitionType.AIF, 3)]
+    [DataRow(AcquisitionType.SWATH, 8)]
     [DataRow(AcquisitionType.DDA, 2)]
     public void TheFileDeconvolutionGivesEachFeatureItsOwnResult(AcquisitionType acquisition, int numThreads) {
         // SWATH and DDA files here have one product-ion scan per cycle; the AIF file has one at each energy.
@@ -38,7 +40,7 @@ public sealed class Ms2DecSharedRawSpectraTests
         var summary = ChromatogramPeaksDataSummary.Summarize(provider, features);
         var file = new AnalysisFileBean { AnalysisFileName = "QC-01", AcquisitionType = acquisition, };
         foreach (var energy in acquisition == AcquisitionType.AIF ? Energies : [-1d]) {
-            var ms2Dec = new Ms2Dec(30d, 30d);
+            var ms2Dec = new Ms2Dec(30d, 30d, numThreads);
             var shared = ms2Dec.GetMS2DecResults(file, provider, features, parameter, summary, null!, null, CancellationToken.None, energy);
             var own = features.Select(feature => {
                 var result = new Ms2Dec(30d, 30d).GetMS2DecResult(file, provider, feature, parameter, summary, null!, energy);
