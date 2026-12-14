@@ -5,10 +5,10 @@
     <UserControl.Resources>
         <local:CurationTagSelectedConverter x:Key="IsCurationTagSelected"/>
     </UserControl.Resources>
-    <Grid>
+    <Grid PreviewKeyDown="OnKeyDown">
         <ToggleButton x:Name="TagButton" Content="Project tags"
                       AutomationProperties.AutomationId="Button_ProjectCurationTags"/>
-        <Popup PlacementTarget="{Binding ElementName=TagButton}" Placement="Bottom" StaysOpen="False"
+        <local:CurationTagPopup x:Name="TagPopup" PlacementTarget="{Binding ElementName=TagButton}" Placement="Bottom" StaysOpen="False"
                IsOpen="{Binding IsChecked, ElementName=TagButton, Mode=TwoWay}">
             <Border Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
                     BorderBrush="{DynamicResource {x:Static SystemColors.ActiveBorderBrushKey}}"
@@ -91,6 +91,6 @@
                     </ScrollViewer>
                 </StackPanel>
             </Border>
-        </Popup>
+        </local:CurationTagPopup>
     </Grid>
 </UserControl>

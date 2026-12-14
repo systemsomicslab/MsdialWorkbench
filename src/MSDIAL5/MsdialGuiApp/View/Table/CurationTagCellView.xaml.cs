@@ -20,6 +20,8 @@ public partial class CurationTagCellView : UserControl {
         nameof(Layout), typeof(CurationTagLayout), typeof(CurationTagCellView),
         new PropertyMetadata(null, OnLayoutChanged));
 
+    private IInputElement? _popupReturnFocus;
+
     public CurationTagCellView() {
         InitializeComponent();
         DataContextChanged += OnRowChanged;
@@ -100,7 +102,27 @@ public partial class CurationTagCellView : UserControl {
         }
     }
 
+    private void OnTagMouseDown(object sender, MouseButtonEventArgs e) {
+        if (e.ChangedButton == MouseButton.Left && sender is ToggleButton button) {
+            // A DataGridCell selects its row on the bubbling press, even if a normal button handled it.
+            e.Handled = true;
+            button.CaptureMouse();
+        }
+    }
+
+    private void OnTagMouseUp(object sender, MouseButtonEventArgs e) {
+        if (e.ChangedButton == MouseButton.Left && sender is ToggleButton { IsMouseCaptured: true } button) {
+            e.Handled = true;
+            bool click = button.IsEnabled && new Rect(button.RenderSize).Contains(e.GetPosition(button));
+            button.ReleaseMouseCapture();
+            if (click) {
+                button.SetCurrentValue(ToggleButton.IsCheckedProperty, button.IsChecked != true);
+            }
+        }
+    }
+
     private void OnPopupOpened(object? sender, EventArgs e) {
+        _popupReturnFocus = Keyboard.FocusedElement;
         Refresh();
         Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => {
             if (MoreTagsPopup.IsOpen && MoreTagsPopup.Child is FrameworkElement popup) {
@@ -109,12 +131,18 @@ public partial class CurationTagCellView : UserControl {
         }));
     }
 
-    private void OnPopupClosed(object? sender, EventArgs e) => PopupTags.Items.Clear();
+    private void OnPopupClosed(object? sender, EventArgs e) {
+        _popupReturnFocus = null;
+        PopupTags.Items.Clear();
+    }
 
     private void OnPopupKeyDown(object sender, KeyEventArgs e) {
         if (e.Key == Key.Escape) {
+            var returnFocus = _popupReturnFocus;
             MoreTagsPopup.SetCurrentValue(Popup.IsOpenProperty, false);
-            MoreTagsButton.Focus();
+            if (returnFocus is not null) {
+                Keyboard.Focus(returnFocus);
+            }
             e.Handled = true;
         }
     }

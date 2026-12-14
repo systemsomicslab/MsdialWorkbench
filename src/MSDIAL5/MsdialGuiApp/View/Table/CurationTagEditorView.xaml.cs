@@ -6,13 +6,23 @@ using System.Globalization;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
+using System.Windows.Input;
 
 namespace CompMs.App.Msdial.View.Table;
 
 public partial class CurationTagEditorView : UserControl {
     public CurationTagEditorView() {
         InitializeComponent();
+    }
+
+    private void OnKeyDown(object sender, KeyEventArgs e) {
+        if (e.Key == Key.Escape && TagPopup.IsOpen) {
+            TagPopup.SetCurrentValue(Popup.IsOpenProperty, false);
+            TagButton.Focus();
+            e.Handled = true;
+        }
     }
 
     private void SaveTag(object sender, RoutedEventArgs e) {

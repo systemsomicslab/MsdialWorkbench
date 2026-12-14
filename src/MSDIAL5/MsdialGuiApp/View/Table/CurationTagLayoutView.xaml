@@ -1,9 +1,10 @@
 <UserControl x:Class="CompMs.App.Msdial.View.Table.CurationTagLayoutView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:CompMs.App.Msdial.View.Table">
     <Grid>
         <ToggleButton x:Name="LayoutButton" Content="Tag layout" AutomationProperties.AutomationId="PeakSpotTagLayout"/>
-        <Popup x:Name="LayoutPopup" PlacementTarget="{Binding ElementName=LayoutButton}" Placement="Bottom" StaysOpen="False"
+        <local:CurationTagPopup x:Name="LayoutPopup" PlacementTarget="{Binding ElementName=LayoutButton}" Placement="Bottom" StaysOpen="False"
                Opened="OnOpened" IsOpen="{Binding IsChecked, ElementName=LayoutButton, Mode=TwoWay}">
             <Border Width="300" Padding="10" BorderThickness="1"
                     Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
@@ -41,6 +42,6 @@
                     </StackPanel>
                 </StackPanel>
             </Border>
-        </Popup>
+        </local:CurationTagPopup>
     </Grid>
 </UserControl>
