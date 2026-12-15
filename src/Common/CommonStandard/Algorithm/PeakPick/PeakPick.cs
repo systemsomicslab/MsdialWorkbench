@@ -528,6 +528,14 @@ public sealed class PeakDetection {
                 nonIdealSlopeValue += Math.Abs(datapoints[j - 1][3] - datapoints[j][3]);
         }
 
+        // Both searches start at j == peakTopId, where the compared difference is the top-to-edge
+        // difference itself, so a finite difference assigns every index on the first iteration.
+        // An index stays -1 only when that difference is NaN or infinite (non-finite intensities,
+        // or finite ones whose difference overflows). Reject such a candidate instead of reading
+        // outside the data points.
+        if (leftPeakHalfId < 0 || leftPeakFivePercentId < 0 || rightPeakHalfId < 0 || rightPeakFivePercentId < 0) {
+            return null;
+        }
 
         if (datapoints[0][3] <= datapoints[datapoints.Count - 1][3]) {
             gaussianNormalize = datapoints[peakTopId][3] - datapoints[0][3];
