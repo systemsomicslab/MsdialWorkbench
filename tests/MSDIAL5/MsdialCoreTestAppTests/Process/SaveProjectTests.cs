@@ -1,4 +1,4 @@
-using CompMs.App.MsdialConsole.Process;
+﻿using CompMs.App.MsdialConsole.Process;
 using CompMs.MsdialCore.DataObj;
 using CompMs.MsdialCore.Parameter;
 using CompMs.MsdialCore.Parser;
@@ -57,6 +57,36 @@ public sealed class SaveProjectTests
         Assert.AreEqual("saved.mddata", loaded.Storages.Single().Parameter.ProjectFileName);
     }
 
+    [TestMethod]
+    public async Task ASavedProjectLeavesOnlyItsFilesBesideIt() {
+        var project = Project(new MsdialGcmsDataStorage { MsdialGcmsParameter = Parameter("saved.mddata") });
+
+        var (saved, error) = await SaveCapturingErrorAsync(project);
+
+        Assert.IsTrue(saved, error);
+        // The dataset files were written beside the project and renamed into place: no temporary file is left, and
+        // none is hidden.
+        CollectionAssert.AreEquivalent(
+            new[] { "project.mdproject", "saved.mddata", "saved_Loaded.msp2", "saved_Loaded.msp2.dbs" },
+            Directory.GetFiles(_scratch, "*", SearchOption.AllDirectories).Select(Path.GetFileName).ToArray());
+        foreach (var file in Directory.GetFiles(_scratch)) {
+            Assert.AreEqual((FileAttributes)0, File.GetAttributes(file) & FileAttributes.Hidden, Path.GetFileName(file));
+        }
+    }
+
+    [TestMethod]
+    public async Task AFailedSaveLeavesNoTemporaryFileBesideTheProject() {
+        var project = Project(new DataBaseWriteFailingStorage { MsdialGcmsParameter = Parameter("failing.mddata") });
+
+        var (saved, _) = await SaveCapturingErrorAsync(project);
+
+        Assert.IsFalse(saved);
+        // The library list was written before the failure; its temporary file is deleted, and nothing was moved.
+        CollectionAssert.AreEquivalent(
+            new[] { "project.mdproject" },
+            Directory.GetFiles(_scratch, "*", SearchOption.AllDirectories).Select(Path.GetFileName).ToArray());
+    }
+
     private ProjectDataStorage Project(MsdialGcmsDataStorage storage) {
         storage.DataBases = DataBaseStorage.CreateEmpty();
         storage.DataBaseMapper = new DataBaseMapper();
@@ -99,5 +129,13 @@ public sealed class SaveProjectTests
     private sealed class LibraryWriteFailingStorage : MsdialGcmsDataStorage
     {
         protected override void SaveMspDB(Stream stream) => throw new IOException("Simulated library write failure.");
+    }
+
+    private sealed class DataBaseWriteFailingStorage : MsdialGcmsDataStorage
+    {
+        protected override void SaveMsdialDataStorageCore(Stream stream) {
+            stream.WriteByte(0);
+            throw new IOException("Simulated dataset write failure.");
+        }
     }
 }

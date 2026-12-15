@@ -2,6 +2,7 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Tasks;
 
@@ -140,6 +141,189 @@ namespace CompMs.MsdialCore.Parser.Tests
             }
             finally {
                 Directory.Delete(root, recursive: true);
+            }
+        }
+
+        [TestMethod()]
+        public async Task BesideTargetWritesTheSameBytesBesideTheTargetAndRenamesThemIntoPlace() {
+            var root = NewFolder();
+            try {
+                var target = Path.Combine(root, "sub", "ABC");
+                using (IStreamManager manager = new DirectoryTreeStreamManager(root, TemporaryFilePlacement.BesideTarget)) {
+                    var s = await manager.Create(Path.Combine("sub", "ABC"));
+                    var tmpFile = ((FileStream)s).Name;
+                    // In the target's folder (created for it), hidden, and the only file there until Complete.
+                    Assert.AreEqual(Path.Combine(root, "sub"), Path.GetDirectoryName(tmpFile));
+                    StringAssert.StartsWith(Path.GetFileName(tmpFile), ".msdial-");
+                    CollectionAssert.AreEqual(new[] { tmpFile }, Directory.GetFiles(Path.Combine(root, "sub")));
+                    if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) {
+                        Assert.IsTrue((File.GetAttributes(tmpFile) & FileAttributes.Hidden) != 0);
+                    }
+                    Write(s, "abc");
+                    s.Close();
+
+                    // Readable under its key before Complete, as with the default placement.
+                    using (var r = await manager.Get(Path.Combine("sub", "ABC"))) {
+                        Assert.AreEqual("abc", Read(r));
+                    }
+
+                    // A rename keeps the file's creation time; a copy across volumes would not (Windows keeps creation times).
+                    var created = new DateTime(2001, 2, 3, 4, 5, 6, DateTimeKind.Utc);
+                    var windows = RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
+                    if (windows) {
+                        File.SetCreationTimeUtc(tmpFile, created);
+                    }
+                    manager.Complete();
+
+                    Assert.IsFalse(File.Exists(tmpFile));
+                    if (windows) {
+                        Assert.AreEqual(created, File.GetCreationTimeUtc(target));
+                    }
+                }
+
+                CollectionAssert.AreEqual(new[] { target }, Directory.GetFiles(root, "*", SearchOption.AllDirectories));
+                Assert.AreEqual("abc", File.ReadAllText(target));
+                Assert.AreEqual((FileAttributes)0, File.GetAttributes(target) & FileAttributes.Hidden);
+            }
+            finally {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+
+        [TestMethod()]
+        public async Task BesideTargetGivesTheSameFilesAsTheDefaultPlacement() {
+            var root = NewFolder();
+            try {
+                foreach (var (folder, placement) in new[] { ("default", TemporaryFilePlacement.SystemTemporaryFolder), ("beside", TemporaryFilePlacement.BesideTarget) }) {
+                    using (IStreamManager manager = new DirectoryTreeStreamManager(Path.Combine(root, folder), placement)) {
+                        var s = await manager.Create("ABC");
+                        s.Write(Bytes, 0, Bytes.Length);
+                        s.Close();
+                        using (var subManager = manager.Join("DEF")) {
+                            var u = await subManager.Create("GHI");
+                            Write(u, "ghi");
+                            u.Close();
+                        }
+                        manager.Complete();
+                    }
+                }
+                CollectionAssert.AreEqual(File.ReadAllBytes(Path.Combine(root, "default", "ABC")), File.ReadAllBytes(Path.Combine(root, "beside", "ABC")));
+                CollectionAssert.AreEqual(File.ReadAllBytes(Path.Combine(root, "default", "DEF", "GHI")), File.ReadAllBytes(Path.Combine(root, "beside", "DEF", "GHI")));
+                CollectionAssert.AreEquivalent(
+                    new[] { Path.Combine(root, "beside", "ABC"), Path.Combine(root, "beside", "DEF", "GHI") },
+                    Directory.GetFiles(Path.Combine(root, "beside"), "*", SearchOption.AllDirectories));
+            }
+            finally {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+
+        [TestMethod()]
+        public async Task BesideTargetJoinedManagersShareThePlacementAndTheirDisposeDeletesNothing() {
+            var root = NewFolder();
+            try {
+                using (IStreamManager manager = new DirectoryTreeStreamManager(root, TemporaryFilePlacement.BesideTarget)) {
+                    string tmpFile;
+                    using (var subManager = manager.Join("DEF")) {
+                        var u = await subManager.Create("GHI");
+                        tmpFile = ((FileStream)u).Name;
+                        Assert.AreEqual(Path.Combine(root, "DEF"), Path.GetDirectoryName(tmpFile));
+                        Write(u, "ghi");
+                        u.Close();
+                    }
+                    // The joined manager was disposed before the root completed: the file is still there to be moved.
+                    Assert.IsTrue(File.Exists(tmpFile));
+                    manager.Complete();
+                }
+                CollectionAssert.AreEqual(new[] { Path.Combine(root, "DEF", "GHI") }, Directory.GetFiles(root, "*", SearchOption.AllDirectories));
+            }
+            finally {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+
+        [TestMethod()]
+        public async Task BesideTargetDeletesWhatWasNotMovedWhenASaveFailsAndLeavesTheTargetsAsTheyWere() {
+            var root = NewFolder();
+            try {
+                File.WriteAllText(Path.Combine(root, "ABC"), "abc");
+                try {
+                    using (IStreamManager manager = new DirectoryTreeStreamManager(root, TemporaryFilePlacement.BesideTarget)) {
+                        var s = await manager.Create("ABC");
+                        Write(s, "Failed");
+                        manager.Release(s);
+                        var t = await manager.Create("XYZ");
+                        Write(t, "Failed");
+                        t.Close();
+                        throw new InvalidOperationException("Simulated failure before Complete.");
+                    }
+                }
+                catch (InvalidOperationException) {
+                }
+
+                CollectionAssert.AreEqual(new[] { Path.Combine(root, "ABC") }, Directory.GetFiles(root, "*", SearchOption.AllDirectories));
+                Assert.AreEqual("abc", File.ReadAllText(Path.Combine(root, "ABC")));
+            }
+            finally {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+
+        [TestMethod()]
+        public async Task BesideTargetAKeyCreatedTwiceThrowsBeforeWritingAFile() {
+            var root = NewFolder();
+            try {
+                using (IStreamManager manager = new DirectoryTreeStreamManager(root, TemporaryFilePlacement.BesideTarget)) {
+                    var s = await manager.Create("ABC");
+                    s.Close();
+                    await Assert.ThrowsExceptionAsync<ArgumentException>(() => manager.Create("ABC"));
+                    Assert.AreEqual(1, Directory.GetFiles(root).Length);
+                }
+                Assert.AreEqual(0, Directory.GetFiles(root).Length);
+            }
+            finally {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+
+        [TestMethod()]
+        public async Task TheDefaultPlacementIsStillTheSystemTemporaryFolder() {
+            var root = NewFolder();
+            try {
+                using (IStreamManager manager = new DirectoryTreeStreamManager(root)) {
+                    Assert.AreEqual(TemporaryFilePlacement.SystemTemporaryFolder, ((DirectoryTreeStreamManager)manager).Placement);
+                    var s = await manager.Create("ABC");
+                    var tmpFile = ((FileStream)s).Name;
+                    Assert.AreEqual(Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar), Path.GetDirectoryName(Path.GetFullPath(tmpFile)));
+                    Assert.AreEqual(0, Directory.GetFiles(root).Length);
+                    Write(s, "abc");
+                    s.Close();
+                    manager.Complete();
+                }
+                Assert.AreEqual("abc", File.ReadAllText(Path.Combine(root, "ABC")));
+            }
+            finally {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+
+        private static readonly byte[] Bytes = CreateBytes();
+
+        private static byte[] CreateBytes() {
+            var bytes = new byte[300000];
+            new Random(7).NextBytes(bytes);
+            return bytes;
+        }
+
+        private static string NewFolder() {
+            var root = Path.Combine(Path.GetTempPath(), $"msdial-dtsm-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(root);
+            return root;
+        }
+
+        private static string Read(Stream s) {
+            using (var reader = new StreamReader(s, Encoding.UTF8)) {
+                return reader.ReadToEnd();
             }
         }
 
