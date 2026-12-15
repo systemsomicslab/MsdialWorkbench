@@ -1,6 +1,8 @@
-﻿using CompMs.Common.MessagePack;
+﻿using CompMs.Common.Components;
+using CompMs.Common.MessagePack;
 using CompMs.MsdialCore.Parser;
 using MessagePack;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
@@ -54,9 +56,27 @@ namespace CompMs.MsdialCore.DataObj
         private static readonly string ProteomicsDataBasePath = "ProteomicsDB";
         private static readonly string EadLipidomicsDataBasePath = "EadLipidomicsDB";
         public void Save(Stream stream) {
+            Save(stream, DataBaseSaveOptions.Serial);
+        }
+
+        /// <summary>
+        /// Writes the storage as <see cref="Save(Stream)"/> does: the same entries, in the same order, with the same
+        /// bytes. With <see cref="DataBaseSaveOptions.IsPipelined"/>, the molecule libraries' records are serialized
+        /// and LZ4-compressed on a background thread ahead of this one (the next library's while this one's entry is
+        /// still being written), and every entry is still created, written and deflated here, in order.
+        /// </summary>
+        public void Save(Stream stream, DataBaseSaveOptions options) {
+            if (options is null) {
+                throw new ArgumentNullException(nameof(options));
+            }
             using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true)) {
-                foreach (var item in MetabolomicsDataBases) {
-                    item.Save(archive, MetabolomicsDataBasePath);
+                if (options.IsPipelined && MetabolomicsDataBases.Count > 0) {
+                    SaveMetabolomicsDataBasesPipelined(archive, options.PipelineQueueBytes);
+                }
+                else {
+                    foreach (var item in MetabolomicsDataBases) {
+                        item.Save(archive, MetabolomicsDataBasePath);
+                    }
                 }
 
                 foreach (var item in ProteomicsDataBases) {
@@ -71,6 +91,26 @@ namespace CompMs.MsdialCore.DataObj
                 var storageEntry = archive.CreateEntry(StoragePath);
                 using (var storageStream = storageEntry.Open()) {
                     MessagePackDefaultHandler.SaveToStream(this, storageStream);
+                }
+            }
+        }
+
+        private void SaveMetabolomicsDataBasesPipelined(ZipArchive archive, long queueBytes) {
+            // The records each library's Save would serialize, in the order its entry comes; a library that writes
+            // nothing has no list, and its entry is created empty as before.
+            var lists = new List<IReadOnlyList<MoleculeMsReference>?>();
+            foreach (var item in MetabolomicsDataBases) {
+                if (item.DataBase is MoleculeDataBase db && db.TryGetRecordsToSave(forceSerialize: false, out var records)) {
+                    lists.Add(records);
+                }
+            }
+            using (var pipeline = new LargeListWritePipeline<MoleculeMsReference>(lists, MoleculeDataBase.RecordResolver, queueBytes)) {
+                foreach (var item in MetabolomicsDataBases) {
+                    item.Save(archive, MetabolomicsDataBasePath, dbStream => {
+                        if (item.DataBase.TryGetRecordsToSave(forceSerialize: false, out _)) {
+                            pipeline.WriteNext(dbStream);
+                        }
+                    });
                 }
             }
         }

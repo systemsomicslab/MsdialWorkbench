@@ -2,6 +2,7 @@
 using CompMs.MsdialCore.Algorithm.Annotation;
 using CompMs.MsdialCore.Parser;
 using MessagePack;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
@@ -45,9 +46,23 @@ namespace CompMs.MsdialCore.DataObj
         private static readonly string AnnotatorsPath = "Annotators";
 
         public void Save(ZipArchive archive, string entryPath) {
+            Save(archive, entryPath, writeDataBase: null);
+        }
+
+        /// <summary>
+        /// Writes the item's entries as <see cref="Save(ZipArchive, string)"/> does, in the same order, with
+        /// <paramref name="writeDataBase"/>, when given, writing the library's own entry in place of
+        /// <see cref="IReferenceDataBase.Save"/>.
+        /// </summary>
+        internal void Save(ZipArchive archive, string entryPath, Action<Stream>? writeDataBase) {
             var entry = archive.CreateEntry(Path.Combine(entryPath, DataBaseID, DataBasePath));
             using (var dbStream = entry.Open()) {
-                DataBase.Save(dbStream);
+                if (writeDataBase is null) {
+                    DataBase.Save(dbStream);
+                }
+                else {
+                    writeDataBase(dbStream);
+                }
             }
             foreach (var container in Pairs) {
                 container.Save(archive, Path.Combine(entryPath, DataBaseID, AnnotatorsPath, container.AnnotatorID));

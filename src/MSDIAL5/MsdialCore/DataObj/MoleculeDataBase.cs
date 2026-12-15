@@ -98,6 +98,19 @@ namespace CompMs.MsdialCore.DataObj
             }
         }
 
+        /// <summary>
+        /// What <see cref="Save(Stream, bool)"/> serializes: false when it writes nothing; otherwise the records
+        /// (null for a library whose records were never set, written as nil), to be written with
+        /// <see cref="RecordResolver"/>.
+        /// </summary>
+        internal bool TryGetRecordsToSave(bool forceSerialize, out IReadOnlyList<MoleculeMsReference>? records) {
+            records = Database;
+            return _needSerialize || forceSerialize;
+        }
+
+        /// <summary>The resolver <see cref="Save(Stream, bool)"/> writes the records with.</summary>
+        internal static IFormatterResolver RecordResolver => CompactLibraryResolver.Instance;
+
         public void Load(Stream stream, string folderpath) {
             Database?.Clear();
             var db = LargeListMessagePack.Deserialize<MoleculeMsReference>(stream, CompactLibraryResolver.Instance);
