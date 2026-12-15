@@ -1212,7 +1212,7 @@ namespace CompMs.Common.Lipidomics
         internal static LipidMolecule GetNegativeIonAsmAnnotation(List<SpectrumPeak> spectrum, double tolerance,
             int ceramideCarbon, int ceramideDouble, int externalAcylCarbon, int externalAcylDouble, double externalAcylScore)
         {
-            const int minimumChainCarbon = 2;
+            const int minimumChainCarbon = 6;
             const double minimumAmideIntensity = 0.01;
             const double competingIntensityFraction = 0.9;
             var amideMassOffset = MassDiffDictionary.NitrogenMass + MassDiffDictionary.HydrogenMass + MassDiffDictionary.OxygenMass;
