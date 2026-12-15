@@ -91,7 +91,7 @@ namespace CompMs.App.Msdial.UiTests.Infrastructure
             }
         }
 
-        private static string Require(TestContext context, string name) {
+        internal static string Require(TestContext context, string name) {
             if (context.Properties[name] is not string value || string.IsNullOrWhiteSpace(value)) {
                 Assert.Inconclusive($"The run parameter '{name}' is not set. See tests/MSDIAL5/MsdialGuiAppUiTests/README.md.");
                 return null!;

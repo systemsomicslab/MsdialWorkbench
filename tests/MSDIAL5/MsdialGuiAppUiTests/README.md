@@ -6,7 +6,7 @@ pre-release check.
 
 ## Running
 
-The build under test and the data are always passed explicitly. Copy `ui.runsettings.example`,
+Pass the build under test and any external data explicitly. Copy `ui.runsettings.example`,
 edit the paths and pass the copy:
 
 ```
@@ -22,6 +22,7 @@ dotnet test tests/MSDIAL5/MsdialGuiAppUiTests --filter "TestCategory=UI" -- "Tes
 | Parameter     | Meaning                                                    |
 |---------------|------------------------------------------------------------|
 | `MsdialExe`   | The `MSDIAL.exe` under test.                               |
+| `MsdialConsoleDll` | Absolute path to the .NET 8 `MSDIALCUI.dll` for `CurationTagTests`. |
 | `DemoDataDir` | The demo data the console checks use (`LcmsScenarioTests`). |
 | `DatasetsFile` | The JSON file listing the `LcmsScenarioTests` datasets. Keep it outside the repository. |
 | `HandsOnDataDir` | The unpacked hands-on data (`ProjectMetadataTests`, `HandsOnPart1Tests`, `HandsOnPart2Tests`). |
@@ -36,6 +37,22 @@ no test runs.
 
 The tests take over the mouse and keyboard while they run. Leave the machine alone, or run them in
 a VM.
+
+## Curation tag regression tests
+
+On an unlocked Windows desktop, set `MsdialExe` and `MsdialConsoleDll` in a local copy of
+`ui.runsettings.example`. Use matching builds of the GUI and the net8 target of
+`tests/MSDIAL5/MsdialCoreTestApp`. The console runs through `dotnet` on PATH.
+Leave the mouse and keyboard idle during the run.
+
+```
+dotnet test tests/MSDIAL5/MsdialGuiAppUiTests --filter "TestCategory=UI&FullyQualifiedName~CurationTagTests" --settings path/to/ui.runsettings
+```
+
+Each case generates two synthetic mzML files and processes them into seven peaks per sample
+and seven aligned spots. It seeds the tag XML to exercise legacy RT migration, manual
+confirmation and overflow. The synthetic data does not exercise the RT algorithm.
+The test output records the temporary project path under `%TEMP%\MsdialUiTests`.
 
 ## What counts as a crash
 
