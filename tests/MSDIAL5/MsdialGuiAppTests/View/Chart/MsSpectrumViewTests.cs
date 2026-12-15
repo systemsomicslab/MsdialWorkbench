@@ -143,6 +143,11 @@ public class MsSpectrumViewTests {
                 if (includeNeighbour) {
                     expected.Add(strongest == "267.0000" ? "269.0000" : "267.0000");
                 }
+                else {
+                    // Without an intensity cutoff the zero-intensity peaks are labelled when they are in view.
+                    expected.Add("10.0000");
+                    expected.Add("10.0000");
+                }
                 CollectionAssert.AreEquivalent(expected, labels);
                 Assert.AreEqual(4, source.Value.Spectrum.Count);
             }
