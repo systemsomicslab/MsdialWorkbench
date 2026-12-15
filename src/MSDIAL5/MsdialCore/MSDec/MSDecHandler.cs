@@ -323,7 +323,8 @@ namespace CompMs.MsdialCore.MSDec {
             using var chrom = spectra.GetMS1ExtractedChromatogram(new MzRange(targetMz, param.CentroidMs1Tolerance), chromatogramRange);
             using var smoothedchrom = chrom.ChromatogramSmoothing(param.SmoothingMethod, param.SmoothingLevel);
             var peakResult = smoothedchrom.GetPeakDetectionResultFromRange(startID, endID);
-            System.Diagnostics.Debug.Assert(peakResult is not null);
+            // null when the range gives no peak, including a top-to-edge difference that is not finite (NaN or
+            // infinite intensities); the caller then leaves the feature out.
             if (peakResult is null) {
                 return null;
             }
