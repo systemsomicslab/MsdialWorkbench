@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 
 namespace CompMs.MsdialCore.DataObj
@@ -7,13 +8,18 @@ namespace CompMs.MsdialCore.DataObj
     {
         private readonly OrAnd _oa;
         private readonly PeakSpotTag[] _types;
+        private readonly PeakSpotTag[] _excluded;
 
-        private PeakSpotTagSearchQuery(OrAnd oa, PeakSpotTag[] types) {
+        private PeakSpotTagSearchQuery(OrAnd oa, PeakSpotTag[] types, PeakSpotTag[]? excluded = null) {
             _oa = oa;
             _types = types;
+            _excluded = excluded ?? Array.Empty<PeakSpotTag>();
         }
 
         public bool IsMatched(List<PeakSpotTag> types) {
+            if (_excluded.Length > 0 && _excluded.Any(types.Contains)) {
+                return false;
+            }
             if (_types.Length == 0) {
                 return true;
             }
@@ -31,6 +37,10 @@ namespace CompMs.MsdialCore.DataObj
         }
 
         public override string ToString() {
+            if (_excluded.Length != 0) {
+                var excludes = string.Join(" and ", _excluded.Select(t => $"not {t}"));
+                return _types.Length == 0 ? excludes : $"({string.Join(" or ", _types.Select(t => t.ToString()))}) and {excludes}";
+            }
             if (_types.Length == 0) {
                 return "empty";
             }
@@ -45,6 +55,10 @@ namespace CompMs.MsdialCore.DataObj
                     return string.Join(" or ", _types.Select(t => $"not {t}"));
             }
             return string.Empty;
+        }
+
+        public static PeakSpotTagSearchQuery IncludeAnyExcludeAny(IEnumerable<PeakSpotTag> included, IEnumerable<PeakSpotTag> excluded) {
+            return new PeakSpotTagSearchQuery(OrAnd.Any, included.ToArray(), excluded.ToArray());
         }
 
         public static PeakSpotTagSearchQuery Any(params PeakSpotTag[] types) {

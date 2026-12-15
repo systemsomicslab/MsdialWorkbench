@@ -24,7 +24,7 @@ namespace CompMs.App.Msdial.Model.Information.Tests
             var viewModel = new PeakInformationViewModel(model);
 
             StringAssert.StartsWith(model.LipidRtCheck, "Confirmed: TG 52:1 elutes after ");
-            StringAssert.StartsWith(model.LipidRtCheckDetail, "Confirmed: set by the lipid RT check (MsdialLipidRtCheck/1.1).");
+            StringAssert.StartsWith(model.LipidRtCheckDetail, "Lipid RT check passed (automatic, MsdialLipidRtCheck/1.1).");
             Assert.IsTrue(viewModel.HasLipidRtCheck.Value);
             Assert.AreEqual(model.LipidRtCheck, viewModel.LipidRtCheck.Value);
 
@@ -45,12 +45,10 @@ namespace CompMs.App.Msdial.Model.Information.Tests
             var model = new PeakInformationAnalysisModel(new ReactivePropertySlim<ChromatogramPeakFeatureModel?>(peak));
             Assert.IsNull(model.LipidRtCheck);
 
-            feature.LipidRtVerdict = new LipidRtVerdict { Outcome = LipidRtOutcome.Inconsistent, Reason = LipidRtReason.InconsistentOrder, Evidence = "Inconsistent: TG 52:1 is out of order in its class." };
-            feature.TagCollection.Select(PeakSpotTag.CONFIRMED, "Agent/curator/2");
-            peak.Confirmed = false; // a person's toggle raises the change
+            var verdict = new LipidRtVerdict { Outcome = LipidRtOutcome.Inconsistent, Reason = LipidRtReason.InconsistentOrder, Evidence = "Inconsistent: TG 52:1 is out of order in its class." };
+            peak.RestoreLipidRtCheck(new LipidRtCheckState(peak.CaptureLipidRtCheck().PassTag, verdict));
 
-            Assert.AreEqual("Confirmed: removed by a person after a tool had set it; no tool sets it again." + System.Environment.NewLine
-                + "Lipid RT check: Inconsistent (InconsistentOrder)." + System.Environment.NewLine
+            Assert.AreEqual("Lipid RT check: Inconsistent (InconsistentOrder)." + System.Environment.NewLine
                 + "Inconsistent: TG 52:1 is out of order in its class.", model.LipidRtCheckDetail);
         }
     }

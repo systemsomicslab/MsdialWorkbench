@@ -10,7 +10,7 @@ namespace CompMs.App.Msdial.Model.Information
 {
     /// <summary>A person sets the annotation of a peak or spot: a compound from a search, Unsettled, or Unknown.</summary>
     /// <remarks>
-    /// Each of these also withdraws what the lipid RT check left on the object, its own Confirmed tag and its verdict,
+    /// Each of these also withdraws what the lipid RT check left on the object, its automatic RT pass tag and its verdict,
     /// which were about the annotation it replaces; a manual annotation is not evaluated by the check (addendum A6).
     /// Setting Unknown can be undone, and its undo puts them back.
     /// </remarks>
