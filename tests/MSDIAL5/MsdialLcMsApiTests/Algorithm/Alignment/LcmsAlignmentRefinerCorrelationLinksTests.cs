@@ -305,8 +305,8 @@ namespace CompMs.MsdialLcMsApi.Algorithm.Alignment.Tests
                     a.AlignmentSpotVariableCorrelations.Select(c => c.CorrelateAlignmentID).ToList(),
                     $"{where}: correlated IDs");
                 CollectionAssert.AreEqual(
-                    e.AlignmentSpotVariableCorrelations.Select(c => BitConverter.SingleToInt32Bits(c.CorrelationScore)).ToList(),
-                    a.AlignmentSpotVariableCorrelations.Select(c => BitConverter.SingleToInt32Bits(c.CorrelationScore)).ToList(),
+                    e.AlignmentSpotVariableCorrelations.Select(c => FloatBits(c.CorrelationScore)).ToList(),
+                    a.AlignmentSpotVariableCorrelations.Select(c => FloatBits(c.CorrelationScore)).ToList(),
                     $"{where}: correlation score bits");
                 Assert.AreEqual(e.PeakCharacter is null, a.PeakCharacter is null, where);
                 if (e.PeakCharacter is null) continue;
@@ -431,6 +431,9 @@ namespace CompMs.MsdialLcMsApi.Algorithm.Alignment.Tests
         }
 
         private static string Describe(double[] array) => $"length {array.Length}, first {array[0]:R}";
+
+        // BitConverter.SingleToInt32Bits is not in .NET Framework; this file also runs there.
+        private static int FloatBits(float value) => BitConverter.ToInt32(BitConverter.GetBytes(value), 0);
 
         /// <summary>
         /// Verbatim copy of LcmsAlignmentRefiner.AssignLinksByIonAbundanceCorrelations and
