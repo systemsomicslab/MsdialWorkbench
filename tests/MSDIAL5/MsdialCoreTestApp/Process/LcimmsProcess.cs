@@ -101,7 +101,7 @@ public sealed class LcimmsProcess {
         IAnalysisExporter<ChromatogramPeakFeatureCollection> peak_MspExporter = new AnalysisMspExporter(storage.DataBaseMapper, storage.Parameter);
         var peak_accessor = new LcimmsAnalysisMetadataAccessor(storage.DataBaseMapper, storage.Parameter, ExportspectraType.deconvoluted);
         var peakExporterFactory = new AnalysisCSVExporterFactory("\t");
-        var sem = new SemaphoreSlim(Environment.ProcessorCount / 2);
+        var sem = new SemaphoreSlim(CommonProcess.PeakExportWorkers(Environment.ProcessorCount));
         var tasks = new Task[files.Count];
         for (int i = 0; i < files.Count; i++) {
             var file = files[i];
