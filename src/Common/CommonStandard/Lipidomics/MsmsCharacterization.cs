@@ -1212,6 +1212,7 @@ namespace CompMs.Common.Lipidomics
         internal static LipidMolecule GetNegativeIonAsmAnnotation(List<SpectrumPeak> spectrum, double tolerance,
             int ceramideCarbon, int ceramideDouble, int externalAcylCarbon, int externalAcylDouble, double externalAcylScore)
         {
+            const int minimumChainCarbon = 2;
             const double minimumAmideIntensity = 0.01;
             const double competingIntensityFraction = 0.9;
             var amideMassOffset = MassDiffDictionary.NitrogenMass + MassDiffDictionary.HydrogenMass + MassDiffDictionary.OxygenMass;
@@ -1220,11 +1221,15 @@ namespace CompMs.Common.Lipidomics
             var bestSphingoCarbon = 0;
             var bestSphingoDouble = 0;
 
-            for (var sphingoCarbon = 1; sphingoCarbon < ceramideCarbon; sphingoCarbon++)
+            for (var sphingoCarbon = minimumChainCarbon; sphingoCarbon <= ceramideCarbon - minimumChainCarbon; sphingoCarbon++)
             {
-                for (var sphingoDouble = 0; sphingoDouble <= ceramideDouble; sphingoDouble++)
+                var amideCarbon = ceramideCarbon - sphingoCarbon;
+                for (var sphingoDouble = 0; sphingoDouble <= ceramideDouble && sphingoDouble < sphingoCarbon; sphingoDouble++)
                 {
-                    var amideMz = fattyacidProductIon(ceramideCarbon - sphingoCarbon, ceramideDouble - sphingoDouble) + amideMassOffset;
+                    var amideDouble = ceramideDouble - sphingoDouble;
+                    if (!IsValidAcylChain(amideCarbon, amideDouble)) continue;
+
+                    var amideMz = fattyacidProductIon(amideCarbon, amideDouble) + amideMassOffset;
                     var intensity = 0.0;
                     foreach (var peak in spectrum)
                     {
