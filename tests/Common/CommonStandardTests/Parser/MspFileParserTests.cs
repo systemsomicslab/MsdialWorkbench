@@ -7,6 +7,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Text;
 
@@ -511,6 +512,241 @@ namespace CompMs.Common.Parser.Tests
             foreach (var file in Directory.GetFiles(Path.Combine("Resources", "Parser"), "*.msp")) {
                 AssertReadsLikeBaseline(File.ReadAllBytes(file), Path.GetFileName(file));
             }
+        }
+
+        // ---- The formula memo: a formula text read once per MspFileReader call, copied into later records.
+
+        private static string FormulaRecord(string name, string formula) {
+            return $"NAME: {name}\nPRECURSORMZ: 301.1\nFORMULA: {formula}\nNum Peaks: 2\n100 10\n200 20\n\n";
+        }
+
+        private static string[] Element2CountKeys(Formula formula) {
+            return formula.Element2Count is null ? null : new List<string>(formula.Element2Count.Keys).ToArray();
+        }
+
+        private static byte[] SerializeFormula(Formula formula) {
+            return MessagePackSerializer.Serialize(formula, MessagePackSerializerOptions.Standard.WithResolver(StandardResolver.Instance));
+        }
+
+        private static readonly string[] RepeatedFormulas = {
+            "C6H12O6", "C10H20O5", "C6H12O6", "C42H82NO8P", "C10H20O5", "C6H12O6", "c6h12o6", "C6H12O6",
+            "C3H7NO2S", "C6H12O6_2TMS", "C6H12O6_1MEOX_2TMS", "C6H12O6_2TMS", "[13C]6H12O6", "C5[2H]3H7O2", "[13C]6H12O6",
+            "C12H8Cl2Br2F", "C12H8Cl2Br2F", "C5H10Se", "C5H10Se", "C2H6OSi", "CH5I", "CH5I",
+            "Unknown", "null", "Unknown", "P", "P", "Si2", "Si2", "Xx", "Xx", "123", "123", "C", "C", "H2", "H2O", "H2O",
+        };
+
+        [TestMethod]
+        public void MspFileReader_RepeatedFormulasAsTheBaseline() {
+            var text = new StringBuilder();
+            for (var i = 0; i < RepeatedFormulas.Length; i++) {
+                text.Append(FormulaRecord("r" + i, RepeatedFormulas[i]));
+            }
+            // A record with two formula lines: the second, unreadable one, replaces the formula and keeps the profile.
+            text.Append("NAME: twice\nFORMULA: C6H12O6\nFORMULA: Unknown\nNum Peaks: 1\n100 10\n\n");
+            text.Append("NAME: twice again\nFORMULA: Unknown\nFORMULA: C6H12O6\nNum Peaks: 1\n100 10\n\n");
+            text.Append(FormulaRecord("last", "C6H12O6"));
+
+            var consoleOut = Console.Out;
+            try {
+                Console.SetOut(new StringWriter());
+                AssertReadsLikeBaseline(text.ToString(), "repeated formulas");
+            }
+            finally {
+                Console.SetOut(consoleOut);
+            }
+
+            var expectedConsole = new StringWriter();
+            var actualConsole = new StringWriter();
+
+            var path = Path.GetTempFileName();
+            try {
+                File.WriteAllText(path, text.ToString());
+                List<MoleculeMsReference> expected;
+                try {
+                    Console.SetOut(expectedConsole);
+                    expected = MspFileParserBaseline.MspFileReader(path, true);
+                    Console.SetOut(actualConsole);
+                    var actual = MspFileParser.MspFileReader(path, true);
+                    Console.SetOut(consoleOut);
+                    Assert.AreEqual(expectedConsole.ToString(), actualConsole.ToString(), "console output");
+                    Assert.AreEqual(expected.Count, actual.Count);
+                    for (var i = 0; i < expected.Count; i++) {
+                        if (expected[i].Formula is null) {
+                            Assert.IsNull(actual[i].Formula, $"record {i}");
+                        }
+                        else {
+                            CollectionAssert.AreEqual(Element2CountKeys(expected[i].Formula), Element2CountKeys(actual[i].Formula), $"record {i} element order");
+                            CollectionAssert.AreEqual(SerializeFormula(expected[i].Formula), SerializeFormula(actual[i].Formula), $"record {i} formula bytes");
+                        }
+                        Assert.AreEqual(expected[i].IsotopicPeaks.Count, actual[i].IsotopicPeaks.Count, $"record {i} isotopic peaks");
+                        for (var j = 0; j < expected[i].IsotopicPeaks.Count; j++) {
+                            foreach (var property in typeof(IsotopicPeak).GetProperties(BindingFlags.Instance | BindingFlags.Public)) {
+                                Assert.AreEqual(property.GetValue(expected[i].IsotopicPeaks[j]), property.GetValue(actual[i].IsotopicPeaks[j]), $"record {i} isotope {j} {property.Name}");
+                            }
+                        }
+                    }
+
+                    // No record shares a Formula, an element dictionary, an isotope list or an isotopic peak.
+                    var seen = new HashSet<object>(ReferenceComparer.Instance);
+                    foreach (var record in actual) {
+                        if (record.Formula != null) {
+                            Assert.IsTrue(seen.Add(record.Formula), $"{record.Name}: Formula shared");
+                            Assert.IsTrue(seen.Add(record.Formula.Element2Count), $"{record.Name}: Element2Count shared");
+                        }
+                        Assert.IsTrue(seen.Add(record.IsotopicPeaks), $"{record.Name}: IsotopicPeaks shared");
+                        foreach (var peak in record.IsotopicPeaks) {
+                            Assert.IsTrue(seen.Add(peak), $"{record.Name}: IsotopicPeak shared");
+                        }
+                    }
+                }
+                finally {
+                    Console.SetOut(consoleOut);
+                }
+            }
+            finally {
+                File.Delete(path);
+            }
+        }
+
+        [DataTestMethod]
+        [DataRow("C6_99999999999TMS", DisplayName = "TMS count overflow: OverflowException")]
+        [DataRow("C6H12O6_\u0661TMS", DisplayName = "non-ASCII TMS digit: FormatException")]
+        public void MspFileReader_FormulaExceptionsAsTheBaseline(string formula) {
+            AssertReadsLikeBaseline(FormulaRecord("ok", "C6H12O6") + FormulaRecord("bad", formula) + FormulaRecord("bad again", formula), formula);
+        }
+
+        [TestMethod]
+        public void FormulaMemo_KeepsReadableFormulasOnlyAndHandsOutCopies() {
+            var memo = new MspFormulaMemo();
+            var first = new MoleculeMsReference();
+            MspFileParser.SetFormula(first, "C6H12O6", memo);
+            Assert.AreEqual(1, memo.Count);
+
+            var second = new MoleculeMsReference();
+            MspFileParser.SetFormula(second, "C6H12O6", memo);
+            Assert.AreEqual(1, memo.Count);
+            Assert.AreNotSame(first.Formula, second.Formula);
+            Assert.AreNotSame(first.Formula.Element2Count, second.Formula.Element2Count);
+            Assert.AreNotSame(first.IsotopicPeaks, second.IsotopicPeaks);
+            Assert.IsTrue(first.IsotopicPeaks.Count > 0);
+            for (var i = 0; i < first.IsotopicPeaks.Count; i++) {
+                Assert.AreNotSame(first.IsotopicPeaks[i], second.IsotopicPeaks[i]);
+            }
+            CollectionAssert.AreEqual(Element2CountKeys(first.Formula), Element2CountKeys(second.Formula));
+            CollectionAssert.AreEqual(SerializeFormula(first.Formula), SerializeFormula(second.Formula));
+
+            // A change to one record reaches neither the memo nor the next record.
+            first.Formula.Cnum = 99;
+            first.Formula.M1IsotopicAbundance = -1;
+            first.IsotopicPeaks[0].Mass = -1;
+            first.IsotopicPeaks.Clear();
+            second.Formula.Hnum = 77;
+            second.IsotopicPeaks[0].RelativeAbundance = -1;
+            second.IsotopicPeaks.Add(new IsotopicPeak());
+            var third = new MoleculeMsReference();
+            MspFileParser.SetFormula(third, "C6H12O6", memo);
+            var fresh = new MoleculeMsReference();
+            MspFileParser.SetFormula(fresh, "C6H12O6", null);
+            CollectionAssert.AreEqual(SerializeFormula(fresh.Formula), SerializeFormula(third.Formula));
+            CollectionAssert.AreEqual(MessagePackSerializer.Serialize(fresh.IsotopicPeaks), MessagePackSerializer.Serialize(third.IsotopicPeaks));
+
+            // Texts that do not import, or that import without an isotope profile, are read again every time.
+            foreach (var garbage in new[] { "Unknown", "null", "Xx", "123", "P", "Si2" }) {
+                var a = new MoleculeMsReference();
+                var b = new MoleculeMsReference();
+                MspFileParser.SetFormula(a, garbage, memo);
+                MspFileParser.SetFormula(b, garbage, memo);
+                Assert.AreEqual(1, memo.Count, garbage);
+                if (a.Formula != null) { Assert.AreNotSame(a.Formula, b.Formula, garbage); }
+                Assert.AreNotSame(a.IsotopicPeaks, b.IsotopicPeaks, garbage);
+            }
+
+            // The key is the text, compared ordinally: the same formula written otherwise is read and kept again,
+            // and lower case does not import (nothing kept).
+            MspFileParser.SetFormula(new MoleculeMsReference(), "H12C6O6", memo);
+            Assert.AreEqual(2, memo.Count);
+            MspFileParser.SetFormula(new MoleculeMsReference(), "c6h12o6", memo);
+            Assert.AreEqual(2, memo.Count);
+        }
+
+        [TestMethod]
+        public void FormulaMemo_CopyKeepsElementOrderAndEveryMember() {
+            // A removal leaves a free slot that the next element takes, so the enumeration order is not the
+            // insertion order; the copy must enumerate (and serialize) in the source's order.
+            var source = new Formula { FormulaString = "x", Mass = 1.5, M1IsotopicAbundance = 0.25, M2IsotopicAbundance = 0.125, TmsCount = 2, MeoxCount = 1, IsCorrectlyImported = true };
+            source.Cnum = 1;
+            source.Hnum = 2;
+            source.Onum = 3;
+            source.Hnum = 0;
+            source.Nnum = 4;
+            source.C13num = 5;
+            CollectionAssert.AreEqual(new[] { "C", "N", "O", "[13C]" }, Element2CountKeys(source));
+
+            var copy = MspFormulaMemo.Copy(source);
+            Assert.AreNotSame(source, copy);
+            Assert.AreNotSame(source.Element2Count, copy.Element2Count);
+            CollectionAssert.AreEqual(Element2CountKeys(source), Element2CountKeys(copy));
+            CollectionAssert.AreEqual(SerializeFormula(source), SerializeFormula(copy));
+            foreach (var property in typeof(Formula).GetProperties(BindingFlags.Instance | BindingFlags.Public)) {
+                if (property.Name == nameof(Formula.Element2Count)) { continue; }
+                Assert.AreEqual(property.GetValue(source), property.GetValue(copy), property.Name);
+            }
+
+            // The members the copies write. A member added to Formula or IsotopicPeak fails here until the memo
+            // copies it too.
+            var formulaFields = typeof(Formula).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            CollectionAssert.AreEquivalent(
+                new[] { "FormulaString", "Mass", "M1IsotopicAbundance", "M2IsotopicAbundance", "TmsCount", "MeoxCount", "IsCorrectlyImported", "Element2Count" },
+                Array.ConvertAll(formulaFields, f => f.Name.Replace("<", "").Replace(">k__BackingField", "")));
+            var peakFields = typeof(IsotopicPeak).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            CollectionAssert.AreEquivalent(
+                new[] { "RelativeAbundance", "AbsoluteAbundance", "Mass", "MassDifferenceFromMonoisotopicIon", "Comment" },
+                Array.ConvertAll(peakFields, f => f.Name.Replace("<", "").Replace(">k__BackingField", "")));
+            Assert.AreEqual(typeof(IsotopicPeak), typeof(MoleculeMsReference).GetProperty(nameof(MoleculeMsReference.IsotopicPeaks)).PropertyType.GetGenericArguments()[0]);
+            Type[] commonTypes;
+            try { commonTypes = typeof(IsotopicPeak).Assembly.GetTypes(); }
+            catch (ReflectionTypeLoadException ex) { commonTypes = ex.Types.Where(t => t != null).ToArray(); }
+            Assert.IsFalse(commonTypes.Any(t => t.BaseType == typeof(IsotopicPeak)), "a subclass of IsotopicPeak would not survive the copy");
+
+            var peak = new IsotopicPeak { RelativeAbundance = 1, AbsoluteAbundance = 2, Mass = 3, MassDifferenceFromMonoisotopicIon = 4, Comment = "c" };
+            var peaks = MspFormulaMemo.Copy(new List<IsotopicPeak> { peak, null });
+            Assert.AreNotSame(peak, peaks[0]);
+            Assert.IsNull(peaks[1]);
+            foreach (var property in typeof(IsotopicPeak).GetProperties(BindingFlags.Instance | BindingFlags.Public)) {
+                Assert.AreEqual(property.GetValue(peak), property.GetValue(peaks[0]), property.Name);
+            }
+        }
+
+        [TestMethod]
+        public void FormulaMemo_IsMadePerReadNeverStatic() {
+            foreach (var field in typeof(MspFileParser).GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)) {
+                Assert.AreNotEqual(typeof(MspFormulaMemo), field.FieldType, field.Name);
+                Assert.IsFalse(field.FieldType.Name.Contains("MspReadContext"), field.Name);
+            }
+            foreach (var field in typeof(MspFormulaMemo).GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)) {
+                Assert.Fail($"MspFormulaMemo has a static field {field.Name}");
+            }
+
+            // Two reads of one file: no object of the first read is in the second.
+            var path = Path.GetTempFileName();
+            try {
+                File.WriteAllText(path, FormulaRecord("a", "C6H12O6") + FormulaRecord("b", "C6H12O6"));
+                var one = MspFileParser.MspFileReader(path, true);
+                var two = MspFileParser.MspFileReader(path, true);
+                Assert.AreNotSame(one[1].Formula, two[1].Formula);
+                Assert.AreNotSame(one[1].IsotopicPeaks, two[1].IsotopicPeaks);
+                CollectionAssert.AreEqual(SerializeRecord(one[1]), SerializeRecord(two[1]));
+            }
+            finally {
+                File.Delete(path);
+            }
+        }
+
+        private sealed class ReferenceComparer : IEqualityComparer<object>
+        {
+            public static readonly ReferenceComparer Instance = new ReferenceComparer();
+            public new bool Equals(object x, object y) => ReferenceEquals(x, y);
+            public int GetHashCode(object obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
         }
 
     }
