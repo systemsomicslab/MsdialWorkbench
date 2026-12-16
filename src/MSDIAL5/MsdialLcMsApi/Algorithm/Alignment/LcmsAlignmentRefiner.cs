@@ -33,20 +33,21 @@ namespace CompMs.MsdialLcMsApi.Algorithm.Alignment
         protected override List<AlignmentSpotProperty> GetCleanedSpots(List<AlignmentSpotProperty> alignments) {
             var cSpots = new List<AlignmentSpotProperty>();
             var donelist = new HashSet<int>();
+            var cSpotsByMz = new CleanedSpotMzIndex(cSpots, _param.Ms1AlignmentTolerance);
 
             var reporter = ReportProgress.FromRange(_progress, 80.0, 100.0);
             foreach (var spot in alignments.Where(spot => spot.MspID >= 0 && spot.IsReferenceMatched(evaluator)).OrderByDescending(n => n.MspBasedMatchResult.TotalScore)) {
-                TryMergeToMaster(spot, cSpots, donelist, _param);
+                TryMergeToMaster(spot, cSpots, donelist, _param, cSpotsByMz);
             }
             reporter.Report(1d, 4d);
 
             foreach (var spot in alignments.Where(spot => spot.IsReferenceMatched(evaluator)).OrderByDescending(spot => spot.MatchResults.Representative.TotalScore)) {
-                TryMergeToMaster(spot, cSpots, donelist, _param);
+                TryMergeToMaster(spot, cSpots, donelist, _param, cSpotsByMz);
             }
             reporter.Report(2d, 4d);
 
             foreach (var spot in alignments.Where(spot => spot.TextDbID >= 0 && spot.IsReferenceMatched(evaluator)).OrderByDescending(n => n.TextDbBasedMatchResult.TotalScore)) {
-                TryMergeToMaster(spot, cSpots, donelist, _param);
+                TryMergeToMaster(spot, cSpots, donelist, _param, cSpotsByMz);
             }
             reporter.Report(3d, 4d);
 
@@ -56,7 +57,7 @@ namespace CompMs.MsdialLcMsApi.Algorithm.Alignment
                     RecordRemovedAsIsotope(spot);
                     continue;
                 }
-                TryMergeToMaster(spot, cSpots, donelist, _param);
+                TryMergeToMaster(spot, cSpots, donelist, _param, cSpotsByMz);
             }
             reporter.Report(4d, 4d);
 
@@ -97,7 +98,13 @@ namespace CompMs.MsdialLcMsApi.Algorithm.Alignment
             AssignPutativePeakgroupIDs(alignments);
         }
 
-        private static void TryMergeToMaster(AlignmentSpotProperty spot, List<AlignmentSpotProperty> cSpots, HashSet<int> donelist, ParameterBase param) {
+        /// <remarks>
+        /// An existence test: the spot is dropped if any kept spot lies within the m/z tolerance and half the retention
+        /// time tolerance, so the order in which the kept spots are examined does not matter. They are examined from
+        /// <paramref name="cSpotsByMz"/>, a superset of those within the m/z tolerance, with the same predicates as
+        /// before. <paramref name="cSpots"/> receives the same spots in the same order.
+        /// </remarks>
+        private static void TryMergeToMaster(AlignmentSpotProperty spot, List<AlignmentSpotProperty> cSpots, HashSet<int> donelist, ParameterBase param, CleanedSpotMzIndex cSpotsByMz) {
             if (donelist.Contains(spot.AlignmentID)) return;
             var spotRt = spot.TimesCenter.Value;
             var spotMz = spot.MassCenter;
@@ -110,12 +117,112 @@ namespace CompMs.MsdialLcMsApi.Algorithm.Alignment
                 ms1Tol = (float)MolecularFormulaUtility.ConvertPpmToMassAccuracy(spotMz, ppm);
             }
             #endregion
-            foreach (var cSpot in cSpots.Where(n => Math.Abs(n.MassCenter - spotMz) < ms1Tol)) {
+            foreach (var cSpot in cSpotsByMz.Candidates(spotMz, ms1Tol)) {
+                if (!(Math.Abs(cSpot.MassCenter - spotMz) < ms1Tol)) continue;
                 var cSpotRt = cSpot.TimesCenter.Value;
                 if (Math.Abs(cSpotRt - spotRt) < rtTol * 0.5) return;
             }
             cSpots.Add(spot);
+            cSpotsByMz.Add(spot);
             donelist.Add(spot.AlignmentID);
+        }
+
+        /// <summary>
+        /// The spots kept so far by <see cref="GetCleanedSpots"/>, bucketed by m/z, so that
+        /// <see cref="TryMergeToMaster"/> examines the few kept spots near a spot's m/z instead of all of them. It lives
+        /// for one <see cref="GetCleanedSpots"/> call (its four passes), as the kept list does, and receives every spot
+        /// added to that list.
+        /// </summary>
+        /// <remarks>
+        /// <see cref="Candidates"/> returns a superset of the kept spots that satisfy
+        /// <c>Math.Abs(n.MassCenter - mz) &lt; tolerance</c>, the predicate the caller then applies:
+        /// <list type="bullet">
+        /// <item>A bucket holds the spots whose m/z / width has that floor; the width is the base tolerance. If the
+        /// predicate holds, the exact difference is below the tolerance too (the tolerance is a float, so exactly a
+        /// double, and rounding is monotonic), and the spot's bucket lies between floor((mz - tolerance) / width) and
+        /// floor((mz + tolerance) / width). One bucket more on each side absorbs the rounding of those quotients,
+        /// which is far below one bucket for keys under 2^40.</item>
+        /// <item>The tolerance is the caller's, per spot (ppm-based above m/z 500), so the number of buckets grows with
+        /// it.</item>
+        /// <item>A spot whose m/z is NaN, infinite or too large for a key is kept out of the bucket arithmetic and
+        /// returned with every candidate set (a NaN m/z never satisfies the predicate).</item>
+        /// <item>A query that cannot be bucketed (a non-finite m/z or tolerance, a tolerance not above zero, a width
+        /// not above zero, or more than <see cref="MaxBucketsPerQuery"/> buckets) gets the whole kept list, in list
+        /// order: the old scan.</item>
+        /// </list>
+        /// </remarks>
+        internal sealed class CleanedSpotMzIndex
+        {
+            internal const long MaxBucketsPerQuery = 4096;
+            private const double MaxKey = 1099511627776d; // 2^40
+
+            private readonly List<AlignmentSpotProperty> _all;
+            private readonly double _width;
+            private readonly Dictionary<long, List<AlignmentSpotProperty>> _buckets = new Dictionary<long, List<AlignmentSpotProperty>>();
+            private readonly List<AlignmentSpotProperty> _unbucketed = new List<AlignmentSpotProperty>();
+            private readonly List<AlignmentSpotProperty> _candidates = new List<AlignmentSpotProperty>();
+
+            /// <param name="all">The kept list; returned whole for a query that cannot be bucketed.</param>
+            /// <param name="width">The bucket width (the base m/z tolerance).</param>
+            internal CleanedSpotMzIndex(List<AlignmentSpotProperty> all, double width) {
+                _all = all;
+                _width = width;
+            }
+
+            /// <summary>Adds a spot the caller has just added to the kept list.</summary>
+            internal void Add(AlignmentSpotProperty spot) {
+                if (TryGetKey(spot.MassCenter, out var key)) {
+                    if (!_buckets.TryGetValue(key, out var bucket)) {
+                        bucket = new List<AlignmentSpotProperty>();
+                        _buckets.Add(key, bucket);
+                    }
+                    bucket.Add(spot);
+                }
+                else {
+                    _unbucketed.Add(spot);
+                }
+            }
+
+            /// <summary>
+            /// A superset of the kept spots n with <c>Math.Abs(n.MassCenter - mz) &lt; tolerance</c>. The list is valid
+            /// until the next call or <see cref="Add"/>.
+            /// </summary>
+            internal List<AlignmentSpotProperty> Candidates(double mz, double tolerance) {
+                if (!TryGetRange(mz, tolerance, out var lower, out var upper)) {
+                    return _all;
+                }
+                _candidates.Clear();
+                for (var key = lower; key <= upper; key++) {
+                    if (_buckets.TryGetValue(key, out var bucket)) {
+                        _candidates.AddRange(bucket);
+                    }
+                }
+                _candidates.AddRange(_unbucketed);
+                return _candidates;
+            }
+
+            private bool TryGetKey(double mz, out long key) {
+                key = 0;
+                if (!(_width > 0) || double.IsInfinity(_width)) return false;
+                var quotient = Math.Floor(mz / _width);
+                if (!(quotient > -MaxKey && quotient < MaxKey)) return false; // NaN and infinities too
+                key = (long)quotient;
+                return true;
+            }
+
+            private bool TryGetRange(double mz, double tolerance, out long lower, out long upper) {
+                lower = upper = 0;
+                if (!(_width > 0) || double.IsInfinity(_width)) return false;
+                if (!(tolerance > 0) || double.IsInfinity(tolerance)) return false;
+                if (double.IsNaN(mz) || double.IsInfinity(mz)) return false;
+                var low = Math.Floor((mz - tolerance) / _width) - 1;
+                var high = Math.Floor((mz + tolerance) / _width) + 1;
+                if (!(low > -MaxKey && high < MaxKey)) return false;
+                if (high - low + 1 > MaxBucketsPerQuery) return false;
+                lower = (long)low;
+                upper = (long)high;
+                return true;
+            }
         }
 
         /// <summary>

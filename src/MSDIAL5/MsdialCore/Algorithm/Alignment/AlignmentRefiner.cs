@@ -132,7 +132,15 @@ namespace CompMs.MsdialCore.Algorithm.Alignment
             }
         }
 
+        /// <remarks>
+        /// The candidates for a link are the spots whose cell in the representative file has the linked PeakID, in
+        /// list order. They come from an <see cref="AlignedPeakIdIndex"/> of this list in this order, built per file
+        /// when first needed and dropped when the pass returns, instead of a scan of the whole list; the predicate,
+        /// the <c>continue</c> and <c>break</c>, <see cref="RegisterLinks"/> and the adduct writes are unchanged and
+        /// run in the same order. The pass writes no PeakID and does not reorder the list.
+        /// </remarks>
         protected void AssignLinksByIdentifiedIonFeatures(List<AlignmentSpotProperty> cSpots) {
+            var spotsByPeakID = new AlignedPeakIdIndex(cSpots);
             foreach (var cSpot in cSpots) {
                 if (cSpot.IsReferenceMatched(evaluator)) {
 
@@ -145,7 +153,8 @@ namespace CompMs.MsdialCore.Algorithm.Alignment
                         var rLinkID = rLink.LinkedPeakID;
                         var rLinkProp = rLink.Character;
                         if (rLinkProp == PeakLinkFeatureEnum.Isotope) continue; // for isotope tracking
-                        foreach (var rSpot in cSpots) {
+                        foreach (var position in spotsByPeakID.Find(repFileID, rLinkID)) {
+                            var rSpot = cSpots[position];
                             if (rSpot.AlignedPeakProperties[repFileID].PeakID == rLinkID) {
                                 if (rLinkProp == PeakLinkFeatureEnum.Adduct) {
                                     if (rSpot.IsReferenceMatched(evaluator)) {
@@ -165,7 +174,12 @@ namespace CompMs.MsdialCore.Algorithm.Alignment
             }
         }
 
+        /// <remarks>
+        /// The candidates come from an <see cref="AlignedPeakIdIndex"/> of the list in the order it has when this pass
+        /// starts (the caller sorts it first), as in <see cref="AssignLinksByIdentifiedIonFeatures"/>.
+        /// </remarks>
         protected void AssignLinksByRepresentativeIonFeatures(List<AlignmentSpotProperty> alignments) {
+            var spotsByPeakID = new AlignedPeakIdIndex(alignments);
             foreach (var fcSpot in alignments) {
 
                 var repFileID = fcSpot.RepresentativeFileID;
@@ -179,7 +193,8 @@ namespace CompMs.MsdialCore.Algorithm.Alignment
                     var rLinkID = rLink.LinkedPeakID;
                     var rLinkProp = rLink.Character;
                     if (rLinkProp == PeakLinkFeatureEnum.Isotope) continue; // for isotope labeled tracking
-                    foreach (var rSpot in alignments) {
+                    foreach (var position in spotsByPeakID.Find(repFileID, rLinkID)) {
+                        var rSpot = alignments[position];
                         if (rSpot.AlignedPeakProperties[repFileID].PeakID == rLinkID) {
                             if (rLinkProp == PeakLinkFeatureEnum.Adduct) {
                                 if (rSpot.PeakCharacter.AdductType.HasAdduct) continue;
