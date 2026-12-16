@@ -87,8 +87,7 @@ namespace CompMs.Common.Components {
             if (packable) {
                 // Two exact unsigned 16-bit integers share one word; fractional and special values keep doubles.
                 var values = new uint[_spectrum.Count];
-                // Signed conversions avoid expensive floating-to-unsigned helpers on .NET Framework.
-                for (var i = 0; i < values.Length; i++) { values[i] = ((uint)(int)_spectrum[i].Mass << 16) | (uint)(int)_spectrum[i].Intensity; }
+                for (var i = 0; i < values.Length; i++) { values[i] = PackValue(_spectrum[i].Mass, _spectrum[i].Intensity); }
                 _compactSpectrum = values;
             }
             else {
@@ -100,8 +99,31 @@ namespace CompMs.Common.Components {
             return true;
         }
 
+        /// <summary>
+        /// For an importer that reads plain peaks (no comment or other metadata): stores them in the compact form
+        /// that <see cref="TryCompactSpectrum"/> makes of a list of plain <see cref="SpectrumPeak"/>s with these
+        /// masses and intensities, without making that list. Takes <paramref name="values"/> over; it must hold at
+        /// least one peak.
+        /// </summary>
+        internal void SetCompactSpectrum(SpectrumPeakValue[] values) {
+            var packable = true;
+            for (var i = 0; i < values.Length && packable; i++) { packable = FitsPackedValue(values[i].Mass) && FitsPackedValue(values[i].Intensity); }
+            if (packable) {
+                var packed = new uint[values.Length];
+                for (var i = 0; i < packed.Length; i++) { packed[i] = PackValue(values[i].Mass, values[i].Intensity); }
+                _compactSpectrum = packed;
+            }
+            else {
+                _compactSpectrum = values;
+            }
+            _spectrum = null;
+        }
+
         private static bool FitsPackedValue(double value) => value >= 0 && value <= ushort.MaxValue && (int)value == value
             && (value != 0 || BitConverter.DoubleToInt64Bits(value) == 0);
+
+        // Signed conversions avoid expensive floating-to-unsigned helpers on .NET Framework.
+        private static uint PackValue(double mass, double intensity) => ((uint)(int)mass << 16) | (uint)(int)intensity;
 
         public MoleculeMsReference CreateSerializationCopy() {
             if (_compactSpectrum == null) { return this; }
