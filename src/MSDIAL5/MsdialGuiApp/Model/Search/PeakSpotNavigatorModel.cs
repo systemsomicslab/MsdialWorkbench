@@ -86,7 +86,10 @@ namespace CompMs.App.Msdial.Model.Search
                 _pendingRefreshes.Remove(removed);
             }
             foreach (var added in PeakSpotsCollection.Except(_pendingRefreshes.Keys).ToArray()) {
-                _pendingRefreshes.Add(added, new PendingRefresh(added));
+                // The tag filter's live filtering follows whether a tag condition is set; switching it rebuilds the view,
+                // so it is switched with the refresh, which waits for an edit to end.
+                var tagFilter = TagSearchQueryBuilder;
+                _pendingRefreshes.Add(added, tagFilter is null ? new PendingRefresh(added) : new PendingRefresh(added, tagFilter.UpdateLiveFiltering));
             }
         }
 
