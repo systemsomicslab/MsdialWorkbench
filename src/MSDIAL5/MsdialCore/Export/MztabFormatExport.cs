@@ -984,7 +984,7 @@ namespace CompMs.MsdialCore.Export
             mtdTable.Add(string.Join(Separator, new string[] { mtdPrefix, "small_molecule_feature-quantification_unit", quantificationUnit }));
             if (IsNormalizedExportType(quantExportType))
             {
-                var normalizedComment = NormalizationComment(meta, ionAbundanceUnits);
+                var normalizedComment = NormalizationComment(meta, ionAbundanceUnits, quantExportType == "Normalized area");
                 if (normalizedComment is not null)
                 {
                     mtdTable.Add(string.Join(Separator, new string[] { commentPrefix, normalizedComment }));
@@ -1136,7 +1136,7 @@ namespace CompMs.MsdialCore.Export
         /// were among the unit lines; now that a table names one unit, and names the SPLASH unit only when every row is
         /// in it, the comment keeps what the unit lines said.
         /// </remarks>
-        private static string? NormalizationComment(ParameterBase meta, IReadOnlyCollection<IonAbundanceUnit> ionAbundanceUnits) {
+        private static string? NormalizationComment(ParameterBase meta, IReadOnlyCollection<IonAbundanceUnit> ionAbundanceUnits, bool isArea) {
             if (meta.IsNormalizeIS) {
                 return "Data is normalized by internal standerd SML ID(alighnment ID)";
             }
@@ -1153,7 +1153,7 @@ namespace CompMs.MsdialCore.Export
                 return "Data is normalized by MTIC";
             }
             else if (meta.IsNormalizeSplash) {
-                return SplashNormalizationComment(ionAbundanceUnits);
+                return SplashNormalizationComment(ionAbundanceUnits, isArea);
             }
             return null;
         }
@@ -1162,14 +1162,14 @@ namespace CompMs.MsdialCore.Export
         /// For example "Data is normalized by SPLASH internal standards (pmol/microliter plasma); features that found no
         /// standard hold intensities".
         /// </summary>
-        private static string SplashNormalizationComment(IReadOnlyCollection<IonAbundanceUnit> ionAbundanceUnits) {
+        private static string SplashNormalizationComment(IReadOnlyCollection<IonAbundanceUnit> ionAbundanceUnits, bool isArea) {
             var comment = "Data is normalized by SPLASH internal standards";
-            var units = ionAbundanceUnits.Where(unit => unit != IonAbundanceUnit.Intensity).OrderBy(unit => unit).Select(UnitLabel).ToList();
+            var units = ionAbundanceUnits.Where(unit => unit != IonAbundanceUnit.Intensity).OrderBy(unit => unit).Select(unit => UnitLabel(unit, isArea)).ToList();
             if (units.Count > 0) {
                 comment += " (" + string.Join(", ", units) + ")";
             }
             if (ionAbundanceUnits.Contains(IonAbundanceUnit.Intensity)) {
-                comment += "; features that found no standard hold intensities";
+                comment += isArea ? "; features without a standard retain their peak areas" : "; features that found no standard hold intensities";
             }
             return comment;
         }
@@ -1177,8 +1177,12 @@ namespace CompMs.MsdialCore.Export
         /// <summary>
         /// The application's label for a unit, in ASCII, which is what the file is written in.
         /// </summary>
-        private static string UnitLabel(IonAbundanceUnit unit) {
+        private static string UnitLabel(IonAbundanceUnit unit, bool isArea) {
             switch (unit) {
+                case IonAbundanceUnit.NormalizedByInternalStandardPeakHeight:
+                    return isArea
+                        ? "peak area scaled by mean IS area / sample IS area"
+                        : "peak height scaled by mean IS height / sample IS height";
                 case IonAbundanceUnit.nmol_per_microL_plasma: return "nmol/microliter plasma";
                 case IonAbundanceUnit.pmol_per_microL_plasma: return "pmol/microliter plasma";
                 case IonAbundanceUnit.fmol_per_microL_plasma: return "fmol/microliter plasma";

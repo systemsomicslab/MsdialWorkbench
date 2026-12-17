@@ -96,7 +96,7 @@ public class MztabQuantificationMetadataTests
     [DataRow(IonAbundanceUnit.pmol, "pmol")]
     [DataRow(IonAbundanceUnit.ng, "ng")]
     [DataRow(IonAbundanceUnit.pmol_per_microL_plasma, "pmol/microliter plasma")]
-    [DataRow(IonAbundanceUnit.NormalizedByInternalStandardPeakHeight, "Peak intensity/IS peak")]
+    [DataRow(IonAbundanceUnit.NormalizedByInternalStandardPeakHeight, "peak area scaled by mean IS area / sample IS area")]
     public void ARowWithoutAStandardKeepsTheAmountFromNamingTheTable(IonAbundanceUnit unit, string label) {
         var parameter = new ParameterBase { IsNormalizedMatrixExport = true, IsNormalizeNone = false, IsNormalizeSplash = true, };
 
@@ -106,7 +106,17 @@ public class MztabQuantificationMetadataTests
         CollectionAssert.AreEqual(new[] { Normalized }, Values(lines, "small_molecule_feature-quantification_unit"));
         CollectionAssert.AreEqual(new[] { "MS" }, CvLabels(lines));
         CollectionAssert.AreEqual(
-            new[] { $"COM\tData is normalized by SPLASH internal standards ({label}); features that found no standard hold intensities" },
+            new[] { $"COM\tData is normalized by SPLASH internal standards ({label}); features without a standard retain their peak areas" },
+            lines.Where(line => line.StartsWith("COM")).ToArray());
+    }
+
+    [TestMethod]
+    public void TheSplashCommentDescribesHeightScaling() {
+        var parameter = new ParameterBase { IsNormalizeNone = false, IsNormalizeSplash = true, };
+        var lines = WriteMtd(parameter, "Normalized height", IonAbundanceUnit.NormalizedByInternalStandardPeakHeight);
+
+        CollectionAssert.AreEqual(
+            new[] { "COM\tData is normalized by SPLASH internal standards (peak height scaled by mean IS height / sample IS height)" },
             lines.Where(line => line.StartsWith("COM")).ToArray());
     }
 
