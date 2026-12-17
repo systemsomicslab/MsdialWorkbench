@@ -64,10 +64,10 @@ public sealed class AutomaticRtCorrectionMethodKeyTests
     public void OtherModes_RecordTheAutomaticRtCorrectionKeysAsNotApplicable()
     {
         var readers = new (string Mode, Action<string> Read)[] {
-            ("gcms", path => ConfigParser.ReadForGcms(path)),
-            ("dims", path => ConfigParser.ReadForDimsParameter(path)),
-            ("imms", path => ConfigParser.ReadForImmsParameter(path)),
-            ("lcimms", path => ConfigParser.ReadForLcImMsParameter(path)),
+            ("gcms", path => RecordedReads.Gcms(path)),
+            ("dims", path => RecordedReads.Dims(path)),
+            ("imms", path => RecordedReads.Imms(path)),
+            ("lcimms", path => RecordedReads.LcImMs(path)),
         };
         using var directory = new TemporaryDirectory();
         foreach (var (mode, read) in readers) {
@@ -120,7 +120,7 @@ public sealed class AutomaticRtCorrectionMethodKeyTests
             Automatic RT correction outlier MAD threshold: 4
             """);
 
-        var parameter = ConfigParser.ReadForLcmsParameter(methodFile);
+        var parameter = RecordedReads.Lcms(methodFile);
 
         Assert.IsTrue(parameter.AlignmentBaseParam.AutomaticRtCorrection.Execute);
         Assert.AreEqual(3, parameter.AlignmentBaseParam.AutomaticRtCorrection.ReferenceFileId);
@@ -139,8 +139,8 @@ public sealed class AutomaticRtCorrectionMethodKeyTests
         var on = directory.CreateFile("on.txt", "Execute automatic RT correction for alignment: True\nAlignment reference file ID: 5\n");
         var off = directory.CreateFile("off.txt", "Execute automatic RT correction for alignment: False\nAlignment reference file ID: 5\n");
 
-        ConfigParser.ReadForLcmsParameter(on);
-        ConfigParser.ReadForLcmsParameter(off);
+        RecordedReads.Lcms(on);
+        RecordedReads.Lcms(off);
 
         Assert.IsFalse(RecordedKeys(on, "applied").Contains("Alignment reference file ID"));
         var overridden = (JArray)Record(on)["overridden"]!;
@@ -169,8 +169,8 @@ public sealed class AutomaticRtCorrectionMethodKeyTests
         MsdialLcmsParameterProbe probe;
         try {
             Thread.CurrentThread.CurrentCulture = new CultureInfo("tr-TR");
-            var parameter = ConfigParser.ReadForLcmsParameter(methodFile);
-            probe = new MsdialLcmsParameterProbe(parameter.IonMode, parameter.AlignmentBaseParam.AutomaticRtCorrection.ReferenceFileId, parameter.AlignmentBaseParam.AutomaticRtCorrection.MinimumSignalToNoise);
+            var parameter = RecordedReads.Lcms(methodFile);
+            probe =new MsdialLcmsParameterProbe(parameter.IonMode, parameter.AlignmentBaseParam.AutomaticRtCorrection.ReferenceFileId, parameter.AlignmentBaseParam.AutomaticRtCorrection.MinimumSignalToNoise);
         }
         finally {
             Thread.CurrentThread.CurrentCulture = original;

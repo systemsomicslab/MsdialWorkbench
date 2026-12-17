@@ -161,7 +161,7 @@ public sealed class GcmsAlignmentSpectrumSimilarityMethodKeyTests
         var methodFile = directory.CreateFile("method.txt",
             $"{GenericToleranceKey}: 0.65\n{GenericFactorKey}: 0.3\n{ToleranceKey}: 0.4\n{FactorKey}: 0.2\n");
 
-        var parameter = ConfigParser.ReadForLcmsParameter(methodFile);
+        var parameter = RecordedReads.Lcms(methodFile);
 
         Assert.AreEqual(0.65f, parameter.AlignmentBaseParam.SpectrumSimilarityAlignmentTolerance);
         Assert.AreEqual(0.3f, parameter.AlignmentBaseParam.SpectrumSimilarityAlignmentFactor);
@@ -317,7 +317,7 @@ public sealed class GcmsAlignmentSpectrumSimilarityMethodKeyTests
         Console.SetOut(writer);
         try
         {
-            parameter = ConfigParser.ReadForGcms(methodFile);
+            parameter = RecordedReads.Gcms(methodFile);
         }
         finally
         {
