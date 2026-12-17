@@ -165,6 +165,61 @@ public sealed class AcquisitionTypeInputTests
         StringAssert.Contains(output, "A method file does not set the acquisition type");
     }
 
+    [DataTestMethod]
+    [DataRow("lcms", false, false)]
+    [DataRow("lcms", false, true)]
+    [DataRow("lcms", true, false)]
+    [DataRow("lcms", true, true)]
+    [DataRow("dims", false, false)]
+    [DataRow("dims", false, true)]
+    [DataRow("dims", true, false)]
+    [DataRow("dims", true, true)]
+    [DataRow("imms", false, false)]
+    [DataRow("imms", false, true)]
+    [DataRow("imms", true, false)]
+    [DataRow("imms", true, true)]
+    [DataRow("lcimms", false, false)]
+    [DataRow("lcimms", false, true)]
+    [DataRow("lcimms", true, false)]
+    [DataRow("lcimms", true, true)]
+    public void RejectedAcquisitionInput_DoesNotWriteMethodRecord(string mode, bool csvInput, bool existingRecord)
+    {
+        using var directory = new TemporaryDirectory();
+        var method = directory.File("method.txt", "Ion mode: Positive\n");
+        var record = System.IO.Path.Combine(directory.Path, "method.keys.json");
+        if (existingRecord) System.IO.File.WriteAllText(record, "previous run");
+        directory.File("sample.mzML");
+        var input = csvInput ? directory.Csv(Header, "a,Sample,A,DIA,1,1,1") : directory.Path;
+
+        var result = Run(mode, input, directory.Path, method, null);
+
+        Assert.AreEqual(-1, result);
+        Assert.AreEqual(existingRecord, System.IO.File.Exists(record));
+        if (existingRecord) Assert.AreEqual("previous run", System.IO.File.ReadAllText(record));
+    }
+
+    [TestMethod]
+    public void DeferredRunRecord_IsWrittenWhenCommitted()
+    {
+        using var directory = new TemporaryDirectory();
+        var method = directory.File("method.txt", "Ion mode: Positive\n");
+        var record = directory.File("method.keys.json", "previous run");
+        var pending = MethodFileKeyRecord.DeferredRun();
+        ConfigParser.ReadForLcmsParameter(method, out _, out _, pending);
+        Assert.AreEqual("previous run", System.IO.File.ReadAllText(record));
+        pending.WriteDeferred();
+
+        StringAssert.Contains(System.IO.File.ReadAllText(record), "msdial-method-file-keys.v1");
+    }
+
+    private static int Run(string mode, string input, string output, string method, AcquisitionType? acquisitionType) => mode switch {
+        "lcms" => new LcmsProcess().Run(input, output, method, false, -1, acquisitionType),
+        "dims" => new DimsProcess().Run(input, output, method, false, -1, acquisitionType),
+        "imms" => new ImmsProcess().Run(input, output, method, false, -1, acquisitionType),
+        "lcimms" => new LcimmsProcess().Run(input, output, method, false, -1, acquisitionType),
+        _ => throw new ArgumentException(mode),
+    };
+
     private static (bool Result, List<AnalysisFileBean> Files, string Output) Load(ParameterBase parameter, string input, AcquisitionType? acquisitionType)
     {
         List<AnalysisFileBean> files = null!;

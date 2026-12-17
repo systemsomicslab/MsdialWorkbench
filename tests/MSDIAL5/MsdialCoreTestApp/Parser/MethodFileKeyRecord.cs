@@ -20,6 +20,17 @@ internal sealed class MethodFileKeyRecord
         Path = path;
     }
 
+    // Processing commands defer their provenance record until the analysis files are accepted.
+    // Validate continues to use the ordinary record and its explicitly requested output path.
+    internal static MethodFileKeyRecord DeferredRun() => new MethodFileKeyRecord(null) { IsDeferredRun = true };
+    internal bool IsDeferredRun { get; private set; }
+    private Func<string?>? _writeDeferred;
+    internal void DeferWrite(Func<string?> write) => _writeDeferred = write;
+    internal void WriteDeferred() {
+        WrittenTo = _writeDeferred?.Invoke();
+        _writeDeferred = null;
+    }
+
     /// <summary>The file to write the record to, or null to write none.</summary>
     public string? Path { get; }
 

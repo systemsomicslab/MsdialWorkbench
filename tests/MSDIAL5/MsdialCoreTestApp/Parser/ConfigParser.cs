@@ -387,6 +387,9 @@ namespace CompMs.App.MsdialConsole.Parser
             /// so validate can summarise a file the run would refuse.
             /// </remarks>
             public void Report(string filepath, MethodFileKeyRecord? record = null) {
+                if (record?.IsDeferredRun == true) {
+                    record.DeferWrite(() => WriteRecord(filepath, null));
+                }
                 var written = record is null ? WriteRecord(filepath, null)
                     : record.Path is { } requested ? WriteRecord(filepath, requested)
                     : null;
@@ -401,7 +404,7 @@ namespace CompMs.App.MsdialConsole.Parser
                     _overridden.Select(overridden => $"{overridden["key"]}: {overridden["reason"]}").ToList());
                 var name = Path.GetFileName(filepath);
                 // Where the names are listed: the record, or, when validate wrote none, its summary.
-                var recordName = record is null ? $"'{Path.GetFileNameWithoutExtension(filepath)}.keys.json'"
+                var recordName = record is null || record.IsDeferredRun ? $"'{Path.GetFileNameWithoutExtension(filepath)}.keys.json'"
                     : written is not null ? $"'{Path.GetFileName(written)}'"
                     : "the summary below";
                 if (_unrecognised.Count > 5) {
