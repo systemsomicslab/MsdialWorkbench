@@ -19,6 +19,137 @@ namespace CompMs.Common.Lipidomics.Tests
     {
         private AdductIon adduct;
 
+        [DataTestMethod]
+        [DataRow("SM 36:1;O2(FA 16:0)")]
+        [DataRow("SM 18:1;O2/18:0(FA 16:0)")]
+        public void ASMAnnotationUsesExternalAcylChainForBothReferenceNames(string referenceName)
+        {
+            const string expectedName = "SM 36:1;O2(FA 16:0)";
+            var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(referenceName, "ASM");
+            Assert.IsTrue(molecule.IsValidatedFormat);
+
+            // The amide chain is 18:0 and the external acyl chain is 16:0.
+            var positive = new MSScanProperty
+            {
+                IonMode = IonMode.Positive,
+                PrecursorMz = 969.835817,
+                Spectrum = new List<SpectrumPeak>
+                {
+                    new SpectrumPeak { Mass = 184.073321, Intensity = 999 },
+                    new SpectrumPeak { Mass = 713.595587, Intensity = 10 },
+                },
+            };
+            molecule.Adduct = AdductIon.GetAdductIon("[M+H]+");
+            molecule.Mz = (float)positive.PrecursorMz;
+            AssertAcylCeramideAnnotation(MsScanMatching.GetLipidMoleculeAnnotationResult(positive, molecule, 0.025), LbmClass.ASM, expectedName, "MS/MS [M+H]+");
+            AssertAcylCeramideAnnotation(MsScanMatching.GetLipidMoleculerSpeciesLevelAnnotationResultForEIEIO(positive, molecule, 0.025), LbmClass.ASM, expectedName, "EIEIO [M+H]+");
+            AssertAcylCeramideAnnotation(MsScanMatching.GetLipidMoleculerSpeciesLevelAnnotationResultForOAD(positive, molecule, 0.025), LbmClass.ASM, expectedName, "OAD [M+H]+");
+
+            var negative = CreateNegativeAsmScan();
+            molecule.Adduct = AdductIon.GetAdductIon("[M+HCOO]-");
+            molecule.Mz = (float)negative.PrecursorMz;
+            AssertAcylCeramideAnnotation(MsScanMatching.GetLipidMoleculeAnnotationResult(negative, molecule, 0.025), LbmClass.ASM, expectedName, "MS/MS [M+HCOO]-");
+            AssertAcylCeramideAnnotation(MsScanMatching.GetLipidMoleculerSpeciesLevelAnnotationResultForOAD(negative, molecule, 0.025), LbmClass.ASM, expectedName, "OAD [M+HCOO]-");
+        }
+
+        [DataTestMethod]
+        [DataRow(100d, 1d, "SM 18:1;O2/18:0(FA 16:0)")]
+        [DataRow(1d, 100d, "SM 16:1;O2/20:0(FA 16:0)")]
+        [DataRow(100d, 100d, "SM 36:1;O2(FA 16:0)")]
+        [DataRow(100d, 95d, "SM 36:1;O2(FA 16:0)")]
+        [DataRow(90d, 100d, "SM 36:1;O2(FA 16:0)")]
+        [DataRow(89d, 100d, "SM 16:1;O2/20:0(FA 16:0)")]
+        [DataRow(100d, 0d, "SM 18:1;O2/18:0(FA 16:0)")]
+        [DataRow(0d, 0d, "SM 36:1;O2(FA 16:0)")]
+        public void ASMNegativeAnnotationRanksAmideIonsAndLeavesCloseCandidatesUnresolved(
+            double amide18Intensity, double amide20Intensity, string expectedName)
+        {
+            var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(
+                "SM 36:1;O2(FA 16:0)", "ASM");
+            molecule.Adduct = AdductIon.GetAdductIon("[M+HCOO]-");
+            var scan = CreateNegativeAsmScan(
+                new SpectrumPeak { Mass = 314.270068, Intensity = amide18Intensity },
+                new SpectrumPeak { Mass = 342.301368, Intensity = amide20Intensity });
+            molecule.Mz = (float)scan.PrecursorMz;
+
+            AssertAcylCeramideAnnotation(MsScanMatching.GetLipidMoleculeAnnotationResult(scan, molecule, 0.025), LbmClass.ASM, expectedName, "MS/MS [M+HCOO]-");
+            AssertAcylCeramideAnnotation(MsScanMatching.GetLipidMoleculerSpeciesLevelAnnotationResultForOAD(scan, molecule, 0.025), LbmClass.ASM, expectedName, "OAD [M+HCOO]-");
+        }
+
+        [DataTestMethod]
+        [DataRow(73.988366, 100d, 50d, "SM 18:1;O2/18:0(FA 16:0)")] // Amide 1:1
+        [DataRow(73.988366, 48d, 50d, "SM 18:1;O2/18:0(FA 16:0)")] // No false competition
+        [DataRow(76.004017, 100d, 50d, "SM 18:1;O2/18:0(FA 16:0)")] // Amide 1:0
+        [DataRow(552.536119, 100d, 50d, "SM 18:1;O2/18:0(FA 16:0)")] // Sphingoid 1:1 with amide 35:0
+        [DataRow(76.004017, 100d, 0d, "SM 36:1;O2(FA 16:0)")] // No valid amide evidence
+        public void ASMNegativeAnnotationExcludesOneCarbonChains(
+            double excludedAmideMz, double excludedAmideIntensity, double amide18Intensity, string expectedName)
+        {
+            var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(
+                "SM 36:1;O2(FA 16:0)", "ASM");
+            molecule.Adduct = AdductIon.GetAdductIon("[M+HCOO]-");
+            var scan = CreateNegativeAsmScan(
+                new SpectrumPeak { Mass = excludedAmideMz, Intensity = excludedAmideIntensity },
+                new SpectrumPeak { Mass = 314.270068, Intensity = amide18Intensity });
+            molecule.Mz = (float)scan.PrecursorMz;
+
+            AssertAcylCeramideAnnotation(MsScanMatching.GetLipidMoleculeAnnotationResult(scan, molecule, 0.025), LbmClass.ASM, expectedName, "MS/MS [M+HCOO]-");
+            AssertAcylCeramideAnnotation(MsScanMatching.GetLipidMoleculerSpeciesLevelAnnotationResultForOAD(scan, molecule, 0.025), LbmClass.ASM, expectedName, "OAD [M+HCOO]-");
+        }
+
+        private static MSScanProperty CreateNegativeAsmScan(params SpectrumPeak[] amidePeaks)
+        {
+            var spectrum = new List<SpectrumPeak>
+            {
+                new SpectrumPeak { Mass = 255.232954, Intensity = 125 },
+                new SpectrumPeak { Mass = 697.565384, Intensity = 150 },
+                new SpectrumPeak { Mass = 953.805614, Intensity = 999 },
+            };
+            spectrum.AddRange(amidePeaks);
+            spectrum.Sort((left, right) => left.Mass.CompareTo(right.Mass));
+
+            return new MSScanProperty
+            {
+                IonMode = IonMode.Negative,
+                PrecursorMz = 1013.826743,
+                Spectrum = spectrum,
+            };
+        }
+
+        [DataTestMethod]
+        [DataRow("ASHexCer (O-16:0)42:2;O3")]
+        [DataRow("ASHexCer (O-16:0)18:1;O2/24:1;O")]
+        public void ASHexCerNegativeAnnotationUsesCeramideSumForBothReferenceNames(string referenceName)
+        {
+            const string expectedName = "ASHexCer (O-16:0)42:2;O3";
+            var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(referenceName, "ASHexCer");
+            Assert.IsTrue(molecule.IsValidatedFormat);
+            var scan = new MSScanProperty
+            {
+                IonMode = IonMode.Negative,
+                PrecursorMz = 1142.8486,
+                Spectrum = new List<SpectrumPeak>
+                {
+                    new SpectrumPeak { Mass = 96.960103, Intensity = 200 },
+                    new SpectrumPeak { Mass = 255.232954, Intensity = 200 },
+                },
+            };
+            molecule.Adduct = AdductIon.GetAdductIon("[M-H]-");
+            molecule.Mz = (float)scan.PrecursorMz;
+
+            AssertAcylCeramideAnnotation(MsScanMatching.GetLipidMoleculeAnnotationResult(scan, molecule, 0.025), LbmClass.ASHexCer, expectedName, "MS/MS [M-H]-");
+            AssertAcylCeramideAnnotation(MsScanMatching.GetLipidMoleculerSpeciesLevelAnnotationResultForEIEIO(scan, molecule, 0.025), LbmClass.ASHexCer, expectedName, "EIEIO [M-H]-");
+            AssertAcylCeramideAnnotation(MsScanMatching.GetLipidMoleculerSpeciesLevelAnnotationResultForOAD(scan, molecule, 0.025), LbmClass.ASHexCer, expectedName, "OAD [M-H]-");
+        }
+
+        private static void AssertAcylCeramideAnnotation(LipidMolecule result, LbmClass expectedClass, string expectedName, string method)
+        {
+            Assert.IsNotNull(result, method);
+            Assert.AreEqual(expectedClass, result.LipidClass, method);
+            Assert.AreEqual(2, result.AnnotationLevel, method);
+            Assert.AreEqual(expectedName, result.LipidName, method);
+        }
+
         [TestMethod()]
         public void ASHexCerCharacterizationTest()
         {
@@ -465,6 +596,42 @@ namespace CompMs.Common.Lipidomics.Tests
             Console.WriteLine($"[M+H-H2O]+:{result2.LipidName}");
             Console.WriteLine($"[M+H-H2O]+:{result2.AnnotationLevel}");
             //
+        }
+
+        [DataTestMethod]
+        [DataRow("[M+H]+", 1092.9376, 1074.927061, false, null)]
+        [DataRow("[M+H]+", 1092.9376, 427.305415, false, null)]
+        [DataRow("[M+H]+", 1092.9376, 666.639487, false, "AHexCer (O-18:1)42:1;O3")]
+        [DataRow("[M+H]+", 1092.9376, 648.628922, false, "AHexCer (O-18:1)42:1;O3")]
+        [DataRow("[M+H]+", 1092.9376, 630.618357, false, "AHexCer (O-18:1)42:1;O3")]
+        [DataRow("[M+H]+", 1092.9376, 648.628922, true, "AHexCer (O-18:1)18:1;O2/24:0;O")]
+        [DataRow("[M+H-H2O]+", 1074.9271, 648.628922, false, "AHexCer (O-18:1)42:1;O3")]
+        [DataRow("[M+H-H2O]+", 1074.9271, 630.618357, true, "AHexCer (O-18:1)18:1;O2/24:0;O")]
+        public void PositiveAHexCerAnnotationUsesNeutralLossAndSphingoidEvidence(
+            string adductName, double precursorMz, double productMz, bool hasSphingoidIon, string expectedName)
+        {
+            var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(
+                "AHexCer (O-18:1)18:1;O2/24:0;O", "AHexCer");
+            molecule.Adduct = AdductIon.GetAdductIon(adductName);
+            molecule.Mz = (float)precursorMz;
+            var scan = new MSScanProperty
+            {
+                IonMode = IonMode.Positive,
+                PrecursorMz = precursorMz,
+                Spectrum = new List<SpectrumPeak> { new SpectrumPeak { Mass = productMz, Intensity = 50 } },
+            };
+            if (hasSphingoidIon)
+            {
+                scan.Spectrum.Add(new SpectrumPeak { Mass = 264.268576, Intensity = 50 });
+            }
+
+            var result = MsScanMatching.GetLipidMoleculeAnnotationResult(scan, molecule, 0.025);
+            if (expectedName == null)
+            {
+                Assert.IsNull(result);
+                return;
+            }
+            AssertAcylCeramideAnnotation(result, LbmClass.AHexCer, expectedName, adductName);
         }
 
         [TestMethod()]
