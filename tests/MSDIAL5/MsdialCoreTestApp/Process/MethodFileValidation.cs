@@ -296,7 +296,7 @@ internal static class MethodFileValidation
             + $"{record.Blank.Count} blank, {record.Repeated.Count} repeated, {record.NotApplicable.Count} not applicable, {record.Overridden.Count} overridden.");
         List("Unrecognised, NO EFFECT", record.Unrecognised);
         List("Value could not be read, the default applies", record.Unusable);
-        List("Not applicable in this mode, NO EFFECT", record.NotApplicable);
+        List("Not applicable, NO EFFECT", record.NotApplicable);
         List("Written on several lines, the last usable line applies", record.Repeated);
         List("Applied, then replaced by another setting", record.Overridden);
         if (record.WrittenTo is null) {

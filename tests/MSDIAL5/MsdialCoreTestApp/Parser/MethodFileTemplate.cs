@@ -284,9 +284,9 @@ public static class MethodFileTemplate
 
     private static void TargetAndAcquisition(Writer w, ParameterBase p, bool collisionType = false) {
         w.Choice("Target omics", p.TargetOmics.ToString(), "Metabolomics", "Lipidomics");
-        // The parameter starts at None and CommonProcess turns None into DDA before anything reads
-        // it, so DDA is the default a run actually uses, and writing it back changes nothing.
-        w.Choice("Acquisition type", "DDA", "DDA", "SWATH", "AIF");
+        // Not a method setting: each raw file's acquisition type is given where the files are
+        // listed (ConfigParser.IsAcquisitionTypeKey), so the template no longer writes the key.
+        w.Comment("Acquisition type is not set here: give DDA, SWATH or AIF in the acquisition_type column of the analysis-files CSV, or with --acquisitiontype for a raw-data folder.");
         if (collisionType) {
             // Only the modes that build the generated lipid library write it: elsewhere the key is
             // read but changes nothing a run does. EAD is the reader's name for EIEIO.

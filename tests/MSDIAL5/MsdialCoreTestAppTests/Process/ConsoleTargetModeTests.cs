@@ -1,3 +1,4 @@
+using CompMs.Common.Enum;
 using CompMs.App.MsdialConsole.Parser;
 using CompMs.App.MsdialConsole.Process;
 using CompMs.MsdialLcmsApi.Parameter;
@@ -56,7 +57,7 @@ public sealed class ConsoleTargetModeIntegrationTests
                 new[] { (150.1, 0.3, 100000d), (200.1, 0.5, 100000d), (300.2, 0.7, 100000d) }, end: 1.5);
             var method = Path.Combine(root, "method.txt");
             File.WriteAllText(method, $"Together with alignment: False\nNumber of threads: {threads}\nMass slice width: 0.1\n");
-            Assert.AreEqual(0, new LcmsProcess().Run(input, output, method, isProjectSaved: false, targetMz: 200.1f));
+            Assert.AreEqual(0, new LcmsProcess().Run(input, output, method, isProjectSaved: false, targetMz: 200.1f, acquisitionType: AcquisitionType.DDA));
             var lines = File.ReadAllLines(Path.Combine(output, "sample.mdpeak"));
             Assert.AreEqual(2, lines.Length, "One header and only the target peak.");
             StringAssert.Contains(lines[1], "200.1");

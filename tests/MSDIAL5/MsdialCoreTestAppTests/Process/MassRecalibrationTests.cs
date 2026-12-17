@@ -1,3 +1,4 @@
+using CompMs.Common.Enum;
 using CompMs.App.MsdialConsole.Process;
 using CompMs.Common.DataObj.Property;
 using CompMs.Common.FormulaGenerator.Parser;
@@ -122,7 +123,6 @@ public sealed class MassRecalibrationTests
         var methodFile = directory.File(
             name + "_method.txt",
             $"""
-            Acquisition type: SWATH
             Ion mode: Positive
             MSP annotator settings file path: {annotators}
             Number of threads: 2
@@ -279,7 +279,7 @@ public sealed class MassRecalibrationTests
         var input = directory.Folder("raw");
         var output = directory.Folder("output");
         SyntheticLcmsMzml.WriteSwath(Path.Combine(input, "s1.mzML"), Compounds.Select(compound => (ProtonatedMz(compound.Formula), compound.Rt, compound.Height)).ToList(), Windows, Ms2Shift);
-        var methodFile = directory.File("method.txt", "Acquisition type: SWATH\nIon mode: Positive\nMass recalibration: True\n");
+        var methodFile = directory.File("method.txt", "Ion mode: Positive\nMass recalibration: True\n");
 
         var (result, _, stderr) = RunLcms(input, output, methodFile);
 
@@ -296,7 +296,7 @@ public sealed class MassRecalibrationTests
         try {
             Console.SetOut(stdout);
             Console.SetError(stderr);
-            var result = new LcmsProcess().Run(input, output, methodFile, isProjectSaved: false, targetMz: -1f);
+            var result = new LcmsProcess().Run(input, output, methodFile, isProjectSaved: false, targetMz: -1f, acquisitionType: AcquisitionType.SWATH);
             return (result, stdout.ToString(), stderr.ToString());
         }
         finally {

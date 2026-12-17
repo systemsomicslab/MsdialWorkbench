@@ -31,12 +31,14 @@ using CompMs.App.MsdialConsole.Properties;
 namespace CompMs.App.MsdialConsole.Process;
 
 public sealed class LcimmsProcess {
-    public int Run(string inputFolder, string outputFolder, string methodFile, bool isProjectSaved, float targetMz) {
-        var param = ConfigParser.ReadForLcImMsParameter(methodFile);
-        var isCorrectlyImported = CommonProcess.SetProjectProperty(param, inputFolder, out List<AnalysisFileBean> analysisFiles, out AlignmentFileBean alignmentFile);
+    public int Run(string inputFolder, string outputFolder, string methodFile, bool isProjectSaved, float targetMz, AcquisitionType? acquisitionType = null) {
+        var keyRecord = MethodFileKeyRecord.DeferredRun();
+        var param = ConfigParser.ReadForLcImMsParameter(methodFile, keyRecord);
+        var isCorrectlyImported = CommonProcess.SetProjectProperty(param, inputFolder, out List<AnalysisFileBean> analysisFiles, out AlignmentFileBean alignmentFile, acquisitionType);
         if (!isCorrectlyImported) {
             return -1;
         }
+        keyRecord.WriteDeferred();
 
         CommonProcess.ParseLibraries(param, targetMz, out IupacDatabase iupacDB,
             out var mspDB, out var txtDB, out List<MoleculeMsReference> isotopeTextDB, out List<MoleculeMsReference> compoundsInTargetMode, out var lbmDB);

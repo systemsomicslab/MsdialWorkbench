@@ -144,6 +144,28 @@ public static class MainProcess
         root.Add(cmd);
     }
 
+    /// <summary>
+    /// --acquisitiontype: the acquisition type of every raw file when --input is a raw-data folder
+    /// or file. An analysis-files CSV gives each file's type in its acquisition_type column
+    /// instead, and the run refuses the option with a CSV (CommonProcess.SetAcquisitionTypes).
+    /// </summary>
+    private static Option<string> CreateAcquisitionTypeOption() {
+        var option = new Option<string>("--acquisitiontype") {
+            Description = "Acquisition type of every raw file when --input is a raw-data folder or file: DDA, SWATH or AIF. "
+                + "Required then; an analysis-files CSV gives each file's type in its acquisition_type column instead",
+        };
+        option.Validators.Add(result => {
+            if (!AnalysisFilesParser.TryReadAcquisitionType(result.Tokens.FirstOrDefault()?.Value, out _)) {
+                result.AddError("Acquisition type must be DDA, SWATH or AIF.");
+            }
+        });
+        return option;
+    }
+
+    private static AcquisitionType? ReadAcquisitionType(ParseResult parseResult, Option<string> option) {
+        return AnalysisFilesParser.TryReadAcquisitionType(parseResult.GetValue(option), out var type) ? type : null;
+    }
+
     private static Option<float> CreateTargetOption(bool supported = true) {
         var option = new Option<float>("--target", "-target", "-t") {
             Description = supported
@@ -184,6 +206,7 @@ public static class MainProcess
             Description = "Option to generate .mdproject file to be loaded in MSDIAL5 GUI application"
         };
         var targetOpt = CreateTargetOption();
+        var acquisitionOpt = CreateAcquisitionTypeOption();
         inputOpt.Validators.Add(result => {
             var input = result.GetValueOrDefault<FileSystemInfo>();
             if (input is null || !input.Exists) {
@@ -207,6 +230,7 @@ public static class MainProcess
         cmd.Options.Add(methodOpt);
         cmd.Options.Add(projectOpt);
         cmd.Options.Add(targetOpt);
+        cmd.Options.Add(acquisitionOpt);
         cmd.SetAction(parseResult => {
             try {
                 var inputFolder = parseResult.GetRequiredValue(inputOpt);
@@ -214,7 +238,7 @@ public static class MainProcess
                 var methodFile = parseResult.GetRequiredValue(methodOpt);
                 var isProjectStore = parseResult.GetValue(projectOpt);
                 var targetMz = parseResult.GetResult(targetOpt)?.GetValueOrDefault<float>() ?? -1f;
-                return new LcmsProcess().Run(inputFolder.FullName, outputFolder.FullName, methodFile.FullName, isProjectStore, targetMz);
+                return new LcmsProcess().Run(inputFolder.FullName, outputFolder.FullName, methodFile.FullName, isProjectStore, targetMz, ReadAcquisitionType(parseResult, acquisitionOpt));
             }
             catch (Exception ex) {
                 var msg = String.Format("{0} -- {1} -- {2}", ex.InnerException, ex.Message, ex.StackTrace);
@@ -247,6 +271,7 @@ public static class MainProcess
             Description = "Option to generate .mdproject file to be loaded in MSDIAL5 GUI application"
         };
         var targetOpt = CreateTargetOption();
+        var acquisitionOpt = CreateAcquisitionTypeOption();
         inputOpt.Validators.Add(result => {
             var input = result.GetValueOrDefault<FileSystemInfo>();
             if (input is null || !input.Exists) {
@@ -270,6 +295,7 @@ public static class MainProcess
         cmd.Options.Add(methodOpt);
         cmd.Options.Add(projectOpt);
         cmd.Options.Add(targetOpt);
+        cmd.Options.Add(acquisitionOpt);
         cmd.SetAction(parseResult => {
             try {
                 var inputFolder = parseResult.GetRequiredValue(inputOpt);
@@ -277,7 +303,7 @@ public static class MainProcess
                 var methodFile = parseResult.GetRequiredValue(methodOpt);
                 var isProjectStore = parseResult.GetValue(projectOpt);
                 var targetMz = parseResult.GetResult(targetOpt)?.GetValueOrDefault<float>() ?? -1f;
-                return new LcimmsProcess().Run(inputFolder.FullName, outputFolder.FullName, methodFile.FullName, isProjectStore, targetMz);
+                return new LcimmsProcess().Run(inputFolder.FullName, outputFolder.FullName, methodFile.FullName, isProjectStore, targetMz, ReadAcquisitionType(parseResult, acquisitionOpt));
             }
             catch (Exception ex) {
                 var msg = String.Format("{0} -- {1} -- {2}", ex.InnerException, ex.Message, ex.StackTrace);
@@ -309,6 +335,7 @@ public static class MainProcess
             Description = "Option to generate .mdproject file to be loaded in MSDIAL5 GUI application"
         };
         var targetOpt = CreateTargetOption(supported: false);
+        var acquisitionOpt = CreateAcquisitionTypeOption();
         inputOpt.Validators.Add(result => {
             var input = result.GetValueOrDefault<FileSystemInfo>();
             if (input is null || !input.Exists) {
@@ -332,6 +359,7 @@ public static class MainProcess
         cmd.Options.Add(methodOpt);
         cmd.Options.Add(projectOpt);
         cmd.Options.Add(targetOpt);
+        cmd.Options.Add(acquisitionOpt);
         cmd.SetAction(parseResult => {
             try {
                 var inputFolder = parseResult.GetRequiredValue(inputOpt);
@@ -339,7 +367,7 @@ public static class MainProcess
                 var methodFile = parseResult.GetRequiredValue(methodOpt);
                 var isProjectStore = parseResult.GetValue(projectOpt);
                 var targetMz = parseResult.GetResult(targetOpt)?.GetValueOrDefault<float>() ?? -1f;
-                return new DimsProcess().Run(inputFolder.FullName, outputFolder.FullName, methodFile.FullName, isProjectStore, targetMz);
+                return new DimsProcess().Run(inputFolder.FullName, outputFolder.FullName, methodFile.FullName, isProjectStore, targetMz, ReadAcquisitionType(parseResult, acquisitionOpt));
             }
             catch (Exception ex) {
                 var msg = String.Format("{0} -- {1} -- {2}", ex.InnerException, ex.Message, ex.StackTrace);
@@ -371,6 +399,7 @@ public static class MainProcess
             Description = "Option to generate .mdproject file to be loaded in MSDIAL5 GUI application"
         };
         var targetOpt = CreateTargetOption();
+        var acquisitionOpt = CreateAcquisitionTypeOption();
         inputOpt.Validators.Add(result => {
             var input = result.GetValueOrDefault<FileSystemInfo>();
             if (input is null || !input.Exists) {
@@ -394,6 +423,7 @@ public static class MainProcess
         cmd.Options.Add(methodOpt);
         cmd.Options.Add(projectOpt);
         cmd.Options.Add(targetOpt);
+        cmd.Options.Add(acquisitionOpt);
         cmd.SetAction(parseResult => {
             try {
                 var inputFolder = parseResult.GetRequiredValue(inputOpt);
@@ -401,7 +431,7 @@ public static class MainProcess
                 var methodFile = parseResult.GetRequiredValue(methodOpt);
                 var isProjectStore = parseResult.GetValue(projectOpt);
                 var targetMz = parseResult.GetResult(targetOpt)?.GetValueOrDefault<float>() ?? -1f;
-                return new ImmsProcess().Run(inputFolder.FullName, outputFolder.FullName, methodFile.FullName, isProjectStore, targetMz);
+                return new ImmsProcess().Run(inputFolder.FullName, outputFolder.FullName, methodFile.FullName, isProjectStore, targetMz, ReadAcquisitionType(parseResult, acquisitionOpt));
             }
             catch (Exception ex) {
                 var msg = String.Format("{0} -- {1} -- {2}", ex.InnerException, ex.Message, ex.StackTrace);

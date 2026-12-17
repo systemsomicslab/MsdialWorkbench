@@ -48,7 +48,7 @@ public sealed class PeakExportWorkersTests
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
             };
-            foreach (var arg in new[] { "lcms", "-i", input, "-o", output, "-m", method }) {
+            foreach (var arg in new[] { "lcms", "-i", input, "-o", output, "-m", method, "--acquisitiontype", "DDA" }) {
                 info.ArgumentList.Add(arg);
             }
             info.Environment["DOTNET_PROCESSOR_COUNT"] = "1";
