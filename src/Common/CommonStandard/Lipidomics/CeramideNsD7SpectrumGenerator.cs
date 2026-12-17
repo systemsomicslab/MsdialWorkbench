@@ -99,7 +99,7 @@ namespace CompMs.Common.Lipidomics
             if (lipid.Chains.GetChainByPosition(2) is AcylChain acyl)
             {
                 spectrum.AddRange(GetAcylSpectrum(lipid, acyl, adduct));
-                spectrum.AddRange(spectrumGenerator.GetAcylDoubleBondSpectrum(lipid, acyl, adduct, nlmass - sphD7MassBalance, 30d));
+                spectrum.AddRange(spectrumGenerator.GetAcylDoubleBondSpectrum(lipid, acyl, adduct, nlmass, 30d));
             }
             spectrum = spectrum.GroupBy(spec => spec, comparer)
                 .Select(specs => new SpectrumPeak(specs.First().Mass, specs.Sum(n => n.Intensity), string.Join(", ", specs.Select(spec => spec.Comment)), specs.Aggregate(SpectrumComment.none, (a, b) => a | b.SpectrumComment)))
@@ -111,7 +111,7 @@ namespace CompMs.Common.Lipidomics
         {
             return new MoleculeMsReference
             {
-                PrecursorMz = adduct.ConvertToMz(lipid.Mass + sphD7MassBalance),
+                PrecursorMz = adduct.ConvertToMz(lipid.Mass),
                 IonMode = adduct.IonMode,
                 Spectrum = spectrum,
                 Name = lipid.Name,
@@ -127,10 +127,10 @@ namespace CompMs.Common.Lipidomics
 
         private SpectrumPeak[] GetCerNSd7Spectrum(ILipid lipid, AdductIon adduct)
         {
-            var lipidD7mass = lipid.Mass + sphD7MassBalance;
+            var precursorMz = adduct.ConvertToMz(lipid.Mass);
             var spectrum = new List<SpectrumPeak>
             {
-                new SpectrumPeak(adduct.ConvertToMz(lipidD7mass), 999d, "Precursor") { SpectrumComment = SpectrumComment.precursor },
+                new SpectrumPeak(precursorMz, 999d, "Precursor") { SpectrumComment = SpectrumComment.precursor },
             };
             if (adduct.AdductIonName == "[M+Na]+")
             {
@@ -138,7 +138,7 @@ namespace CompMs.Common.Lipidomics
                 (
                      new[]
                      {
-                        new SpectrumPeak(adduct.ConvertToMz(lipidD7mass) - CH3O, 150d, "Precursor-CH3O") { SpectrumComment = SpectrumComment.metaboliteclass, IsAbsolutelyRequiredFragmentForAnnotation = true },
+                        new SpectrumPeak(precursorMz - CH3O, 150d, "Precursor-CH3O") { SpectrumComment = SpectrumComment.metaboliteclass, IsAbsolutelyRequiredFragmentForAnnotation = true },
                      }
                 );
             }
@@ -148,8 +148,8 @@ namespace CompMs.Common.Lipidomics
                 (
                      new[]
                      {
-                        new SpectrumPeak(adduct.ConvertToMz(lipidD7mass) - H2O, 200d, "Precursor-H2O") { SpectrumComment = SpectrumComment.metaboliteclass, IsAbsolutelyRequiredFragmentForAnnotation = true },
-                        new SpectrumPeak(lipidD7mass + MassDiffDictionary.ProtonMass - CH6O2, 100d, "[M+H]+ -CH6O2") { SpectrumComment = SpectrumComment.metaboliteclass },
+                        new SpectrumPeak(precursorMz - H2O, 200d, "Precursor-H2O") { SpectrumComment = SpectrumComment.metaboliteclass, IsAbsolutelyRequiredFragmentForAnnotation = true },
+                        new SpectrumPeak(lipid.Mass + MassDiffDictionary.ProtonMass - CH6O2, 100d, "[M+H]+ -CH6O2") { SpectrumComment = SpectrumComment.metaboliteclass },
                      }
                 );
                 if (adduct.AdductIonName == "[M+H]+")
@@ -158,7 +158,7 @@ namespace CompMs.Common.Lipidomics
                     (
                          new[]
                          {
-                             new SpectrumPeak(adduct.ConvertToMz(lipidD7mass) - H2O*2, 100d, "Precursor-2H2O") { SpectrumComment = SpectrumComment.metaboliteclass },
+                             new SpectrumPeak(precursorMz - H2O*2, 100d, "Precursor-2H2O") { SpectrumComment = SpectrumComment.metaboliteclass },
                          }
                     );
                 }
@@ -192,7 +192,7 @@ namespace CompMs.Common.Lipidomics
                 return Enumerable.Empty<SpectrumPeak>();
             }
 
-            var chainLoss = (lipid.Mass + sphD7MassBalance) - sphingoD7mass - nlMass
+            var chainLoss = lipid.Mass - sphingoD7mass - nlMass
                 + MassDiffDictionary.NitrogenMass
                 + 12 * 2
                 //+ MassDiffDictionary.OxygenMass * (sphingo.OxidizedCount > 2 ? 2 : sphingo.OxidizedCount)

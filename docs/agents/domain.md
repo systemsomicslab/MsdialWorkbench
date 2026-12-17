@@ -6,37 +6,24 @@ How the engineering skills should consume this repo's domain documentation when 
 
 - **`CONTEXT-MAP.md`** at the repo root if it exists — it points at one `CONTEXT.md` per context. Read the relevant one first.
 - **`CONTEXT.md`** for the context you're working in.
-- **`docs/adr/`** — read ADRs that affect the area you're about to change. In multi-context repos, also check `src/<context>/docs/adr/` for context-specific decisions.
+- **`docs/adr/`** — read ADRs that affect the area you're about to change. Write all ADRs here, including decisions specific to one context. Identify the context in the decision.
 
 If any of these files don't exist, **proceed silently**. Don't flag their absence; don't suggest creating them upfront.
 
 ## File structure
 
-Multi-context repo (presence of `CONTEXT-MAP.md` at the root):
+Multi-context layout:
 
 ```
 /
 ├── CONTEXT-MAP.md
-├── docs/adr/                          ← system-wide decisions
-└── src/
-    ├── ordering/
-    │   ├── CONTEXT.md
-    │   └── docs/adr/                  ← context-specific decisions
-    └── billing/
-        ├── CONTEXT.md
-        └── docs/adr/
-```
-
-Single-context repo (most repos):
-
-```
-/
-├── CONTEXT.md
 ├── docs/adr/
-│   ├── 0001-event-sourced-orders.md
-│   └── 0002-postgres-for-write-model.md
 └── src/
+    ├── ordering/CONTEXT.md
+    └── billing/CONTEXT.md
 ```
+
+Single-context repositories keep `CONTEXT.md` at the root and ADRs in `docs/adr/`.
 
 ## Use the glossary's vocabulary
 

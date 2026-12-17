@@ -1,4 +1,5 @@
 ﻿using CompMs.Common.MessagePack;
+using CompMs.MsdialCore.DataObj;
 using MessagePack;
 using System;
 using System.IO;
@@ -40,6 +41,15 @@ namespace CompMs.MsdialCore.Parameter
 
         [Key(nameof(Title))]
         public string Title { get; }
+
+        [Key(nameof(CurationTagDefinitions))]
+        public PeakSpotTagDefinition[] CurationTagDefinitions {
+            get => CurationTags.Snapshot();
+            set => CurationTags = new PeakSpotTagRegistry(value);
+        }
+
+        [IgnoreMember]
+        public PeakSpotTagRegistry CurationTags { get; private set; } = new();
 
         [IgnoreMember]
         public string FilePath => Path.Combine(FolderPath, Title);

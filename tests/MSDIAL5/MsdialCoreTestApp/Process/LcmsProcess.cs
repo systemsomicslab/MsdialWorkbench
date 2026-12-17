@@ -979,7 +979,7 @@ public sealed class LcmsProcess
 
         var peak_accessor = new LcmsAnalysisMetadataAccessor(storage.DataBaseMapper, storage.Parameter, ExportspectraType.deconvoluted);
         var peakExporterFactory = new AnalysisCSVExporterFactory("\t");
-        var sem = new SemaphoreSlim(Environment.ProcessorCount / 2);
+        var sem = new SemaphoreSlim(CommonProcess.PeakExportWorkers(Environment.ProcessorCount));
         var tasks = new Task[files.Count];
         for (int i = 0; i < files.Count; i++) {
             var file = files[i];
@@ -1262,7 +1262,7 @@ public sealed class LcmsProcess
     /// <remarks>
     /// The review list is written whenever the check ran, also with no rows, so that an empty
     /// file means "ran and found nothing to review" and a missing one means "did not run". The
-    /// Confirmed tags themselves are in the alignment's tag file and in the Comment column of the
+    /// RT pass tags themselves are in the alignment's tag file and in the Comment column of the
     /// exports, and the verdicts in the mzTab-M opt_global_lipid_rt_* columns.
     /// </remarks>
     internal static string? WriteLipidRtReview(LipidRtUnitRun? run, string outputFolder, string alignmentStem) {

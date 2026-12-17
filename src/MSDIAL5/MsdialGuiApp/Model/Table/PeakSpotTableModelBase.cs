@@ -11,6 +11,7 @@ namespace CompMs.App.Msdial.Model.Table
         IReadOnlyList<object> PeakSpots { get; }
 
         IReactiveProperty Target { get; }
+        PeakSpotTagRegistry CurationTags { get; }
         void MarkAllAsConfirmed(IEnumerable<object> peakSpots);
         void MarkAllAsUnconfirmed(IEnumerable<object> peakSpots);
         void SwitchTag(PeakSpotTag tag);
@@ -25,6 +26,7 @@ namespace CompMs.App.Msdial.Model.Table
             _target = target ?? throw new ArgumentNullException(nameof(target));
         }
 
+        public PeakSpotTagRegistry CurationTags { get; internal set; } = new();
         protected IReadOnlyList<T> PeakSpots { get; }
 
         IReadOnlyList<object> IPeakSpotTableModelBase.PeakSpots => PeakSpots;
