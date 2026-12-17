@@ -70,7 +70,7 @@ internal sealed class Ms2SpectrumListModel : DisposableModelBase
             }
         }).AddTo(Disposables);
 
-        MassRange = VisibleItems.CombineLatest(Reference, ReferenceMode, (items, r, mode) => Ms2SpectrumList.GetMassRange(items.Select(item => item.Spectrum).Append(mode != Ms2SpectrumReferenceMode.Hidden ? r : null)))
+        MassRange = VisibleItems.CombineLatest(Reference, (items, r) => Ms2SpectrumList.GetMassRange(items.Select(item => item.Spectrum).Append(r)))
             .ToReadOnlyReactivePropertySlim((0d, 1d)).AddTo(Disposables);
     }
 

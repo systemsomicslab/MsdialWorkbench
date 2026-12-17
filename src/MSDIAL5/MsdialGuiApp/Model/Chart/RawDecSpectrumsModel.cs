@@ -76,6 +76,9 @@ namespace CompMs.App.Msdial.Model.Chart
         /// <summary>The project's MS2 tolerance in Da, with which the MS2 spectrum list scores the spectra against the reference.</summary>
         public double Ms2Tolerance { get; set; } = Ms2SpectrumListModel.DefaultMs2Tolerance;
 
+        /// <summary>The analysis file whose spectra are shown, labeled with how it was acquired; null when not known.</summary>
+        public DataObj.AnalysisFileBeanModel? File { get; set; }
+
         /// <summary>
         /// The MS2 spectra of every MS2 scan of the selected peak, the representative scan first.
         /// It follows the selected peak, and the vertical axis type of <paramref name="spectrumModel"/> when given, until it is disposed.

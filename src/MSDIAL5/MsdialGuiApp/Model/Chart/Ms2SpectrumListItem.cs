@@ -1,9 +1,13 @@
+using CompMs.App.Msdial.Model.DataObj;
 using CompMs.Common.Algorithm.Scoring;
 using CompMs.Common.Components;
+using CompMs.Common.Enum;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Reactive.Linq;
+using Reactive.Bindings.Extensions;
 
 namespace CompMs.App.Msdial.Model.Chart;
 
@@ -13,13 +17,14 @@ namespace CompMs.App.Msdial.Model.Chart;
 /// </summary>
 internal sealed class Ms2SpectrumListItem
 {
-    public Ms2SpectrumListItem(string title, string detail, bool isRepresentative, IReadOnlyList<SpectrumPeak>? spectrum, string? collisionEnergy = null, string? group = null) {
+    public Ms2SpectrumListItem(string title, string detail, bool isRepresentative, IReadOnlyList<SpectrumPeak>? spectrum, string? collisionEnergy = null, string? group = null, string? acquisition = null) {
         Title = title ?? string.Empty;
         Detail = detail ?? string.Empty;
         IsRepresentative = isRepresentative;
         Spectrum = new MsSpectrum(spectrum ?? []);
         CollisionEnergy = collisionEnergy;
         Group = group;
+        Acquisition = acquisition;
     }
 
     public string Title { get; }
@@ -33,6 +38,9 @@ internal sealed class Ms2SpectrumListItem
 
     /// <summary>The class of the sample the spectrum comes from, which the list can be grouped by; null for the MS2 scans of a peak.</summary>
     public string? Group { get; }
+
+    /// <summary>How the sample's file was acquired (DDA, SWATH or AIF), as set in its file properties; null when not known.</summary>
+    public string? Acquisition { get; }
 }
 
 /// <summary>How the reference spectrum of the current annotation is drawn in the list.</summary>
@@ -42,7 +50,6 @@ internal enum Ms2SpectrumReferenceMode
     Panel,
     /// <summary>Under every measured spectrum, in a lower pane that meets it at the m/z axis.</summary>
     Mirror,
-    Hidden,
 }
 
 /// <summary>
@@ -111,12 +118,13 @@ internal sealed class Ms2SpectrumListGroup<T>
 /// <summary>One sample's MS2 of an alignment spot, as read from that sample's deconvolution result.</summary>
 internal sealed class AlignedSampleMs2
 {
-    public AlignedSampleMs2(int fileId, string fileName, string fileClass, IReadOnlyList<SpectrumPeak>? spectrum, double? collisionEnergy = null) {
+    public AlignedSampleMs2(int fileId, string fileName, string fileClass, IReadOnlyList<SpectrumPeak>? spectrum, double? collisionEnergy = null, AcquisitionType? acquisitionType = null) {
         FileId = fileId;
         FileName = fileName ?? string.Empty;
         FileClass = fileClass ?? string.Empty;
         Spectrum = spectrum;
         CollisionEnergy = collisionEnergy;
+        AcquisitionType = acquisitionType;
     }
 
     public int FileId { get; }
@@ -126,6 +134,9 @@ internal sealed class AlignedSampleMs2
 
     /// <summary>The collision energy of the sample's representative MS2 scan, as read from the raw data; null when unknown.</summary>
     public double? CollisionEnergy { get; }
+
+    /// <summary>How the sample's file was acquired, as set in its file properties; null when not known.</summary>
+    public AcquisitionType? AcquisitionType { get; }
 }
 
 /// <summary>One MS2 scan acquired over a peak.</summary>
@@ -237,8 +248,21 @@ internal static class Ms2SpectrumList
             }
             parts.Add(DescribePeakCount(count));
             var ce = count > 0 ? DescribeCollisionEnergy(sample.CollisionEnergy) : null;
-            return new Ms2SpectrumListItem(sample.FileName, string.Join(", ", parts), sample.FileId == representativeFileId, sample.Spectrum, ce, sample.FileClass);
+            return new Ms2SpectrumListItem(sample.FileName, string.Join(", ", parts), sample.FileId == representativeFileId, sample.Spectrum, ce, sample.FileClass, DescribeAcquisition(sample.AcquisitionType));
         }).ToList();
+    }
+
+    /// <summary>How the file shown was acquired, following the file and its properties as they are changed; null when not known.</summary>
+    public static IObservable<string?> ObserveAcquisition(IObservable<AnalysisFileBeanModel?> file) {
+        return file.Select(f => f is null
+            ? Observable.Return<string?>(null)
+            : f.ObserveProperty(x => x.AcquisitionType).Select(type => DescribeAcquisition(type)))
+            .Switch();
+    }
+
+    /// <summary>"DDA", "SWATH" or "AIF"; null when the file does not say.</summary>
+    public static string? DescribeAcquisition(AcquisitionType? type) {
+        return type is AcquisitionType t && t != AcquisitionType.None && Enum.IsDefined(typeof(AcquisitionType), t) ? t.ToString() : null;
     }
 
     public static IReadOnlyList<Ms2SpectrumListItem> FromPeakScans(IEnumerable<PeakMs2Scan> scans, int representativeScanId) {

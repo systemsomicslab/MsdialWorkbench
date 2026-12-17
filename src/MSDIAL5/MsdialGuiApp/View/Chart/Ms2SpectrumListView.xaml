@@ -205,6 +205,27 @@
                                 Visibility="{Binding IsReference, Converter={StaticResource BooleanToVisibility}}">
                             <TextBlock Text="Reference" Foreground="White" FontSize="11"/>
                         </Border>
+                        <!-- How the sample's file was acquired, so DDA and DIA spectra are told apart at a glance. -->
+                        <Border DockPanel.Dock="Right" Background="Transparent" BorderThickness="1" CornerRadius="3" Padding="4,0" Margin="0,0,4,0" VerticalAlignment="Center"
+                                ToolTip="Acquisition type of the sample's file, as set in the analysis file properties">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <!-- Outlined, not filled, apart from the other badges: blue for DDA, purple for the DIA kinds. -->
+                                    <Setter Property="BorderBrush" Value="#534AB7"/>
+                                    <Setter Property="TextElement.Foreground" Value="#534AB7"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Acquisition}" Value="{x:Null}">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Acquisition}" Value="DDA">
+                                            <Setter Property="BorderBrush" Value="#185FA5"/>
+                                            <Setter Property="TextElement.Foreground" Value="#185FA5"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <TextBlock Text="{Binding Acquisition}" FontSize="11" FontWeight="SemiBold"/>
+                        </Border>
                         <!-- The collision energy on its own, so spectra taken at different energies are told apart at a glance. -->
                         <Border DockPanel.Dock="Right" CornerRadius="3" Padding="5,0" Margin="0,0,4,0" VerticalAlignment="Center"
                                 ToolTip="Collision energy of this MS2 scan, as recorded in the raw data">
@@ -344,12 +365,13 @@
                         <ComboBox ItemsSource="{Binding ReferenceModes, Mode=OneTime}"
                                   SelectedItem="{Binding ReferenceMode.Value}"
                                   IsEnabled="{Binding HasReference.Value}"
-                                  ToolTip="Panel: the reference once, ahead of the spectra. Mirror: under every spectrum. Hidden: not drawn."
+                                  ToolTip="Panel: the reference once, ahead of the spectra. Mirror: under every spectrum."
                                   Width="72" Margin="4,0,0,0" VerticalAlignment="Center"/>
                         <StackPanel Orientation="Horizontal"
                                     Visibility="{Binding HasCandidates.Value, Converter={StaticResource BooleanToVisibility}}">
                             <TextBlock Text="Candidate:" VerticalAlignment="Center" Margin="12,0,0,0"/>
-                            <ComboBox ItemsSource="{Binding Candidates.Value}"
+                            <ComboBox x:Name="CandidatePicker"
+                                      ItemsSource="{Binding Candidates.Value}"
                                       SelectedItem="{Binding SelectedCandidate.Value, Mode=TwoWay}"
                                       ToolTip="The reference candidate drawn. The main window shows the same one; the annotation is not changed."
                                       Width="320" Margin="4,0,0,0" VerticalAlignment="Center">
@@ -383,17 +405,40 @@
             <ItemsControl ItemsSource="{Binding Groups.Value}" Margin="4">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="{x:Type vm:Ms2SpectrumListGroupViewModel}">
-                        <StackPanel>
-                            <TextBlock Text="{Binding Heading}" FontWeight="Bold" FontSize="14" Margin="6,8,0,2"
-                                       Visibility="{Binding HasHeading, Converter={StaticResource BooleanToVisibility}}"/>
-                            <ItemsControl ItemsSource="{Binding Tiles}" ItemTemplate="{StaticResource Ms2SpectrumTile}">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <WrapPanel Orientation="Horizontal"/>
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                            </ItemsControl>
-                        </StackPanel>
+                        <!-- When grouped by class, each class is a panel of its own under a heading band.
+                             Its frame and margins stay within the room the tile size keeps beside the tiles. -->
+                        <Border>
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasHeading}" Value="True">
+                                            <Setter Property="Background" Value="#F6F8FA"/>
+                                            <Setter Property="BorderBrush" Value="#C9D3DE"/>
+                                            <Setter Property="BorderThickness" Value="1"/>
+                                            <Setter Property="CornerRadius" Value="4"/>
+                                            <Setter Property="Margin" Value="0,4,0,8"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <StackPanel>
+                                <Border Background="#E3EAF2" BorderBrush="#C9D3DE" BorderThickness="0,0,0,1" CornerRadius="4,4,0,0"
+                                        Visibility="{Binding HasHeading, Converter={StaticResource BooleanToVisibility}}">
+                                    <StackPanel Orientation="Horizontal" Margin="0,4,8,4">
+                                        <Rectangle Width="4" Fill="#3B6EA8" Margin="0,0,8,0"/>
+                                        <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="14" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding CountText}" Foreground="#5F6B7A" FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+                                <ItemsControl ItemsSource="{Binding Tiles}" ItemTemplate="{StaticResource Ms2SpectrumTile}" Margin="1">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel Orientation="Horizontal"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>

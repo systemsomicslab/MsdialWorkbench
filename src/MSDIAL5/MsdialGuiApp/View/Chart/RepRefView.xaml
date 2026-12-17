@@ -128,12 +128,34 @@
                     HorizontalAlignment="Left"
                     Style="{StaticResource IconButton}"/>
         </StackPanel>
-        <ComboBox ItemsSource="{Binding Ms2SpectrumViewModel.Files}"
-                  SelectedItem="{Binding Ms2SpectrumViewModel.SelectedFile.Value}"
-                  DisplayMemberPath="AnalysisFileName"
-                  HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                  Margin="0,0,4,0"
-                  Grid.Row="0" Grid.Column="1"/>
+        <!-- The file whose spectrum is shown, labeled with how it was acquired; the file name gives way when they do not fit. -->
+        <DockPanel HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                   Margin="0,0,4,0"
+                   Grid.Row="0" Grid.Column="1">
+            <Border DockPanel.Dock="Left" Background="Transparent" BorderThickness="1" CornerRadius="3" Padding="4,0" VerticalAlignment="Center" Margin="0,0,4,0"
+                    ToolTip="Acquisition type of the file shown, as set in the analysis file properties">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <!-- Outlined, not filled, apart from the other badges: blue for DDA, purple for the DIA kinds. -->
+                        <Setter Property="BorderBrush" Value="#534AB7"/>
+                        <Setter Property="TextElement.Foreground" Value="#534AB7"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Ms2SpectrumViewModel.Acquisition.Value}" Value="{x:Null}">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Ms2SpectrumViewModel.Acquisition.Value}" Value="DDA">
+                                <Setter Property="BorderBrush" Value="#185FA5"/>
+                                <Setter Property="TextElement.Foreground" Value="#185FA5"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <TextBlock Text="{Binding Ms2SpectrumViewModel.Acquisition.Value}" FontSize="11" FontWeight="SemiBold"/>
+            </Border>
+            <ComboBox ItemsSource="{Binding Ms2SpectrumViewModel.Files}"
+                      SelectedItem="{Binding Ms2SpectrumViewModel.SelectedFile.Value}"
+                      DisplayMemberPath="AnalysisFileName"/>
+        </DockPanel>
 
         <local:AlignmentMs2SpectrumView DataContext="{Binding Ms2SpectrumViewModel}"
                                         Margin="0,0,8,0"
