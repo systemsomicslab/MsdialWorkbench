@@ -343,6 +343,19 @@ namespace CompMs.Graphics.Chart
             set => SetValue(MinimumRelativeOrderProperty, value);
         }
 
+        public static readonly DependencyProperty IgnoreRelativeOrderWhenZoomedProperty = DependencyProperty.Register(
+            nameof(IgnoreRelativeOrderWhenZoomed), typeof(bool), typeof(Annotator),
+            new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
+
+        /// <summary>
+        /// Whether <see cref="MinimumRelativeOrder"/> applies only while all the data are within the horizontal range shown.
+        /// Zoomed in, so that some data are outside it, the strongest data shown are labeled whatever their fraction. False by default.
+        /// </summary>
+        public bool IgnoreRelativeOrderWhenZoomed {
+            get => (bool)GetValue(IgnoreRelativeOrderWhenZoomedProperty);
+            set => SetValue(IgnoreRelativeOrderWhenZoomedProperty, value);
+        }
+
         public static readonly DependencyProperty MinimumOrderProperty = DependencyProperty.Register(
             nameof(MinimumOrder), typeof(double), typeof(Annotator),
             new FrameworkPropertyMetadata(double.NegativeInfinity, FrameworkPropertyMetadataOptions.AffectsRender),
@@ -413,7 +426,8 @@ namespace CompMs.Graphics.Chart
             var repHeight = repText?.Height ?? 0d;
             var repVec = new Vector(repWidth / 2, repHeight / 2);
             var minimumRelativeOrder = MinimumRelativeOrder;
-            var minimumOrder = minimumRelativeOrder > 0d
+            var zoomedIn = IgnoreRelativeOrderWhenZoomed && datas.Any(data => !hAxis.Range.Contains(data.X));
+            var minimumOrder = minimumRelativeOrder > 0d && !zoomedIn
                 ? datas.Select(data => data.order).DefaultIfEmpty(0d).Max() * minimumRelativeOrder
                 : double.NegativeInfinity;
             minimumOrder = Math.Max(minimumOrder, MinimumOrder);

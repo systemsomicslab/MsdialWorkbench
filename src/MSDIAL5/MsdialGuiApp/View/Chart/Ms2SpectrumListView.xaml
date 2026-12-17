@@ -40,6 +40,25 @@
             </ContextMenu>
 
             <!--
+            The m/z labels of every spectrum of the list, set here for all of them.
+            With the whole spectrum shown, the strongest peaks from 1% of the base peak are labeled, as in the main MS/MS view;
+            zoomed in, the strongest peaks shown are labeled whatever their intensity.
+            How many are labeled is the Tag of the ContentControl showing the spectrum.
+            -->
+            <Style TargetType="chart:Annotator" x:Key="Ms2SpectrumLabels">
+                <Setter Property="HorizontalPropertyName" Value="Mass"/>
+                <Setter Property="VerticalPropertyName" Value="Intensity"/>
+                <Setter Property="OrderingPropertyName" Value="Intensity"/>
+                <Setter Property="LabelPropertyName" Value="Mass"/>
+                <Setter Property="MinimumRelativeOrder" Value="0.01"/>
+                <Setter Property="IgnoreRelativeOrderWhenZoomed" Value="True"/>
+                <Setter Property="Format" Value="F4"/>
+                <Setter Property="Brush" Value="Black"/>
+                <Setter Property="LabelPlacement" Value="{StaticResource SpectrumLabelPlacement}"/>
+                <Setter Property="ClipToBounds" Value="True"/>
+            </Style>
+
+            <!--
             The spectrum of one tile. The ContentControl showing it gives the number of labelled peaks as its Tag.
             With the reference shown, the spectrum and the reference get an upper and a lower pane that meet at the m/z axis,
             as in the main MS/MS view; otherwise a single chart.
@@ -71,16 +90,8 @@
                             </chart:LineSpectrumControlSlim.ToolTip>
                         </chart:LineSpectrumControlSlim>
                         <chart:Annotator ItemsSource="{Binding Peaks}"
-                                         HorizontalPropertyName="Mass"
-                                         VerticalPropertyName="Intensity"
-                                         OrderingPropertyName="Intensity"
-                                         LabelPropertyName="Mass"
-                                         TopN="{Binding Tag, ElementName=ChartRoot, FallbackValue=5}"
-                                         MinimumRelativeOrder="0.05"
-                                         Format="F4"
-                                         Brush="Black"
-                                         LabelPlacement="{StaticResource SpectrumLabelPlacement}"
-                                         ClipToBounds="True"/>
+                                         Style="{StaticResource Ms2SpectrumLabels}"
+                                         TopN="{Binding Tag, ElementName=ChartRoot, FallbackValue=5}"/>
                         <TextBlock Text="No MS2" FontSize="20" Foreground="Gray"
                                    HorizontalAlignment="Center" VerticalAlignment="Center">
                             <TextBlock.Style>
@@ -123,16 +134,8 @@
                             </chart:LineSpectrumControlSlim.ToolTip>
                         </chart:LineSpectrumControlSlim>
                         <chart:Annotator ItemsSource="{Binding Peaks}"
-                                         HorizontalPropertyName="Mass"
-                                         VerticalPropertyName="Intensity"
-                                         OrderingPropertyName="Intensity"
-                                         LabelPropertyName="Mass"
-                                         TopN="{Binding Tag, ElementName=ChartRoot, FallbackValue=5}"
-                                         MinimumRelativeOrder="0.05"
-                                         Format="F4"
-                                         Brush="Black"
-                                         LabelPlacement="{StaticResource SpectrumLabelPlacement}"
-                                         ClipToBounds="True"/>
+                                         Style="{StaticResource Ms2SpectrumLabels}"
+                                         TopN="{Binding Tag, ElementName=ChartRoot, FallbackValue=5}"/>
                         <TextBlock Text="No MS2" FontSize="20" Foreground="Gray"
                                    HorizontalAlignment="Center" VerticalAlignment="Center">
                             <TextBlock.Style>
@@ -167,6 +170,11 @@
                                     </ToolTip>
                                 </chart:LineSpectrumControlSlim.ToolTip>
                             </chart:LineSpectrumControlSlim>
+                            <!-- The reference peaks are labeled like the measured ones, under the peaks as the main window does. -->
+                            <chart:Annotator ItemsSource="{Binding ReferencePeaks}"
+                                             Style="{StaticResource Ms2SpectrumLabels}"
+                                             TopN="{Binding Tag, ElementName=ChartRoot, FallbackValue=5}"
+                                             ContentAlignment="BottomCenter"/>
                         </Grid>
                     </chart:MultiChart>
                 </Grid>
