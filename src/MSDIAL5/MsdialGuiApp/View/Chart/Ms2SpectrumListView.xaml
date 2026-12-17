@@ -213,27 +213,6 @@
                                 Visibility="{Binding IsReference, Converter={StaticResource BooleanToVisibility}}">
                             <TextBlock Text="Reference" Foreground="White" FontSize="11"/>
                         </Border>
-                        <!-- How the sample's file was acquired, so DDA and DIA spectra are told apart at a glance. -->
-                        <Border DockPanel.Dock="Right" Background="Transparent" BorderThickness="1" CornerRadius="3" Padding="4,0" Margin="0,0,4,0" VerticalAlignment="Center"
-                                ToolTip="Acquisition type of the sample's file, as set in the analysis file properties">
-                            <Border.Style>
-                                <Style TargetType="Border">
-                                    <!-- Outlined, not filled, apart from the other badges: blue for DDA, purple for the DIA kinds. -->
-                                    <Setter Property="BorderBrush" Value="#534AB7"/>
-                                    <Setter Property="TextElement.Foreground" Value="#534AB7"/>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding Acquisition}" Value="{x:Null}">
-                                            <Setter Property="Visibility" Value="Collapsed"/>
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding Acquisition}" Value="DDA">
-                                            <Setter Property="BorderBrush" Value="#185FA5"/>
-                                            <Setter Property="TextElement.Foreground" Value="#185FA5"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Border.Style>
-                            <TextBlock Text="{Binding Acquisition}" FontSize="11" FontWeight="SemiBold"/>
-                        </Border>
                         <!-- The collision energy on its own, so spectra taken at different energies are told apart at a glance. -->
                         <Border DockPanel.Dock="Right" CornerRadius="3" Padding="5,0" Margin="0,0,4,0" VerticalAlignment="Center"
                                 ToolTip="Collision energy of this MS2 scan, as recorded in the raw data">
@@ -263,6 +242,9 @@
                                 </TextBlock.Style>
                             </TextBlock>
                         </Border>
+                        <!-- How the sample's file was acquired, left of the collision energy. -->
+                        <ContentControl DockPanel.Dock="Right" Content="{Binding Acquisition}" Style="{StaticResource AcquisitionBadge}" Margin="0,0,4,0"
+                                        ToolTip="Acquisition type of the sample's file, as set in the analysis file properties"/>
                         <TextBlock Text="{Binding Title}" FontWeight="Bold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/>
                     </DockPanel>
                     <TextBlock Text="{Binding Detail}" Foreground="DimGray" FontSize="11" TextTrimming="CharacterEllipsis" ToolTip="{Binding Detail}"/>

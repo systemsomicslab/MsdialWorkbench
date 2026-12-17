@@ -40,7 +40,6 @@ namespace CompMs.App.Msdial.ViewModel.Chart
             UpperVerticalAxis = model.UpperVerticalAxisSelector.GetAxisItemAsObservable().Select(item => item.AxisManager).ToReadOnlyReactivePropertySlim<IAxisManager<double>>().AddTo(Disposables);
 
             GraphTitle = Observable.Return(model.GraphLabels.GraphTitle).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
-            Acquisition = Ms2SpectrumList.ObserveAcquisition(model.SelectedFile).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
             HorizontalTitle = Observable.Return(model.GraphLabels.HorizontalTitle).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
             VerticalTitles = model.VerticalTitles;
 
@@ -87,8 +86,6 @@ namespace CompMs.App.Msdial.ViewModel.Chart
 
         public ReadOnlyObservableCollection<AnalysisFileBeanModel> Files => _model.Files;
         public ReactiveProperty<AnalysisFileBeanModel?> SelectedFile => _model.SelectedFile;
-        /// <summary>How the file of the measured spectrum was acquired (DDA, SWATH or AIF); null when not known.</summary>
-        public ReadOnlyReactivePropertySlim<string?> Acquisition { get; }
 
         public ReadOnlyReactivePropertySlim<string?> GraphTitle { get; }
 

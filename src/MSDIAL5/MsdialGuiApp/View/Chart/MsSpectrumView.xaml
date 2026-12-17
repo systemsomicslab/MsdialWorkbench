@@ -225,26 +225,9 @@
         </chart:MultiChart>
         <!-- How the measured file was acquired, beside the label of the measured spectrum. -->
         <StackPanel Orientation="Horizontal" VerticalAlignment="Top" HorizontalAlignment="Right">
-            <Border Background="Transparent" BorderThickness="1" CornerRadius="3" Padding="4,0" VerticalAlignment="Center" Margin="0,0,4,0"
-                    ToolTip="Acquisition type of the file shown, as set in the analysis file properties">
-                <Border.Style>
-                    <Style TargetType="Border">
-                        <!-- Outlined, not filled, apart from the other badges: blue for DDA, purple for the DIA kinds. -->
-                        <Setter Property="BorderBrush" Value="#534AB7"/>
-                        <Setter Property="TextElement.Foreground" Value="#534AB7"/>
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding Acquisition, RelativeSource={RelativeSource AncestorType=local:MsSpectrumView}}" Value="{x:Null}">
-                                <Setter Property="Visibility" Value="Collapsed"/>
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding Acquisition, RelativeSource={RelativeSource AncestorType=local:MsSpectrumView}}" Value="DDA">
-                                <Setter Property="BorderBrush" Value="#185FA5"/>
-                                <Setter Property="TextElement.Foreground" Value="#185FA5"/>
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Border.Style>
-                <TextBlock Text="{Binding Acquisition, RelativeSource={RelativeSource AncestorType=local:MsSpectrumView}}" FontSize="11" FontWeight="SemiBold"/>
-            </Border>
+            <ContentControl Content="{Binding Acquisition, RelativeSource={RelativeSource AncestorType=local:MsSpectrumView}}"
+                            Style="{StaticResource AcquisitionBadge}" Margin="0,0,4,0"
+                            ToolTip="Acquisition type of the file shown, as set in the analysis file properties"/>
             <TextBlock Text="Measurement" FontStyle="Italic" FontFamily="Calibri" VerticalAlignment="Center"/>
         </StackPanel>
         <TextBlock Text="Reference" FontStyle="Italic" FontFamily="Calibri"
