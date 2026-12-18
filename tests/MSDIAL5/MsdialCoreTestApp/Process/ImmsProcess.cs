@@ -31,12 +31,14 @@ namespace CompMs.App.MsdialConsole.Process;
 
 public sealed class ImmsProcess
 {
-    public int Run(string inputFolder, string outputFolder, string methodFile, bool isProjectSaved, float targetMz) {
-        var param = ConfigParser.ReadForImmsParameter(methodFile);
-        var isCorrectlyImported = CommonProcess.SetProjectProperty(param, inputFolder, out var analysisFiles, out var alignmentFile);
+    public int Run(string inputFolder, string outputFolder, string methodFile, bool isProjectSaved, float targetMz, AcquisitionType? acquisitionType = null) {
+        var keyRecord = MethodFileKeyRecord.ForRun();
+        var param = ConfigParser.ReadForImmsParameter(methodFile, keyRecord);
+        var isCorrectlyImported = CommonProcess.SetProjectProperty(param, inputFolder, out var analysisFiles, out var alignmentFile, acquisitionType);
         if (!isCorrectlyImported) {
             return -1;
         }
+        keyRecord.Write();
 
         CommonProcess.ParseLibraries(param, targetMz, out var iupacDB, out var mspDB, out var txtDB, out var isotopeTextDB, out var compoundsInTargetMode, out var lbmDB);
 
@@ -113,7 +115,7 @@ public sealed class ImmsProcess
         IAnalysisExporter<ChromatogramPeakFeatureCollection> peak_MspExporter = new AnalysisMspExporter(storage.DataBaseMapper, storage.Parameter);
         var peak_accessor = new ImmsAnalysisMetadataAccessor(storage.DataBaseMapper, storage.Parameter, ExportspectraType.deconvoluted);
         var peakExporterFactory = new AnalysisCSVExporterFactory("\t");
-        var sem = new SemaphoreSlim(Environment.ProcessorCount / 2);
+        var sem = new SemaphoreSlim(CommonProcess.PeakExportWorkers(Environment.ProcessorCount));
         var tasks = new Task[files.Count];
         foreach ((var file, var idx) in files.WithIndex()) {
             tasks[idx] = Task.Run(async () => {

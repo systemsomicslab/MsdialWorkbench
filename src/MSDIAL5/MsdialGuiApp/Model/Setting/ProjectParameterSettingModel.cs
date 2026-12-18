@@ -1,4 +1,5 @@
 ﻿using CompMs.App.Msdial.Model.Core;
+using CompMs.App.Msdial.Properties;
 using CompMs.CommonMVVM;
 using CompMs.MsdialCore.DataObj;
 using CompMs.MsdialCore.Parameter;
@@ -9,10 +10,11 @@ namespace CompMs.App.Msdial.Model.Setting
 {
     internal sealed class ProjectParameterSettingModel : BindableBase
     {
-        public ProjectParameterSettingModel(Action<ProjectModel> next, IMessageBroker broker) {
+        public ProjectParameterSettingModel(Action<ProjectModel> next, IMessageBroker broker, Settings? settings = null) {
             var dt = DateTime.Now;
             ProjectTitle = $"{dt:yyyy_MM_dd_HH_mm_ss}.mdproject";
             this.next = next;
+            _settings = settings;
             _broker = broker;
             IsReadOnly = false;
         }
@@ -27,6 +29,7 @@ namespace CompMs.App.Msdial.Model.Setting
 
         private readonly Action<ProjectModel>? next;
         private readonly IMessageBroker _broker;
+        private readonly Settings? _settings;
         private readonly ProjectParameter? parameter;
 
         public bool IsReadOnly { get; }
@@ -48,7 +51,9 @@ namespace CompMs.App.Msdial.Model.Setting
             if (!title.EndsWith(".mdproject")) {
                 title += ".mdproject";
             }
-            var parameter = this.parameter ?? new ProjectParameter(DateTime.Now, ProjectFolderPath, title);
+            var parameter = this.parameter ?? new ProjectParameter(DateTime.Now, ProjectFolderPath, title) {
+                CurationTagDefinitions = (_settings ?? Settings.Default).LoadCurationTagDefaults().Snapshot(),
+            };
             var storage = new ProjectDataStorage(parameter);
             next?.Invoke(new ProjectModel(storage, _broker));
         }

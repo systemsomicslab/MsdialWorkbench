@@ -107,6 +107,12 @@ namespace CompMs.MsdialCore.Algorithm.Annotation
                 return new List<MoleculeMsReference>(0);
             }
             var lipids = GenerateLipid(lipid).Where(lipid_ => lipid_.Description.HasFlag(_description));
+            var speciesChains = ChainsIndeterminateState.SpeciesLevel.Indeterminate(lipid.Chains);
+            var species = new Lipid(lipid.LipidClass, lipid.Mass, speciesChains);
+            // Scoring parses the reference name again, which must preserve its level and lipid class.
+            if (FacadeLipidParser.Default.Parse(species.Name) is { Chains: TotalChain } parsedSpecies && parsedSpecies.LipidClass == species.LipidClass) {
+                lipids = lipids.Append(species);
+            }
             var references = _lipidDatabase.Generates(lipids.Select(candidate => {
                 query.Item1.GetCancellationToken().ThrowIfCancellationRequested();
                 return candidate;

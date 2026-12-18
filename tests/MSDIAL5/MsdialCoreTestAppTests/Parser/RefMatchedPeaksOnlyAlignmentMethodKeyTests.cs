@@ -43,7 +43,7 @@ public sealed class RefMatchedPeaksOnlyAlignmentMethodKeyTests
         using var directory = new TemporaryDirectory();
         var methodFile = directory.CreateFile("method.txt", TurnedOn(MethodFileMode.Gcms));
 
-        var parameter = ConfigParser.ReadForGcms(methodFile);
+        var parameter = RecordedReads.Gcms(methodFile);
 
         Assert.IsTrue(parameter.AlignmentBaseParam.UseRefMatchedPeaksOnly);
         CollectionAssert.Contains(Applied(methodFile), Key);
@@ -55,7 +55,7 @@ public sealed class RefMatchedPeaksOnlyAlignmentMethodKeyTests
         using var directory = new TemporaryDirectory();
         var methodFile = directory.CreateFile("method.txt", TurnedOn(MethodFileMode.Lcms));
 
-        var parameter = ConfigParser.ReadForLcmsParameter(methodFile);
+        var parameter = RecordedReads.Lcms(methodFile);
 
         Assert.IsTrue(parameter.AlignmentBaseParam.UseRefMatchedPeaksOnly);
         CollectionAssert.Contains(Applied(methodFile), Key);
@@ -72,9 +72,9 @@ public sealed class RefMatchedPeaksOnlyAlignmentMethodKeyTests
 
         var output = CapturingConsole(() => {
             switch (mode) {
-                case MethodFileMode.Dims: ConfigParser.ReadForDimsParameter(methodFile); break;
-                case MethodFileMode.Imms: ConfigParser.ReadForImmsParameter(methodFile); break;
-                default: ConfigParser.ReadForLcImMsParameter(methodFile); break;
+                case MethodFileMode.Dims: RecordedReads.Dims(methodFile); break;
+                case MethodFileMode.Imms: RecordedReads.Imms(methodFile); break;
+                default: RecordedReads.LcImMs(methodFile); break;
             }
         });
 

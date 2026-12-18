@@ -322,7 +322,7 @@ public sealed class AlignmentLightPeakStore : IDisposable {
     }
 }
 
-public sealed class AlignmentLightQuantValueAccessor : IQuantValueAccessor {
+public sealed class AlignmentLightQuantValueAccessor : IQuantValueAccessor, IQuantValueExportType {
     private readonly string _exportType;
     private readonly ParameterBase _parameter;
     private readonly AlignmentLightPeakStore _store;
@@ -332,6 +332,9 @@ public sealed class AlignmentLightQuantValueAccessor : IQuantValueAccessor {
         _parameter = parameter;
         _store = store;
     }
+
+    /// <inheritdoc/>
+    public string ExportType => _exportType;
 
     public List<string> GetQuantHeaders(IReadOnlyList<AnalysisFileBean> files) {
         return files.OrderBy(file => file.AnalysisFileId).Select(file => file.AnalysisFileName).ToList();

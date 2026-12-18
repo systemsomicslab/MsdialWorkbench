@@ -72,15 +72,15 @@ namespace CompMs.MsdialCore.DataObj
         }
 
         public Task SerializeAsync(AnalysisFileBean file, CancellationToken token = default) {
-            return SerializeAsync(file.PeakAreaBeanInformationFilePath, token);
+            return Task.Run(() => file.SaveChromatogramPeakFeatures(_items), token);
         }
 
         public Task SerializeAsync(string outputFile, CancellationToken token = default) {
             return Task.Run(() => MsdialPeakSerializer.SaveChromatogramPeakFeatures(outputFile, _items), token);
         }
 
-        public static async Task<ChromatogramPeakFeatureCollection> LoadAsync(string inputFile, CancellationToken token = default) {
-            var peaks = await Task.Run(() => MsdialPeakSerializer.LoadChromatogramPeakFeatures(inputFile), token).ConfigureAwait(false);
+        public static async Task<ChromatogramPeakFeatureCollection> LoadAsync(string inputFile, CancellationToken token = default, PeakSpotTagRegistry? projectTags = null) {
+            var peaks = await Task.Run(() => MsdialPeakSerializer.LoadChromatogramPeakFeatures(inputFile, projectTags), token).ConfigureAwait(false);
             return new ChromatogramPeakFeatureCollection(peaks);
         }
     }

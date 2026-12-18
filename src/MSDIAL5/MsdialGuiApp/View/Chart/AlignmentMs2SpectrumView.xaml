@@ -214,7 +214,6 @@
                                      OrderingPropertyName="{Binding Labels.AnnotationOrderProperty}"
                                      ContentAlignment="BottomCenter"
                                      Brush="Black"
-                                     MinimumOrder="{Binding MinimumAnnotationOrder.Value}"
                                      LabelPlacement="{StaticResource SpectrumLabelPlacement}"
                                      Format="{mass:MassLabelFormat Accurate=F4, Property=Labels.AnnotationLabelProperty}"
                                      ClipToBounds="True"/>

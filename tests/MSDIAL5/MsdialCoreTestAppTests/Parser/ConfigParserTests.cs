@@ -131,12 +131,43 @@ public sealed class ConfigParserTests
         using var directory = new TemporaryDirectory();
         var methodFile = directory.CreateFile("method.txt", lines);
 
-        var error = Assert.ThrowsException<FormatException>(() => ConfigParser.ReadForLcmsParameter(methodFile));
+        var error = Assert.ThrowsException<FormatException>(() => RecordedReads.Lcms(methodFile));
 
         StringAssert.Contains(error.Message, "method.txt");
         StringAssert.Contains(error.Message, reason);
         Assert.IsTrue(File.Exists(Path.Combine(Path.GetDirectoryName(methodFile)!, "method.keys.json")),
             "the key record is still written, so every other finding is visible too");
+    }
+
+    /// <summary>
+    /// Reading a method file fills the key record and writes nothing: a record already beside the
+    /// method file stays as it was until the caller writes the new one.
+    /// </summary>
+    [TestMethod]
+    public void Reading_LeavesAnExistingKeyRecordAsItWas()
+    {
+        var readers = new (string Mode, Action<string, MethodFileKeyRecord?> Read)[] {
+            ("gcms", (path, record) => ConfigParser.ReadForGcms(path, record)),
+            ("lcms", (path, record) => ConfigParser.ReadForLcmsParameter(path, out _, out _, record)),
+            ("dims", (path, record) => ConfigParser.ReadForDimsParameter(path, out _, record)),
+            ("imms", (path, record) => ConfigParser.ReadForImmsParameter(path, record)),
+            ("lcimms", (path, record) => ConfigParser.ReadForLcImMsParameter(path, record)),
+        };
+        using var directory = new TemporaryDirectory();
+        foreach (var (mode, read) in readers) {
+            var methodFile = directory.CreateFile($"{mode}.txt", "Ion mode: Positive\nA parameter that does not exist: 7\n");
+            var existing = directory.CreateFile($"{mode}.keys.json", "previous run");
+            var record = MethodFileKeyRecord.ForRun();
+
+            read(methodFile, null);
+            read(methodFile, new MethodFileKeyRecord(null));
+            read(methodFile, record);
+
+            Assert.AreEqual("previous run", File.ReadAllText(existing), mode);
+            Assert.IsTrue(record.IsRead, mode);
+            Assert.IsNull(record.WrittenTo, mode);
+            CollectionAssert.Contains(record.Unrecognised.ToList(), "A parameter that does not exist", mode);
+        }
     }
 
     [TestMethod]
@@ -587,7 +618,7 @@ public sealed class ConfigParserTests
             Automatic RT correction anchor library file path: anchors.txt
             """);
 
-        var parameter = ConfigParser.ReadForLcmsParameter(methodFile);
+        var parameter = RecordedReads.Lcms(methodFile);
 
         Assert.AreEqual(Path.GetFullPath(library), parameter.AlignmentBaseParam.AutomaticRtCorrection.AnchorLibraryFilePath);
         CollectionAssert.IsSubsetOf(
@@ -606,7 +637,7 @@ public sealed class ConfigParserTests
         Assert.IsFalse(ConfigParser.ReadAutomaticRtCorrectionPreviewOnly(none));
         Assert.IsTrue(ConfigParser.ReadAutomaticRtCorrectionPreviewOnly(on));
         Assert.IsFalse(ConfigParser.ReadAutomaticRtCorrectionPreviewOnly(unusable));
-        ConfigParser.ReadForLcmsParameter(unusable);
+        RecordedReads.Lcms(unusable);
         CollectionAssert.AreEqual(new[] { "Automatic RT correction preview only: yes" }, RecordedKeys(unusable, "unusable"));
     }
 
@@ -626,7 +657,7 @@ public sealed class ConfigParserTests
         Assert.IsFalse(ConfigParser.ReadMs2MassAccuracyPreviewOnly(lastWins, out _));
         Assert.IsFalse(ConfigParser.ReadMs2MassAccuracyPreviewOnly(unusable, out var unusableValue));
         Assert.AreEqual("yes", unusableValue);
-        ConfigParser.ReadForLcmsParameter(unusable);
+        RecordedReads.Lcms(unusable);
         CollectionAssert.AreEqual(new[] { "MS2 mass accuracy preview only: yes" }, RecordedKeys(unusable, "unusable"));
     }
 
@@ -652,7 +683,7 @@ public sealed class ConfigParserTests
         Assert.AreEqual("yes", unusableValue);
         Assert.AreEqual(100d, ConfigParser.ReadAnnotationMassAccuracySearchWindow(unusable, out var unusableWindow));
         Assert.AreEqual("-5", unusableWindow);
-        ConfigParser.ReadForLcmsParameter(unusable);
+        RecordedReads.Lcms(unusable);
         CollectionAssert.AreEquivalent(
             new[] { "Annotation mass accuracy preview only: yes", "Annotation mass accuracy search window (ppm): -5" },
             RecordedKeys(unusable, "unusable"));
@@ -688,7 +719,7 @@ public sealed class ConfigParserTests
         Assert.AreEqual("0", unusableWindow);
         Assert.AreEqual(1.5d, ConfigParser.ReadMassRecalibrationMinimumCorrection(unusable, out var unusableMinimum));
         Assert.AreEqual("-1", unusableMinimum);
-        ConfigParser.ReadForLcmsParameter(unusable);
+        RecordedReads.Lcms(unusable);
         CollectionAssert.AreEquivalent(
             new[] { "Mass recalibration: yes", "Mass recalibration search window (ppm): 0", "Mass recalibration minimum correction (ppm): -1" },
             RecordedKeys(unusable, "unusable"));
@@ -735,7 +766,7 @@ public sealed class ConfigParserTests
             Msp file path:
             """);
 
-        ConfigParser.ReadForLcmsParameter(methodFile);
+        RecordedReads.Lcms(methodFile);
 
         var record = Path.Combine(Path.GetDirectoryName(methodFile)!, "method.keys.json");
         Assert.IsTrue(File.Exists(record), "the key record must land beside the method file");
@@ -770,7 +801,7 @@ public sealed class ConfigParserTests
             Nonexistent parameter: 1
             """);
 
-        ConfigParser.ReadForLcmsParameter(methodFile);
+        RecordedReads.Lcms(methodFile);
 
         var parsed = JObject.Parse(
             File.ReadAllText(Path.Combine(Path.GetDirectoryName(methodFile)!, "method.keys.json")));
@@ -850,7 +881,7 @@ public sealed class ConfigParserTests
         using var directory = new TemporaryDirectory();
         var methodFile = directory.CreateFile("method.txt", $"{key}: {value}\n");
 
-        ConfigParser.ReadForLcmsParameter(methodFile);
+        RecordedReads.Lcms(methodFile);
 
         CollectionAssert.AreEqual(new[] { key }, RecordedKeys(methodFile, "applied"));
         Assert.AreEqual(0, RecordedKeys(methodFile, "unrecognised").Count);
@@ -876,7 +907,7 @@ public sealed class ConfigParserTests
             LBM annotator priority: 4
             """);
 
-        ConfigParser.ReadForLcmsParameter(methodFile);
+        RecordedReads.Lcms(methodFile);
 
         CollectionAssert.AreEqual(
             new[] { "Alignment light mode: yes", "LBM annotator priority: 2.0" },
@@ -1045,7 +1076,7 @@ public sealed class ConfigParserTests
             "method.txt",
             $"Compounds library file path for RT correction: {library}\n");
 
-        var parameter = ConfigParser.ReadForLcmsParameter(methodFile);
+        var parameter = RecordedReads.Lcms(methodFile);
 
         Assert.AreEqual(library, parameter.CompoundListForRtCorrectionPath);
         Assert.AreEqual(0, parameter.RetentionTimeCorrectionCommon.StandardLibrary.Count);
@@ -1325,10 +1356,10 @@ public sealed class ConfigParserTests
     public void OtherModes_StillReportTheLcmsOnlyKeysAsUnrecognised()
     {
         var readers = new (string Mode, Action<string> Read)[] {
-            ("gcms", path => ConfigParser.ReadForGcms(path)),
-            ("dims", path => ConfigParser.ReadForDimsParameter(path)),
-            ("imms", path => ConfigParser.ReadForImmsParameter(path)),
-            ("lcimms", path => ConfigParser.ReadForLcImMsParameter(path)),
+            ("gcms", path => RecordedReads.Gcms(path)),
+            ("dims", path => RecordedReads.Dims(path)),
+            ("imms", path => RecordedReads.Imms(path)),
+            ("lcimms", path => RecordedReads.LcImMs(path)),
         };
         using var directory = new TemporaryDirectory();
         foreach (var (mode, read) in readers) {
@@ -1935,7 +1966,7 @@ public sealed class ConfigParserTests
         var captured = new StringWriter();
         try {
             Console.SetOut(captured);
-            var parameter = ConfigParser.ReadForLcmsParameter(methodFile);
+            var parameter = RecordedReads.Lcms(methodFile);
             return (parameter, captured.ToString());
         }
         finally {

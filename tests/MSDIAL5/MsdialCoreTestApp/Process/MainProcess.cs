@@ -7,8 +7,10 @@ using System;
 using System.Collections.Generic;
 using System.CommandLine;
 using System.CommandLine.Help;
+using System.CommandLine.Invocation;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace CompMs.App.MsdialConsole.Process;
 
@@ -52,6 +54,8 @@ public static class MainProcess
             $"    MSDIALCUI template {mode} --ionmode Positive -o method.txt",
             "  A key the Console does not read is reported as having NO EFFECT, and what",
             "  happened to every key is written beside the method file as <name>.keys.json.",
+            "  Check a method file without processing anything with",
+            $"    MSDIALCUI validate {mode} -m method.txt",
             "",
             "Outputs:",
             "  In the output folder (-o):",
@@ -140,6 +144,28 @@ public static class MainProcess
         root.Add(cmd);
     }
 
+    /// <summary>
+    /// --acquisitiontype: the acquisition type of every raw file when --input is a raw-data folder
+    /// or file. An analysis-files CSV gives each file's type in its acquisition_type column
+    /// instead, and the run refuses the option with a CSV (CommonProcess.SetAcquisitionTypes).
+    /// </summary>
+    private static Option<string> CreateAcquisitionTypeOption() {
+        var option = new Option<string>("--acquisitiontype") {
+            Description = "Acquisition type of every raw file when --input is a raw-data folder or file: DDA, SWATH or AIF. "
+                + "Required then; an analysis-files CSV gives each file's type in its acquisition_type column instead",
+        };
+        option.Validators.Add(result => {
+            if (!AnalysisFilesParser.TryReadAcquisitionType(result.Tokens.FirstOrDefault()?.Value, out _)) {
+                result.AddError("Acquisition type must be DDA, SWATH or AIF.");
+            }
+        });
+        return option;
+    }
+
+    private static AcquisitionType? ReadAcquisitionType(ParseResult parseResult, Option<string> option) {
+        return AnalysisFilesParser.TryReadAcquisitionType(parseResult.GetValue(option), out var type) ? type : null;
+    }
+
     private static Option<float> CreateTargetOption(bool supported = true) {
         var option = new Option<float>("--target", "-target", "-t") {
             Description = supported
@@ -180,6 +206,7 @@ public static class MainProcess
             Description = "Option to generate .mdproject file to be loaded in MSDIAL5 GUI application"
         };
         var targetOpt = CreateTargetOption();
+        var acquisitionOpt = CreateAcquisitionTypeOption();
         inputOpt.Validators.Add(result => {
             var input = result.GetValueOrDefault<FileSystemInfo>();
             if (input is null || !input.Exists) {
@@ -203,6 +230,7 @@ public static class MainProcess
         cmd.Options.Add(methodOpt);
         cmd.Options.Add(projectOpt);
         cmd.Options.Add(targetOpt);
+        cmd.Options.Add(acquisitionOpt);
         cmd.SetAction(parseResult => {
             try {
                 var inputFolder = parseResult.GetRequiredValue(inputOpt);
@@ -210,7 +238,7 @@ public static class MainProcess
                 var methodFile = parseResult.GetRequiredValue(methodOpt);
                 var isProjectStore = parseResult.GetValue(projectOpt);
                 var targetMz = parseResult.GetResult(targetOpt)?.GetValueOrDefault<float>() ?? -1f;
-                return new LcmsProcess().Run(inputFolder.FullName, outputFolder.FullName, methodFile.FullName, isProjectStore, targetMz);
+                return new LcmsProcess().Run(inputFolder.FullName, outputFolder.FullName, methodFile.FullName, isProjectStore, targetMz, ReadAcquisitionType(parseResult, acquisitionOpt));
             }
             catch (Exception ex) {
                 var msg = String.Format("{0} -- {1} -- {2}", ex.InnerException, ex.Message, ex.StackTrace);
@@ -243,6 +271,7 @@ public static class MainProcess
             Description = "Option to generate .mdproject file to be loaded in MSDIAL5 GUI application"
         };
         var targetOpt = CreateTargetOption();
+        var acquisitionOpt = CreateAcquisitionTypeOption();
         inputOpt.Validators.Add(result => {
             var input = result.GetValueOrDefault<FileSystemInfo>();
             if (input is null || !input.Exists) {
@@ -266,6 +295,7 @@ public static class MainProcess
         cmd.Options.Add(methodOpt);
         cmd.Options.Add(projectOpt);
         cmd.Options.Add(targetOpt);
+        cmd.Options.Add(acquisitionOpt);
         cmd.SetAction(parseResult => {
             try {
                 var inputFolder = parseResult.GetRequiredValue(inputOpt);
@@ -273,7 +303,7 @@ public static class MainProcess
                 var methodFile = parseResult.GetRequiredValue(methodOpt);
                 var isProjectStore = parseResult.GetValue(projectOpt);
                 var targetMz = parseResult.GetResult(targetOpt)?.GetValueOrDefault<float>() ?? -1f;
-                return new LcimmsProcess().Run(inputFolder.FullName, outputFolder.FullName, methodFile.FullName, isProjectStore, targetMz);
+                return new LcimmsProcess().Run(inputFolder.FullName, outputFolder.FullName, methodFile.FullName, isProjectStore, targetMz, ReadAcquisitionType(parseResult, acquisitionOpt));
             }
             catch (Exception ex) {
                 var msg = String.Format("{0} -- {1} -- {2}", ex.InnerException, ex.Message, ex.StackTrace);
@@ -305,6 +335,7 @@ public static class MainProcess
             Description = "Option to generate .mdproject file to be loaded in MSDIAL5 GUI application"
         };
         var targetOpt = CreateTargetOption(supported: false);
+        var acquisitionOpt = CreateAcquisitionTypeOption();
         inputOpt.Validators.Add(result => {
             var input = result.GetValueOrDefault<FileSystemInfo>();
             if (input is null || !input.Exists) {
@@ -328,6 +359,7 @@ public static class MainProcess
         cmd.Options.Add(methodOpt);
         cmd.Options.Add(projectOpt);
         cmd.Options.Add(targetOpt);
+        cmd.Options.Add(acquisitionOpt);
         cmd.SetAction(parseResult => {
             try {
                 var inputFolder = parseResult.GetRequiredValue(inputOpt);
@@ -335,7 +367,7 @@ public static class MainProcess
                 var methodFile = parseResult.GetRequiredValue(methodOpt);
                 var isProjectStore = parseResult.GetValue(projectOpt);
                 var targetMz = parseResult.GetResult(targetOpt)?.GetValueOrDefault<float>() ?? -1f;
-                return new DimsProcess().Run(inputFolder.FullName, outputFolder.FullName, methodFile.FullName, isProjectStore, targetMz);
+                return new DimsProcess().Run(inputFolder.FullName, outputFolder.FullName, methodFile.FullName, isProjectStore, targetMz, ReadAcquisitionType(parseResult, acquisitionOpt));
             }
             catch (Exception ex) {
                 var msg = String.Format("{0} -- {1} -- {2}", ex.InnerException, ex.Message, ex.StackTrace);
@@ -367,6 +399,7 @@ public static class MainProcess
             Description = "Option to generate .mdproject file to be loaded in MSDIAL5 GUI application"
         };
         var targetOpt = CreateTargetOption();
+        var acquisitionOpt = CreateAcquisitionTypeOption();
         inputOpt.Validators.Add(result => {
             var input = result.GetValueOrDefault<FileSystemInfo>();
             if (input is null || !input.Exists) {
@@ -390,6 +423,7 @@ public static class MainProcess
         cmd.Options.Add(methodOpt);
         cmd.Options.Add(projectOpt);
         cmd.Options.Add(targetOpt);
+        cmd.Options.Add(acquisitionOpt);
         cmd.SetAction(parseResult => {
             try {
                 var inputFolder = parseResult.GetRequiredValue(inputOpt);
@@ -397,7 +431,7 @@ public static class MainProcess
                 var methodFile = parseResult.GetRequiredValue(methodOpt);
                 var isProjectStore = parseResult.GetValue(projectOpt);
                 var targetMz = parseResult.GetResult(targetOpt)?.GetValueOrDefault<float>() ?? -1f;
-                return new ImmsProcess().Run(inputFolder.FullName, outputFolder.FullName, methodFile.FullName, isProjectStore, targetMz);
+                return new ImmsProcess().Run(inputFolder.FullName, outputFolder.FullName, methodFile.FullName, isProjectStore, targetMz, ReadAcquisitionType(parseResult, acquisitionOpt));
             }
             catch (Exception ex) {
                 var msg = String.Format("{0} -- {1} -- {2}", ex.InnerException, ex.Message, ex.StackTrace);
@@ -660,6 +694,61 @@ public static class MainProcess
             }
         }
         return new MsnV2Options { AllPairs = allPairs, Kernels = calcs, Redaction = redaction, Threads = threads, };
+    }
+
+    private const string ValidateCommandName = "validate";
+
+    /// <summary>
+    /// Check a method file without processing anything (<see cref="MethodFileValidation"/>).
+    /// </summary>
+    /// <remarks>
+    /// The mode is checked in the action rather than by a validator, and the method file's
+    /// existence too, so that both end with exit code 2: a parse error ends with 1, which for this
+    /// command means "would start, with warnings". The parse errors left -- a missing --method, an
+    /// unknown option -- are given 2 by <see cref="InvokeAsync"/>.
+    /// </remarks>
+    public static void SetValidateCommand(Command root) {
+        var cmd = new Command(ValidateCommandName, "Check a method file as the processing command reads it, without processing anything");
+        var mode = new Argument<string>("mode") {
+            Description = "The command the method file is for: " + string.Join(", ", MethodFileValidation.Modes),
+        };
+        var methodOpt = new Option<FileInfo>("--method", "-m") {
+            Description = "Text method file or binary parameter file (.mdparameter)",
+            Required = true,
+        };
+        var output = new Option<FileInfo>("--output", "-o") {
+            Description = "File to write the key record (msdial-method-file-keys.v1) to; an existing file is replaced. Without it no record is written, and the <name>.keys.json a run left beside the method file is kept",
+        };
+        cmd.Arguments.Add(mode);
+        cmd.Options.Add(methodOpt);
+        cmd.Options.Add(output);
+        cmd.SetAction(parseResult => {
+            try {
+                return MethodFileValidation.Validate(
+                    parseResult.GetRequiredValue(mode),
+                    parseResult.GetRequiredValue(methodOpt).FullName,
+                    parseResult.GetValue(output)?.FullName);
+            }
+            catch (Exception ex) {
+                // The parser's own handler would end with 1, which here means "would start".
+                Console.Error.WriteLine($"The method file could not be checked: {ex.Message}");
+                return MethodFileValidation.WouldBeRefused;
+            }
+        });
+        _helpNotes[cmd] = MethodFileValidation.HelpNotes;
+        root.Subcommands.Add(cmd);
+    }
+
+    /// <summary>
+    /// Run the command line, as <see cref="ParseResult.InvokeAsync"/> does, except that a validate
+    /// command line that cannot be parsed ends with exit code 2, not the parser's 1.
+    /// </summary>
+    internal static Task<int> InvokeAsync(ParseResult parseResult) {
+        if (parseResult.Action is ParseErrorAction && parseResult.CommandResult.Command.Name == ValidateCommandName) {
+            parseResult.Invoke();
+            return Task.FromResult(MethodFileValidation.WouldBeRefused);
+        }
+        return parseResult.InvokeAsync();
     }
 
     /// <summary>

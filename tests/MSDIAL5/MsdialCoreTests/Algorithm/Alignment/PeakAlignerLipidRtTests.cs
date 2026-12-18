@@ -38,8 +38,8 @@ namespace CompMs.MsdialCore.Algorithm.Alignment.Tests
 
             var tg521 = Find(container.AlignmentSpotProperties, 52, 1);
             Assert.IsTrue(aligner.LipidRtRun.Ran, aligner.LipidRtRun.Describe());
-            Assert.IsTrue(tg521.TagCollection.IsSelected(PeakSpotTag.CONFIRMED), "the grid is confirmed when nothing clears its annotations");
-            Assert.AreEqual(CheckSource, tg521.TagCollection.GetSource(PeakSpotTag.CONFIRMED));
+            Assert.IsTrue(tg521.TagCollection.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED), "the grid is confirmed when nothing clears its annotations");
+            Assert.AreEqual(CheckSource, tg521.TagCollection.GetSource(PeakSpotTag.LIPID_RT_CHECK_PASSED));
             Assert.AreEqual(LipidRtOutcome.Confirmed, tg521.LipidRtVerdict.Outcome);
         }
 
@@ -56,7 +56,7 @@ namespace CompMs.MsdialCore.Algorithm.Alignment.Tests
             Assert.IsNull(aligner.LipidRtRun.Error);
             Assert.AreEqual(0, aligner.LipidRtRun.Tags.Set, aligner.LipidRtRun.Describe());
             foreach (var spot in spots) {
-                Assert.IsFalse(spot.TagCollection.IsSelected(PeakSpotTag.CONFIRMED), $"spot {spot.MasterAlignmentID} keeps no Confirmed of the check");
+                Assert.IsFalse(spot.TagCollection.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED), $"spot {spot.MasterAlignmentID} keeps no RT pass tag");
                 Assert.IsNull(spot.LipidRtVerdict, $"spot {spot.MasterAlignmentID} keeps no verdict about an annotation it no longer has");
             }
         }
@@ -75,10 +75,10 @@ namespace CompMs.MsdialCore.Algorithm.Alignment.Tests
             var tg521 = Find(container.AlignmentSpotProperties, 52, 1);
             Assert.IsTrue(aligner.LipidRtRun.Ran, aligner.LipidRtRun.Describe());
             Assert.AreEqual("glacier_lipid", tg521.MatchResults.Representative.AnnotatorID);
-            Assert.IsFalse(tg521.TagCollection.IsSelected(PeakSpotTag.CONFIRMED));
+            Assert.IsFalse(tg521.TagCollection.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED));
             Assert.AreEqual(LipidRtOutcome.NotEvaluable, tg521.LipidRtVerdict.Outcome);
             StringAssert.Contains(tg521.LipidRtVerdict.Evidence, "in silico");
-            Assert.IsTrue(Find(container.AlignmentSpotProperties, 52, 2).TagCollection.IsSelected(PeakSpotTag.CONFIRMED), "the LBM-named neighbour is still confirmed");
+            Assert.IsTrue(Find(container.AlignmentSpotProperties, 52, 2).TagCollection.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED), "the LBM-named neighbour is still confirmed");
         }
 
         private static PeakAligner CreateAligner(bool trackIsotopeLabels, string predictedLipid = null) {

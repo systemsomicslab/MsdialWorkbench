@@ -114,7 +114,6 @@
                              LabelPropertyName="Mass"
                              OrderingPropertyName="Intensity"
                              Brush="Black"
-                             MinimumRelativeOrder="0.01"
                              LabelPlacement="{StaticResource SpectrumLabelPlacement}"
                              Format="{mass:MassLabelFormat Accurate=N4}"
                              ClipToBounds="True"

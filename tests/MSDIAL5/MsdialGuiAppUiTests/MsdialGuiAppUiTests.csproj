@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <!--
     Drives a built MSDIAL.exe through UI Automation to catch crashes a person would otherwise find
@@ -33,5 +33,8 @@
   <ItemGroup>
     <None Include="ui.runsettings.example" />
     <None Include="lcms-datasets.example.json" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../MsdialCoreTestAppTests/Process/SyntheticLcmsMzml.cs" Link="Infrastructure/SyntheticLcmsMzml.cs" />
   </ItemGroup>
 </Project>

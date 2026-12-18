@@ -85,7 +85,6 @@
                                              LabelPropertyName="{Binding Labels.AnnotationLabelProperty}"
                                              OrderingPropertyName="{Binding Labels.AnnotationOrderProperty}"
                                              Brush="Black"
-                                             MinimumOrder="{Binding MinimumAnnotationOrder.Value}"
                                              LabelPlacement="{StaticResource SpectrumLabelPlacement}"
                                              ClipToBounds="True" Format="{mass:MassLabelFormat Accurate=N5, Property=Labels.AnnotationLabelProperty}"/>
                         </Grid>
@@ -140,7 +139,6 @@
                                              LabelPropertyName="{Binding Labels.AnnotationLabelProperty}"
                                              OrderingPropertyName="{Binding Labels.AnnotationOrderProperty}"
                                              Brush="Black"
-                                             MinimumOrder="{Binding MinimumAnnotationOrder.Value}"
                                              LabelPlacement="{StaticResource SpectrumLabelPlacement}"
                                              FontSize="17" Format="{mass:MassLabelFormat Accurate=N5, Property=Labels.AnnotationLabelProperty}"/>
                         </Grid>

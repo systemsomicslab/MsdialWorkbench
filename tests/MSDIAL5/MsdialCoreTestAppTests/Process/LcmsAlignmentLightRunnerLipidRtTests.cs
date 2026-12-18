@@ -39,16 +39,16 @@ public sealed class LcmsAlignmentLightRunnerLipidRtTests
 
         Assert.IsTrue(run.Ran, run.Describe());
         var tg521 = Find(spots, 52, 1);
-        Assert.IsFalse(tg521.TagCollection.IsSelected(PeakSpotTag.CONFIRMED));
+        Assert.IsFalse(tg521.TagCollection.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED));
         Assert.IsNotNull(tg521.LipidRtVerdict);
         Assert.AreEqual(LipidRtOutcome.NotEvaluable, tg521.LipidRtVerdict.Outcome);
         Assert.AreEqual(LipidRtReason.Ineligible, tg521.LipidRtVerdict.Reason);
         StringAssert.Contains(tg521.LipidRtVerdict.Evidence, "in silico");
-        Assert.IsTrue(Find(spots, 52, 2).TagCollection.IsSelected(PeakSpotTag.CONFIRMED), "the LBM-named neighbour is still confirmed");
+        Assert.IsTrue(Find(spots, 52, 2).TagCollection.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED), "the LBM-named neighbour still passes the check");
 
         var control = TgGrid();
         LcmsAlignmentLightRunner.RunLipidRtCheck(control, Storage(withPredictedLibrary: false));
-        Assert.IsTrue(Find(control, 52, 1).TagCollection.IsSelected(PeakSpotTag.CONFIRMED),
+        Assert.IsTrue(Find(control, 52, 1).TagCollection.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED),
             "the control: without the library, the RuleBased record alone does not keep the match out");
     }
 

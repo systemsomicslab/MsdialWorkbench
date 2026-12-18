@@ -8,6 +8,7 @@ using CompMs.MsdialCore.MSDec;
 using CompMs.MsdialCore.Parameter;
 using CompMs.MsdialGcMsApi.Parameter;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using MsdialCoreTestAppTests.Parser;
 using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
@@ -50,7 +51,7 @@ public sealed class GcmsAlignmentMatrixExportTests
             SN matrix export: True
             """);
 
-        var parameter = ConfigParser.ReadForGcms(methodFile);
+        var parameter = RecordedReads.Gcms(methodFile);
 
         Assert.IsTrue(parameter.IsHeightMatrixExport);
         Assert.IsTrue(parameter.IsPeakIdMatrixExport);
@@ -69,7 +70,7 @@ public sealed class GcmsAlignmentMatrixExportTests
         using var directory = new TemporaryDirectory();
         var methodFile = directory.CreateFile("method.txt", "Peak area matrix export: yes\n");
 
-        var parameter = ConfigParser.ReadForGcms(methodFile);
+        var parameter = RecordedReads.Gcms(methodFile);
 
         Assert.IsFalse(parameter.IsPeakAreaMatrixExport);
         CollectionAssert.AreEqual(new[] { "Peak area matrix export: yes" }, RecordedKeys(methodFile, "unusable").ToArray());
@@ -82,7 +83,7 @@ public sealed class GcmsAlignmentMatrixExportTests
         using var directory = new TemporaryDirectory();
         var methodFile = directory.CreateFile("method.txt", "Peak area matrix export: True\n");
 
-        var parameter = ConfigParser.ReadForLcmsParameter(methodFile);
+        var parameter = RecordedReads.Lcms(methodFile);
 
         Assert.IsFalse(parameter.IsPeakAreaMatrixExport);
         CollectionAssert.AreEqual(new[] { "Peak area matrix export" }, RecordedKeys(methodFile, "unrecognised").ToArray());

@@ -30,15 +30,17 @@ using System.Threading.Tasks;
 namespace CompMs.App.MsdialConsole.Process;
 
 public sealed class DimsProcess {
-    public int Run(string inputFolder, string outputFolder, string methodFile, bool isProjectSaved, float targetMz) {
+    public int Run(string inputFolder, string outputFolder, string methodFile, bool isProjectSaved, float targetMz, AcquisitionType? acquisitionType = null) {
         if (targetMz > 0) {
             throw new NotSupportedException("Target mode is not implemented for DI-MS. Omit -t for full-spectrum detection.");
         }
-        var param = ConfigParser.ReadForDimsParameter(methodFile, out var textMethodFile);
-        var isCorrectlyImported = CommonProcess.SetProjectProperty(param, inputFolder, out List<AnalysisFileBean> analysisFiles, out AlignmentFileBean alignmentFile);
+        var keyRecord = MethodFileKeyRecord.ForRun();
+        var param = ConfigParser.ReadForDimsParameter(methodFile, out var textMethodFile, keyRecord);
+        var isCorrectlyImported = CommonProcess.SetProjectProperty(param, inputFolder, out List<AnalysisFileBean> analysisFiles, out AlignmentFileBean alignmentFile, acquisitionType);
         if (!isCorrectlyImported) {
             return -1;
         }
+        keyRecord.Write();
         CommonProcess.ParseLibraries(param, targetMz, out IupacDatabase iupacDB,
             out var mspDB, out var txtDB, out List<MoleculeMsReference> isotopeTextDB, out List<MoleculeMsReference> compoundsInTargetMode, out var lbmDB);
 
@@ -108,7 +110,7 @@ public sealed class DimsProcess {
         IAnalysisExporter<ChromatogramPeakFeatureCollection> peak_MspExporter = new AnalysisMspExporter(storage.DataBaseMapper, storage.MsdialDimsParameter);
         var peak_accessor = new DimsAnalysisMetadataAccessor(storage.DataBaseMapper, storage.MsdialDimsParameter, ExportspectraType.deconvoluted);
         var peakExporterFactory = new AnalysisCSVExporterFactory("\t");
-        var sem = new SemaphoreSlim(Environment.ProcessorCount / 2);
+        var sem = new SemaphoreSlim(CommonProcess.PeakExportWorkers(Environment.ProcessorCount));
         var tasks = new Task[files.Count];
         foreach ((var file, var idx) in files.WithIndex()) {
             tasks[idx] = Task.Run(async () => {

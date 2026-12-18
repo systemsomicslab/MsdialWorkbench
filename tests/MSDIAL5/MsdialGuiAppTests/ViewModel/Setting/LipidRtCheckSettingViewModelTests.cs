@@ -38,7 +38,7 @@ namespace CompMs.App.Msdial.ViewModel.Setting.Tests
             Assert.AreEqual(LipidRtPlausibilityProfileKind.Mammalian, parameter.LipidRtCheckParam.PlausibilityProfile);
             Assert.AreEqual(LipidRtMinorDuplicatePolicy.Block, parameter.LipidRtCheckParam.MinorDuplicatePolicy);
             Assert.AreEqual(1, saves);
-            Assert.IsTrue(LipidRtTestSpots.Find(spots, 52, 1).TagCollection.IsSelected(PeakSpotTag.CONFIRMED));
+            Assert.IsTrue(LipidRtTestSpots.Find(spots, 52, 1).TagCollection.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED));
             StringAssert.StartsWith(viewModel.Summary.Value, "Lipid RT check on 22 spots: ");
             Assert.IsFalse(viewModel.IsRunning.Value);
         }

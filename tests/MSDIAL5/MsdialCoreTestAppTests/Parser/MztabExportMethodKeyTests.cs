@@ -49,11 +49,11 @@ public sealed class MztabExportMethodKeyTests
     }
 
     private static ParameterBase Read(MethodFileMode mode, string path) => mode switch {
-        MethodFileMode.Gcms => ConfigParser.ReadForGcms(path),
-        MethodFileMode.Lcms => ConfigParser.ReadForLcmsParameter(path),
-        MethodFileMode.Dims => ConfigParser.ReadForDimsParameter(path),
-        MethodFileMode.Imms => ConfigParser.ReadForImmsParameter(path),
-        MethodFileMode.Lcimms => ConfigParser.ReadForLcImMsParameter(path),
+        MethodFileMode.Gcms => RecordedReads.Gcms(path),
+        MethodFileMode.Lcms => RecordedReads.Lcms(path),
+        MethodFileMode.Dims => RecordedReads.Dims(path),
+        MethodFileMode.Imms => RecordedReads.Imms(path),
+        MethodFileMode.Lcimms => RecordedReads.LcImMs(path),
         _ => throw new ArgumentOutOfRangeException(nameof(mode)),
     };
 }

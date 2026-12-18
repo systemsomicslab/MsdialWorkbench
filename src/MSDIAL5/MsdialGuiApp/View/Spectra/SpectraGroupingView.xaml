@@ -205,7 +205,6 @@
                                      VerticalPropertyName="Intensity"
                                      LabelPropertyName="Mass"
                                      OrderingPropertyName="Intensity"
-                                     MinimumRelativeOrder="0.01"
                                      LabelPlacement="{StaticResource SpectrumLabelPlacement}"/>
                 </Grid>
                 <chart:SimpleChartControl.ContextMenu>
@@ -251,7 +250,6 @@
                                      VerticalPropertyName="Intensity"
                                      LabelPropertyName="Mass"
                                      OrderingPropertyName="Intensity"
-                                     MinimumRelativeOrder="0.01"
                                      LabelPlacement="{StaticResource SpectrumLabelPlacement}"/>
                 </Grid>
                 <chart:SimpleChartControl.ContextMenu>
