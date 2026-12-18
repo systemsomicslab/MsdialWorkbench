@@ -201,10 +201,12 @@ internal sealed class LcmsAlignmentLightRunner {
                 var factor = GetSimilarity(masters[i], target);
                 if (factor > maxMatchs[i] && factor > matchFactor) {
                     matchIdx = i;
-                    maxMatchs[i] = matchFactor = factor;
+                    matchFactor = factor;
                 }
             }
             if (matchIdx.HasValue) {
+                // Only the master the peak joins records its score, as in LcmsPeakJoiner.AlignPeaksToMaster (#952).
+                maxMatchs[matchIdx.Value] = matchFactor;
                 matchedTargets[matchIdx.Value] = target;
             }
         }
