@@ -23,6 +23,7 @@ namespace CompMs.App.Msdial.View.Table.Tests;
 /// The clipboard is shared with every other program on the machine. When it stays busy for seconds, a test cannot tell anything and is inconclusive.
 /// </remarks>
 [TestClass]
+[TestCategory("UI")]
 public class SpreadsheetDataGridTests
 {
     private static readonly TimeSpan TestTimeout = TimeSpan.FromSeconds(10);
@@ -287,5 +288,123 @@ public class SpreadsheetDataGridTests
             ApplicationCommands.Undo.Execute(null, table.Grid);
             Assert.AreEqual("1", table.Rows[0].AnalysisFileClass.Value, "The edit is one undo step.");
         });
+    });
+
+    // What the exclusion mass list of the peak detection settings binds to.
+    internal sealed class ExclusionSource
+    {
+        public ObservableCollection<ExcludedMass> ExcludedMassList { get; } = [new ExcludedMass { Mass = 100d, MassTolerance = 0.01d, }];
+        public ExcludedMass? SelectedQuery { get; set; }
+        public bool IsReadOnly { get; set; }
+    }
+
+    internal sealed class ExcludedMass
+    {
+        public double? Mass { get; set; }
+        public double? MassTolerance { get; set; }
+    }
+
+    [TestMethod]
+    [Timeout(60000)]
+    public void TheExclusionMassListsOnlyCopyWhenTheSettingIsReadOnly() {
+        TestApplication.Ensure();
+        foreach (var isReadOnly in new[] { true, false }) {
+            foreach (var create in new Func<UserControl>[] { () => new PeakDetectionSettingView(), () => new GcmsPeakDetectionSettingView() }) {
+                OnUi(() => {
+                    var source = new ExclusionSource { IsReadOnly = isReadOnly, };
+                    var view = create();
+                    view.DataContext = source;
+                    var window = new Window { Content = view, Width = 1000, Height = 800, Left = -3000, Top = -3000, ShowActivated = false, ShowInTaskbar = false, };
+                    window.Show();
+                    try {
+                        // The list is in the Advanced section, which starts closed.
+                        foreach (var expander in Descendants<Expander>(window)) {
+                            expander.IsExpanded = true;
+                        }
+                        window.UpdateLayout();
+                        var grid = (DataGrid)view.FindName("DataGrid_ExcludeMassSetting");
+                        var name = $"{view.GetType().Name}, read-only {isReadOnly}";
+                        Assert.AreEqual(isReadOnly, grid.IsReadOnly, name);
+                        grid.SelectedCells.Clear();
+                        grid.SelectedCells.Add(new DataGridCellInfo(source.ExcludedMassList[0], grid.Columns[0]));
+                        grid.CurrentCell = grid.SelectedCells[0];
+                        SetClipboardText("200");
+                        Assert.IsTrue(ApplicationCommands.Copy.CanExecute(null, grid), name);
+                        Assert.AreEqual(!isReadOnly, ApplicationCommands.Paste.CanExecute(null, grid), name);
+                        Assert.AreEqual(!isReadOnly, SpreadsheetDataGrid.ClearCommand.CanExecute(null, grid), name);
+                    }
+                    finally {
+                        window.Close();
+                    }
+                });
+            }
+        }
+    }
+
+    internal sealed class Lipid
+    {
+        public string Name { get; set; } = string.Empty;
+        public string Note { get; set; } = string.Empty;
+        public string Id { get; set; } = string.Empty;
+        public Color Color { get; set; } = Colors.Red;
+    }
+
+    // A grid like the SPLASH table: it selects whole rows, and has one read-only column.
+    private static void RunOnRowGrid(Action<DataGrid, List<Lipid>, List<(string Message, string Caption)>> test) {
+        TestApplication.Ensure();
+        OnUi(() => {
+            var rows = Enumerable.Range(0, 3).Select(i => new Lipid { Name = "name" + i, Note = "note" + i, Id = "id" + i, }).ToList();
+            var grid = new DataGrid { ItemsSource = rows, AutoGenerateColumns = false, SelectionUnit = DataGridSelectionUnit.FullRow, CanUserAddRows = false, CanUserDeleteRows = false, };
+            grid.Columns.Add(new DataGridTextColumn { Header = "Name", Binding = new System.Windows.Data.Binding(nameof(Lipid.Name)), });
+            grid.Columns.Add(new DataGridTextColumn { Header = "Note", Binding = new System.Windows.Data.Binding(nameof(Lipid.Note)), });
+            grid.Columns.Add(new DataGridTextColumn { Header = "Id", Binding = new System.Windows.Data.Binding(nameof(Lipid.Id)), IsReadOnly = true, });
+            grid.Columns.Add(new DataGridTemplateColumn {
+                Header = "Color",
+                ClipboardContentBinding = new System.Windows.Data.Binding(nameof(Lipid.Color)) { Converter = new CompMs.Graphics.Converter.StringToColorConverter(), },
+            });
+            SpreadsheetDataGrid.SetIsEnabled(grid, true);
+            var warnings = new List<(string Message, string Caption)>();
+            SpreadsheetDataGrid.Warn = (_, message, caption) => warnings.Add((message, caption));
+            var window = new Window { Content = grid, Width = 600, Height = 300, Left = -3000, Top = -3000, ShowActivated = false, ShowInTaskbar = false, };
+            window.Show();
+            try {
+                test(grid, rows, warnings);
+            }
+            finally {
+                window.Close();
+            }
+        });
+    }
+
+    [TestMethod]
+    [Timeout(60000)]
+    public void DeleteOnWholeRowsClearsTheEditableCellsOfThoseRows() => RunOnRowGrid((grid, rows, _) => {
+        grid.CurrentCell = new DataGridCellInfo(rows[1], grid.Columns[0]);
+        grid.SelectedItems.Add(rows[1]);
+        Assert.IsTrue(SpreadsheetDataGrid.ClearCommand.CanExecute(null, grid));
+        SpreadsheetDataGrid.ClearCommand.Execute(null, grid);
+        Assert.AreEqual("|", rows[1].Name + "|" + rows[1].Note, "Every editable cell of the highlighted row is cleared, not only the current column.");
+        Assert.AreEqual("id1", rows[1].Id, "A read-only column is kept.");
+        Assert.AreEqual(Colors.Red, rows[1].Color, "A color cannot be empty and is kept.");
+        Assert.AreEqual("name0|note0", rows[0].Name + "|" + rows[0].Note);
+        ApplicationCommands.Undo.Execute(null, grid);
+        Assert.AreEqual("name1|note1", rows[1].Name + "|" + rows[1].Note);
+    });
+
+    [TestMethod]
+    [Timeout(60000)]
+    public void AValueTheConverterTurnsDownIsReported() => RunOnRowGrid((grid, rows, warnings) => {
+        grid.CurrentCell = new DataGridCellInfo(rows[0], grid.Columns[3]);
+        grid.SelectedItems.Add(rows[0]);
+        SetClipboardText("not a color");
+        ApplicationCommands.Paste.Execute(null, grid);
+        Assert.AreEqual(Colors.Red, rows[0].Color);
+        Assert.AreEqual(1, warnings.Count, "A color that cannot be read is reported, not dropped without a word.");
+        StringAssert.Contains(warnings[0].Message, "Row 1, Color: \"not a color\"");
+
+        SetClipboardText("#FF00FF00");
+        ApplicationCommands.Paste.Execute(null, grid);
+        Assert.AreEqual(Colors.Lime, rows[0].Color);
+        Assert.AreEqual(1, warnings.Count);
     });
 }

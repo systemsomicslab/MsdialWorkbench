@@ -145,7 +145,7 @@
                               ItemsSource="{Binding Path=ExcludedMassList}" 
                               SelectedItem="{Binding SelectedQuery}"
                               CanUserAddRows="False" CanUserDeleteRows="False" CanUserReorderColumns="False"
-                              CanUserSortColumns="False" SelectionUnit="Cell" IsReadOnly="False"
+                              CanUserSortColumns="False" SelectionUnit="Cell" IsReadOnly="{Binding IsReadOnly, Mode=OneTime}"
                               HeadersVisibility="All" AutoGenerateColumns="False"
                               VerticalAlignment="Stretch"
                               VerticalContentAlignment="Stretch"

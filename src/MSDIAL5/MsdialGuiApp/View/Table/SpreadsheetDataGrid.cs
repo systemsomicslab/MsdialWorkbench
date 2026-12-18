@@ -28,7 +28,8 @@ namespace CompMs.App.Msdial.View.Table;
 /// For a click to select a cell and a drag to select a range, the cells of a template column show their value in an element that takes no mouse input
 /// (e.g. a TextBox with Focusable="False" IsHitTestVisible="False"), and have an editing template to type into.
 /// Values are read and written through the clipboard binding of each column (the Binding of a text column, ClipboardContentBinding of a template column).
-/// When the grid selects whole rows, a paste or a Delete goes into the current column of the selected rows.
+/// When the grid selects whole rows, a paste goes into the current column of the selected rows, and Delete clears every editable cell of the selected rows,
+/// since the highlight shows the rows and not a column. A read-only grid only copies.
 /// </remarks>
 public static class SpreadsheetDataGrid
 {
@@ -178,7 +179,19 @@ public static class SpreadsheetDataGrid
 
     private static bool CanClear(DataGrid grid) => !grid.IsReadOnly && !IsEditingCell(grid) && ClearedCells(grid).Any();
 
-    private static IEnumerable<DataGridCellInfo> ClearedCells(DataGrid grid) => DataGridRangePaste.Selection(grid).Where(cell => DataGridRangePaste.IsEditable(cell.Column));
+    // A selection of whole rows shows no column, so it clears the editable cells of those rows, as Delete on whole rows does in Excel.
+    private static IEnumerable<DataGridCellInfo> ClearedCells(DataGrid grid) {
+        if (grid.SelectionUnit != DataGridSelectionUnit.FullRow) {
+            return DataGridRangePaste.Selection(grid).Where(cell => DataGridRangePaste.IsEditable(cell.Column));
+        }
+        var columns = grid.Columns
+            .Where(column => column.Visibility == Visibility.Visible && DataGridRangePaste.IsEditable(column))
+            .OrderBy(column => column.DisplayIndex)
+            .ToList();
+        return grid.Items.Cast<object>()
+            .Where(item => grid.SelectedItems.Contains(item))
+            .SelectMany(item => columns.Select(column => new DataGridCellInfo(item, column)));
+    }
 
     private static void Clear(DataGrid grid) {
         var changes = new List<DataGridCellHistory.Change>();
@@ -305,7 +318,7 @@ public static class SpreadsheetDataGrid
     }
 
     private static void OnCanUndo(object sender, CanExecuteRoutedEventArgs e) {
-        e.CanExecute = History(sender)?.CanUndo ?? false;
+        e.CanExecute = sender is DataGrid { IsReadOnly: false } && (History(sender)?.CanUndo ?? false);
         e.Handled = true;
     }
 
@@ -317,7 +330,7 @@ public static class SpreadsheetDataGrid
     }
 
     private static void OnCanRedo(object sender, CanExecuteRoutedEventArgs e) {
-        e.CanExecute = History(sender)?.CanRedo ?? false;
+        e.CanExecute = sender is DataGrid { IsReadOnly: false } && (History(sender)?.CanRedo ?? false);
         e.Handled = true;
     }
 
