@@ -42,6 +42,8 @@ public sealed class MethodFileTemplateCoverageTests
 
     private static readonly Dictionary<string, string> NotOffered = new Dictionary<string, string>(StringComparer.Ordinal)
     {
+        // A method file no longer sets it: each raw file's type is given where the files are listed.
+        ["acquisition type"] = "reported as having no effect: the analysis-files CSV or --acquisitiontype gives it",
         ["excluded mass list"] = Alias,
         ["exclusion mass list"] = Alias,
         ["alignment light"] = Alias,

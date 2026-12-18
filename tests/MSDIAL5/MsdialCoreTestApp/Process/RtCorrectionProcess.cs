@@ -54,7 +54,7 @@ public sealed class RtCorrectionProcess
         Directory.CreateDirectory(Path.GetDirectoryName(outputFile.FullName) ?? ".");
         var parameter = methodFile is null
             ? new MsdialLcmsParameter()
-            : ConfigParser.ReadForLcmsParameter(methodFile.FullName);
+            : ReadMethodFile(methodFile.FullName);
         parameter.IonMode = ionMode;
         parameter.CompoundListForRtCorrectionPath = libraryFile.FullName;
         parameter.RetentionTimeCorrectionCommon.RetentionTimeCorrectionParam.ExcuteRtCorrection = true;
@@ -196,6 +196,20 @@ public sealed class RtCorrectionProcess
         }
         var ratio = (retentionTime - originalRts[low]) / width;
         return correctedRts[low] + ratio * (correctedRts[high] - correctedRts[low]);
+    }
+
+    /// <summary>
+    /// Read the method file and write its key record beside it, even when the file is refused, as
+    /// this command always has.
+    /// </summary>
+    private static MsdialLcmsParameter ReadMethodFile(string methodFile) {
+        var keyRecord = MethodFileKeyRecord.ForRun();
+        try {
+            return ConfigParser.ReadForLcmsParameter(methodFile, out _, out _, keyRecord);
+        }
+        finally {
+            keyRecord.Write();
+        }
     }
 
     private static List<string> ResolveRawFiles(IEnumerable<string> inputPaths) {

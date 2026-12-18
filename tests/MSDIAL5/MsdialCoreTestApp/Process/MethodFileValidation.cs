@@ -131,6 +131,8 @@ internal static class MethodFileValidation
             // not presented as the run's refusal.
             failure = $"{ex.GetType().Name}: {ex.Message}";
         }
+        // Only to --output, and also for a file the run would refuse; never beside the method file.
+        record.Write();
 
         Summarise(mode, record, recordPath is not null);
         var warnings = record.Unrecognised.Count + record.Unusable.Count + record.NotApplicable.Count + missingFiles.Count;
@@ -296,7 +298,7 @@ internal static class MethodFileValidation
             + $"{record.Blank.Count} blank, {record.Repeated.Count} repeated, {record.NotApplicable.Count} not applicable, {record.Overridden.Count} overridden.");
         List("Unrecognised, NO EFFECT", record.Unrecognised);
         List("Value could not be read, the default applies", record.Unusable);
-        List("Not applicable in this mode, NO EFFECT", record.NotApplicable);
+        List("Not applicable, NO EFFECT", record.NotApplicable);
         List("Written on several lines, the last usable line applies", record.Repeated);
         List("Applied, then replaced by another setting", record.Overridden);
         if (record.WrittenTo is null) {

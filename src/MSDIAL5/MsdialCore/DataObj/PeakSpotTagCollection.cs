@@ -22,7 +22,7 @@ namespace CompMs.MsdialCore.DataObj
     /// </para>
     /// <para>
     /// Both live in the "_tags.xml" files beside the peak and alignment results (<see cref="PeakSpotTagXml"/>), which
-    /// older MS-DIAL versions read as the same set of selected tags.
+    /// older MS-DIAL versions read for the tag IDs they recognize.
     /// </para>
     /// </remarks>
     public sealed class PeakSpotTagCollection
@@ -46,6 +46,12 @@ namespace CompMs.MsdialCore.DataObj
         }
 
         public ReadOnlyCollection<PeakSpotTag> Selected { get; }
+
+        internal IReadOnlyDictionary<int, PeakSpotTagDefinition>? ResultDefinitions { get; set; }
+
+        public PeakSpotTagDefinition? FindResultDefinition(int tagId) {
+            return ResultDefinitions is not null && ResultDefinitions.TryGetValue(tagId, out var definition) ? definition : null;
+        }
 
         /// <summary>The tags a person removed after a tool had set them. No tool may select these again.</summary>
         public ReadOnlyCollection<PeakSpotTag> Suppressed { get; }
@@ -154,7 +160,7 @@ namespace CompMs.MsdialCore.DataObj
         /// confirmed" relies on this; the GUI's single toggles never call this for a tag that is already selected.
         /// </remarks>
         public void SelectByPerson(PeakSpotTag type) {
-            if (type is null) {
+            if (type is null || type.IsAutomatic) {
                 return;
             }
             Select(type);
@@ -172,6 +178,9 @@ namespace CompMs.MsdialCore.DataObj
         /// then set it again.
         /// </remarks>
         public void DeselectByPerson(PeakSpotTag type) {
+            if (type is null || type.IsAutomatic) {
+                return;
+            }
             var setByTool = IsSelected(type) && GetSource(type) != null;
             Deselect(type);
             if (setByTool) {

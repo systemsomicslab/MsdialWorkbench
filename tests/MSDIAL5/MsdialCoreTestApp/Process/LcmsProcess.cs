@@ -110,8 +110,9 @@ public sealed class LcmsProcess
     /// correction library (when Execute RT correction is True) and the MSP annotator settings table.
     ///
     /// Lines that contradict each other (the blank filtering keys, a preview outside LC-MS) throw
-    /// <see cref="FormatException"/> from the reader, as they always have; the key record is written
-    /// first. <paramref name="record"/> is null for a run (see <see cref="MethodFileKeyRecord"/>).
+    /// <see cref="FormatException"/> from the reader, as they always have; the key record is filled
+    /// first. Nothing is written here: the caller writes <paramref name="record"/> (see
+    /// <see cref="MethodFileKeyRecord"/>).
     /// </remarks>
     internal static Method? ReadMethod(string methodFile, MethodFileKeyRecord? record, out string? refusal)
     {
@@ -316,9 +317,10 @@ public sealed class LcmsProcess
         }
     }
 
-    public int Run(string inputFolder, string outputFolder, string methodFile, bool isProjectSaved, float targetMz)
+    public int Run(string inputFolder, string outputFolder, string methodFile, bool isProjectSaved, float targetMz, AcquisitionType? acquisitionType = null)
     {
-        if (ReadMethod(methodFile, null, out _) is not { } method) {
+        var keyRecord = MethodFileKeyRecord.ForRun();
+        if (ReadMethod(methodFile, keyRecord, out _) is not { } method) {
             return -1;
         }
         var param = method.Parameter;
@@ -334,10 +336,11 @@ public sealed class LcmsProcess
         var automaticRtCorrectionInputs = method.AutomaticRtCorrectionInputs;
         var rtCorrectionStandards = method.RtCorrectionStandards;
         var mspAnnotatorSettings = method.MspAnnotatorSettings;
-        var isCorrectlyImported = CommonProcess.SetProjectProperty(param, inputFolder, out List<AnalysisFileBean> analysisFiles, out AlignmentFileBean alignmentFile, out var orderProblems);
+        var isCorrectlyImported = CommonProcess.SetProjectProperty(param, inputFolder, out List<AnalysisFileBean> analysisFiles, out AlignmentFileBean alignmentFile, out var orderProblems, acquisitionType);
         if (!isCorrectlyImported) {
             return -1;
         }
+        keyRecord.Write();
         if (RefuseBlankInterpolationOnReplacedOrders(automaticAlignmentRtCorrection, analysisFiles, orderProblems) is { } replacedOrders) {
             Console.Error.WriteLine(replacedOrders);
             return -1;
@@ -977,7 +980,7 @@ public sealed class LcmsProcess
 
         var peak_accessor = new LcmsAnalysisMetadataAccessor(storage.DataBaseMapper, storage.Parameter, ExportspectraType.deconvoluted);
         var peakExporterFactory = new AnalysisCSVExporterFactory("\t");
-        var sem = new SemaphoreSlim(Environment.ProcessorCount / 2);
+        var sem = new SemaphoreSlim(CommonProcess.PeakExportWorkers(Environment.ProcessorCount));
         var tasks = new Task[files.Count];
         for (int i = 0; i < files.Count; i++) {
             var file = files[i];
@@ -1260,7 +1263,7 @@ public sealed class LcmsProcess
     /// <remarks>
     /// The review list is written whenever the check ran, also with no rows, so that an empty
     /// file means "ran and found nothing to review" and a missing one means "did not run". The
-    /// Confirmed tags themselves are in the alignment's tag file and in the Comment column of the
+    /// RT pass tags themselves are in the alignment's tag file and in the Comment column of the
     /// exports, and the verdicts in the mzTab-M opt_global_lipid_rt_* columns.
     /// </remarks>
     internal static string? WriteLipidRtReview(LipidRtUnitRun? run, string outputFolder, string alignmentStem) {

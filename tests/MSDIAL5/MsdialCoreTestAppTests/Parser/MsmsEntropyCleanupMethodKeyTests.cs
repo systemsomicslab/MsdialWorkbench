@@ -36,7 +36,7 @@ public sealed class MsmsEntropyCleanupMethodKeyTests
             MS/MS entropy cleanup protected percent of base peak: 20
             """);
 
-        var parameter = ConfigParser.ReadForLcmsParameter(methodFile);
+        var parameter = RecordedReads.Lcms(methodFile);
 
         Assert.IsTrue(parameter.ChromDecBaseParam.IsDoMsmsEntropyCleanup);
         Assert.AreEqual(3.5, parameter.ChromDecBaseParam.MsmsMaxSpectralEntropy);
@@ -73,7 +73,7 @@ public sealed class MsmsEntropyCleanupMethodKeyTests
             MS/MS entropy cleanup protected percent of base peak: 150
             """);
 
-        var parameter = ConfigParser.ReadForLcmsParameter(methodFile);
+        var parameter = RecordedReads.Lcms(methodFile);
 
         Assert.AreEqual(6, RecordedKeys(methodFile, "unusable").Count);
         Assert.IsFalse(parameter.ChromDecBaseParam.IsDoMsmsEntropyCleanup);
@@ -86,10 +86,10 @@ public sealed class MsmsEntropyCleanupMethodKeyTests
     public void OtherModes_ReportTheKeysAsUnrecognised()
     {
         var readers = new (string Mode, Action<string> Read)[] {
-            ("gcms", path => ConfigParser.ReadForGcms(path)),
-            ("dims", path => ConfigParser.ReadForDimsParameter(path)),
-            ("imms", path => ConfigParser.ReadForImmsParameter(path)),
-            ("lcimms", path => ConfigParser.ReadForLcImMsParameter(path)),
+            ("gcms", path => RecordedReads.Gcms(path)),
+            ("dims", path => RecordedReads.Dims(path)),
+            ("imms", path => RecordedReads.Imms(path)),
+            ("lcimms", path => RecordedReads.LcImMs(path)),
         };
         using var directory = new TemporaryDirectory();
         foreach (var (mode, read) in readers) {
@@ -118,7 +118,7 @@ public sealed class MsmsEntropyCleanupMethodKeyTests
 
         using var directory = new TemporaryDirectory();
         var methodFile = directory.CreateFile("method.txt", string.Join("\n", section) + "\n");
-        var read = ConfigParser.ReadForLcmsParameter(methodFile);
+        var read = RecordedReads.Lcms(methodFile);
 
         Assert.IsTrue(read.ChromDecBaseParam.IsDoMsmsEntropyCleanup);
         Assert.AreEqual(3.25, read.ChromDecBaseParam.MsmsMaxSpectralEntropy);

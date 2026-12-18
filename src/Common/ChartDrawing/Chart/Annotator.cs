@@ -431,11 +431,16 @@ namespace CompMs.Graphics.Chart
                 ? datas.Select(data => data.order).DefaultIfEmpty(0d).Max() * minimumRelativeOrder
                 : double.NegativeInfinity;
             minimumOrder = Math.Max(minimumOrder, MinimumOrder);
+            // Spectrum labels skip peaks with no height.
+            AxisValue? zeroHeight = placement is null ? null : vAxis.TranslateToAxisValue(0d);
             foreach(var data in datas.OrderByDescending(d => d.order)) {
                 if (TopN.HasValue && texts.Count >= TopN)
                     break;
                 if (data.order < minimumOrder || (minimumRelativeOrder > 0d && data.order <= 0d)) {
                     break;
+                }
+                if (zeroHeight.HasValue && data.Y <= zeroHeight.Value) {
+                    continue;
                 }
                 if (!string.IsNullOrEmpty(data.label) && hAxis.Range.Contains(data.X) && vAxis.Range.Contains(data.Y)) {
                     var anchor = positions is not null ? positions[data] : new Point(

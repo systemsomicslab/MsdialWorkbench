@@ -96,7 +96,7 @@ public sealed class MethodFileValidationTests
         var (exitCode, output) = Validate("dims", method);
 
         Assert.AreEqual(MethodFileValidation.WouldStartWithWarnings, exitCode, output);
-        StringAssert.Contains(output, "Not applicable in this mode");
+        StringAssert.Contains(output, "Not applicable, NO EFFECT");
     }
 
     [TestMethod]
@@ -459,7 +459,7 @@ public sealed class MethodFileValidationTests
         try {
             Console.SetOut(new StringWriter());
             Console.SetError(error);
-            var result = new LcmsProcess().Run(input, output, method, isProjectSaved: false, targetMz: -1);
+            var result = new LcmsProcess().Run(input, output, method, isProjectSaved: false, targetMz: -1, acquisitionType: AcquisitionType.DDA);
             return (result, error.ToString());
         }
         finally {

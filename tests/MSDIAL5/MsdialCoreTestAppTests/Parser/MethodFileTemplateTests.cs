@@ -85,10 +85,8 @@ public sealed class MethodFileTemplateTests
         defaults.IsExportedAsMzTabM = true; // Console default, not the GUI default.
         if (mode != MethodFileMode.Gcms) {
 #pragma warning disable CS0618 // Type or member is obsolete
-            // CommonProcess turns None into DDA before anything reads it; the template writes the DDA
-            // a run actually uses.
-            Assert.AreEqual(AcquisitionType.DDA, parsed.ProjectParam.AcquisitionType);
-            defaults.ProjectParam.AcquisitionType = AcquisitionType.DDA;
+            // The template no longer writes Acquisition type, and the Console reads none from it.
+            Assert.AreEqual(AcquisitionType.None, parsed.ProjectParam.AcquisitionType);
 #pragma warning restore CS0618 // Type or member is obsolete
             // The parameter starts with no adducts and PeakCharacterEstimator then searches the
             // proton adduct of the ion mode; the template writes that adduct out.

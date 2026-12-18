@@ -24,9 +24,8 @@ namespace CompMs.App.Msdial.Model.Setting
     /// </para>
     /// <para>
     /// The check goes through <see cref="LipidRtCheckHooks.RunOnSpots"/> and with it <see cref="LipidRtTagProtocol"/>: it
-    /// withdraws only the Confirmed tags it set itself, sets Confirmed only where no person's tag or decision is in the
-    /// way, and replaces every spot's verdict. A person's tags, another tool's tags, a Misannotation and a suppressed
-    /// Confirmed are left as they are. Cross-polarity corroboration is not applied here (v1.1).
+    /// replaces the automatic RT pass tags and verdicts independently of manual tags. Cross-polarity corroboration
+    /// is not applied here (v1.1).
     /// </para>
     /// <para>
     /// The project's databases go with it, as they go to hooks A and B, so a match from a library of predicted spectra is
@@ -35,7 +34,7 @@ namespace CompMs.App.Msdial.Model.Setting
     /// </para>
     /// <para>
     /// A run is not undoable, and it clears the result's undo history: an earlier tag edit's undo would put back tags as
-    /// they were before the run, such as a Confirmed credited to the check that the new verdicts contradict.
+    /// they were before the run, including the RT pass and verdict captured by an annotation edit.
     /// </para>
     /// </remarks>
     internal sealed class LipidRtCheckSettingModel : BindableBase
@@ -45,6 +44,7 @@ namespace CompMs.App.Msdial.Model.Setting
         private readonly DataBaseStorage _dataBases;
         private readonly Func<Task> _saveAsync;
         private readonly UndoManager _undoManager;
+        private readonly Action? _refreshFilters;
 
         /// <param name="parameter">The project's parameter; its lipid RT check settings are read and, on a run, written.</param>
         /// <param name="spots">The spots of the loaded alignment result.</param>
@@ -52,12 +52,13 @@ namespace CompMs.App.Msdial.Model.Setting
         /// when the check runs.</param>
         /// <param name="saveAsync">Saves the loaded alignment result (spots with their verdicts, and the tag file).</param>
         /// <param name="undoManager">The undo history of the loaded alignment result's edits, cleared by a run.</param>
-        public LipidRtCheckSettingModel(ParameterBase parameter, IReadOnlyList<AlignmentSpotPropertyModel> spots, DataBaseStorage dataBases, Func<Task> saveAsync, UndoManager undoManager) {
+        public LipidRtCheckSettingModel(ParameterBase parameter, IReadOnlyList<AlignmentSpotPropertyModel> spots, DataBaseStorage dataBases, Func<Task> saveAsync, UndoManager undoManager, Action? refreshFilters = null) {
             _parameter = parameter ?? throw new ArgumentNullException(nameof(parameter));
             _spots = spots ?? throw new ArgumentNullException(nameof(spots));
             _dataBases = dataBases ?? throw new ArgumentNullException(nameof(dataBases));
             _saveAsync = saveAsync ?? throw new ArgumentNullException(nameof(saveAsync));
             _undoManager = undoManager ?? throw new ArgumentNullException(nameof(undoManager));
+            _refreshFilters = refreshFilters;
 
             var current = parameter.LipidRtCheckParam;
             _operatingPoint = current.OperatingPoint;
@@ -146,6 +147,7 @@ namespace CompMs.App.Msdial.Model.Setting
             foreach (var spot in _spots) {
                 spot.RaiseLipidRtCheckChanged();
             }
+            _refreshFilters?.Invoke();
             LastRun = run;
 
             var description = $"Lipid RT check on {spots.Count} spots: {run.Describe()}";

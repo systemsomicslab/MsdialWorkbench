@@ -33,7 +33,27 @@ namespace CompMs.App.MsdialConsole.Parser
     {
         private ConfigParser() { }
 
-        public static MethodKeyOutcome ReadCommonParameter(ParameterBase param, string method, string value) => MethodParameterReader.ReadCommonParameter(param, method, value);
+        public static MethodKeyOutcome ReadCommonParameter(ParameterBase param, string method, string value)
+            => IsAcquisitionTypeKey(method) ? MethodKeyOutcome.NotApplicable : MethodParameterReader.ReadCommonParameter(param, method, value);
+
+        /// <summary>The method-file key that used to set the acquisition type of every raw file.</summary>
+        public const string AcquisitionTypeKey = "Acquisition type";
+
+        /// <summary>
+        /// Whether <paramref name="key"/>, in any letter case, is "Acquisition type", which a method
+        /// file no longer sets.
+        /// </summary>
+        /// <remarks>
+        /// The acquisition type belongs to each raw file, not to the method. An analysis-files CSV
+        /// gives it in its acquisition_type column, and a raw-data folder or file takes it from
+        /// --acquisitiontype (CommonProcess.SetProjectProperty). A method file used to set it as
+        /// well, and with a CSV input that line was ignored without a word, so a method saying SWATH
+        /// processed the data as DDA whenever the column was blank. The line is therefore reported as
+        /// having no effect (not_applicable in the key record) instead of being applied.
+        /// </remarks>
+        public static bool IsAcquisitionTypeKey(string? key) {
+            return key is not null && string.Equals(key.Trim(), AcquisitionTypeKey, StringComparison.OrdinalIgnoreCase);
+        }
 
         public static MethodKeyOutcome ReadGcmsSpecificParameter(MsdialGcmsParameter param, string method, string value) => ReadModeParameter(param, method, value);
 
@@ -281,7 +301,8 @@ namespace CompMs.App.MsdialConsole.Parser
             public IReadOnlyList<string> UnusableValues => _unusable;
 
             /// <summary>
-            /// Write what happened to every key beside the method file that was read.
+            /// What happened to every key, as the record a caller writes beside the method file that
+            /// was read (<see cref="MethodFileKeyRecord.Write"/>).
             /// </summary>
             /// <remarks>
             /// The Console said all of this on stdout and nowhere else. Stdout reaches a log the
@@ -296,47 +317,25 @@ namespace CompMs.App.MsdialConsole.Parser
             /// check comparing the two cannot be satisfied by a record left over from a different
             /// method file.
             ///
-            /// A failure to write it is reported and never stops the run: this describes the run,
-            /// it does not perform it.
-            ///
-            /// <paramref name="targetPath"/>, when given, replaces the file beside the method file,
-            /// and its folder is created; only the validate command gives one. Returns the file
-            /// written, or null.
+            /// Reading writes nothing: the caller writes the record once the run is accepted, or,
+            /// for the validate command, to the file it was asked to write.
             /// </remarks>
-            private string? WriteRecord(string filepath, string? targetPath) {
-                try {
-                    var record = new Dictionary<string, object> {
-                        ["schema"] = "msdial-method-file-keys.v1",
-                        ["method_file"] = Path.GetFileName(filepath),
-                        ["method_file_sha256"] = FileDigest(filepath),
-                        ["read_at"] = DateTime.Now.ToString("o", CultureInfo.InvariantCulture),
-                        ["applied"] = _applied,
-                        ["unrecognised"] = _unrecognised,
-                        ["unusable"] = _unusable,
-                        ["blank"] = _blank,
-                        ["repeated"] = Repeated.ToList(),
-                        // Added after the lists above; a reader that addresses them by name is unaffected.
-                        ["not_applicable"] = _notApplicable.Select(entry => entry.Key).ToList(),
-                        ["overridden"] = _overridden,
-                    };
-                    var target = targetPath;
-                    if (target is null) {
-                        var directory = Path.GetDirectoryName(Path.GetFullPath(filepath));
-                        if (string.IsNullOrEmpty(directory)) {
-                            return null;
-                        }
-                        target = Path.Combine(directory, Path.GetFileNameWithoutExtension(filepath) + ".keys.json");
-                    }
-                    else if (Path.GetDirectoryName(Path.GetFullPath(target)) is { Length: > 0 } targetDirectory) {
-                        Directory.CreateDirectory(targetDirectory);
-                    }
-                    File.WriteAllText(target, JsonConvert.SerializeObject(record, Formatting.Indented), new UTF8Encoding(false));
-                    return target;
-                }
-                catch (Exception error) {
-                    Console.WriteLine($"Method file key record could not be written: {error.Message}");
-                    return null;
-                }
+            private string RecordContent(string filepath) {
+                var record = new Dictionary<string, object> {
+                    ["schema"] = "msdial-method-file-keys.v1",
+                    ["method_file"] = Path.GetFileName(filepath),
+                    ["method_file_sha256"] = FileDigest(filepath),
+                    ["read_at"] = DateTime.Now.ToString("o", CultureInfo.InvariantCulture),
+                    ["applied"] = _applied,
+                    ["unrecognised"] = _unrecognised,
+                    ["unusable"] = _unusable,
+                    ["blank"] = _blank,
+                    ["repeated"] = Repeated.ToList(),
+                    // Added after the lists above; a reader that addresses them by name is unaffected.
+                    ["not_applicable"] = _notApplicable.Select(entry => entry.Key).ToList(),
+                    ["overridden"] = _overridden,
+                };
+                return JsonConvert.SerializeObject(record, Formatting.Indented);
             }
 
             private static string FileDigest(string filepath) {
@@ -357,21 +356,20 @@ namespace CompMs.App.MsdialConsole.Parser
             }
 
             /// <summary>
-            /// Write the key record, say on the console what it holds, and refuse the run when the
-            /// file's lines contradict each other.
+            /// Fill the key record, say on the console what it holds, and refuse the run when the
+            /// file's lines contradict each other. Nothing is written here.
             /// </summary>
             /// <remarks>
-            /// <paramref name="record"/> is null for a processing command, whose record goes beside
-            /// the method file. The validate command passes one: the record is written only to the
-            /// file it names, if any, and its lists are copied into it before anything is refused,
-            /// so validate can summarise a file the run would refuse.
+            /// <paramref name="record"/> is filled before anything is refused, so the caller can
+            /// write it, and validate can summarise a file the run would refuse. A processing command
+            /// passes <see cref="MethodFileKeyRecord.ForRun"/> and writes it beside the method file
+            /// once the run is accepted; the validate command writes it only to the file it was
+            /// asked for, if any. Null reads without a record.
             /// </remarks>
             public void Report(string filepath, MethodFileKeyRecord? record = null) {
-                var written = record is null ? WriteRecord(filepath, null)
-                    : record.Path is { } requested ? WriteRecord(filepath, requested)
-                    : null;
                 record?.Fill(
-                    written,
+                    filepath,
+                    RecordContent(filepath),
                     _applied.ToList(),
                     _unrecognised.ToList(),
                     _unusable.ToList(),
@@ -380,9 +378,9 @@ namespace CompMs.App.MsdialConsole.Parser
                     _occurrenceOrder.Where(occurrences => occurrences.Count > 1).Select(occurrences => occurrences.Key).ToList(),
                     _overridden.Select(overridden => $"{overridden["key"]}: {overridden["reason"]}").ToList());
                 var name = Path.GetFileName(filepath);
-                // Where the names are listed: the record, or, when validate wrote none, its summary.
-                var recordName = record is null ? $"'{Path.GetFileNameWithoutExtension(filepath)}.keys.json'"
-                    : written is not null ? $"'{Path.GetFileName(written)}'"
+                // Where the names are listed: the record, or, when validate writes none, its summary.
+                var recordName = record is null || record.IsRunRecord ? $"'{Path.GetFileNameWithoutExtension(filepath)}.keys.json'"
+                    : record.Path is { } requested ? $"'{Path.GetFileName(requested)}'"
                     : "the summary below";
                 if (_unrecognised.Count > 5) {
                     Console.WriteLine($"Method file '{name}': {_unrecognised.Count} parameter(s) had NO EFFECT in this mode. See {recordName} for every key and check whether the Console controls that setting elsewhere.");
@@ -414,12 +412,14 @@ namespace CompMs.App.MsdialConsole.Parser
                     Console.WriteLine($"Method file '{name}': the parameter '{repeated.Key}' is written on {repeated.Count} lines; {used}.");
                 }
                 foreach (var (key, _) in _notApplicable) {
-                    Console.WriteLine($"Method file '{name}': '{key}' belongs to the automatic alignment RT correction, which only LC-MS runs have; it had NO EFFECT in this mode.");
+                    Console.WriteLine(IsAcquisitionTypeKey(key)
+                        ? $"Method file '{name}': '{key}' had NO EFFECT. A method file does not set the acquisition type: give it for each file in the analysis-files CSV (acquisition_type: DDA, SWATH or AIF), or with --acquisitiontype for a raw-data folder."
+                        : $"Method file '{name}': '{key}' belongs to the automatic alignment RT correction, which only LC-MS runs have; it had NO EFFECT in this mode.");
                 }
                 foreach (var overridden in _overridden) {
                     Console.WriteLine($"Method file '{name}': '{overridden["key"]}: {overridden["value"]}' is not used: {overridden["reason"]}.");
                 }
-                // Last, so the record and every other finding above are already out when this refuses the run.
+                // Last, so the record is filled and every other finding above is already out when this refuses the run.
                 var blankFilteringConflict = BlankFilteringConflict(Used);
                 if (blankFilteringConflict != null) {
                     throw new FormatException($"Method file '{name}': {blankFilteringConflict}");
@@ -452,7 +452,7 @@ namespace CompMs.App.MsdialConsole.Parser
             ReadAnalysisParameter(filepath, path => ReadGcmsMethodFile(path, null), out _);
 
         /// <summary>
-        /// As <see cref="ReadForGcms(string)"/>, with the key record written and summarised as
+        /// As <see cref="ReadForGcms(string)"/>, with the key record filled and summarised as
         /// <paramref name="record"/> asks (see <see cref="MethodFileKeyRecord"/>).
         /// </summary>
         internal static MsdialGcmsParameter ReadForGcms(string filepath, MethodFileKeyRecord? record) =>
@@ -607,7 +607,7 @@ namespace CompMs.App.MsdialConsole.Parser
         /// </summary>
         /// <remarks>
         /// LcmsProcess reads seven settings with readers of their own, and calls them after
-        /// ReadForLcmsParameter has already written the key record. The record knew only
+        /// ReadForLcmsParameter has already filled the key record. The record knew only
         /// ReadCommonParameter, so it listed those keys as unrecognised with NO EFFECT while they
         /// governed the run. A repository run's record put "MSP annotator settings file path",
         /// "LBM annotator priority" and "Alignment light mode" among its twenty-nine keys with no

@@ -38,7 +38,7 @@ file** (a plain-text `Key: value` file):
 ```
 
 On Windows use `.\MSDIALCUI.exe` instead of `./MSDIALCUI`. Edit `method.txt` for the
-data: ion mode, acquisition type, target omics, peak detection and library paths.
+data: ion mode, target omics, peak detection and library paths.
 The template contains built-in defaults, not settings optimized for every dataset.
 Library paths can be absolute or relative to the method file's folder.
 
@@ -58,7 +58,7 @@ names is missing, or the key record could not be written to `-o`. 2: the run wou
 be refused.
 
 ```sh
-./MSDIALCUI lcms -i ./raw -o ./output -m ./method.txt -p
+./MSDIALCUI lcms -i ./raw -o ./output -m ./method.txt -p --acquisitiontype DDA
 ```
 
 `-i` accepts a raw-data folder or an analysis-files CSV containing paths and sample
@@ -66,6 +66,13 @@ metadata. `-o` receives text exports; `-p` additionally saves an MS-DIAL project
 Use `MSDIALCUI --help` and `MSDIALCUI <command> --help` for options. See the
 [Console tutorial](https://systemsomicslab.github.io/msdial5tutorial/consoleapp.html)
 for the CSV format and mode-specific settings.
+
+The acquisition type (DDA, SWATH or AIF) is given with the files, not in the method
+file. An analysis-files CSV needs an `acquisition_type` column with one of the three
+on every row; a raw-data folder needs `--acquisitiontype`, which applies to every file
+in it. A blank or other value (such as `DIA`) refuses the run instead of processing
+the data as DDA. GC-MS does not read the column and reads every file as DDA. An
+`Acquisition type` line left in a method file has no effect and is reported as such.
 
 ### What Is Written Where?
 

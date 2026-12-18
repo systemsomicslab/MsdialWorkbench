@@ -20,7 +20,6 @@
                              VerticalPropertyName="{Binding VerticalProperty}"
                              LabelPropertyName="{Binding Labels.AnnotationLabelProperty}"
                              OrderingPropertyName="{Binding Labels.AnnotationOrderProperty}"
-                             MinimumOrder="{Binding MinimumAnnotationOrder.Value}"
                              Brush="Black"
                              LabelPlacement="{StaticResource SpectrumLabelPlacement}"
                              Format="F4"

@@ -24,9 +24,6 @@ namespace CompMs.App.Msdial.Model.Search
             System.Windows.Application.Current.Dispatcher.Invoke(() =>
             {
                 ICollectionView collection = CollectionViewSource.GetDefaultView(peaks);
-                if (collection is ListCollectionView list) {
-                    list.IsLiveFiltering = true;
-                }
                 PeakSpotFiltering.AttachFilter(collection, peakFilterModel, evaluator, status);
                 PeakSpotNavigatorModel.PeakSpotsCollection.Add(collection);
                 PeakSpotNavigatorModel.PeakFilters.Add(peakFilterModel);
