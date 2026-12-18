@@ -41,8 +41,7 @@
 
             <!--
             The m/z labels of every spectrum of the list, set here for all of them.
-            With the whole spectrum shown, the strongest peaks from 1% of the base peak are labeled, as in the main MS/MS view;
-            zoomed in, the strongest peaks shown are labeled whatever their intensity.
+            As in the main MS/MS view, there is no intensity cutoff: the strongest peaks shown are labeled, so zooming in labels weak peaks too.
             How many are labeled is the Tag of the ContentControl showing the spectrum.
             -->
             <Style TargetType="chart:Annotator" x:Key="Ms2SpectrumLabels">
@@ -50,8 +49,6 @@
                 <Setter Property="VerticalPropertyName" Value="Intensity"/>
                 <Setter Property="OrderingPropertyName" Value="Intensity"/>
                 <Setter Property="LabelPropertyName" Value="Mass"/>
-                <Setter Property="MinimumRelativeOrder" Value="0.01"/>
-                <Setter Property="IgnoreRelativeOrderWhenZoomed" Value="True"/>
                 <Setter Property="Format" Value="F4"/>
                 <Setter Property="Brush" Value="Black"/>
                 <Setter Property="LabelPlacement" Value="{StaticResource SpectrumLabelPlacement}"/>

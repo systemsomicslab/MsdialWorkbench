@@ -15,9 +15,8 @@ namespace CompMs.App.Msdial.Model.Chart;
 /// </summary>
 internal sealed class Ms2SpectrumListModel : DisposableModelBase
 {
-    private Ms2SpectrumListModel(string title, string unit, IObservable<LoadState> states, IObservable<MsSpectrum?> reference, IObservable<string?>? axisTypeLabels, IObservable<IReadOnlyList<ReferedReference>>? candidates, IReactiveProperty<ReferedReference?>? selectedCandidate, double ms2Tolerance) {
+    private Ms2SpectrumListModel(string title, string unit, IObservable<LoadState> states, IObservable<MsSpectrum?> reference, IObservable<string?>? axisTypeLabels, IObservable<IReadOnlyList<ReferedReference>>? candidates, IReactiveProperty<ReferedReference?>? selectedCandidate, IObservable<double?>? ms2Tolerance) {
         Title = title;
-        Ms2Tolerance = ms2Tolerance > 0d ? ms2Tolerance : DefaultMs2Tolerance;
         Unit = unit;
 
         var initial = LoadState.Empty("No spot is selected.");
@@ -47,6 +46,11 @@ internal sealed class Ms2SpectrumListModel : DisposableModelBase
         // A completed property no longer tells later subscribers its value, so a finite source is kept open.
         Reference = reference.Concat(Observable.Never<MsSpectrum?>()).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
         HasReference = Reference.Select(r => r?.HasSpectrum ?? false).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
+        Ms2Tolerance = (ms2Tolerance ?? Observable.Return<double?>(null))
+            .Select(tolerance => tolerance > 0d ? tolerance : null)
+            .Concat(Observable.Never<double?>())
+            .ToReadOnlyReactivePropertySlim()
+            .AddTo(Disposables);
 
         // The candidates of the annotation, shared with the main window: choosing one here shows its reference in both,
         // as choosing it there does. It does not change the annotation.
@@ -97,10 +101,11 @@ internal sealed class Ms2SpectrumListModel : DisposableModelBase
     public ReadOnlyReactivePropertySlim<MsSpectrum?> Reference { get; }
     public ReadOnlyReactivePropertySlim<bool> HasReference { get; }
 
-    /// <summary>The MS2 tolerance in Da of the project's annotation, with which the spectra are scored against the reference.</summary>
-    public double Ms2Tolerance { get; }
-    /// <summary>The MS2 tolerance of a library search when the project does not give one.</summary>
-    public const double DefaultMs2Tolerance = 0.025d;
+    /// <summary>
+    /// The MS2 tolerance in Da of the annotator of the chosen candidate, with which the spectra are scored against the reference,
+    /// so that the scores agree with the main MS/MS view; null when the spectra are not scored.
+    /// </summary>
+    public ReadOnlyReactivePropertySlim<double?> Ms2Tolerance { get; }
 
     /// <summary>The reference candidates of the selected spot's annotation.</summary>
     public ReadOnlyReactivePropertySlim<IReadOnlyList<ReferedReference>> Candidates { get; }
@@ -124,7 +129,7 @@ internal sealed class Ms2SpectrumListModel : DisposableModelBase
     /// <param name="reference">The reference spectrum of the current annotation, drawn as a mirror on request.</param>
     /// <param name="axisTypeLabels">The vertical axis type chosen in the main MS/MS view, by its label; the list follows it.</param>
     /// <param name="candidates">The reference candidates of the target's annotation and the one chosen, which decides <paramref name="reference"/>.</param>
-    /// <param name="ms2Tolerance">The MS2 tolerance in Da with which the spectra are scored against the reference.</param>
+    /// <param name="ms2Tolerance">The MS2 tolerance in Da with which the spectra are scored against the reference, following the chosen candidate; no scores without it.</param>
     public static Ms2SpectrumListModel Create<T>(
         string title,
         string unit,
@@ -134,7 +139,7 @@ internal sealed class Ms2SpectrumListModel : DisposableModelBase
         IObservable<MsSpectrum?> reference,
         IObservable<string?>? axisTypeLabels = null,
         MatchResultCandidatesModel? candidates = null,
-        double ms2Tolerance = DefaultMs2Tolerance) where T : class {
+        IObservable<double?>? ms2Tolerance = null) where T : class {
         return Create(title, unit, target, describe, load, reference, axisTypeLabels,
             candidates?.Candidates.Select(c => (IReadOnlyList<ReferedReference>)c), candidates?.SelectedCandidate, ms2Tolerance);
     }
@@ -149,7 +154,7 @@ internal sealed class Ms2SpectrumListModel : DisposableModelBase
         IObservable<string?>? axisTypeLabels,
         IObservable<IReadOnlyList<ReferedReference>>? candidates,
         IReactiveProperty<ReferedReference?>? selectedCandidate,
-        double ms2Tolerance = DefaultMs2Tolerance) where T : class {
+        IObservable<double?>? ms2Tolerance = null) where T : class {
         if (target is null) {
             throw new ArgumentNullException(nameof(target));
         }

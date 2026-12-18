@@ -68,7 +68,7 @@ internal sealed class Ms2SpectrumListViewModel : ViewModelBase, IDialogPropertie
             .AddTo(Disposables);
 
         var layout = model.VisibleItems
-            .CombineLatest(model.MassRange, model.Reference, model.ReferenceMode, model.AxisType, model.GroupByClass, model.ReferenceName, CreateLayout)
+            .CombineLatest(model.MassRange, model.Reference, model.ReferenceMode, model.AxisType, model.GroupByClass, model.ReferenceName, model.Ms2Tolerance, CreateLayout)
             .Publish();
         Tiles = layout.Select(l => l.Tiles).ToReadOnlyReactivePropertySlim<IReadOnlyList<Ms2SpectrumListTileViewModel>>([]).AddTo(Disposables);
         ReferenceTile = layout.Select(l => l.Reference).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
@@ -245,7 +245,7 @@ internal sealed class Ms2SpectrumListViewModel : ViewModelBase, IDialogPropertie
         Enlarge(tiles[next]);
     }
 
-    private Layout CreateLayout(IReadOnlyList<Ms2SpectrumListItem> items, (double Minimum, double Maximum) massRange, MsSpectrum? reference, Ms2SpectrumReferenceMode referenceMode, Ms2SpectrumAxisType axisType, bool groupByClass, string referenceName) {
+    private Layout CreateLayout(IReadOnlyList<Ms2SpectrumListItem> items, (double Minimum, double Maximum) massRange, MsSpectrum? reference, Ms2SpectrumReferenceMode referenceMode, Ms2SpectrumAxisType axisType, bool groupByClass, string referenceName, double? ms2Tolerance) {
         var disposables = new CompositeDisposable();
         // An m/z axis for each tile, zoomed together so that peaks stay in line. A shared axis would do that too,
         // but each tile resets its axis as it is laid out, and every reset would redraw every tile.
@@ -260,7 +260,7 @@ internal sealed class Ms2SpectrumListViewModel : ViewModelBase, IDialogPropertie
 
         var groups = Ms2SpectrumList.Group(items, item => item.Group, groupByClass);
         var tileGroups = groups
-            .Select(g => (g.Name, Tiles: (IReadOnlyList<Ms2SpectrumListTileViewModel>)g.Items.Select(item => CreateTile(item, massRange, massAxes.Create(), mirroredReference, referenceAxis, axisType, disposables, similarity: Ms2SpectrumSimilarity.Calculate(item.Spectrum, reference, _model.Ms2Tolerance))).ToList()))
+            .Select(g => (g.Name, Tiles: (IReadOnlyList<Ms2SpectrumListTileViewModel>)g.Items.Select(item => CreateTile(item, massRange, massAxes.Create(), mirroredReference, referenceAxis, axisType, disposables, similarity: ms2Tolerance is double tolerance ? Ms2SpectrumSimilarity.Calculate(item.Spectrum, reference, tolerance) : null)).ToList()))
             .ToList();
         var tiles = tileGroups.SelectMany(g => g.Tiles).ToList();
 

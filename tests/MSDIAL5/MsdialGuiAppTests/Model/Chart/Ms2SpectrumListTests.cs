@@ -1,15 +1,19 @@
 using CompMs.App.Msdial.Model.DataObj;
 using CompMs.App.Msdial.Model.Information;
 using CompMs.App.Msdial.Model.Loader;
+using CompMs.App.Msdial.Model.Search;
 using CompMs.App.Msdial.ViewModel.Chart;
 using CompMs.Common.Components;
 using CompMs.Common.DataObj;
 using CompMs.Common.DataObj.Result;
 using CompMs.Common.Enum;
+using CompMs.Common.Interfaces;
+using CompMs.Common.Parameter;
 using CompMs.Graphics.AxisManager;
 using CompMs.Graphics.AxisManager.Generic;
 using CompMs.Graphics.Core.Base;
 using CompMs.MsdialCore.Algorithm;
+using CompMs.MsdialCore.Algorithm.Annotation;
 using CompMs.MsdialCore.DataObj;
 using CompMs.MsdialCore.Parameter;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -521,12 +525,13 @@ namespace CompMs.App.Msdial.Model.Chart.Tests
                     new Ms2SpectrumListItem("Rep", "", true, Peaks((100, 100), (150, 50), (200, 20))),
                     new Ms2SpectrumListItem("Empty", "", false, null),
                 ]),
-                reference);
+                reference,
+                ms2Tolerance: Observable.Return<double?>(.025d));
             using var vm = new Ms2SpectrumListViewModel(model);
             vm.ShowEmpty.Value = true;
             await WaitUntilAsync(() => vm.Tiles.Value.Count == 2);
 
-            var expected = Ms2SpectrumSimilarity.Calculate(vm.Tiles.Value[0].Item.Spectrum, reference.Value, Ms2SpectrumListModel.DefaultMs2Tolerance)!.Describe();
+            var expected = Ms2SpectrumSimilarity.Calculate(vm.Tiles.Value[0].Item.Spectrum, reference.Value, .025d)!.Describe();
             Assert.AreEqual(expected, vm.Tiles.Value[0].ScoreText);
             StringAssert.EndsWith(vm.Tiles.Value[0].ScoreText, "Matched 100%");
             Assert.AreEqual("High", vm.Tiles.Value[0].ScoreLevel);
@@ -536,6 +541,73 @@ namespace CompMs.App.Msdial.Model.Chart.Tests
 
             reference.Value = null;
             Assert.IsTrue(vm.Tiles.Value.All(t => t.ScoreText is null), "Without a reference, no scores.");
+        }
+
+        [TestMethod()]
+        public async Task TilesAreScoredWithTheToleranceOfTheChosenCandidatesAnnotator() {
+            // Two databases searched with their own MS2 tolerance, neither the project's default of 0.025 Da.
+            var searchers = new CompoundSearcherCollection([
+                new CompoundSearcher(new ToleranceOnlyQueryFactory("Wide", .1f), new NoRefer()),
+                new CompoundSearcher(new ToleranceOnlyQueryFactory("Narrow", .01f), new NoRefer()),
+            ]);
+            var container = new MsScanMatchResultContainer();
+            container.AddResults([
+                new MsScanMatchResult { Name = "PC 34:1", AnnotatorID = "Wide", TotalScore = 1f, Source = SourceType.MspDB, },
+                new MsScanMatchResult { Name = "PE 36:2", AnnotatorID = "Narrow", TotalScore = .9f, Source = SourceType.MspDB, },
+                new MsScanMatchResult { Name = "PS 36:1", AnnotatorID = "Unknown", TotalScore = .8f, Source = SourceType.MspDB, },
+            ]);
+            var spot = new ReactivePropertySlim<MsScanMatchResultContainerModel?>(new MsScanMatchResultContainerModel(container));
+            using var candidates = new MatchResultCandidatesModel(spot, new NoRefer());
+            // Every peak 0.05 Da off the reference: matched within 0.1 Da, not within 0.01 or 0.025 Da.
+            var reference = Observable.Return<MsSpectrum?>(new MsSpectrum(Peaks((100, 100), (150, 50))));
+            using var model = Ms2SpectrumListModel.Create("title", "samples", spot.Select(s => s is null ? null : "spot"), t => t,
+                _ => Task.FromResult<IReadOnlyList<Ms2SpectrumListItem>>([new Ms2SpectrumListItem("Rep", "", true, Peaks((100.05, 100), (150.05, 50)))]),
+                reference, null, candidates, candidates.GetCandidatesMs2Tolerance(searchers));
+            using var vm = new Ms2SpectrumListViewModel(model);
+            await WaitUntilAsync(() => vm.Tiles.Value.Count == 1);
+
+            Assert.AreEqual("PC 34:1", candidates.SelectedCandidate.Value?.MatchResult.Name);
+            Assert.AreEqual(.1d, model.Ms2Tolerance.Value!.Value, 1e-6, "The annotated candidate's database gives the tolerance.");
+            StringAssert.EndsWith(vm.Tiles.Value[0].ScoreText, "Matched 100%");
+
+            candidates.SelectedCandidate.Value = candidates.Candidates.Value.Single(c => c.MatchResult.Name == "PE 36:2");
+            await WaitUntilAsync(() => model.Ms2Tolerance.Value is double t && Math.Abs(t - .01d) < 1e-6);
+            StringAssert.EndsWith(vm.Tiles.Value[0].ScoreText, "Matched 0%", "Another candidate is scored with its own database's tolerance.");
+
+            candidates.SelectedCandidate.Value = candidates.Candidates.Value.Single(c => c.MatchResult.Name == "PS 36:1");
+            await WaitUntilAsync(() => model.Ms2Tolerance.Value is null);
+            Assert.IsNull(vm.Tiles.Value[0].ScoreText, "No scores for a candidate whose database is not known.");
+        }
+
+        [TestMethod()]
+        public async Task WithoutAToleranceTheTilesShowNoScores() {
+            // As in GC-MS, whose EI spectra are scored differently from what the list could show.
+            var target = new ReactivePropertySlim<string?>("spot");
+            var reference = Observable.Return<MsSpectrum?>(new MsSpectrum(Peaks((100, 100), (150, 50))));
+            using var model = Ms2SpectrumListModel.Create("title", "samples", target, t => t,
+                _ => Task.FromResult<IReadOnlyList<Ms2SpectrumListItem>>([new Ms2SpectrumListItem("Rep", "", true, Peaks((100, 100), (150, 50)))]),
+                reference);
+            using var vm = new Ms2SpectrumListViewModel(model);
+            await WaitUntilAsync(() => vm.Tiles.Value.Count == 1);
+
+            Assert.IsNull(model.Ms2Tolerance.Value);
+            Assert.IsNull(vm.Tiles.Value[0].ScoreText);
+            Assert.IsNull(vm.Tiles.Value[0].ScoreLevel);
+        }
+
+        private sealed class ToleranceOnlyQueryFactory(string annotatorId, float ms2Tolerance) : IAnnotationQueryFactory<MsScanMatchResult>
+        {
+            public string AnnotatorId { get; } = annotatorId;
+            public int Priority => 0;
+            public MsRefSearchParameterBase PrepareParameter() => new MsRefSearchParameterBase { Ms2Tolerance = ms2Tolerance, };
+            public IAnnotationQuery<MsScanMatchResult> Create(IMSIonProperty property, IMSScanProperty scan, IReadOnlyList<RawPeakElement> spectrum, IonFeatureCharacter ionFeature, MsRefSearchParameterBase parameter) => throw new NotSupportedException();
+            public IMatchResultEvaluator<MsScanMatchResult> CreateEvaluator() => throw new NotSupportedException();
+        }
+
+        private sealed class NoRefer : IMatchResultRefer<MoleculeMsReference?, MsScanMatchResult?>
+        {
+            public string Key => string.Empty;
+            public MoleculeMsReference? Refer(MsScanMatchResult? result) => null;
         }
 
         [TestMethod()]

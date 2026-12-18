@@ -133,7 +133,8 @@ namespace CompMs.App.Msdial.Model.Imms
             var ms2ScanMatching = MatchResultCandidatesModel.GetCandidatesScorer(_compoundSearchers).Publish();
             Ms2SpectrumModel = new RawDecSpectrumsModel(rawSpectrumModel, decSpectrumModel, referenceSpectrumModel, ms2ScanMatching, rawLoader, Target).AddTo(Disposables);
             Ms2SpectrumModel.Candidates = MatchResultCandidatesModel;
-            Ms2SpectrumModel.Ms2Tolerance = parameter.MspSearchParam.Ms2Tolerance;
+            // Scored with the tolerance of the chosen candidate's annotator, as the main MS/MS view matches the peaks.
+            Ms2SpectrumModel.Ms2Tolerance = MatchResultCandidatesModel.GetCandidatesMs2Tolerance(_compoundSearchers);
             Ms2SpectrumModel.File = analysisFileModel;
             Disposables.Add(ms2ScanMatching.Connect());
 

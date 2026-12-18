@@ -73,8 +73,11 @@ namespace CompMs.App.Msdial.Model.Chart
         /// <summary>The reference candidates of the selected peak's annotation, offered in the MS2 spectrum list.</summary>
         public Information.MatchResultCandidatesModel? Candidates { get; set; }
 
-        /// <summary>The project's MS2 tolerance in Da, with which the MS2 spectrum list scores the spectra against the reference.</summary>
-        public double Ms2Tolerance { get; set; } = Ms2SpectrumListModel.DefaultMs2Tolerance;
+        /// <summary>
+        /// The MS2 tolerance in Da of the chosen candidate's annotator, with which the MS2 spectrum list scores the spectra against the reference.
+        /// The list shows no scores while it is null, or when it is not set.
+        /// </summary>
+        public IObservable<double?>? Ms2Tolerance { get; set; }
 
         /// <summary>The analysis file whose spectra are shown, labeled with how it was acquired; null when not known.</summary>
         public DataObj.AnalysisFileBeanModel? File { get; set; }

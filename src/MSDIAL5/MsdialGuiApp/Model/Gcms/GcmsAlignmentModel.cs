@@ -159,7 +159,7 @@ namespace CompMs.App.Msdial.Model.Gcms
                 null,
                 spectraLoader).AddTo(Disposables);
             MsSpectrumModel.Candidates = MatchResultCandidatesModel;
-            MsSpectrumModel.Ms2Tolerance = parameter.MspSearchParam.Ms2Tolerance;
+            // No Ms2Tolerance: GC-MS annotations score EI spectra their own way, so the MS2 spectrum list shows no scores here.
 
             // Class intensity bar chart
             var classBrush = projectBaseParameter.ClassProperties
