@@ -1,3 +1,4 @@
+using CompMs.MsdialCore.DataObj;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
@@ -50,8 +51,10 @@ public class PeakSpotNavigatorModelTests
         public int[] Contents => View.Cast<Row>().Select(row => row.Value).ToArray();
     }
 
-    private static PeakSpotNavigatorModel CreateNavigator(params FilteredView[] views) {
-        var navigator = new PeakSpotNavigatorModel(new object(), Array.Empty<ValueFilterModel>(), Array.Empty<KeywordFilterModel>(), null!, null!);
+    private static PeakSpotNavigatorModel CreateNavigator(params FilteredView[] views) => CreateNavigator(null!, views);
+
+    private static PeakSpotNavigatorModel CreateNavigator(PeakSpotTagSearchQueryBuilderModel tagFilter, params FilteredView[] views) {
+        var navigator = new PeakSpotNavigatorModel(new object(), Array.Empty<ValueFilterModel>(), Array.Empty<KeywordFilterModel>(), null!, tagFilter);
         foreach (var view in views) {
             navigator.PeakSpotsCollection.Add(view.View);
         }
@@ -325,5 +328,50 @@ public class PeakSpotNavigatorModelTests
         navigator.RefreshCollectionViews();
 
         CollectionAssert.AreEqual(new[] { 0, 1, 2 }, spots.Contents);
+    }
+
+    // Live filtering on the tags costs a binding per spot on every refresh, so it is on only while a tag condition is set.
+    [TestMethod]
+    public void TagLiveFilteringIsOnOnlyWhileATagConditionIsSet() {
+        var spots = new FilteredView();
+        var tagFilter = new PeakSpotTagSearchQueryBuilderModel();
+        tagFilter.ConfigureLiveFiltering(spots.View);
+        var navigator = CreateNavigator(tagFilter, spots);
+
+        Assert.AreEqual(false, spots.View.IsLiveFiltering);
+
+        tagFilter.SetCondition(PeakSpotTag.CONFIRMED, PeakSpotTagFilterCondition.Include);
+        navigator.RefreshCollectionViews();
+
+        Assert.AreEqual(true, spots.View.IsLiveFiltering);
+        Assert.AreEqual(1, spots.Refreshes);
+
+        tagFilter.Reset();
+        navigator.RefreshCollectionViews();
+
+        Assert.AreEqual(false, spots.View.IsLiveFiltering);
+        Assert.AreEqual(2, spots.Refreshes);
+    }
+
+    // Switching live filtering rebuilds the view, which throws during an edit, so it waits for the edit like the refresh.
+    [TestMethod]
+    public void TagLiveFilteringIsSwitchedAfterAnEditEnds() {
+        var spots = new FilteredView();
+        var tagFilter = new PeakSpotTagSearchQueryBuilderModel();
+        tagFilter.ConfigureLiveFiltering(spots.View);
+        var navigator = CreateNavigator(tagFilter, spots);
+
+        spots.View.EditItem(spots.Items[1]);
+        tagFilter.SetCondition(PeakSpotTag.CONFIRMED, PeakSpotTagFilterCondition.Exclude);
+        navigator.RefreshCollectionViews();
+
+        Assert.AreEqual(false, spots.View.IsLiveFiltering);
+
+        spots.View.CommitEdit();
+        var errors = RunDispatcher();
+
+        Assert.AreEqual(0, errors.Count, string.Join(" ---- ", errors));
+        Assert.AreEqual(true, spots.View.IsLiveFiltering);
+        Assert.AreEqual(1, spots.Refreshes);
     }
 }

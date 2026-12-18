@@ -24,14 +24,31 @@ public sealed class PeakSpotTagSearchQueryBuilderModel : BindableBase {
         private set => SetProperty(ref _query, value);
     }
 
-    internal static void EnableLiveFiltering(ICollectionView view) {
+    // Live filtering re-checks a spot whose tags are edited, so it leaves or joins a tag-filtered table at once.
+    // It costs a binding per spot on every refresh of the view (about half a second per refresh at 30,000 spots, more
+    // when a column is sorted), and the navigator refreshes on each keystroke in a filter box and each slider step.
+    // So it is on only while a tag condition is set: without one, editing a tag cannot change which spots pass.
+    internal void ConfigureLiveFiltering(ICollectionView view) {
         if (view is ListCollectionView list) {
             // WPF needs a changing property value. SelectedTags exposes the same collection on every edit.
             var property = nameof(IPeakSpotTagEditable.SelectedTagsRevision);
             if (!list.LiveFilteringProperties.Contains(property)) {
                 list.LiveFilteringProperties.Add(property);
             }
-            list.IsLiveFiltering = true;
+            UpdateLiveFiltering(view);
+        }
+    }
+
+    /// <summary>
+    /// Turns the view's live filtering on while a tag condition is set and off otherwise.
+    /// </summary>
+    /// <remarks>Switching it rebuilds the view, which throws during an edit transaction: call this where a refresh is allowed.</remarks>
+    internal void UpdateLiveFiltering(ICollectionView view) {
+        if (view is ListCollectionView list) {
+            var needed = _conditions.Count > 0;
+            if (list.IsLiveFiltering != needed) {
+                list.IsLiveFiltering = needed;
+            }
         }
     }
 
