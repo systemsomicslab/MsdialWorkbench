@@ -11,6 +11,7 @@
              xmlns:core="clr-namespace:CompMs.Graphics.Core.Base;assembly=ChartDrawing"
              xmlns:io="clr-namespace:CompMs.Graphics.IO;assembly=ChartDrawing"
              xmlns:vm="clr-namespace:CompMs.App.Msdial.ViewModel.Chart"
+             xmlns:local="clr-namespace:CompMs.App.Msdial.View.Chart"
              d:DataContext="{d:DesignInstance Type={x:Type vm:MsSpectrumViewModel}}"
              d:Background="White"
              d:DesignHeight="600" d:DesignWidth="370" >
@@ -221,8 +222,13 @@
                                  ClipToBounds="True"/>
             </Grid>
         </chart:MultiChart>
-        <TextBlock Text="Measurement" FontStyle="Italic" FontFamily="Calibri"
-                   VerticalAlignment="Top" HorizontalAlignment="Right" />
+        <!-- How the measured file was acquired, beside the label of the measured spectrum. -->
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Top" HorizontalAlignment="Right">
+            <ContentControl Content="{Binding Acquisition, RelativeSource={RelativeSource AncestorType=local:MsSpectrumView}}"
+                            Style="{StaticResource AcquisitionBadge}" Margin="0,0,4,0"
+                            ToolTip="Acquisition type of the file shown, as set in the analysis file properties"/>
+            <TextBlock Text="Measurement" FontStyle="Italic" FontFamily="Calibri" VerticalAlignment="Center"/>
+        </StackPanel>
         <TextBlock Text="Reference" FontStyle="Italic" FontFamily="Calibri"
                    VerticalAlignment="Bottom" HorizontalAlignment="Right"
                    Margin="0,0,5,5"/>

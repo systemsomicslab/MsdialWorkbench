@@ -158,6 +158,8 @@ namespace CompMs.App.Msdial.Model.Gcms
                 Observable.Return(referenceExporter),
                 null,
                 spectraLoader).AddTo(Disposables);
+            MsSpectrumModel.Candidates = MatchResultCandidatesModel;
+            MsSpectrumModel.Ms2Tolerance = parameter.MspSearchParam.Ms2Tolerance;
 
             // Class intensity bar chart
             var classBrush = projectBaseParameter.ClassProperties

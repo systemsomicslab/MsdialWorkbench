@@ -63,6 +63,23 @@ public class AnnotatorTests
     }
 
     [STATestMethod]
+    public void RelativeThreshold_CanBeLeftOutWhenZoomedIn() {
+        var chart = CreateChart(new[] { Peak(30d, 1000d), Peak(90d, 6d), Peak(95d, .05d), Peak(98d, 0d) });
+        chart.MinimumRelativeOrder = .01d;
+        chart.IgnoreRelativeOrderWhenZoomed = true;
+        AxisRangeRecalculationBehavior.SetIsEnabled(chart, false);
+        var axis = new ContinuousAxisManager<double>(new AxisRange(0d, 200d));
+        chart.HorizontalAxis = axis;
+        CollectionAssert.AreEqual(new[] { "30.0000" }, RenderLabels(chart), "With all the peaks shown, the threshold applies.");
+
+        axis.Focus(new AxisRange(80d, 100d));
+        CollectionAssert.AreEquivalent(new[] { "90.0000", "95.0000" }, RenderLabels(chart), "Zoomed in, the peaks shown are labeled whatever their fraction, but not those of no intensity.");
+
+        axis.Reset();
+        CollectionAssert.AreEqual(new[] { "30.0000" }, RenderLabels(chart));
+    }
+
+    [STATestMethod]
     public void RelativeThreshold_UsesRawIntensityOnLogarithmicAxes() {
         var chart = CreateChart(new[] { Peak(30d, 1000d), Peak(90d, 6d) });
         chart.VerticalAxis = new LogScaleAxisManager<double>(1d, 1200d);

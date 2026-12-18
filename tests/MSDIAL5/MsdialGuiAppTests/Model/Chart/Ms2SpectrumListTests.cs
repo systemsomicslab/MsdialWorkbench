@@ -1,8 +1,10 @@
 using CompMs.App.Msdial.Model.DataObj;
+using CompMs.App.Msdial.Model.Information;
 using CompMs.App.Msdial.Model.Loader;
 using CompMs.App.Msdial.ViewModel.Chart;
 using CompMs.Common.Components;
 using CompMs.Common.DataObj;
+using CompMs.Common.DataObj.Result;
 using CompMs.Common.Enum;
 using CompMs.Graphics.AxisManager;
 using CompMs.Graphics.AxisManager.Generic;
@@ -176,6 +178,44 @@ namespace CompMs.App.Msdial.Model.Chart.Tests
         }
 
         [TestMethod()]
+        public void EachSampleIsLabeledWithHowItsFileWasAcquired() {
+            var items = Ms2SpectrumList.FromAlignedSamples([
+                new AlignedSampleMs2(1, "QC_DIA", "QC", Peaks((100, 1)), acquisitionType: AcquisitionType.SWATH),
+                new AlignedSampleMs2(2, "QC", "QC", Peaks((100, 1)), acquisitionType: AcquisitionType.DDA),
+                new AlignedSampleMs2(3, "Unset", "QC", Peaks((100, 1)), acquisitionType: AcquisitionType.None),
+                new AlignedSampleMs2(4, "Unknown", "QC", Peaks((100, 1))),
+            ], representativeFileId: 1);
+            CollectionAssert.AreEqual(new[] { "SWATH", "DDA", null, null }, items.Select(item => item.Acquisition).ToArray());
+
+            var tile = new Ms2SpectrumListTileViewModel(items[0], (100d, 200d), Ms2SpectrumListViewModel.CreateHorizontalAxis((100d, 200d)),
+                Ms2SpectrumListViewModel.CreateVerticalAxis(Ms2SpectrumAxisType.Relative, items[0].Spectrum), Ms2SpectrumListViewModel.CreateVerticalAxis(Ms2SpectrumAxisType.Relative, null),
+                null, Ms2SpectrumAxisType.Relative, "Relative abundance");
+            Assert.AreEqual("SWATH", tile.Acquisition);
+        }
+
+        [TestMethod()]
+        public void TheMainViewsLabelTheFileShownWithHowItWasAcquired() {
+            var dda = CompMs.App.Msdial.Model.DataObj.Tests.AnalysisFileBeanModelTestHelper.Create();
+            dda.AcquisitionType = AcquisitionType.DDA;
+            var swath = CompMs.App.Msdial.Model.DataObj.Tests.AnalysisFileBeanModelTestHelper.Create();
+            swath.AcquisitionType = AcquisitionType.SWATH;
+            var shown = new ReactivePropertySlim<AnalysisFileBeanModel?>(dda);
+            using var label = Ms2SpectrumList.ObserveAcquisition(shown).ToReadOnlyReactivePropertySlim();
+            Assert.AreEqual("DDA", label.Value);
+
+            shown.Value = swath;
+            Assert.AreEqual("SWATH", label.Value, "The label follows the file shown.");
+            swath.AcquisitionType = AcquisitionType.AIF;
+            Assert.AreEqual("AIF", label.Value, "and its properties as they are changed.");
+            dda.AcquisitionType = AcquisitionType.SWATH;
+            Assert.AreEqual("AIF", label.Value, "A file no longer shown is not followed.");
+            swath.AcquisitionType = AcquisitionType.None;
+            Assert.IsNull(label.Value);
+            shown.Value = null;
+            Assert.IsNull(label.Value);
+        }
+
+        [TestMethod()]
         public void TheCollisionEnergyOfASampleIsThatOfItsRepresentativeScan() {
             var scanToCe = new Dictionary<int, double> { [12] = 40d, [10] = 20d, [11] = 30d };
 
@@ -230,9 +270,10 @@ namespace CompMs.App.Msdial.Model.Chart.Tests
 
             reference.Value = new MsSpectrum(Peaks((40, 1), (500, 1)));
             Assert.IsTrue(model.HasReference.Value);
-            Assert.AreEqual((100d, 300d), model.MassRange.Value, "The reference widens the range only when it is drawn.");
-            model.ShowReference.Value = true;
+            Assert.AreEqual(Ms2SpectrumReferenceMode.Panel, model.ReferenceMode.Value, "The reference is drawn once, on its own, unless asked otherwise.");
             Assert.AreEqual((40d, 500d), model.MassRange.Value);
+            model.ReferenceMode.Value = Ms2SpectrumReferenceMode.Mirror;
+            Assert.AreEqual((40d, 500d), model.MassRange.Value, "The reference is drawn either way, so the range covers it.");
 
             target.Value = "spot2";
             await WaitUntilAsync(() => !model.IsLoading.Value && model.Items.Value.Count == 1);
@@ -278,14 +319,31 @@ namespace CompMs.App.Msdial.Model.Chart.Tests
 
             CollectionAssert.AreEqual(new[] { "Rep", "A" }, vm.Tiles.Value.Select(tile => tile.Title).ToArray());
             Assert.IsTrue(vm.Tiles.Value.All(tile => tile.ReferencePeaks.Count == 0));
-            Assert.AreSame(vm.Tiles.Value[0].HorizontalAxis, vm.Tiles.Value[1].HorizontalAxis, "Every tile shares the m/z axis.");
+            // Each tile has an m/z axis of its own, so that laying out one does not redraw the others, but they zoom together.
+            var axes = vm.Tiles.Value.Select(tile => (ContinuousAxisManager<double>)tile.HorizontalAxis).ToList();
+            Assert.AreNotSame(axes[0], axes[1]);
+            foreach (var axis in axes) {
+                // As each chart lays out its axis when shown: the whole range for its width, then a reset to it.
+                axis.Recalculate(400d);
+                axis.Reset();
+            }
+            axes[0].Focus(new AxisRange(115d, 125d));
+            Assert.AreEqual(115d, axes[1].Range.Minimum.Value, 1e-9, "Zooming one tile zooms the others.");
+            Assert.AreEqual(125d, axes[1].Range.Maximum.Value, 1e-9);
+            axes[1].Reset();
+            Assert.AreEqual(axes[0].InitialRange.Minimum.Value, axes[0].Range.Minimum.Value, 1e-9, "Returning one to the whole range returns the others.");
+            Assert.AreEqual(axes[0].InitialRange.Maximum.Value, axes[0].Range.Maximum.Value, 1e-9);
             CollectionAssert.AreEqual(new[] { 4d, 8d }, vm.Tiles.Value[1].Peaks.Select(p => p.Intensity).ToArray());
             Assert.AreEqual(0d, vm.Tiles.Value[0].VerticalAxis.Range.Minimum.Value);
             Assert.AreNotSame(vm.Tiles.Value[0].VerticalAxis, vm.Tiles.Value[1].VerticalAxis, "Each spectrum is scaled to its own intensities.");
 
             Assert.IsTrue(vm.Tiles.Value.All(tile => !tile.IsMirrored));
 
-            vm.ShowReference.Value = true;
+            Assert.AreEqual("Reference", vm.ReferenceTile.Value?.Title, "By default the reference is drawn once, ahead of the spectra.");
+            CollectionAssert.AreEqual(new[] { "Reference", "Rep", "A" }, vm.DisplayedTiles.Value.Select(tile => tile.Title).ToArray());
+
+            vm.ReferenceMode.Value = Ms2SpectrumReferenceMode.Mirror;
+            Assert.IsNull(vm.ReferenceTile.Value);
             Assert.IsTrue(vm.Tiles.Value.All(tile => tile.IsMirrored));
             // The reference is drawn downward in its own pane, so its values stay positive and the m/z axis stays at the baseline of both.
             CollectionAssert.AreEqual(new[] { 10d, 5d }, vm.Tiles.Value[0].ReferencePeaks.Select(p => p.Intensity).ToArray());
@@ -299,20 +357,185 @@ namespace CompMs.App.Msdial.Model.Chart.Tests
         }
 
         [TestMethod()]
-        public void TilesAreDrawnLargeAndTheirSizeCanBeChanged() {
-            var target = new ReactivePropertySlim<string?>(null);
+        public void ThreeTilesShareARowAndFollowTheWidthOfTheWindow() {
+            var (width, height) = Ms2SpectrumListViewModel.GetTileSize(1600d);
+            Assert.IsTrue(3 * (width + Ms2SpectrumListViewModel.TileSpacing) <= 1600d, "Three tiles fit in a row.");
+            Assert.IsTrue(4 * (width + Ms2SpectrumListViewModel.TileSpacing) > 1600d, "and fill it.");
+            Assert.AreEqual(Math.Round(width * Ms2SpectrumListViewModel.TileAspectRatio), height, "The height follows the width.");
+
+            var (mirroredWidth, mirroredHeight) = Ms2SpectrumListViewModel.GetTileSize(1600d, mirrored: true);
+            Assert.AreEqual(width, mirroredWidth, "A mirrored tile keeps its place in the row,");
+            Assert.IsTrue(mirroredHeight >= 1.5d * height, "and is taller, as its two panes share the height.");
+
+            var (wider, _) = Ms2SpectrumListViewModel.GetTileSize(2400d);
+            Assert.IsTrue(wider > width, "A wider window draws larger tiles.");
+
+            Assert.AreEqual(3, Ms2SpectrumListViewModel.FitColumns(1600d));
+            Assert.AreEqual(3, Ms2SpectrumListViewModel.FitColumns(4000d), "A row holds three tiles at most.");
+            Assert.AreEqual(2, Ms2SpectrumListViewModel.FitColumns(700d), "A narrow window holds fewer tiles in a row rather than cutting them off.");
+            Assert.AreEqual(1, Ms2SpectrumListViewModel.FitColumns(100d));
+            var (narrow, _) = Ms2SpectrumListViewModel.GetTileSize(200d);
+            Assert.IsTrue(narrow + Ms2SpectrumListViewModel.TileSpacing <= 200d, "Even one tile fits in a very narrow window.");
+        }
+
+        [TestMethod()]
+        public async Task SpectraCanBeGroupedByTheClassOfTheirSamples() {
+            var target = new ReactivePropertySlim<string?>("spot");
+            var reference = new ReactivePropertySlim<MsSpectrum?>(new MsSpectrum(Peaks((100, 10))));
             using var model = Ms2SpectrumListModel.Create("title", "samples", target, t => t,
-                _ => Task.FromResult<IReadOnlyList<Ms2SpectrumListItem>>([]), Observable.Return<MsSpectrum?>(null));
+                _ => Task.FromResult<IReadOnlyList<Ms2SpectrumListItem>>(Ms2SpectrumList.FromAlignedSamples(
+                    [
+                        new AlignedSampleMs2(0, "QC_01", "QC", Peaks((100, 1))),
+                        new AlignedSampleMs2(1, "A_01", "A", Peaks((100, 1))),
+                        new AlignedSampleMs2(2, "QC_02", "QC", Peaks((100, 1))),
+                        new AlignedSampleMs2(3, "B_01", "B", Peaks((100, 1))),
+                        new AlignedSampleMs2(4, "A_02", "A", Peaks((100, 1))),
+                    ],
+                    representativeFileId: 1)),
+                reference);
             using var vm = new Ms2SpectrumListViewModel(model);
+            await WaitUntilAsync(() => vm.Tiles.Value.Count == 5);
 
-            Assert.AreEqual(560d, vm.TileWidth.Value);
-            Assert.AreEqual(350d, vm.TileHeight.Value);
+            Assert.IsTrue(vm.CanGroupByClass.Value);
+            Assert.AreEqual(1, vm.Groups.Value.Count, "Not grouped unless asked.");
+            Assert.IsFalse(vm.Groups.Value[0].HasHeading);
+            CollectionAssert.AreEqual(new[] { "Reference", "A_01", "QC_01", "QC_02", "B_01", "A_02" }, vm.Groups.Value[0].Tiles.Select(t => t.Title).ToArray());
 
-            vm.TileWidth.Value = 1000d;
-            Assert.AreEqual(625d, vm.TileHeight.Value, "The height follows the width.");
+            vm.GroupByClass.Value = true;
+            // The class of the representative comes first, the reference on its own ahead of them all.
+            CollectionAssert.AreEqual(new[] { "Reference", "A (2)", "QC (2)", "B (1)" }, vm.Groups.Value.Select(g => g.Heading).ToArray());
+            CollectionAssert.AreEqual(new[] { "A_01", "A_02" }, vm.Groups.Value[1].Tiles.Select(t => t.Title).ToArray());
+            CollectionAssert.AreEqual(new[] { "Reference", "A_01", "A_02", "QC_01", "QC_02", "B_01" }, vm.DisplayedTiles.Value.Select(t => t.Title).ToArray());
 
-            Assert.AreEqual(Ms2SpectrumListViewModel.GetTileHeight(360d), Ms2SpectrumListViewModel.GetTileHeight(10d), "Kept within the slider's ends.");
-            Assert.AreEqual(Ms2SpectrumListViewModel.GetTileHeight(1200d), Ms2SpectrumListViewModel.GetTileHeight(5000d));
+            // The arrows of the enlarged view step through the tiles as they are drawn.
+            vm.EnlargeCommand.Execute(vm.DisplayedTiles.Value[2]);
+            vm.ShowNextCommand.Execute();
+            Assert.AreEqual("QC_01", vm.EnlargedTile.Value?.Title);
+            Assert.AreEqual("4 / 6", vm.EnlargedPosition.Value);
+            vm.CloseEnlargedCommand.Execute();
+
+            // Mirrored under the spectra, the reference has no group of its own.
+            vm.ReferenceMode.Value = Ms2SpectrumReferenceMode.Mirror;
+            CollectionAssert.AreEqual(new[] { "A (2)", "QC (2)", "B (1)" }, vm.Groups.Value.Select(g => g.Heading).ToArray());
+        }
+
+        [TestMethod()]
+        public void SpectraWithoutAClassAreGroupedTogether() {
+            var items = new[] {
+                new Ms2SpectrumListItem("S1", "", true, Peaks((100, 1)), group: "QC"),
+                new Ms2SpectrumListItem("S2", "", false, Peaks((100, 1)), group: null),
+                new Ms2SpectrumListItem("S3", "", false, Peaks((100, 1)), group: ""),
+            };
+            var groups = Ms2SpectrumList.Group(items, item => item.Group, byClass: true);
+            CollectionAssert.AreEqual(new[] { "QC", Ms2SpectrumList.NoClass }, groups.Select(g => g.Name).ToArray());
+            CollectionAssert.AreEqual(new[] { "S2", "S3" }, groups[1].Items.Select(item => item.Title).ToArray());
+            Assert.AreEqual(0, Ms2SpectrumList.Group(Array.Empty<Ms2SpectrumListItem>(), item => item.Group, byClass: true).Count);
+        }
+
+        [TestMethod()]
+        public async Task TheScansOfAPeakCannotBeGroupedByClass() {
+            var target = new ReactivePropertySlim<string?>("peak");
+            using var model = Ms2SpectrumListModel.Create("title", "scans", target, t => t,
+                _ => Task.FromResult<IReadOnlyList<Ms2SpectrumListItem>>([new Ms2SpectrumListItem("Scan 1", "", true, Peaks((100, 1)))]),
+                Observable.Return<MsSpectrum?>(null));
+            using var vm = new Ms2SpectrumListViewModel(model);
+            await WaitUntilAsync(() => vm.Tiles.Value.Count == 1);
+            Assert.IsFalse(vm.CanGroupByClass.Value);
+            Assert.IsNull(vm.ReferenceTile.Value, "There is no reference to draw.");
+        }
+
+        [TestMethod()]
+        public async Task AReferenceCandidateCanBeChosenInTheWindow() {
+            var target = new ReactivePropertySlim<string?>("spot");
+            var first = new ReferedReference(null, new MsScanMatchResult { Name = "PC 34:1", TotalScore = .9f }, null);
+            var second = new ReferedReference(null, new MsScanMatchResult { Name = "PE 36:2", TotalScore = .7f }, null);
+            var candidates = new ReactivePropertySlim<IReadOnlyList<ReferedReference>>([first, second]);
+            var selected = new ReactivePropertySlim<ReferedReference?>(first);
+            // The reference follows the chosen candidate, as the main window's reference does.
+            var reference = selected.Select(c => c == second ? new MsSpectrum(Peaks((200, 1))) : new MsSpectrum(Peaks((100, 1))));
+            using var model = Ms2SpectrumListModel.Create("title", "samples", target, t => t,
+                _ => Task.FromResult<IReadOnlyList<Ms2SpectrumListItem>>([new Ms2SpectrumListItem("Rep", "", true, Peaks((150, 1)))]),
+                reference, null, candidates, selected);
+            using var vm = new Ms2SpectrumListViewModel(model);
+            await WaitUntilAsync(() => vm.Tiles.Value.Count == 1);
+
+            Assert.IsTrue(vm.HasCandidates.Value);
+            CollectionAssert.AreEqual(new[] { first, second }, vm.Candidates.Value.ToArray());
+            Assert.AreEqual("PC 34:1", vm.ReferenceTile.Value?.Title);
+            Assert.IsTrue(vm.ReferenceTile.Value!.IsReference);
+
+            vm.SelectedCandidate.Value = second;
+            Assert.AreSame(second, selected.Value, "The choice is shared with the main window.");
+            Assert.AreEqual("PE 36:2", vm.ReferenceTile.Value?.Title);
+            CollectionAssert.AreEqual(new[] { 200d }, vm.ReferenceTile.Value!.Peaks.Select(p => p.Mass).ToArray());
+
+            candidates.Value = [];
+            Assert.IsFalse(vm.HasCandidates.Value);
+        }
+
+        [TestMethod()]
+        public void SpectraAreScoredAgainstTheReferenceAsAnAnnotationIs() {
+            var reference = new MsSpectrum(Peaks((100, 100), (150, 50), (200, 20)));
+            var measured = new MsSpectrum(Peaks((100, 100), (150, 50), (200, 20)));
+            var same = Ms2SpectrumSimilarity.Calculate(measured, reference, .025d);
+            Assert.IsNotNull(same);
+            // The same numbers as an annotation shows: the square roots of the scores MS-DIAL stores. For a spectrum
+            // with few peaks they stay a little under 1 even for a perfect match.
+            var scan = new MSScanProperty { Spectrum = measured.Spectrum };
+            var library = new MSScanProperty { Spectrum = reference.Spectrum };
+            Assert.AreEqual(Math.Sqrt(CompMs.Common.Algorithm.Scoring.MsScanMatching.GetWeightedDotProduct(scan, library, .025d, 0d, double.MaxValue)), same!.DotProduct, 1e-9);
+            Assert.AreEqual(Math.Sqrt(CompMs.Common.Algorithm.Scoring.MsScanMatching.GetReverseDotProduct(scan, library, .025d, 0d, double.MaxValue)), same.ReverseDotProduct, 1e-9);
+            Assert.IsTrue(same.DotProduct > .95d);
+            Assert.AreEqual(1d, same.MatchedPeaksRatio, 1e-6);
+
+            // Extra peaks lower the dot product, but not the reverse dot product, which looks at the reference's peaks only.
+            var extra = Ms2SpectrumSimilarity.Calculate(new MsSpectrum(Peaks((100, 100), (150, 50), (200, 20), (300, 90))), reference, .025d)!;
+            Assert.IsTrue(extra.DotProduct < same.DotProduct - .1d);
+            Assert.AreEqual(same.ReverseDotProduct, extra.ReverseDotProduct, .01d);
+
+            var third = Ms2SpectrumSimilarity.Calculate(new MsSpectrum(Peaks((100, 100), (260, 50))), reference, .025d)!;
+            Assert.AreEqual(1d / 3d, third.MatchedPeaksRatio, 1e-6);
+
+            Assert.IsNull(Ms2SpectrumSimilarity.Calculate(new MsSpectrum([]), reference, .025d), "No peaks, no score.");
+            Assert.IsNull(Ms2SpectrumSimilarity.Calculate(new MsSpectrum(Peaks((100, 1))), null, .025d));
+        }
+
+        [TestMethod()]
+        public void ScoresAreShownAsMsDialShowsThem() {
+            Assert.AreEqual("Dot 945  Rev 969  Matched 83%", new Ms2SpectrumSimilarity(.9454d, .9686d, 5d / 6d).Describe(), "The products times 1000, the share in percent.");
+            Assert.AreEqual("Dot 0  Rev 0  Matched 0%", new Ms2SpectrumSimilarity(0d, 0d, 0d).Describe());
+
+            // Colored by the dot product: green from 800, amber from 600, red below.
+            Assert.AreEqual("High", Ms2SpectrumListTileViewModel.GetScoreLevel(.8d));
+            Assert.AreEqual("Medium", Ms2SpectrumListTileViewModel.GetScoreLevel(.799d));
+            Assert.AreEqual("Medium", Ms2SpectrumListTileViewModel.GetScoreLevel(.6d));
+            Assert.AreEqual("Low", Ms2SpectrumListTileViewModel.GetScoreLevel(.599d));
+        }
+
+        [TestMethod()]
+        public async Task EveryTileShowsItsScoresAgainstTheReference() {
+            var target = new ReactivePropertySlim<string?>("spot");
+            var reference = new ReactivePropertySlim<MsSpectrum?>(new MsSpectrum(Peaks((100, 100), (150, 50), (200, 20))));
+            using var model = Ms2SpectrumListModel.Create("title", "samples", target, t => t,
+                _ => Task.FromResult<IReadOnlyList<Ms2SpectrumListItem>>([
+                    new Ms2SpectrumListItem("Rep", "", true, Peaks((100, 100), (150, 50), (200, 20))),
+                    new Ms2SpectrumListItem("Empty", "", false, null),
+                ]),
+                reference);
+            using var vm = new Ms2SpectrumListViewModel(model);
+            vm.ShowEmpty.Value = true;
+            await WaitUntilAsync(() => vm.Tiles.Value.Count == 2);
+
+            var expected = Ms2SpectrumSimilarity.Calculate(vm.Tiles.Value[0].Item.Spectrum, reference.Value, Ms2SpectrumListModel.DefaultMs2Tolerance)!.Describe();
+            Assert.AreEqual(expected, vm.Tiles.Value[0].ScoreText);
+            StringAssert.EndsWith(vm.Tiles.Value[0].ScoreText, "Matched 100%");
+            Assert.AreEqual("High", vm.Tiles.Value[0].ScoreLevel);
+            Assert.IsNull(vm.Tiles.Value[1].ScoreText, "A sample without MS2 has no score.");
+            Assert.IsNull(vm.Tiles.Value[1].ScoreLevel);
+            Assert.IsNull(vm.ReferenceTile.Value?.ScoreText, "The reference is not scored against itself.");
+
+            reference.Value = null;
+            Assert.IsTrue(vm.Tiles.Value.All(t => t.ScoreText is null), "Without a reference, no scores.");
         }
 
         [TestMethod()]
@@ -362,22 +585,92 @@ namespace CompMs.App.Msdial.Model.Chart.Tests
             vm.ShowPreviousCommand.Execute();
             Assert.AreEqual("B", vm.EnlargedTile.Value?.Title);
 
-            // Selecting another spot keeps the same sample enlarged when it is still listed.
-            target.Value = "spot2";
-            await WaitUntilAsync(() => vm.Tiles.Value.Count == 2 && vm.EnlargedTile.Value is not null);
-            Assert.AreEqual("B", vm.EnlargedTile.Value?.Title);
-            Assert.AreSame(vm.Tiles.Value[0], vm.EnlargedTile.Value);
-            Assert.AreEqual("1 / 2", vm.EnlargedPosition.Value);
             // The enlarged chart draws the same spectrum on axes of its own, laid out for its larger size.
             Assert.AreEqual("B", vm.EnlargedChart.Value?.Title);
             Assert.AreNotSame(vm.EnlargedTile.Value!.HorizontalAxis, vm.EnlargedChart.Value!.HorizontalAxis);
             Assert.AreNotSame(vm.EnlargedTile.Value.VerticalAxis, vm.EnlargedChart.Value.VerticalAxis);
             CollectionAssert.AreEqual(vm.EnlargedTile.Value.Peaks, vm.EnlargedChart.Value.Peaks);
 
+            // A change made here keeps the same spectrum enlarged.
+            vm.AxisType.Value = Ms2SpectrumAxisType.Absolute;
+            Assert.AreEqual("B", vm.EnlargedTile.Value?.Title);
+            Assert.AreSame(vm.Tiles.Value[2], vm.EnlargedTile.Value);
+
             vm.CloseEnlargedCommand.Execute();
             Assert.IsFalse(vm.IsEnlarged.Value);
             Assert.IsNull(vm.EnlargedChart.Value);
             Assert.AreEqual(string.Empty, vm.EnlargedPosition.Value);
+
+            // Selecting another spot always brings back the tiles, though the same sample is listed there.
+            vm.EnlargeCommand.Execute(vm.Tiles.Value[2]);
+            target.Value = "spot2";
+            await WaitUntilAsync(() => !vm.IsLoading.Value && vm.Tiles.Value.Count == 2);
+            Assert.IsTrue(vm.Tiles.Value.Any(tile => tile.Title == "B"));
+            Assert.IsFalse(vm.IsEnlarged.Value);
+            Assert.IsNull(vm.EnlargedChart.Value);
+        }
+
+        [TestMethod()]
+        public async Task TheEnlargedChartStartsFromTheZoomOfTheTilesAndHandsItsOwnBack() {
+            var target = new ReactivePropertySlim<string?>("spot1");
+            Task<IReadOnlyList<Ms2SpectrumListItem>> Load(string t) => Task.FromResult<IReadOnlyList<Ms2SpectrumListItem>>(
+                [new Ms2SpectrumListItem("Rep", "", true, Peaks((100, 1), (300, 1))), new Ms2SpectrumListItem("A", "", false, Peaks((150, 1), (250, 1)))]);
+            using var model = Ms2SpectrumListModel.Create("title", "samples", target, t => t, Load, Observable.Return<MsSpectrum?>(null));
+            using var vm = new Ms2SpectrumListViewModel(model);
+            await WaitUntilAsync(() => vm.Tiles.Value.Count == 2);
+            ContinuousAxisManager<double> Axis(Ms2SpectrumListTileViewModel tile) => (ContinuousAxisManager<double>)tile.HorizontalAxis;
+            // As a chart lays out its axis when it is shown: the whole range for its width, then a reset to it.
+            void LayOut(ContinuousAxisManager<double> axis, double width) {
+                axis.Recalculate(width);
+                axis.Reset();
+            }
+            void AssertRange(double min, double max, ContinuousAxisManager<double> axis, string message) {
+                Assert.AreEqual(min, axis.Range.Minimum.Value, 1e-6, message);
+                Assert.AreEqual(max, axis.Range.Maximum.Value, 1e-6, message);
+            }
+            foreach (var tile in vm.Tiles.Value) {
+                LayOut(Axis(tile), 400d);
+            }
+
+            // Zoomed in the tiles, the enlarged chart shows the same m/z, even after it lays itself out.
+            Axis(vm.Tiles.Value[0]).Focus(new AxisRange(140d, 260d));
+            vm.EnlargeCommand.Execute(vm.Tiles.Value[1]);
+            var enlarged = (ContinuousAxisManager<double>)vm.EnlargedChart.Value!.HorizontalAxis;
+            LayOut(enlarged, 1500d);
+            AssertRange(140d, 260d, enlarged, "The enlarged chart starts from the zoom of the tiles.");
+
+            // Zooming the enlarged chart leaves the hidden tiles until it is closed, then zooms them alike.
+            enlarged.Focus(new AxisRange(180d, 220d));
+            AssertRange(140d, 260d, Axis(vm.Tiles.Value[0]), "The tiles are not redrawn while hidden.");
+            vm.CloseEnlargedCommand.Execute();
+            foreach (var tile in vm.Tiles.Value) {
+                AssertRange(180d, 220d, Axis(tile), "Closing hands the zoom to the tiles.");
+            }
+
+            // Stepping on keeps the zoom; returning to the whole range there returns the tiles too.
+            vm.EnlargeCommand.Execute(vm.Tiles.Value[0]);
+            LayOut((ContinuousAxisManager<double>)vm.EnlargedChart.Value!.HorizontalAxis, 1500d);
+            vm.ShowNextCommand.Execute();
+            enlarged = (ContinuousAxisManager<double>)vm.EnlargedChart.Value!.HorizontalAxis;
+            LayOut(enlarged, 1500d);
+            AssertRange(180d, 220d, enlarged, "The next spectrum shows the same m/z.");
+            enlarged.Reset();
+            vm.CloseEnlargedCommand.Execute();
+            foreach (var tile in vm.Tiles.Value) {
+                Assert.AreEqual(Axis(tile).InitialRange.Minimum.Value, Axis(tile).Range.Minimum.Value, 1e-6, "Returned to the whole range.");
+                Assert.AreEqual(Axis(tile).InitialRange.Maximum.Value, Axis(tile).Range.Maximum.Value, 1e-6);
+            }
+
+            // A zoom left in the enlarged chart is dropped when another spot is selected.
+            vm.EnlargeCommand.Execute(vm.Tiles.Value[0]);
+            ((ContinuousAxisManager<double>)vm.EnlargedChart.Value!.HorizontalAxis).Focus(new AxisRange(180d, 220d));
+            target.Value = "spot2";
+            await WaitUntilAsync(() => !vm.IsLoading.Value && vm.Tiles.Value.Count == 2);
+            Assert.IsFalse(vm.IsEnlarged.Value);
+            foreach (var tile in vm.Tiles.Value) {
+                LayOut(Axis(tile), 400d);
+                Assert.AreEqual(Axis(tile).InitialRange.Minimum.Value, Axis(tile).Range.Minimum.Value, 1e-6, "The next spot's tiles show their whole range.");
+            }
         }
 
         [TestMethod()]

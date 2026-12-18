@@ -128,12 +128,29 @@
                     HorizontalAlignment="Left"
                     Style="{StaticResource IconButton}"/>
         </StackPanel>
+        <!-- The file whose spectrum is shown; every file in the list is labeled with how it was acquired. -->
         <ComboBox ItemsSource="{Binding Ms2SpectrumViewModel.Files}"
                   SelectedItem="{Binding Ms2SpectrumViewModel.SelectedFile.Value}"
-                  DisplayMemberPath="AnalysisFileName"
                   HorizontalAlignment="Right" VerticalAlignment="Bottom"
                   Margin="0,0,4,0"
-                  Grid.Row="0" Grid.Column="1"/>
+                  Grid.Row="0" Grid.Column="1">
+            <ComboBox.ItemTemplate>
+                <DataTemplate>
+                    <!-- A fixed badge column, with the badge centered in it, keeps the file names lined up in the list, also for files of unknown type. -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="58"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <ContentControl Content="{Binding AcquisitionType}" Style="{StaticResource AcquisitionBadge}"
+                                        HorizontalAlignment="Center" Margin="0,0,6,0"
+                                        ToolTip="Acquisition type, as set in the analysis file properties"/>
+                        <TextBlock Text="{Binding AnalysisFileName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                   Grid.Column="1"/>
+                    </Grid>
+                </DataTemplate>
+            </ComboBox.ItemTemplate>
+        </ComboBox>
 
         <local:AlignmentMs2SpectrumView DataContext="{Binding Ms2SpectrumViewModel}"
                                         Margin="0,0,8,0"
