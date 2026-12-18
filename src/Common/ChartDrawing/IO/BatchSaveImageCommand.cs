@@ -36,10 +36,11 @@ public sealed class BatchSaveImageCommand : ICommand
                     continue;
                 }
                 if (parameters[i] is FrameworkElement element && parameters[i + 1] is string name) {
-                    using (await formatter.Format(parameters[i]))
-                    using (var fs = File.Open(Path.Combine(folderPath, name + ".png"), FileMode.Create)) {
-                        encoder.Save(element, fs);
+                    System.Threading.Tasks.Task<byte[]> encoding;
+                    using (await formatter.Format(parameters[i])) {
+                        encoding = encoder.EncodeAsync(element);
                     }
+                    File.WriteAllBytes(Path.Combine(folderPath, name + ".png"), await encoding);
                 }
             }
         }
