@@ -110,8 +110,9 @@ public sealed class LcmsProcess
     /// correction library (when Execute RT correction is True) and the MSP annotator settings table.
     ///
     /// Lines that contradict each other (the blank filtering keys, a preview outside LC-MS) throw
-    /// <see cref="FormatException"/> from the reader, as they always have; the key record is written
-    /// first. <paramref name="record"/> is null for a run (see <see cref="MethodFileKeyRecord"/>).
+    /// <see cref="FormatException"/> from the reader, as they always have; the key record is filled
+    /// first. Nothing is written here: the caller writes <paramref name="record"/> (see
+    /// <see cref="MethodFileKeyRecord"/>).
     /// </remarks>
     internal static Method? ReadMethod(string methodFile, MethodFileKeyRecord? record, out string? refusal)
     {
@@ -318,7 +319,7 @@ public sealed class LcmsProcess
 
     public int Run(string inputFolder, string outputFolder, string methodFile, bool isProjectSaved, float targetMz, AcquisitionType? acquisitionType = null)
     {
-        var keyRecord = MethodFileKeyRecord.DeferredRun();
+        var keyRecord = MethodFileKeyRecord.ForRun();
         if (ReadMethod(methodFile, keyRecord, out _) is not { } method) {
             return -1;
         }
@@ -339,7 +340,7 @@ public sealed class LcmsProcess
         if (!isCorrectlyImported) {
             return -1;
         }
-        keyRecord.WriteDeferred();
+        keyRecord.Write();
         if (RefuseBlankInterpolationOnReplacedOrders(automaticAlignmentRtCorrection, analysisFiles, orderProblems) is { } replacedOrders) {
             Console.Error.WriteLine(replacedOrders);
             return -1;

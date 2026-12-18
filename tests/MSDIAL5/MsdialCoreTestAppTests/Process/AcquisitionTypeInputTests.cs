@@ -199,15 +199,44 @@ public sealed class AcquisitionTypeInputTests
     }
 
     [TestMethod]
-    public void DeferredRunRecord_IsWrittenWhenCommitted()
+    public void RunRecord_IsWrittenOnlyWhenTheCallerWritesIt()
     {
         using var directory = new TemporaryDirectory();
         var method = directory.File("method.txt", "Ion mode: Positive\n");
         var record = directory.File("method.keys.json", "previous run");
-        var pending = MethodFileKeyRecord.DeferredRun();
-        ConfigParser.ReadForLcmsParameter(method, out _, out _, pending);
-        Assert.AreEqual("previous run", System.IO.File.ReadAllText(record));
-        pending.WriteDeferred();
+        var keyRecord = MethodFileKeyRecord.ForRun();
+        ConfigParser.ReadForLcmsParameter(method, out _, out _, keyRecord);
+        Assert.AreEqual("previous run", System.IO.File.ReadAllText(record), "reading writes nothing");
+
+        var written = keyRecord.Write();
+
+        Assert.AreEqual(record, written);
+        Assert.AreEqual(written, keyRecord.WrittenTo);
+        var json = Newtonsoft.Json.Linq.JObject.Parse(System.IO.File.ReadAllText(record));
+        Assert.AreEqual("msdial-method-file-keys.v1", (string?)json["schema"]);
+        Assert.AreEqual("method.txt", (string?)json["method_file"]);
+        CollectionAssert.Contains(json["applied"]!.Select(key => (string)key!).ToList(), "Ion mode");
+    }
+
+    [DataTestMethod]
+    [TestCategory("Integration")]
+    [DataRow("lcms")]
+    [DataRow("dims")]
+    [DataRow("imms")]
+    [DataRow("lcimms")]
+    public void AcceptedAcquisitionInput_WritesMethodRecordBesideTheMethodFile(string mode)
+    {
+        using var directory = new TemporaryDirectory();
+        var method = directory.File("method.txt", "Ion mode: Positive\n");
+        var record = directory.File("method.keys.json", "previous run");
+        var input = directory.Csv(Header, "a,Sample,A,DDA,1,1,1");
+
+        try {
+            Run(mode, input, System.IO.Path.Combine(directory.Path, "output"), method, null);
+        }
+        catch (Exception) {
+            // The sample is no raw data; the record is written once the input is accepted, before it is read.
+        }
 
         StringAssert.Contains(System.IO.File.ReadAllText(record), "msdial-method-file-keys.v1");
     }

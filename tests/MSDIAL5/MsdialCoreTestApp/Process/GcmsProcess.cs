@@ -61,7 +61,15 @@ public sealed class GcmsProcess
 
     public int Run(string inputFolder, string outputFolder, string methodFile, bool isProjectStore)
     {
-        var param = ConfigParser.ReadForGcms(methodFile);
+        var keyRecord = MethodFileKeyRecord.ForRun();
+        MsdialGcmsParameter param;
+        try {
+            param = ConfigParser.ReadForGcms(methodFile, keyRecord);
+        }
+        finally {
+            // As before the reader stopped writing it: on reading, even when the file is refused.
+            keyRecord.Write();
+        }
         var isCorrectlyImported = CommonProcess.SetProjectProperty(param, inputFolder, out List<AnalysisFileBean> analysisFiles, out AlignmentFileBean alignmentFile);
         if (!isCorrectlyImported) {
             return -1;

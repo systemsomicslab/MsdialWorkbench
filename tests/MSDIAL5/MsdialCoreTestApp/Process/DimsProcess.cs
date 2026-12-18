@@ -34,13 +34,13 @@ public sealed class DimsProcess {
         if (targetMz > 0) {
             throw new NotSupportedException("Target mode is not implemented for DI-MS. Omit -t for full-spectrum detection.");
         }
-        var keyRecord = MethodFileKeyRecord.DeferredRun();
+        var keyRecord = MethodFileKeyRecord.ForRun();
         var param = ConfigParser.ReadForDimsParameter(methodFile, out var textMethodFile, keyRecord);
         var isCorrectlyImported = CommonProcess.SetProjectProperty(param, inputFolder, out List<AnalysisFileBean> analysisFiles, out AlignmentFileBean alignmentFile, acquisitionType);
         if (!isCorrectlyImported) {
             return -1;
         }
-        keyRecord.WriteDeferred();
+        keyRecord.Write();
         CommonProcess.ParseLibraries(param, targetMz, out IupacDatabase iupacDB,
             out var mspDB, out var txtDB, out List<MoleculeMsReference> isotopeTextDB, out List<MoleculeMsReference> compoundsInTargetMode, out var lbmDB);
 

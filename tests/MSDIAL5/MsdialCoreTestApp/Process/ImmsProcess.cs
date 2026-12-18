@@ -32,13 +32,13 @@ namespace CompMs.App.MsdialConsole.Process;
 public sealed class ImmsProcess
 {
     public int Run(string inputFolder, string outputFolder, string methodFile, bool isProjectSaved, float targetMz, AcquisitionType? acquisitionType = null) {
-        var keyRecord = MethodFileKeyRecord.DeferredRun();
+        var keyRecord = MethodFileKeyRecord.ForRun();
         var param = ConfigParser.ReadForImmsParameter(methodFile, keyRecord);
         var isCorrectlyImported = CommonProcess.SetProjectProperty(param, inputFolder, out var analysisFiles, out var alignmentFile, acquisitionType);
         if (!isCorrectlyImported) {
             return -1;
         }
-        keyRecord.WriteDeferred();
+        keyRecord.Write();
 
         CommonProcess.ParseLibraries(param, targetMz, out var iupacDB, out var mspDB, out var txtDB, out var isotopeTextDB, out var compoundsInTargetMode, out var lbmDB);
 

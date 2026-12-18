@@ -25,10 +25,10 @@ namespace MsdialCoreTestAppTests.Parser;
 public sealed class ExcludedMassListMethodKeyTests
 {
     private static readonly (string Mode, Func<string, ParameterBase> Read)[] ModesThatUseTheList = {
-        ("gcms", path => ConfigParser.ReadForGcms(path)),
-        ("lcms", path => ConfigParser.ReadForLcmsParameter(path)),
-        ("imms", path => ConfigParser.ReadForImmsParameter(path)),
-        ("lcimms", path => ConfigParser.ReadForLcImMsParameter(path)),
+        ("gcms", path => RecordedReads.Gcms(path)),
+        ("lcms", path => RecordedReads.Lcms(path)),
+        ("imms", path => RecordedReads.Imms(path)),
+        ("lcimms", path => RecordedReads.LcImMs(path)),
     };
 
     [TestMethod]
@@ -61,7 +61,7 @@ public sealed class ExcludedMassListMethodKeyTests
         using var directory = new TemporaryDirectory();
         var methodFile = directory.CreateFile("method.txt", line);
 
-        var parameter = ConfigParser.ReadForGcms(methodFile);
+        var parameter = RecordedReads.Gcms(methodFile);
 
         CollectionAssert.AreEqual(new[] { (149d, 0.5d), (207d, 0.5d), (281d, 0.5d) }, Pairs(parameter.ExcludedMassList));
         Assert.AreEqual(1, RecordedKeys(methodFile, "applied").Count);
@@ -110,7 +110,7 @@ public sealed class ExcludedMassListMethodKeyTests
         using var directory = new TemporaryDirectory();
         var methodFile = directory.CreateFile("method.txt", $"Exclude mass list: {value}");
 
-        var parameter = ConfigParser.ReadForGcms(methodFile);
+        var parameter = RecordedReads.Gcms(methodFile);
 
         CollectionAssert.AreEqual(new[] { (mass, tolerance) }, Pairs(parameter.ExcludedMassList), value);
         CollectionAssert.AreEqual(new[] { "Exclude mass list" }, RecordedKeys(methodFile, "applied"), value);
@@ -149,7 +149,7 @@ public sealed class ExcludedMassListMethodKeyTests
         using var directory = new TemporaryDirectory();
         var methodFile = directory.CreateFile("method.txt", $"Exclude mass list: {value}");
 
-        var parameter = ConfigParser.ReadForGcms(methodFile);
+        var parameter = RecordedReads.Gcms(methodFile);
 
         Assert.AreEqual(0, parameter.ExcludedMassList.Count, value);
         CollectionAssert.AreEqual(new[] { $"Exclude mass list: {value}" }, RecordedKeys(methodFile, "unusable"), value);
@@ -178,7 +178,7 @@ public sealed class ExcludedMassListMethodKeyTests
         using var directory = new TemporaryDirectory();
         var methodFile = directory.CreateFile("method.txt", "Exclude mass list:");
 
-        var parameter = ConfigParser.ReadForGcms(methodFile);
+        var parameter = RecordedReads.Gcms(methodFile);
 
         Assert.AreEqual(0, parameter.ExcludedMassList.Count);
         CollectionAssert.AreEqual(new[] { "Exclude mass list" }, RecordedKeys(methodFile, "blank"));
@@ -209,7 +209,7 @@ public sealed class ExcludedMassListMethodKeyTests
         using var directory = new TemporaryDirectory();
         var methodFile = directory.CreateFile("method.txt", "Exclude mass list: 149:0.5");
 
-        var parameter = ConfigParser.ReadForDimsParameter(methodFile);
+        var parameter = RecordedReads.Dims(methodFile);
 
         Assert.AreEqual(0, parameter.ExcludedMassList.Count);
         CollectionAssert.AreEqual(new[] { "Exclude mass list" }, RecordedKeys(methodFile, "unrecognised"));
@@ -246,7 +246,7 @@ public sealed class ExcludedMassListMethodKeyTests
         using var directory = new TemporaryDirectory();
         var methodFile = directory.CreateFile("method.txt", template);
 
-        var parameter = (MsdialGcmsParameter)ConfigParser.ReadForGcms(methodFile);
+        var parameter = (MsdialGcmsParameter)RecordedReads.Gcms(methodFile);
 
         CollectionAssert.AreEqual(new[] { (149d, 0.5d), (207d, 0.5d), (281d, 0.5d) }, Pairs(parameter.ExcludedMassList));
         Assert.AreEqual(0, RecordedKeys(methodFile, "unrecognised").Count);
