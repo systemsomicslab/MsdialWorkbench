@@ -1,13 +1,13 @@
 ﻿<UserControl x:Class="CompMs.App.Msdial.View.Setting.GcmsPeakDetectionSettingView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:table="clr-namespace:CompMs.App.Msdial.View.Table"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
              xmlns:enum="clr-namespace:CompMs.Common.Enum;assembly=Common"
              xmlns:ui="clr-namespace:CompMs.Graphics.UI;assembly=ChartDrawing"
              xmlns:vm="clr-namespace:CompMs.App.Msdial.ViewModel.Setting"
              mc:Ignorable="d" 
-             xmlns:behavior="clr-namespace:CompMs.Graphics.Behavior;assembly=ChartDrawing"
              d:Background="White"
              d:DataContext="{d:DesignInstance Type={x:Type vm:GcmsPeakDetectionSettingViewModel}}"
              d:DesignHeight="450" d:DesignWidth="800">
@@ -145,11 +145,11 @@
                               ItemsSource="{Binding Path=ExcludedMassList}" 
                               SelectedItem="{Binding SelectedQuery}"
                               CanUserAddRows="False" CanUserDeleteRows="False" CanUserReorderColumns="False"
-                              CanUserSortColumns="False" SelectionUnit="Cell" IsReadOnly="False"
+                              CanUserSortColumns="False" SelectionUnit="Cell" IsReadOnly="{Binding IsReadOnly, Mode=OneTime}"
                               HeadersVisibility="All" AutoGenerateColumns="False"
                               VerticalAlignment="Stretch"
                               VerticalContentAlignment="Stretch"
-                              behavior:DataGridPasteBehavior.Enable="True">
+                              table:SpreadsheetDataGrid.IsEnabled="True">
                         <DataGrid.ColumnHeaderStyle>
                             <Style TargetType="DataGridColumnHeader" >
                                 <Setter Property="HorizontalContentAlignment" Value="Center"/>
@@ -157,11 +157,12 @@
                         </DataGrid.ColumnHeaderStyle>
 
                         <DataGrid.Columns>
-                            <DataGridTemplateColumn Width="*" Header="Accurate mass [Da]" IsReadOnly="False">
+                            <DataGridTemplateColumn Width="*" Header="Accurate mass [Da]" IsReadOnly="False" ClipboardContentBinding="{Binding Mass, TargetNullValue=''}">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <TextBox Name="TextBox_ExcludedMass" 
-                                                 Text="{Binding Mass, TargetNullValue=''}"/>
+                                        <Grid Background="Transparent" ToolTip="{Binding Path=(Validation.Errors)/ErrorContent, ElementName=TextBox_ExcludedMass}">
+                                            <TextBox Name="TextBox_ExcludedMass" Style="{StaticResource CellValueTextBox}" Text="{Binding Mass, TargetNullValue='', Mode=OneWay}"/>
+                                        </Grid>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
 
@@ -174,12 +175,12 @@
                                 </DataGridTemplateColumn.CellEditingTemplate>
                             </DataGridTemplateColumn>
 
-                            <DataGridTemplateColumn Width="*" Header="Mass tolerance [Da]" IsReadOnly="False">
+                            <DataGridTemplateColumn Width="*" Header="Mass tolerance [Da]" IsReadOnly="False" ClipboardContentBinding="{Binding MassTolerance, TargetNullValue=''}">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <TextBox Name="TextBox_MassTolerance"
-                                                 Text="{Binding MassTolerance, TargetNullValue=''}"
-                                                 IsReadOnly="{Binding IsReadOnly, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                                        <Grid Background="Transparent" ToolTip="{Binding Path=(Validation.Errors)/ErrorContent, ElementName=TextBox_MassTolerance}">
+                                            <TextBox Name="TextBox_MassTolerance" Style="{StaticResource CellValueTextBox}" Text="{Binding MassTolerance, TargetNullValue='', Mode=OneWay}"/>
+                                        </Grid>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
 

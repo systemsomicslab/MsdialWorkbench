@@ -33,6 +33,17 @@
         </Style.Triggers>
     </Style>
 
+    <!--
+        Shows the value of a DataGrid cell in the look of the text box it is edited in, without taking the mouse or the focus,
+        so a click selects the cell and a drag selects a range (see SpreadsheetDataGrid). Typing, F2 or a double click starts the edit.
+        The text box takes no mouse input, so put it in an element that shows its tool tips (e.g. a Grid with a Transparent background).
+    -->
+    <Style x:Key="CellValueTextBox" TargetType="{x:Type TextBox}" BasedOn="{StaticResource ToolTipErrorStyle}">
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="IsHitTestVisible" Value="False"/>
+    </Style>
+
     <ControlTemplate x:Key="BasicErrorTemplate">
         <StackPanel>
             <Border BorderBrush="Red" BorderThickness="0,0,0,1">
