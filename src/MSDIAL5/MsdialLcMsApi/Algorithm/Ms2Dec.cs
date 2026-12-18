@@ -86,9 +86,10 @@ namespace CompMs.MsdialLcMsApi.Algorithm {
             var msdecResults = new List<MSDecResult>();
             var numThreads = param.NumThreads == 1 ? 1 : 2;
             ReportProgress reporter = ReportProgress.FromLength(progress, InitialProgress, ProgressMax);
+            using var timings = Ms2DecTimings.Start(file?.AnalysisFileName, targetCE);
             if (numThreads == 1) {
                 foreach (var spot in chromPeakFeatures) {
-                    var result = GetMS2DecResult(file, provider, spot, param, summary, iupac, targetCE);
+                    var result = GetMS2DecResultCore(file, provider, spot, param, summary, iupac, targetCE, timings);
                     result.ScanID = spot.PeakID;
                     msdecResults.Add(result);
                     reporter.Report(result.ScanID, chromPeakFeatures.Count);
@@ -104,7 +105,7 @@ namespace CompMs.MsdialLcMsApi.Algorithm {
                     tasks[i] = Task.Run(() => { 
                         while (queue.TryDequeue(out var index)) {
                             var spot = chromPeakFeatures[index];
-                            var result = GetMS2DecResult(file, provider, spot, param, summary, iupac, targetCE);
+                            var result = GetMS2DecResultCore(file, provider, spot, param, summary, iupac, targetCE, timings);
                             result.ScanID = spot.PeakID;
                             msdecResultArray[index] = result;
                             reporter.Report(Interlocked.Increment(ref counter), chromPeakFeatures.Count);
@@ -121,6 +122,22 @@ namespace CompMs.MsdialLcMsApi.Algorithm {
             IDataProvider provider, ChromatogramPeakFeature chromPeakFeature,
             MsdialLcmsParameter param, ChromatogramPeaksDataSummary summary,
             IupacDatabase iupac, double targetCE = -1) { // targetCE is used in multiple CEs option
+            return GetMS2DecResultCore(file, provider, chromPeakFeature, param, summary, iupac, targetCE, Ms2DecTimings.Off);
+        }
+
+        private MSDecResult GetMS2DecResultCore(AnalysisFileBean file,
+            IDataProvider provider, ChromatogramPeakFeature chromPeakFeature,
+            MsdialLcmsParameter param, ChromatogramPeaksDataSummary summary,
+            IupacDatabase iupac, double targetCE, Ms2DecTimings timings) {
+            using (timings.Peak.Measure()) {
+                return DeconvolutePeak(file, provider, chromPeakFeature, param, summary, iupac, targetCE, timings);
+            }
+        }
+
+        private MSDecResult DeconvolutePeak(AnalysisFileBean file,
+            IDataProvider provider, ChromatogramPeakFeature chromPeakFeature,
+            MsdialLcmsParameter param, ChromatogramPeaksDataSummary summary,
+            IupacDatabase iupac, double targetCE, Ms2DecTimings timings) {
 
             //if (Math.Abs(chromPeakFeature.PeakFeature.ChromXsTop.RT.Value - 9.795) < 0.01 && Math.Abs(chromPeakFeature.Mass - 609.59631) < 0.01) {
             //    Console.WriteLine();
@@ -172,9 +189,15 @@ namespace CompMs.MsdialLcMsApi.Algorithm {
 
             //preparing MS1 and MS/MS chromatograms
             //note that the MS1 chromatogram trace (i.e. EIC) is also used as the candidate of model chromatogram
-            var rawSpectrum = new RawSpectra(provider, param.IonMode, file.AcquisitionType);
+            RawSpectra rawSpectrum;
+            using (timings.RawSpectraBuild.Measure()) {
+                rawSpectrum = new RawSpectra(provider, param.IonMode, file.AcquisitionType);
+            }
             var chromatogramRange = new ChromatogramRange(startRt, endRt, ChromXType.RT, ChromXUnit.Min);
-            var ms1Peaklist = ((Chromatogram)rawSpectrum.GetMS1ExtractedChromatogram(new MzRange(precursorMz, param.CentroidMs1Tolerance), chromatogramRange)).AsPeakArray();
+            List<ChromatogramPeak> ms1Peaklist;
+            using (timings.Ms1Eic.Measure()) {
+                ms1Peaklist = ((Chromatogram)rawSpectrum.GetMS1ExtractedChromatogram(new MzRange(precursorMz, param.CentroidMs1Tolerance), chromatogramRange)).AsPeakArray();
+            }
 
             var startIndex = ms1Peaklist[0].ID;
             var endIndex = ms1Peaklist[ms1Peaklist.Count - 1].ID;
@@ -191,11 +214,16 @@ namespace CompMs.MsdialLcMsApi.Algorithm {
             int topScanNum = minimumID;
 
             List<double> productMzs = curatedSpectra.Select(x => (double)x.Mass).ToList();
-            var ms2ValuePeaksList = DataAccess.GetMs2ValuePeaks(provider, precursorMz, startIndex, endIndex, productMzs, param, file.AcquisitionType, targetCE);
+            List<ValuePeak[]> ms2ValuePeaksList;
+            using (timings.Ms2ValuePeaks.Measure()) {
+                ms2ValuePeaksList = DataAccess.GetMs2ValuePeaks(provider, precursorMz, startIndex, endIndex, productMzs, param, file.AcquisitionType, targetCE, ChromXType.RT, ChromXUnit.Min, timings.RetrieveIntensities);
+            }
             var sMs2Chromatograms = new List<ExtractedIonChromatogram>();
-            foreach (var (ms2Peaks, productMz) in ms2ValuePeaksList.ZipInternal(productMzs)) {
-                ExtractedIonChromatogram chromatogram = new ExtractedIonChromatogram(ms2Peaks, ChromXType.RT, ChromXUnit.Min, productMz).ChromatogramSmoothing(param.SmoothingMethod, param.SmoothingLevel);
-                sMs2Chromatograms.Add(chromatogram);
+            using (timings.Ms2Smoothing.Measure()) {
+                foreach (var (ms2Peaks, productMz) in ms2ValuePeaksList.ZipInternal(productMzs)) {
+                    ExtractedIonChromatogram chromatogram = new ExtractedIonChromatogram(ms2Peaks, ChromXType.RT, ChromXUnit.Min, productMz).ChromatogramSmoothing(param.SmoothingMethod, param.SmoothingLevel);
+                    sMs2Chromatograms.Add(chromatogram);
+                }
             }
 
             //Do MS2Dec deconvolution
@@ -218,7 +246,10 @@ namespace CompMs.MsdialLcMsApi.Algorithm {
                     topScanNum = minimumID;
                 }
 
-                var msdecResult = MSDecHandler.GetMSDecResult(sMs2Chromatograms, param, topScanNum);
+                MSDecResult msdecResult;
+                using (timings.MsDec.Measure()) {
+                    msdecResult = MSDecHandler.GetMSDecResult(sMs2Chromatograms, param, topScanNum);
+                }
                 if (msdecResult == null) { //if null (any pure chromatogram is not found.)
                     if (param.IsDoAndromedaMs2Deconvolution)
                         return MSDecObjectHandler.GetAndromedaSpectrum(chromPeakFeature, curatedSpectra, param, iupac, Math.Abs(chromPeakFeature.PeakCharacter.Charge));
@@ -275,6 +306,60 @@ namespace CompMs.MsdialLcMsApi.Algorithm {
             //}
             
             return MSDecObjectHandler.GetDefaultMSDecResult(chromPeakFeature);
+        }
+
+        /// <summary>
+        /// The stage timing (MSDIAL_STAGE_TIMING) of one file at one collision energy: each step of the deconvolution
+        /// summed over its peaks and threads, one row per step, with the energy in the detail column. With the timing
+        /// off, <see cref="Off"/>, whose steps read no clock.
+        /// </summary>
+        /// <remarks>
+        /// "ms2dec peak" is the whole of each peak's deconvolution. Within it, "ms2dec rawspectra build" constructs the
+        /// spectra collection, "ms1 eic" extracts the MS1 chromatogram (building the collection's typed spectra on the
+        /// first extraction), "ms2 value peaks" reads the product-ion traces, of which "ms2 retrieve intensities" is the
+        /// binning of each scan, "ms2 smoothing" smooths the traces, and "msdec" deconvolutes them. A peak that ends
+        /// before a step adds nothing to it, so a data-dependent file has only "ms2dec peak".
+        /// </remarks>
+        private sealed class Ms2DecTimings : IDisposable
+        {
+            public static readonly Ms2DecTimings Off = new Ms2DecTimings(null, null, false);
+
+            private Ms2DecTimings(string? file, string? detail, bool on) {
+                StageAccumulator Step(string stage) => on ? StageTiming.Accumulate(file, stage, detail) : StageAccumulator.Off;
+                Peak = Step("ms2dec peak");
+                RawSpectraBuild = Step("ms2dec rawspectra build");
+                Ms1Eic = Step("ms2dec ms1 eic");
+                Ms2ValuePeaks = Step("ms2dec ms2 value peaks");
+                RetrieveIntensities = Step("ms2dec ms2 retrieve intensities");
+                Ms2Smoothing = Step("ms2dec ms2 smoothing");
+                MsDec = Step("ms2dec msdec");
+            }
+
+            public StageAccumulator Peak { get; }
+            public StageAccumulator RawSpectraBuild { get; }
+            public StageAccumulator Ms1Eic { get; }
+            public StageAccumulator Ms2ValuePeaks { get; }
+            public StageAccumulator RetrieveIntensities { get; }
+            public StageAccumulator Ms2Smoothing { get; }
+            public StageAccumulator MsDec { get; }
+
+            public static Ms2DecTimings Start(string? file, double targetCE) {
+                if (!StageTiming.IsEnabled) {
+                    return Off;
+                }
+                var detail = targetCE >= 0 ? "ce=" + targetCE.ToString("0.##", CultureInfo.InvariantCulture) : null;
+                return new Ms2DecTimings(file, detail, true);
+            }
+
+            public void Dispose() {
+                Peak.Dispose();
+                RawSpectraBuild.Dispose();
+                Ms1Eic.Dispose();
+                Ms2ValuePeaks.Dispose();
+                RetrieveIntensities.Dispose();
+                Ms2Smoothing.Dispose();
+                MsDec.Dispose();
+            }
         }
     }
 }

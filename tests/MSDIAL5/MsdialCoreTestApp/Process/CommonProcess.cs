@@ -258,7 +258,30 @@ namespace CompMs.App.MsdialConsole.Process
                 || ErrorHandler.IsFileExist(param.LbmFilePath);
         }
 
+        /// <remarks>
+        /// With the stage timing on (MSDIAL_STAGE_TIMING), the whole load is the row "console library load", each
+        /// library read writes its rows (<see cref="LibraryHandler.ReadMsLibrary(string, ParameterBase, out string, string)"/>)
+        /// under its kind and ordinal among the libraries read (msp#1, msp#2, lbm#1, text#1; <see cref="StageTiming.LibraryLabel"/>),
+        /// and the managed heap's live size after the load is written as a row and on the standard output. A library is
+        /// never named by its id there, because the id of each of several MSP files is made from its file name
+        /// (<see cref="GetSafeDataBaseId"/>), and the file names of private libraries must not reach the timing CSV.
+        /// </remarks>
         public static void ParseLibraries(ParameterBase param, float targetMz, IReadOnlyList<MspAnnotatorSetting> mspAnnotatorSettings, IReadOnlyList<TextAnnotatorSetting> textAnnotatorSettings,
+            out IupacDatabase iupacDB, out List<MspDataBaseAnnotatorSetting> mspDBs, out List<TextDataBaseAnnotatorSetting> textDBs,
+            out List<MoleculeMsReference> isotopeTextDB, out List<MoleculeMsReference> compoundsInTargetMode,
+            out MoleculeDataBase? lbmDB) {
+
+            using (StageTiming.Measure(null, "console library load")) {
+                ParseLibrariesCore(param, targetMz, mspAnnotatorSettings, textAnnotatorSettings,
+                    out iupacDB, out mspDBs, out textDBs, out isotopeTextDB, out compoundsInTargetMode, out lbmDB);
+            }
+            var liveBytes = StageTiming.LiveManagedBytes(null, "console library live heap");
+            if (liveBytes.HasValue) {
+                Console.WriteLine($"Stage timing: managed heap after the library load, after a full collection: {liveBytes.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)} bytes.");
+            }
+        }
+
+        private static void ParseLibrariesCore(ParameterBase param, float targetMz, IReadOnlyList<MspAnnotatorSetting> mspAnnotatorSettings, IReadOnlyList<TextAnnotatorSetting> textAnnotatorSettings,
             out IupacDatabase iupacDB, out List<MspDataBaseAnnotatorSetting> mspDBs, out List<TextDataBaseAnnotatorSetting> textDBs,
             out List<MoleculeMsReference> isotopeTextDB, out List<MoleculeMsReference> compoundsInTargetMode,
             out MoleculeDataBase? lbmDB) {
@@ -283,7 +306,8 @@ namespace CompMs.App.MsdialConsole.Process
                     continue;
                 }
 
-                var mspList = LibraryHandler.ReadMsLibrary(mspFilePath, param, out var mspError);
+                // Kind and ordinal among the MSP files read, never the id below (made from the file name).
+                var mspList = LibraryHandler.ReadMsLibrary(mspFilePath, param, out var mspError, StageTiming.LibraryLabel("msp", mspDBs.Count + 1));
                 var dbId = mspFileGroups.Count == 1 && effectiveMspSettings.Count == 1 && effectiveMspSettings[0].AnnotatorId == param.MspFilePath
                     ? "MspDB"
                     : GetSafeDataBaseId("MspDB", mspFilePath, i + 1);
@@ -304,7 +328,7 @@ namespace CompMs.App.MsdialConsole.Process
             }
 
             if (ErrorHandler.IsFileExist(param.LbmFilePath)) {
-                var lbmList = LibraryHandler.ReadMsLibrary(param.LbmFilePath, param, out var lbmError);
+                var lbmList = LibraryHandler.ReadMsLibrary(param.LbmFilePath, param, out var lbmError, StageTiming.LibraryLabel("lbm", 1));
                 lbmDB = new MoleculeDataBase(lbmList, "LbmDB", DataBaseSource.Lbm, SourceType.MspDB, param.LbmFilePath);
                 if (lbmError != string.Empty) {
                     Console.WriteLine(lbmError);
@@ -329,7 +353,7 @@ namespace CompMs.App.MsdialConsole.Process
                     continue;
                 }
 
-                var txtList = LibraryHandler.ReadMsLibrary(textDbFilePath, param, out var txtError);
+                var txtList = LibraryHandler.ReadMsLibrary(textDbFilePath, param, out var txtError, StageTiming.LibraryLabel("text", textDBs.Count + 1));
                 var dbId = textFileGroups.Count == 1 && effectiveTextSettings.Count == 1 && effectiveTextSettings[0].AnnotatorId == param.TextDBFilePath
                     ? "TextDB"
                     : GetSafeDataBaseId("TextDB", textDbFilePath, i + 1);

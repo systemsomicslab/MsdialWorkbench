@@ -98,6 +98,16 @@ namespace CompMs.MsdialCore.DataObj
             }
         }
 
+        /// <summary>
+        /// As <see cref="Save(Stream, bool)"/>, and adds to <paramref name="times"/> how long serializing, LZ4 and the
+        /// stream took. For stage timing only: the bytes written are the same.
+        /// </summary>
+        internal void Save(Stream stream, LargeListSerializeTimes times) {
+            if (_needSerialize) {
+                LargeListMessagePack.Serialize(stream, Database, CompactLibraryResolver.Instance, times);
+            }
+        }
+
         public void Load(Stream stream, string folderpath) {
             Database?.Clear();
             var db = LargeListMessagePack.Deserialize<MoleculeMsReference>(stream, CompactLibraryResolver.Instance);

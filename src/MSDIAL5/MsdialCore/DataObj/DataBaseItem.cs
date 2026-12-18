@@ -1,8 +1,12 @@
 ﻿using CompMs.Common.DataObj.Result;
+using CompMs.Common.MessagePack;
 using CompMs.MsdialCore.Algorithm.Annotation;
 using CompMs.MsdialCore.Parser;
+using CompMs.MsdialCore.Utility;
 using MessagePack;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -45,12 +49,69 @@ namespace CompMs.MsdialCore.DataObj
         private static readonly string AnnotatorsPath = "Annotators";
 
         public void Save(ZipArchive archive, string entryPath) {
+            Save(archive, entryPath, timingLabel: null);
+        }
+
+        /// <param name="timingLabel">
+        /// The library's label in the stage timing rows (<see cref="StageTiming.LibraryLabel"/>), never its id, which
+        /// can carry a library's file name; null writes no row.
+        /// </param>
+        internal void Save(ZipArchive archive, string entryPath, string? timingLabel) {
             var entry = archive.CreateEntry(Path.Combine(entryPath, DataBaseID, DataBasePath));
-            using (var dbStream = entry.Open()) {
-                DataBase.Save(dbStream);
+            if (timingLabel is null || !StageTiming.IsEnabled) {
+                using (var dbStream = entry.Open()) {
+                    DataBase.Save(dbStream);
+                }
+                SaveAnnotators(archive, entryPath);
+                return;
             }
+            SaveTimed(entry, timingLabel);
+            using (StageTiming.Measure(timingLabel, "dbs entry annotators")) {
+                SaveAnnotators(archive, entryPath);
+            }
+        }
+
+        private void SaveAnnotators(ZipArchive archive, string entryPath) {
             foreach (var container in Pairs) {
                 container.Save(archive, Path.Combine(entryPath, DataBaseID, AnnotatorsPath, container.AnnotatorID));
+            }
+        }
+
+        /// <summary>
+        /// Writes the library's entry as <see cref="Save(ZipArchive, string)"/> does, with one row for the whole entry
+        /// and, for a molecule library, one each for serializing, LZ4, and the zip entry's Deflate with its write.
+        /// </summary>
+        /// <remarks>
+        /// The Deflate row is the time the entry stream took the LZ4 chunks plus the time its closing took, which
+        /// flushes the last compressed block. The bytes are the same as without the timing: the same serializer is
+        /// called with the same arguments, and only reads the clock besides.
+        /// </remarks>
+        private void SaveTimed(ZipArchiveEntry entry, string timingLabel) {
+            var times = DataBase is MoleculeDataBase ? new LargeListSerializeTimes() : null;
+            using var serialize = StageTiming.Accumulate(timingLabel, "dbs entry serialize");
+            using var lz4 = StageTiming.Accumulate(timingLabel, "dbs entry lz4");
+            using var deflate = StageTiming.Accumulate(timingLabel, "dbs entry deflate+write");
+            using (StageTiming.Measure(timingLabel, "dbs entry")) {
+                var dbStream = entry.Open();
+                try {
+                    if (times is not null) {
+                        ((MoleculeDataBase)(object)DataBase).Save(dbStream, times);
+                    }
+                    else {
+                        DataBase.Save(dbStream);
+                    }
+                }
+                finally {
+                    var closeStart = Stopwatch.GetTimestamp();
+                    dbStream.Dispose();
+                    deflate.Add(Stopwatch.GetTimestamp() - closeStart, count: 0);
+                }
+            }
+            if (times is not null) {
+                serialize.Add(times.SerializeTicks);
+                lz4.Add(times.CompressTicks, times.Chunks);
+                lz4.SetDetail(string.Format(CultureInfo.InvariantCulture, "bytes_in={0} bytes_out={1}", times.UncompressedBytes, times.CompressedBytes));
+                deflate.Add(times.WriteTicks, times.Chunks);
             }
         }
 

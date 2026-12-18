@@ -179,6 +179,38 @@ namespace CompMs.Common.MessagePack.Tests
             }
         }
 
+        [TestMethod()]
+        public void SerializeWithTimesWritesTheSameBytesAndCountsTheChunks() {
+            var cutoff = LargeListMessagePack.OffsetCutoff;
+            try {
+                LargeListMessagePack.OffsetCutoff = 64;
+                var datas = new RandomSample[10];
+                for (int i = 0; i < datas.Length; i++) {
+                    datas[i] = new RandomSample(40);
+                }
+                var plain = new MemoryStream();
+                LargeListMessagePack.Serialize(plain, datas, global::MessagePack.Resolvers.StandardResolver.Instance);
+                var timed = new MemoryStream();
+                var times = new LargeListSerializeTimes();
+                LargeListMessagePack.Serialize(timed, datas, global::MessagePack.Resolvers.StandardResolver.Instance, times);
+
+                CollectionAssert.AreEqual(plain.ToArray(), timed.ToArray(), "The timing must not change a byte.");
+                Assert.AreEqual(5, times.Chunks);
+                Assert.AreEqual(timed.Length, times.CompressedBytes, "Every byte written is a chunk's.");
+                Assert.IsTrue(times.UncompressedBytes > 0);
+                Assert.IsTrue(times.SerializeTicks >= 0 && times.CompressTicks > 0 && times.WriteTicks >= 0);
+
+                var nullTimes = new LargeListSerializeTimes();
+                var nil = new MemoryStream();
+                LargeListMessagePack.Serialize(nil, (IReadOnlyList<RandomSample>)null, global::MessagePack.Resolvers.StandardResolver.Instance, nullTimes);
+                Assert.AreEqual("C0", BitConverter.ToString(nil.ToArray()));
+                Assert.AreEqual(0, nullTimes.Chunks);
+            }
+            finally {
+                LargeListMessagePack.OffsetCutoff = cutoff;
+            }
+        }
+
         private static void AssertSerializedHex<T>(string expected, IReadOnlyList<T> value) {
             var memory = new MemoryStream();
             LargeListMessagePack.Serialize(memory, value);
