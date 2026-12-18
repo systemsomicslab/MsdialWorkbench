@@ -1637,6 +1637,12 @@ namespace CompMs.Common.Algorithm.Scoring
             }
         }
 
+        public static string GetLipidReferenceDisplayName(MoleculeMsReference reference)
+        {
+            var lipidClass = LipidomicsConverter.ConvertMsdialClassDefinitionToLbmClassEnumVS2(reference.CompoundClass);
+            return LipidClassName.ToDisplayName(lipidClass, reference.Name);
+        }
+
         public static string GetLipidNameFromReference(MoleculeMsReference reference)
         {
             var compClass = reference.CompoundClass;
@@ -1648,15 +1654,7 @@ namespace CompMs.Common.Algorithm.Scoring
                 {
                     return reference.Name;
                 }
-                var refinedName = string.Empty;
-                if (molecule.SublevelLipidName == molecule.LipidName)
-                {
-                    return molecule.SublevelLipidName;
-                }
-                else
-                {
-                    return molecule.SublevelLipidName + "|" + molecule.LipidName;
-                }
+                return LipidClassName.FormatAnnotation(molecule);
             }
             else
             {

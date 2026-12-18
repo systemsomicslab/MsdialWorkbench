@@ -236,7 +236,7 @@ namespace CompMs.MsdialCore.Algorithm.Annotation
             if (result.IsOtherLipidMatch)
                 return;
 
-            result.Name = string.IsNullOrEmpty(name) ? reference.Name : name;
+            result.Name = string.IsNullOrEmpty(name) ? MsScanMatching.GetLipidReferenceDisplayName(reference) : name;
         }
 
         public MsScanMatchResult SelectTopHit(IEnumerable<MsScanMatchResult> results) {

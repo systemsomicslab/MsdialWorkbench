@@ -1,0 +1,165 @@
+using CompMs.Common.Algorithm.Scoring;
+using CompMs.Common.Components;
+using CompMs.Common.DataObj.Property;
+using CompMs.Common.Enum;
+using CompMs.Common.FormulaGenerator.DataObj;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System.Collections.Generic;
+using static CompMs.Common.Lipidomics.LipidMsmsCharacterizationUtility;
+
+namespace CompMs.Common.Lipidomics.Tests
+{
+    [TestClass]
+    public class LipidClassNameTests
+    {
+        [DataTestMethod]
+        [DataRow(LbmClass.NATau, "NATau", "NAT", "8:0")]
+        [DataRow(LbmClass.PEtOH, "PEtOH", "PEth", "8:0_8:0")]
+        [DataRow(LbmClass.MLCL, "MLCL", "LCL", "12:0/12:0_12:0")]
+        [DataRow(LbmClass.LDGTS, "LDGTS", "MGTS", "8:0")]
+        [DataRow(LbmClass.HexCer_NS, "HexCer", "Hex-Cer", "16:1;O2/12:0")]
+        [DataRow(LbmClass.HexCer_NDS, "HexCer", "Hex-Cer", "16:0;O2/12:0")]
+        [DataRow(LbmClass.HexCer_AP, "HexCer", "Hex-Cer", "16:1;O3/12:0(2OH)")]
+        [DataRow(LbmClass.HexCer_HS, "HexCer", "Hex-Cer", "16:1;O2/12:0;O")]
+        [DataRow(LbmClass.HexCer_HDS, "HexCer", "Hex-Cer", "16:0;O2/12:0;O")]
+        [DataRow(LbmClass.HexCer_EOS, "HexCer", "Hex-Cer", "12:1;O2/24:1;O2")]
+        [DataRow(LbmClass.SHexCer, "SHexCer", "SHex-Cer", "24:1;O3")]
+        [DataRow(LbmClass.AHexCer, "AHexCer", "AHex-Cer", "(O-12:0)12:1;O2/12:0;O")]
+        [DataRow(LbmClass.ASHexCer, "ASHexCer", "ASHex-Cer", "(O-12:0)24:1;O3")]
+        [DataRow(LbmClass.PE_Cer, "PE-Cer", "CerPE", "12:1;O2/12:0;O")]
+        [DataRow(LbmClass.PI_Cer, "PI-Cer", "IPC", "12:1;O2/12:0;O")]
+        [DataRow(LbmClass.MMPE, "MMPE", "PE-NMe", "5:0_5:0")]
+        [DataRow(LbmClass.DMPE, "DMPE", "PE-NMe2", "5:0_5:0")]
+        [DataRow(LbmClass.PC_d5, "PC_d5", "PC[D5]", "8:0_8:0")]
+        [DataRow(LbmClass.PE_d5, "PE_d5", "PE[D5]", "8:0_8:0")]
+        [DataRow(LbmClass.PG_d5, "PG_d5", "PG[D5]", "8:0_8:0")]
+        [DataRow(LbmClass.PS_d5, "PS_d5", "PS[D5]", "8:0_8:0")]
+        [DataRow(LbmClass.PI_d5, "PI_d5", "PI[D5]", "8:0_8:0")]
+        [DataRow(LbmClass.DG_d5, "DG_d5", "DG[D5]", "16:0")]
+        [DataRow(LbmClass.TG_d5, "TG_d5", "TG[D5]", "8:0_8:0_8:0")]
+        [DataRow(LbmClass.SM_d9, "SM_d9", "SM[D9]", "12:1;O2/8:0")]
+        [DataRow(LbmClass.CE_d7, "CE_d7", "CE[D7]", "8:0")]
+        [DataRow(LbmClass.LPC_d5, "LPC_d5", "LPC[D5]", "8:0")]
+        [DataRow(LbmClass.LPE_d5, "LPE_d5", "LPE[D5]", "8:0")]
+        [DataRow(LbmClass.LPG_d5, "LPG_d5", "LPG[D5]", "8:0")]
+        [DataRow(LbmClass.LPS_d5, "LPS_d5", "LPS[D5]", "8:0")]
+        [DataRow(LbmClass.LPI_d5, "LPI_d5", "LPI[D5]", "8:0")]
+        public void AnnotationAndLibraryNamesKeepTheSameClass(LbmClass lipidClass, string legacy, string display, string chains)
+        {
+            var result = returnAnnotationResult(legacy, lipidClass, "", 700, AdductIon.GetAdductIon("[M+H]+"),
+                34, 1, 0, null, 2);
+
+            Assert.AreEqual(lipidClass, result.LipidClass);
+            Assert.AreEqual(display + " 34:1", result.SublevelLipidName);
+            Assert.AreEqual(result.SublevelLipidName, result.LipidName);
+            Assert.AreEqual(result.LipidName, LipidClassName.FormatAnnotation(result));
+            Assert.AreEqual(legacy + " 34:1", LipidClassName.ToParserName(result.LipidName));
+
+            var reference = new MoleculeMsReference {
+                Name = legacy + " " + chains, CompoundClass = lipidClass.ToString(),
+                AdductType = AdductIon.GetAdductIon("[M+H]+"),
+            };
+            var annotation = MsScanMatching.GetLipidNameFromReference(reference);
+            StringAssert.StartsWith(annotation, display + " ");
+            StringAssert.EndsWith(annotation, display + " " + chains);
+            Assert.AreEqual(legacy + " " + chains, reference.Name);
+
+            reference.Name = display + " " + chains;
+            Assert.AreEqual(annotation, MsScanMatching.GetLipidNameFromReference(reference));
+        }
+
+        [DataTestMethod]
+        [DataRow(LbmClass.LDGTA, "LDGTA 18:1")]
+        [DataRow(LbmClass.DGTS, "DGTS 16:0_18:1")]
+        [DataRow(LbmClass.Hex2Cer, "Hex2Cer 42:1;O2")]
+        [DataRow(LbmClass.Hex3Cer, "Hex3Cer 42:1;O2")]
+        [DataRow(LbmClass.Cer_NS_d7, "Cer_d7 34:1;O2")]
+        [DataRow(LbmClass.Cer_AH_d9, "Cer_d9 42:1;O4")]
+        [DataRow(LbmClass.Cer_NH_d9, "Cer_d9 42:1;O3")]
+        [DataRow(LbmClass.LNAPE, "LPE-N (FA 18:1)16:0")]
+        [DataRow(LbmClass.LNAPS, "LPS-N (FA 18:1)16:0")]
+        [DataRow(LbmClass.PC, "PC_d5 34:1")]
+        [DataRow(LbmClass.PC_d5, "[D5]PC 34:1")]
+        [DataRow(LbmClass.MMPE, "MMPE2 34:1")]
+        public void UnrelatedNamesArePreserved(LbmClass lipidClass, string name)
+        {
+            Assert.AreEqual(name, LipidClassName.ToDisplayName(lipidClass, name));
+        }
+
+        [TestMethod]
+        public void SelectedCandidateKeepsItsScoreAndLinkedChains()
+        {
+            var candidate = new LipidMolecule {
+                LipidClass = LbmClass.AHexCer, Score = 42, AnnotationLevel = 2,
+                SublevelLipidName = "AHexCer 58:1;O2", LipidName = "AHexCer (O-16:0)18:1;O2/24:0",
+            };
+            var result = returnAnnotationResult("AHexCer", LbmClass.AHexCer, "d", 950, AdductIon.GetAdductIon("[M+H]+"),
+                58, 1, 0, new List<LipidMolecule> { new LipidMolecule { Score = 10 }, candidate }, 3);
+
+            Assert.AreSame(candidate, result);
+            Assert.AreEqual(42d, result.Score);
+            Assert.AreEqual("AHex-Cer 58:1;O2", result.SublevelLipidName);
+            Assert.AreEqual("AHex-Cer (O-16:0)18:1;O2/24:0", result.LipidName);
+        }
+
+        [DataTestMethod]
+        [DataRow("MMPE", "MMPE 16:0_18:1", "PE-NMe 34:1|PE-NMe 16:0_18:1")]
+        [DataRow("PC_d5", "PC_d5 16:0/18:1", "PC[D5] 34:1|PC[D5] 16:0/18:1")]
+        [DataRow("PC_d5", "PC[D5] 16:0/18:1", "PC[D5] 34:1|PC[D5] 16:0/18:1")]
+        [DataRow("NATau", "NATau 18:1", "NAT 18:1")]
+        public void ReferenceRemainsUnchanged(string compoundClass, string name, string expected)
+        {
+            var reference = new MoleculeMsReference {
+                Name = name, CompoundClass = compoundClass, AdductType = AdductIon.GetAdductIon("[M+H]+"),
+            };
+            Assert.AreEqual(expected, MsScanMatching.GetLipidNameFromReference(reference));
+            Assert.AreEqual(expected.Substring(expected.LastIndexOf('|') + 1), MsScanMatching.GetLipidReferenceDisplayName(reference));
+            Assert.AreEqual(name, reference.Name);
+            Assert.AreEqual(compoundClass, reference.CompoundClass);
+        }
+
+        [DataTestMethod]
+        [DataRow("LDGTS 18:1", "MGTS 18:1")]
+        [DataRow("HexCer 18:1;O2/24:0", "Hex-Cer 18:1;O2/24:0")]
+        [DataRow("SHexCer 18:1;O2/18:1", "SHex-Cer 18:1;O2/18:1")]
+        [DataRow("PC_d5 16:0_18:1", "PC[D5] 34:1|PC[D5] 16:0_18:1")]
+        public void DisplayAndLegacyNamesResolveToTheSameEadKey(string legacy, string display)
+        {
+            var original = FacadeLipidParser.Default.Parse(legacy);
+            var parsed = FacadeLipidParser.Default.Parse(display);
+            Assert.IsNotNull(original);
+            Assert.IsNotNull(parsed);
+            Assert.AreEqual(original.LipidClass, parsed.LipidClass);
+            Assert.AreEqual(original.Name, parsed.Name);
+            Assert.AreEqual(original.Mass, parsed.Mass);
+        }
+
+        [TestMethod]
+        public void LabelledPcUsesTheSamePrefixAcrossAcquisitionMethods()
+        {
+            const double precursor = 765.616;
+            var adduct = AdductIon.GetAdductIon("[M+H]+");
+            var scan = new MSScanProperty {
+                Spectrum = new List<SpectrumPeak> {
+                    new SpectrumPeak(184.07332, 100),
+                    new SpectrumPeak(precursor - acylCainMass(18, 0) + MassDiffDictionary.HydrogenMass, 40),
+                    new SpectrumPeak(precursor - acylCainMass(16, 1) + MassDiffDictionary.HydrogenMass, 20),
+                },
+            };
+            var results = new[] {
+                LipidMsmsCharacterization.JudgeIfPhosphatidylcholineD5(scan, 0.01, precursor, 34, 1, 18, 18, 0, 0, adduct),
+                LipidEieioMsmsCharacterization.JudgeIfPhosphatidylcholineD5(scan, 0.01, precursor, 34, 1, 18, 16, 0, 1, adduct),
+                LipidOadMsmsCharacterization.JudgeIfPhosphatidylcholineD5(scan, 0.01, precursor, 34, 1, 18, 16, 0, 1, adduct),
+            };
+            foreach (var result in results)
+            {
+                Assert.IsNotNull(result);
+                Assert.AreEqual(LbmClass.PC_d5, result.LipidClass);
+                Assert.AreEqual("PC[D5] 34:1", result.SublevelLipidName);
+                Assert.AreEqual("PC[D5] 16:1_18:0", result.LipidName);
+                Assert.AreEqual(2, result.AnnotationLevel);
+                Assert.AreEqual(15d, result.Score);
+            }
+        }
+    }
+}

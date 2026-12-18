@@ -298,10 +298,10 @@ namespace CompMs.MsdialCore.Algorithm.Annotation
             if (!result.IsSpectrumMatch) {
                 var lipid = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(reference);
                 if (lipid != null && !string.IsNullOrEmpty(lipid.SublevelLipidName) && lipid.LipidName != lipid.SublevelLipidName) {
-                    name = $"{lipid.SublevelLipidName}|{lipid.LipidName}";
+                    name = LipidClassName.FormatAnnotation(lipid);
                 }
             }
-            result.Name = string.IsNullOrEmpty(name) ? reference.Name : name;
+            result.Name = string.IsNullOrEmpty(name) ? MsScanMatching.GetLipidReferenceDisplayName(reference) : name;
         }
 
         private void ValidateOnEadLipidomics(
@@ -332,7 +332,7 @@ namespace CompMs.MsdialCore.Algorithm.Annotation
             if (lipid is null) {
                 return;
             }
-            result.Name = lipid.Name;
+            result.Name = LipidClassName.ToDisplayName(lipid.LipidClass, lipid.Name);
             result.IsLipidClassMatch = lipid.Description.HasFlag(LipidDescription.Class);
             result.IsLipidChainsMatch = lipid.Description.HasFlag(LipidDescription.Chain);
             result.IsLipidPositionMatch = lipid.Description.HasFlag(LipidDescription.SnPosition);

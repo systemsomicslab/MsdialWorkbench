@@ -382,7 +382,7 @@ namespace CompMs.MsdialCore.Algorithm.Annotation.LipidRt
 
         private static ParsedHalf ParseOne(string text, string ontology, out string note) {
             note = string.Empty;
-            var m = SpeciesRegex.Match(text.Trim());
+            var m = SpeciesRegex.Match(LipidClassName.ToParserName(text.Trim()));
             if (!m.Success) {
                 note = "no 'CLASS C:DB' form";
                 return null;

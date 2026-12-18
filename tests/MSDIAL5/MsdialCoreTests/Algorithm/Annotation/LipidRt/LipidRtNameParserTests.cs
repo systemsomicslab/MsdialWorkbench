@@ -90,6 +90,23 @@ namespace CompMs.MsdialCore.Algorithm.Annotation.LipidRt.Tests
             new ParserCase("PC 34:1(9Z)", "PC", true, 34, 1, 1, 0, "", "species", "species_core/34/1/0/", "PC", false, false, "PC 34:1", "", "untestable::"),
         };
 
+        [DataTestMethod]
+        [DataRow("PC_d5", "PC_d5 34:1|PC_d5 16:0/18:1", "PC[D5] 34:1|PC[D5] 16:0/18:1")]
+        [DataRow("PE_Cer", "PE-Cer 28:4;O3|PE-Cer 12:0;O2/16:4;O", "CerPE 28:4;O3|CerPE 12:0;O2/16:4;O")]
+        public void DisplayNamesKeepTheOriginalCompositionAndChainRoles(string ontology, string legacy, string display) {
+            var original = LipidRtNameParser.Parse(legacy, ontology);
+            var parsed = LipidRtNameParser.Parse(display, ontology);
+            Assert.IsTrue(original.IsParsed);
+            Assert.IsTrue(parsed.IsParsed);
+            Assert.AreEqual(original.ClassKey, parsed.ClassKey);
+            Assert.AreEqual(original.Carbon, parsed.Carbon);
+            Assert.AreEqual(original.DoubleBondEquivalent, parsed.DoubleBondEquivalent);
+            Assert.AreEqual(original.Oxygen, parsed.Oxygen);
+            Assert.AreEqual(original.Level, parsed.Level);
+            Assert.AreEqual(string.Join("|", original.Chains), string.Join("|", parsed.Chains));
+            Assert.AreEqual(display, parsed.Species + "|" + parsed.Molecular);
+        }
+
         public static IEnumerable<object[]> CaseIndices => Enumerable.Range(0, Cases.Length).Select(i => new object[] { i, Cases[i].Name });
 
         [DataTestMethod]

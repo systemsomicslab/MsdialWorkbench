@@ -121,7 +121,7 @@ namespace CompMs.Common.Lipidomics.Tests
         [DataRow("ASHexCer (O-16:0)18:1;O2/24:1;O")]
         public void ASHexCerNegativeAnnotationUsesCeramideSumForBothReferenceNames(string referenceName)
         {
-            const string expectedName = "ASHexCer (O-16:0)42:2;O3";
+            const string expectedName = "ASHex-Cer (O-16:0)42:2;O3";
             var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(referenceName, "ASHexCer");
             Assert.IsTrue(molecule.IsValidatedFormat);
             var scan = new MSScanProperty
@@ -190,7 +190,7 @@ namespace CompMs.Common.Lipidomics.Tests
             //var sn3Carbon = 16;
             //var sn3DbBond = 0;
             Console.WriteLine("Test 1: ASHexCer(NStype)[M-H]-");
-            Assert.AreEqual(name1, result1.LipidName);
+            Assert.AreEqual("ASHex-Cer (O-16:0)42:2;O2", result1.LipidName);
             Console.WriteLine($"LipidName:{result1.LipidName}");
             Console.WriteLine($"AnnotationLevel:{result1.AnnotationLevel}");
             Assert.AreEqual(2, result1.AnnotationLevel);
@@ -223,7 +223,7 @@ namespace CompMs.Common.Lipidomics.Tests
             //var sn3Carbon = 16;
             //var sn3DbBond = 0;
             Console.WriteLine("Test 2: ASHexCer(AStype)[M-H]-");
-            Assert.AreEqual(name2, result2.LipidName);
+            Assert.AreEqual("ASHex-Cer (O-16:0)42:2;O3", result2.LipidName);
             Console.WriteLine($"LipidName:{result2.LipidName}");
             Console.WriteLine($"AnnotationLevel:{result2.AnnotationLevel}");
             Assert.AreEqual(2, result2.AnnotationLevel);
@@ -260,7 +260,7 @@ namespace CompMs.Common.Lipidomics.Tests
             //var sn3Carbon = 16;
             //var sn3DbBond = 0;
             Console.WriteLine("Test 3: ASHexCer(AStype)[M+H]+");
-            Assert.AreEqual(name3, result3.LipidName);
+            Assert.AreEqual("ASHex-Cer (O-16:0)18:1;O2/24:1;O", result3.LipidName);
             Console.WriteLine($"LipidName:{result3.LipidName}");
             Console.WriteLine($"AnnotationLevel:{result3.AnnotationLevel}");
             Assert.AreEqual(2, result3.AnnotationLevel);
@@ -601,12 +601,12 @@ namespace CompMs.Common.Lipidomics.Tests
         [DataTestMethod]
         [DataRow("[M+H]+", 1092.9376, 1074.927061, false, null)]
         [DataRow("[M+H]+", 1092.9376, 427.305415, false, null)]
-        [DataRow("[M+H]+", 1092.9376, 666.639487, false, "AHexCer (O-18:1)42:1;O3")]
-        [DataRow("[M+H]+", 1092.9376, 648.628922, false, "AHexCer (O-18:1)42:1;O3")]
-        [DataRow("[M+H]+", 1092.9376, 630.618357, false, "AHexCer (O-18:1)42:1;O3")]
-        [DataRow("[M+H]+", 1092.9376, 648.628922, true, "AHexCer (O-18:1)18:1;O2/24:0;O")]
-        [DataRow("[M+H-H2O]+", 1074.9271, 648.628922, false, "AHexCer (O-18:1)42:1;O3")]
-        [DataRow("[M+H-H2O]+", 1074.9271, 630.618357, true, "AHexCer (O-18:1)18:1;O2/24:0;O")]
+        [DataRow("[M+H]+", 1092.9376, 666.639487, false, "AHex-Cer (O-18:1)42:1;O3")]
+        [DataRow("[M+H]+", 1092.9376, 648.628922, false, "AHex-Cer (O-18:1)42:1;O3")]
+        [DataRow("[M+H]+", 1092.9376, 630.618357, false, "AHex-Cer (O-18:1)42:1;O3")]
+        [DataRow("[M+H]+", 1092.9376, 648.628922, true, "AHex-Cer (O-18:1)18:1;O2/24:0;O")]
+        [DataRow("[M+H-H2O]+", 1074.9271, 648.628922, false, "AHex-Cer (O-18:1)42:1;O3")]
+        [DataRow("[M+H-H2O]+", 1074.9271, 630.618357, true, "AHex-Cer (O-18:1)18:1;O2/24:0;O")]
         public void PositiveAHexCerAnnotationUsesNeutralLossAndSphingoidEvidence(
             string adductName, double precursorMz, double productMz, bool hasSphingoidIon, string expectedName)
         {

@@ -1,0 +1,75 @@
+using CompMs.Common.Enum;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace CompMs.Common.Lipidomics
+{
+    /// <summary>Class prefixes for annotation results. Library identifiers and EAD database keys stay unchanged.</summary>
+    public static class LipidClassName
+    {
+        private static readonly Dictionary<LbmClass, (string Legacy, string Display)> Prefixes = new()
+        {
+            [LbmClass.NATau] = ("NATau", "NAT"),
+            [LbmClass.PEtOH] = ("PEtOH", "PEth"),
+            [LbmClass.MLCL] = ("MLCL", "LCL"),
+            [LbmClass.LDGTS] = ("LDGTS", "MGTS"),
+            [LbmClass.HexCer_NS] = ("HexCer", "Hex-Cer"),
+            [LbmClass.HexCer_NDS] = ("HexCer", "Hex-Cer"),
+            [LbmClass.HexCer_AP] = ("HexCer", "Hex-Cer"),
+            [LbmClass.HexCer_HS] = ("HexCer", "Hex-Cer"),
+            [LbmClass.HexCer_HDS] = ("HexCer", "Hex-Cer"),
+            [LbmClass.HexCer_EOS] = ("HexCer", "Hex-Cer"),
+            [LbmClass.SHexCer] = ("SHexCer", "SHex-Cer"),
+            [LbmClass.AHexCer] = ("AHexCer", "AHex-Cer"),
+            [LbmClass.ASHexCer] = ("ASHexCer", "ASHex-Cer"),
+            [LbmClass.PE_Cer] = ("PE-Cer", "CerPE"),
+            [LbmClass.PI_Cer] = ("PI-Cer", "IPC"),
+            [LbmClass.MMPE] = ("MMPE", "PE-NMe"),
+            [LbmClass.DMPE] = ("DMPE", "PE-NMe2"),
+            [LbmClass.PC_d5] = ("PC_d5", "PC[D5]"),
+            [LbmClass.PE_d5] = ("PE_d5", "PE[D5]"),
+            [LbmClass.PG_d5] = ("PG_d5", "PG[D5]"),
+            [LbmClass.PS_d5] = ("PS_d5", "PS[D5]"),
+            [LbmClass.PI_d5] = ("PI_d5", "PI[D5]"),
+            [LbmClass.DG_d5] = ("DG_d5", "DG[D5]"),
+            [LbmClass.TG_d5] = ("TG_d5", "TG[D5]"),
+            [LbmClass.SM_d9] = ("SM_d9", "SM[D9]"),
+            [LbmClass.CE_d7] = ("CE_d7", "CE[D7]"),
+            [LbmClass.LPC_d5] = ("LPC_d5", "LPC[D5]"),
+            [LbmClass.LPE_d5] = ("LPE_d5", "LPE[D5]"),
+            [LbmClass.LPG_d5] = ("LPG_d5", "LPG[D5]"),
+            [LbmClass.LPS_d5] = ("LPS_d5", "LPS[D5]"),
+            [LbmClass.LPI_d5] = ("LPI_d5", "LPI[D5]"),
+        };
+
+        // Several HexCer subclasses share one prefix. The parser still determines the subclass.
+        private static readonly Dictionary<string, string> ParserPrefixes = Prefixes.Values
+            .Distinct().ToDictionary(pair => pair.Display, pair => pair.Legacy, StringComparer.Ordinal);
+
+        public static string ToDisplayName(LbmClass lipidClass, string name)
+        {
+            if (string.IsNullOrEmpty(name) || !Prefixes.TryGetValue(lipidClass, out var prefix)
+                || !name.StartsWith(prefix.Legacy + " ", StringComparison.Ordinal))
+            {
+                return name;
+            }
+            return prefix.Display + name.Substring(prefix.Legacy.Length);
+        }
+
+        public static string ToParserName(string name)
+        {
+            var space = name.IndexOf(' ');
+            return space > 0 && ParserPrefixes.TryGetValue(name.Substring(0, space), out var legacy)
+                ? legacy + name.Substring(space)
+                : name;
+        }
+
+        public static string FormatAnnotation(LipidMolecule molecule)
+        {
+            var species = ToDisplayName(molecule.LipidClass, molecule.SublevelLipidName);
+            var detail = ToDisplayName(molecule.LipidClass, molecule.LipidName);
+            return species == detail ? species : species + "|" + detail;
+        }
+    }
+}

@@ -19,22 +19,23 @@ namespace CompMs.Common.Lipidomics
            AdductIon adduct, int totalCarbon, int totalDoubleBond, int totalOxidized,
            List<LipidMolecule> candidates, int acylCountInMolecule)
         {
+            LipidMolecule result;
             if (candidates == null || candidates.Count == 0)
             {
                 var annotationlevel = 1;
                 if (acylCountInMolecule == 1) annotationlevel = 2;
-                var result = getLipidAnnotaionAsSubLevel(lipidHeader, lbmClass, hydrogenString, totalCarbon, totalDoubleBond, totalOxidized, annotationlevel);
-                result.Adduct = adduct;
-                result.Mz = (float)theoreticalMz;
-                return result;
+                result = getLipidAnnotaionAsSubLevel(lipidHeader, lbmClass, hydrogenString, totalCarbon, totalDoubleBond, totalOxidized, annotationlevel);
             }
             else
             {
-                var result = candidates.OrderByDescending(n => n.Score).ToList()[0];
-                result.Adduct = adduct;
-                result.Mz = (float)theoreticalMz;
-                return result;
+                result = candidates.OrderByDescending(n => n.Score).ToList()[0];
             }
+
+            result.SublevelLipidName = LipidClassName.ToDisplayName(result.LipidClass, result.SublevelLipidName);
+            result.LipidName = LipidClassName.ToDisplayName(result.LipidClass, result.LipidName);
+            result.Adduct = adduct;
+            result.Mz = (float)theoreticalMz;
+            return result;
         }
 
         public static bool isDiagnosticFragmentExist(List<SpectrumPeak> spectrum, double ms2Tolerance,
