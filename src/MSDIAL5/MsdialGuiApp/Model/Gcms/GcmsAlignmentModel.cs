@@ -289,6 +289,7 @@ namespace CompMs.App.Msdial.Model.Gcms
         public BarChartModel BarChartModel { get; }
         public InternalStandardSetModel InternalStandardSetModel { get; }
         public NormalizationSetModel NormalizationSetModel { get; }
+        protected override IObservable<System.Reactive.Unit> Normalized => NormalizationSetModel.Normalized;
         public MultivariateAnalysisSettingModel MultivariateAnalysisSettingModel { get; }
         public PeakInformationAlignmentModel PeakInformationModel { get; }
         public CompoundDetailModel CompoundDetailModel { get; }

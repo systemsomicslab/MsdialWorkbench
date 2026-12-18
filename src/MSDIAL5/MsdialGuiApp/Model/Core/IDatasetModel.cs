@@ -26,6 +26,9 @@ namespace CompMs.App.Msdial.Model.Core
 
         Task SaveAsync();
 
+        /// <summary>True when the results on screen or the samples' properties were changed since they were last saved.</summary>
+        bool HasUnsavedChanges { get; }
+
         Task SaveAsAsync();
 
         Task LoadAsync();

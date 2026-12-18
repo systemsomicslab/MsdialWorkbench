@@ -18,6 +18,9 @@ namespace CompMs.App.Msdial.Model.Core
 
         Task SaveAsync();
 
+        /// <summary>True when the dataset on screen has edits that are not saved.</summary>
+        bool HasUnsavedChanges { get; }
+
         Task SaveAsAsync();
     }
 }

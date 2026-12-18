@@ -41,7 +41,7 @@ using System.Windows.Media;
 
 namespace CompMs.App.Msdial.Model.Gcms
 {
-    internal sealed class GcmsAnalysisModel : BindableBase, IAnalysisModel, IDisposable
+    internal sealed class GcmsAnalysisModel : BindableBase, IAnalysisModel, IDataChangeSource, IDisposable
     {
         private static readonly double RT_TOL = .5, MZ_TOL = 20d;
 
@@ -320,6 +320,8 @@ namespace CompMs.App.Msdial.Model.Gcms
         Task IAnalysisModel.SaveAsync(CancellationToken token) {
             return _spectrumFeatures.SaveAsync(_file);
         }
+
+        IObservable<System.Reactive.Unit> IDataChangeSource.DataChanged => DataChangeObservable.OfElements(_spectrumFeatures.Items);
 
         // IResultModel interface
         void IResultModel.InvokeMsfinder() {

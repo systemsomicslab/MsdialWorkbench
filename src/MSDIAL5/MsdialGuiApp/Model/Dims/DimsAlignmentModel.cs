@@ -282,6 +282,7 @@ namespace CompMs.App.Msdial.Model.Dims
         public InternalStandardSetModel InternalStandardSetModel { get; }
 
         public NormalizationSetModel NormalizationSetModel { get; }
+        protected override IObservable<System.Reactive.Unit> Normalized => NormalizationSetModel.Normalized;
 
         public IObservable<bool> CanSetUnknown => Target.Select(t => !(t is null));
         public void SetUnknown() => Target.Value?.SetUnknown(_undoManager);

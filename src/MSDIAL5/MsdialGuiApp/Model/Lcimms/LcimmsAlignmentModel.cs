@@ -349,6 +349,7 @@ namespace CompMs.App.Msdial.Model.Lcimms
         public PeakSpotNavigatorModel PeakSpotNavigatorModel { get; }
         public InternalStandardSetModel InternalStandardSetModel { get; }
         public NormalizationSetModel NormalizationSetModel { get; }
+        protected override IObservable<System.Reactive.Unit> Normalized => NormalizationSetModel.Normalized;
         public AlignmentPeakPlotModel RtMzPlotModel { get; }
         public AlignmentPeakPlotModel DtMzPlotModel { get; }
 

@@ -170,6 +170,44 @@ namespace CompMs.App.Msdial.Model.Core.Tests
             Assert.IsTrue(dataset.IsDisposed);
         }
 
+        [TestMethod()]
+        public async Task SavingSavesEveryDatasetWithChangesNotOnlyTheOneOnScreen() {
+            var folder = Path.Combine(Path.GetTempPath(), "msdial-project-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            try {
+                FakeDatasetModel DatasetIn(string title) => new FakeDatasetModel(() => Task.CompletedTask)
+                {
+                    SavedStorage = new MsdialLcmsDataStorage
+                    {
+                        MsdialLcmsParameter = new MsdialLcmsParameter { ProjectFileName = title, ProjectFolderPath = folder, },
+                        DataBases = DataBaseStorage.CreateEmpty(),
+                    },
+                };
+                var edited = DatasetIn("Edited.mddata");
+                var untouched = DatasetIn("Untouched.mddata");
+                var onScreen = DatasetIn("OnScreen.mddata");
+                var model = new ProjectModel(new ProjectDataStorage(new ProjectParameter(DateTime.Parse("2026/12/18 12:00:00"), folder, "Project.mdproject")), _broker);
+                model.SetNewDataset(edited);
+                model.SetNewDataset(untouched);
+                model.SetNewDataset(onScreen);
+                edited.HasUnsavedChanges = true;
+                Assert.IsTrue(model.HasUnsavedChanges, "A dataset left for another still has its changes.");
+
+                await model.SaveAsync();
+
+                Assert.AreEqual(1, edited.Saves);
+                Assert.AreEqual(1, onScreen.Saves);
+                Assert.AreEqual(0, untouched.Saves, "A dataset without changes is written with the project only.");
+                Assert.IsTrue(File.Exists(Path.Combine(folder, "Untouched.mddata")));
+                Assert.IsFalse(File.Exists(Path.Combine(folder, "Edited.mddata")), "A dataset saved on its own is not written twice.");
+                Assert.IsTrue(File.Exists(Path.Combine(folder, "Project.mdproject")));
+                Assert.IsFalse(model.HasUnsavedChanges);
+            }
+            finally {
+                Directory.Delete(folder, recursive: true);
+            }
+        }
+
         private ProjectModel ProjectFor(FakeDatasetModel dataset) {
             var model = new ProjectModel(new ProjectDataStorage(new ProjectParameter(DateTime.Parse("2026/10/13 12:00:00"), "Folder", "Dataset1.mddata.mdproject")), _broker);
             model.Datasets.Add(dataset);
@@ -235,14 +273,24 @@ namespace CompMs.App.Msdial.Model.Core.Tests
             public void Dispose() => IsDisposed = true;
 
             public IMethodModel? Method => null;
-            public IMsdialDataStorage<ParameterBase> Storage => throw new NotImplementedException();
+            public IMsdialDataStorage<ParameterBase>? SavedStorage { get; set; }
+            public IMsdialDataStorage<ParameterBase> Storage => SavedStorage ?? throw new NotImplementedException();
             public AnalysisFileBeanModelCollection AnalysisFiles => throw new NotImplementedException();
             public MethodSettingModel AllProcessMethodSettingModel => throw new NotImplementedException();
             public MethodSettingModel IdentificationProcessMethodSettingModel => throw new NotImplementedException();
             public MethodSettingModel AlignmentProcessMethodSettingModel => throw new NotImplementedException();
             public AnalysisFilePropertyResetModel AnalysisFilePropertyResetModel => throw new NotImplementedException();
             public FileClassSetModel FileClassSetModel => throw new NotImplementedException();
-            public Task SaveAsync() => throw new NotImplementedException();
+            public int Saves { get; private set; }
+            public Task SaveAsync() {
+                if (SavedStorage is null) {
+                    throw new NotImplementedException();
+                }
+                Saves++;
+                HasUnsavedChanges = false;
+                return Task.CompletedTask;
+            }
+            public bool HasUnsavedChanges { get; set; }
             public Task SaveAsAsync() => throw new NotImplementedException();
             public Task SaveParameterAsAsync() => throw new NotImplementedException();
         }

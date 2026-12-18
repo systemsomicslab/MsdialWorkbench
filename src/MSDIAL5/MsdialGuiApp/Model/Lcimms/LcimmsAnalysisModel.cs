@@ -44,7 +44,7 @@ using CompMs.Common.Interfaces;
 
 namespace CompMs.App.Msdial.Model.Lcimms
 {
-    internal sealed class LcimmsAnalysisModel : DisposableModelBase, IAnalysisModel
+    internal sealed class LcimmsAnalysisModel : DisposableModelBase, IAnalysisModel, IDataChangeSource
     {
         private static readonly double RT_TOLELANCE = 0.5;
         private static readonly double MZ_TOLELANCE = 20;
@@ -419,6 +419,10 @@ namespace CompMs.App.Msdial.Model.Lcimms
         public Task SaveAsync(CancellationToken token) {
             return _peakCollection.SerializeAsync(_analysisFileModel.File, token);
         }
+
+        IObservable<System.Reactive.Unit> IDataChangeSource.DataChanged => System.Reactive.Linq.Observable.Merge(
+            DataChangeObservable.OfElements(_accumulatedPeakModels),
+            DataChangeObservable.OfElements(_driftPeaks));
 
         public void Undo() => _undoManager.Undo();
         public void Redo() => _undoManager.Redo();

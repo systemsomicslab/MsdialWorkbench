@@ -1,5 +1,6 @@
 ﻿using CompMs.App.Msdial.Model.DataObj;
 using CompMs.CommonMVVM;
+using System;
 using System.Linq;
 
 namespace CompMs.App.Msdial.Model.Setting
@@ -17,6 +18,10 @@ namespace CompMs.App.Msdial.Model.Setting
 
         public void Update() {
             _projectParameter.SetFileDependentProperties(AnalysisFileModelCollection.AnalysisFiles.Select(file => file.File).ToList());
+            Updated?.Invoke(this, EventArgs.Empty);
         }
+
+        /// <summary>Raised when the samples' properties were applied.</summary>
+        public event EventHandler? Updated;
     }
 }

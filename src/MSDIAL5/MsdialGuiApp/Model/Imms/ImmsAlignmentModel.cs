@@ -229,6 +229,7 @@ namespace CompMs.App.Msdial.Model.Imms
         public override AlignmentSpotSource AlignmentSpotSource { get; }
         public InternalStandardSetModel InternalStandardSetModel { get; }
         public NormalizationSetModel NormalizationSetModel { get; }
+        protected override IObservable<System.Reactive.Unit> Normalized => NormalizationSetModel.Normalized;
         public ReactivePropertySlim<AlignmentSpotPropertyModel?> Target { get; }
         public ReadOnlyReactivePropertySlim<AnalysisFileBeanModel?> CurrentRepresentativeFile { get; }
         public PeakSpotNavigatorModel PeakSpotNavigatorModel { get; }
