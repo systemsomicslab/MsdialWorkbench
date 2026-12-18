@@ -7,6 +7,8 @@
              xmlns:common="clr-namespace:CompMs.CommonMVVM;assembly=CommonMVVM"
              xmlns:vm="clr-namespace:CompMs.App.Msdial.ViewModel.Statistics"
              xmlns:local="clr-namespace:CompMs.App.Msdial.View.Statistics"
+             xmlns:mass="clr-namespace:CompMs.App.Msdial.View.Converter"
+             mass:MassPresentation.IsNominal="{Binding IsNominalMass}"
              mc:Ignorable="d" 
              d:Background="White"
              d:DataContext="{d:DesignInstance Type={x:Type vm:InternalStandardSetViewModel}}"
@@ -58,7 +60,8 @@
                                 IsReadOnly="True"
                                 Width="80"/>
             <DataGridTextColumn Header="Precursor m/z"
-                                Binding="{Binding Mz, StringFormat=F5}"
+                                SortMemberPath="Mz"
+                                Binding="{mass:MassBinding Mz, Format=F5}"
                                 IsReadOnly="True"
                                 Visibility="{Binding Data.UseMz, Source={StaticResource TargetMsMethod}, Converter={StaticResource BooleanToVisibility}}"
                                 Width="*"/>

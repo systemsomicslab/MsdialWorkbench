@@ -69,6 +69,7 @@ internal sealed class AccumulatedMs1SpectrumViewModel : ViewModelBase, IDialogPr
         ];
     }
 
+    public bool? IsNominalMass => Model.IsNominalMass;
     public AccumulatedMs1SpectrumModel Model { get; }
 
     public AnalysisFileBeanModel FileModel => Model.FileModel;

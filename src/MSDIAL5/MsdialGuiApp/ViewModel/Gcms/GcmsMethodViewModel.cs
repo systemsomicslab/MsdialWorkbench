@@ -25,6 +25,7 @@ namespace CompMs.App.Msdial.ViewModel.Gcms
 {
     internal sealed class GcmsMethodViewModel : MethodViewModel
     {
+        public bool IsNominalMass => _model.IsNominalMass;
         private readonly GcmsMethodModel _model;
         private readonly IMessageBroker _broker;
         private readonly FocusControlManager _focusControl;

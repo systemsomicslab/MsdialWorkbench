@@ -93,7 +93,7 @@
             Grid.Column="1">
             <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                    <TextBlock Text="{Binding Name}" Margin="8,0" Foreground="{Binding LineBrush}" />
+                    <TextBlock Text="{Binding DisplayName}" Margin="8,0" Foreground="{Binding LineBrush}" />
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>

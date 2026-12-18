@@ -14,9 +14,10 @@ namespace CompMs.App.Msdial.Model.Chart;
 /// </summary>
 internal sealed class Ms2SpectrumListModel : DisposableModelBase
 {
-    private Ms2SpectrumListModel(string title, string unit, IObservable<LoadState> states, IObservable<MsSpectrum?> reference, IObservable<string?>? axisTypeLabels) {
+    private Ms2SpectrumListModel(string title, string unit, IObservable<LoadState> states, IObservable<MsSpectrum?> reference, IObservable<string?>? axisTypeLabels, bool? isNominalMass) {
         Title = title;
         Unit = unit;
+        IsNominalMass = isNominalMass;
 
         var initial = LoadState.Empty("No spot is selected.");
         var header = new ReactivePropertySlim<string>(initial.Header).AddTo(Disposables);
@@ -61,6 +62,7 @@ internal sealed class Ms2SpectrumListModel : DisposableModelBase
 
     public string Title { get; }
     public string Unit { get; }
+    public bool? IsNominalMass { get; }
 
     /// <summary>What the list is about, such as the selected spot's ID and m/z.</summary>
     public ReadOnlyReactivePropertySlim<string> Header { get; }
@@ -99,7 +101,8 @@ internal sealed class Ms2SpectrumListModel : DisposableModelBase
         Func<T, string> describe,
         Func<T, Task<IReadOnlyList<Ms2SpectrumListItem>>> load,
         IObservable<MsSpectrum?> reference,
-        IObservable<string?>? axisTypeLabels = null) where T : class {
+        IObservable<string?>? axisTypeLabels = null,
+        bool? isNominalMass = null) where T : class {
         if (target is null) {
             throw new ArgumentNullException(nameof(target));
         }
@@ -124,7 +127,7 @@ internal sealed class Ms2SpectrumListModel : DisposableModelBase
                 }
             }).StartWith(LoadState.Loading(header));
         }).Switch();
-        return new Ms2SpectrumListModel(title, unit, states, reference ?? Observable.Return<MsSpectrum?>(null), axisTypeLabels);
+        return new Ms2SpectrumListModel(title, unit, states, reference ?? Observable.Return<MsSpectrum?>(null), axisTypeLabels, isNominalMass);
     }
 
     private sealed class LoadState

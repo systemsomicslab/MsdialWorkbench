@@ -1,4 +1,5 @@
 ﻿using CompMs.App.Msdial.Model.DataObj;
+using CompMs.App.Msdial.Utility;
 using CompMs.Common.Components;
 using CompMs.Common.DataObj;
 using CompMs.Common.Enum;
@@ -19,14 +20,16 @@ namespace CompMs.App.Msdial.Model.Loader
         private readonly ChromXType _chromXType;
         private readonly ChromXUnit _chromXUnit;
         private readonly bool _isConstantRange;
+        private readonly bool? _isNominalMass;
         private readonly Task<RawSpectra> _rawSpectraTask;
         private readonly ChromatogramRange _chromatogramRange;
 
-        public QuantMassEicLoader(AnalysisFileBean file, IDataProvider provider, PeakPickBaseParameter peakPickParameter, IonMode ionMode, ChromXType chromXType, ChromXUnit chromXUnit, double rangeBegin, double rangeEnd, bool isConstantRange = true) {
+        public QuantMassEicLoader(AnalysisFileBean file, IDataProvider provider, PeakPickBaseParameter peakPickParameter, IonMode ionMode, ChromXType chromXType, ChromXUnit chromXUnit, double rangeBegin, double rangeEnd, bool isConstantRange = true, bool? isNominalMass = null) {
             _peakPickParameter = peakPickParameter;
             _chromXType = chromXType;
             _chromXUnit = chromXUnit;
             _isConstantRange = isConstantRange;
+            _isNominalMass = isNominalMass;
 
             _rawSpectraTask = Task.Run(async () => new RawSpectra(await provider.LoadMs1SpectrumsAsync(default).ConfigureAwait(false), ionMode, file.AcquisitionType));
             _chromatogramRange = new ChromatogramRange(rangeBegin, rangeEnd, chromXType, chromXUnit);
@@ -41,7 +44,8 @@ namespace CompMs.App.Msdial.Model.Loader
                 var smoothed = eic.ChromatogramSmoothing(_peakPickParameter.SmoothingMethod, _peakPickParameter.SmoothingLevel);
                 token.ThrowIfCancellationRequested();
                 var peakOfChromatogram = smoothed.AsPeak(peakFeature.ChromXsLeft.GetChromByType(_chromXType).Value, peakFeature.ChromXsTop.GetChromByType(_chromXType).Value, peakFeature.ChromXsRight.GetChromByType(_chromXType).Value);
-                var description = $"EIC of {peakFeature.Mass:N4} tolerance [Da]: {MzTolerance:F} Max intensity: {peakOfChromatogram?.GetTop().Intensity ?? 0d:F0}";
+                var mass = MassDisplayFormat.Format(peakFeature.Mass, _isNominalMass, "N4");
+                var description = $"EIC of {mass} tolerance [Da]: {MzTolerance:F} Max intensity: {peakOfChromatogram?.GetTop().Intensity ?? 0d:F0}";
                 return new PeakChromatogram(smoothed, peakOfChromatogram, string.Empty, Colors.Black, description);
             }
             return new PeakChromatogram(new Chromatogram(Array.Empty<ValuePeak>(), _chromXType, _chromXUnit), null, string.Empty, Colors.Black);
