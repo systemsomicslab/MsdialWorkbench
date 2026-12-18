@@ -963,7 +963,19 @@ public sealed class LcmsProcess
         var evaluator = FacadeMatchResultEvaluator.FromDataBases(storage.DataBases);
         var annotationProcess = GeneratedLipidLibrary.CreateAnnotationProcess(storage.DataBases, storage.DataBaseMapper, evaluator);
         var providerFactory = new StandardDataProviderFactory(5, false);
-        var process = new FileProcess(providerFactory, storage, annotationProcess, evaluator, recalibrationProcess);
+        // In Automatic mode the automatic alignment RT correction reads nothing from a file's raw
+        // data but its MS1 scan times, so they are kept as each file is processed instead of every
+        // file being read again before the alignment. The anchor modes still read each file for
+        // its user anchors.
+        var automaticRtCorrection = storage.Parameter.AlignmentBaseParam.AutomaticRtCorrection;
+        var ms1ScanTimes = storage.Parameter.TogetherWithAlignment
+            && automaticRtCorrection.Execute
+            && automaticRtCorrection.AnchorMode == AutomaticRtCorrectionAnchorMode.Automatic
+            ? new AutomaticRtCorrectionMs1ScanTimes()
+            : null;
+        var process = new FileProcess(providerFactory, storage, annotationProcess, evaluator, recalibrationProcess) {
+            Ms1ScanTimes = ms1ScanTimes,
+        };
         // Math.Max(1, ...) as the GUI does (LcmsMethodModel.cs and its four siblings all use
         // Math.Max(1, UsableNumThreads / 2)). Without it "number of threads: 1" -- a value
         // ConfigParser accepts -- gives 1/2 = 0 workers, ProcessRunner builds an empty Task array,
@@ -1007,7 +1019,8 @@ public sealed class LcmsProcess
                     automaticRtCorrectionInputs,
                     outputFolder,
                     file => MsdialPeakSerializer.LoadChromatogramPeakFeatures(file.PeakAreaBeanInformationFilePath),
-                    (file, anchors) => AutomaticAlignmentRtCorrectionWorkflow.ReadRawFile(file, providerFactory.Create(file), storage.Parameter, anchors),
+                    (file, anchors) => ms1ScanTimes?.TryRead(file, storage.Parameter, anchors)
+                        ?? AutomaticAlignmentRtCorrectionWorkflow.ReadRawFile(file, providerFactory.Create(file), storage.Parameter, anchors),
                     "Run",
                     ConsoleRtCorrectionReporter.Instance);
             }

@@ -8,6 +8,7 @@ using CompMs.MsdialCore.DataObj;
 using CompMs.MsdialCore.MSDec;
 using CompMs.MsdialCore.Utility;
 using CompMs.MsdialLcmsApi.Parameter;
+using CompMs.MsdialLcMsApi.Algorithm.Alignment;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -61,6 +62,13 @@ public sealed class FileProcess : IFileProcessor {
     /// </summary>
     public IReadOnlyList<(string File, LipidRtUnitRun Run)> LipidRtFailures => _lipidRtFailures.ToArray();
 
+    /// <summary>
+    /// Where each processed file's MS1 scan times are kept for the automatic alignment RT correction of the same run,
+    /// which then need not read the file again (<see cref="AutomaticRtCorrectionMs1ScanTimes"/>); null, the default,
+    /// keeps none. Set it before the files are processed.
+    /// </summary>
+    public AutomaticRtCorrectionMs1ScanTimes? Ms1ScanTimes { get; set; }
+
     public async Task RunAsync(AnalysisFileBean analysisFile, ProcessOption option, IProgress<int>? progress, CancellationToken token = default) {
         if (!option.HasFlag(ProcessOption.PeakSpotting) && !option.HasFlag(ProcessOption.Identification)) {
             return;
@@ -92,6 +100,14 @@ public sealed class FileProcess : IFileProcessor {
                 analysisFile.MassRecalibration = outcome.Recalibration;
                 provider = _factory.Create(analysisFile);
                 (chromPeakFeatures, mSDecResultCollections) = FindPeakAndScans(analysisFile, provider, progress, token);
+            }
+        }
+
+        if (Ms1ScanTimes is { } ms1ScanTimes) {
+            // From the provider whose spectra the peaks were picked from, once the recalibration is decided: what the
+            // automatic alignment RT correction would otherwise read the whole file again for.
+            using (StageTiming.Measure(analysisFile.AnalysisFileName, "rt correction scan times")) {
+                ms1ScanTimes.Capture(analysisFile, provider, _parameter.IonMode);
             }
         }
 

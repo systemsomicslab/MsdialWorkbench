@@ -206,11 +206,20 @@ public sealed class Ms1CycleProfile {
     /// index (ValuePeak.Id), which counts every spectrum, MS2 included.
     /// </remarks>
     public static Ms1CycleProfile FromSpectra(IEnumerable<RawSpectrum> spectra, IonMode ionMode) {
+        return new Ms1CycleProfile(ScanTimes(spectra, ionMode));
+    }
+
+    /// <summary>
+    /// The scan times <see cref="FromSpectra(IEnumerable{RawSpectrum}, IonMode)"/> builds the
+    /// profile from, in the order of <paramref name="spectra"/>: the times to keep for a profile
+    /// made later with the constructor, which then equals the one FromSpectra makes.
+    /// </summary>
+    public static IEnumerable<double> ScanTimes(IEnumerable<RawSpectrum> spectra, IonMode ionMode) {
         if (spectra is null) throw new ArgumentNullException(nameof(spectra));
         var polarity = ionMode == IonMode.Negative ? ScanPolarity.Negative : ScanPolarity.Positive;
-        return new Ms1CycleProfile(spectra
+        return spectra
             .Where(spectrum => spectrum.MsLevel == 1 && spectrum.ScanPolarity == polarity)
-            .Select(spectrum => spectrum.ScanStartTime));
+            .Select(spectrum => spectrum.ScanStartTime);
     }
 
     public int ScanCount => _times.Length;
