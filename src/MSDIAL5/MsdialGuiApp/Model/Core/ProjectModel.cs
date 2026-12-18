@@ -64,13 +64,22 @@ namespace CompMs.App.Msdial.Model.Core
             DatasetSettingModel = new DatasetSettingModel(false, Storage, SetNewDataset, _broker);
         }
 
+        /// <summary>True when a dataset of the project, the one on screen or another, has changes that are not saved.</summary>
+        public bool HasUnsavedChanges => Datasets.Any(dataset => dataset.HasUnsavedChanges);
+
         public async Task SaveAsync() {
-            if (CurrentDataset is not null) {
-                await CurrentDataset.SaveAsync();
+            // A dataset left for another keeps its results open, edits included: those are saved too, not only the one on screen.
+            var saved = Datasets.Where(dataset => dataset == CurrentDataset || dataset.HasUnsavedChanges).ToList();
+            if (CurrentDataset is not null && !saved.Contains(CurrentDataset)) {
+                saved.Add(CurrentDataset);
+            }
+            foreach (var dataset in saved) {
+                await dataset.SaveAsync();
             }
             using var fs = new TemporaryFileStream(Storage.ProjectParameter.FilePath);
             using (IStreamManager streamManager = ZipStreamManager.OpenCreate(fs)) {
-                var serializer = new MsdialIntegrateSerializer();
+                // The datasets saved above wrote their own files just now; they are not written twice.
+                var serializer = new SkipDatasetSerializer(new MsdialIntegrateSerializer(), saved.Select(dataset => dataset.Storage).ToArray());
                 await Storage.Save(
                     streamManager,
                     serializer,
@@ -268,6 +277,29 @@ namespace CompMs.App.Msdial.Model.Core
                 throw;
             }
             return model;
+        }
+
+        /// <summary>Writes every dataset but those which have already been written.</summary>
+        private sealed class SkipDatasetSerializer : IMsdialSerializer
+        {
+            private readonly IMsdialSerializer _serializer;
+            private readonly IMsdialDataStorage<ParameterBase>[] _skipped;
+
+            public SkipDatasetSerializer(IMsdialSerializer serializer, IMsdialDataStorage<ParameterBase>[] skipped) {
+                _serializer = serializer;
+                _skipped = skipped;
+            }
+
+            public Task SaveAsync(IMsdialDataStorage<ParameterBase> dataStorage, IStreamManager streamManager, string projectTitle, string prefix) {
+                if (_skipped.Any(skipped => ReferenceEquals(dataStorage, skipped))) {
+                    return Task.CompletedTask;
+                }
+                return _serializer.SaveAsync(dataStorage, streamManager, projectTitle, prefix);
+            }
+
+            public Task<IMsdialDataStorage<ParameterBase>> LoadAsync(IStreamManager streamManager, string projectTitle, string projectFolderPath, string prefix) {
+                return _serializer.LoadAsync(streamManager, projectTitle, projectFolderPath, prefix);
+            }
         }
 
         private static async Task WriteProjectFileAsync(ProjectDataStorage storage) {

@@ -53,11 +53,28 @@ namespace CompMs.MsdialCore.DataObj
         public DataBaseStorage DataBases { get; set; }
 
         public async Task SaveAsync(IStreamManager streamManager, string projectTitle, string prefix = "") {
-            using (var stream = await streamManager.Create(MsdialSerializer.Combine(prefix, MsdialSerializer.GetNewMspFileName(projectTitle))).ConfigureAwait(false)) {
-                SaveMspDB(stream);
-            }
-            using (var stream = await streamManager.Create(MsdialSerializer.Combine(prefix, MsdialSerializer.GetDataBasesFileName(projectTitle))).ConfigureAwait(false)) {
-                await Task.Run(() => SaveDataBases(stream)).ConfigureAwait(false);
+            var mspKey = MsdialSerializer.Combine(prefix, MsdialSerializer.GetNewMspFileName(projectTitle));
+            var dataBasesKey = MsdialSerializer.Combine(prefix, MsdialSerializer.GetDataBasesFileName(projectTitle));
+            var target = LibraryFiles.At(streamManager, mspKey, dataBasesKey);
+            var (mspDB, dataBases) = (MspDB, DataBases);
+            // The loaded libraries are hundreds of MB and change only when a library is chosen again;
+            // compressing them again on every save made saving slow.
+            if (target is null || !(_librariesOnDisk?.Hold(target, mspDB, dataBases) ?? false)) {
+                _librariesOnDisk = null;
+                string? mspWritten, dataBasesWritten;
+                using (var stream = await streamManager.Create(mspKey).ConfigureAwait(false)) {
+                    mspWritten = (stream as FileStream)?.Name;
+                    SaveMspDB(stream);
+                }
+                using (var stream = await streamManager.Create(dataBasesKey).ConfigureAwait(false)) {
+                    dataBasesWritten = (stream as FileStream)?.Name;
+                    await Task.Run(() => SaveDataBases(stream)).ConfigureAwait(false);
+                }
+                if (target is not null && mspWritten is not null && dataBasesWritten is not null) {
+                    // The files written are moved in place only when the save completes, keeping their write times:
+                    // until files with these very times are found there, the libraries are written again.
+                    _librariesOnDisk = target.With(mspDB, dataBases, File.GetLastWriteTimeUtc(mspWritten), File.GetLastWriteTimeUtc(dataBasesWritten));
+                }
             }
 
             using (var stream = await streamManager.Create(MsdialSerializer.Combine(prefix, projectTitle)).ConfigureAwait(false)) {
@@ -81,6 +98,67 @@ namespace CompMs.MsdialCore.DataObj
                         f.RetentionTimeCorrectionBean.StandardList[j].Chromatogram = tmp[i][j];
                     }
                 }
+            }
+        }
+
+        // The library files on disk and the libraries they hold, when they hold the ones loaded now.
+        // Not serialized: MessagePack leaves private fields out.
+        private LibraryFiles? _librariesOnDisk;
+
+        private void RememberLoadedLibraries(IStreamManager streamManager, string mspKey, string dataBasesKey) {
+            var files = LibraryFiles.At(streamManager, mspKey, dataBasesKey);
+            if (files is null || !File.Exists(files.MspFile) || !File.Exists(files.DataBasesFile)) {
+                _librariesOnDisk = null;
+                return;
+            }
+            _librariesOnDisk = files.With(MspDB, DataBases, File.GetLastWriteTimeUtc(files.MspFile), File.GetLastWriteTimeUtc(files.DataBasesFile));
+        }
+
+        private sealed class LibraryFiles
+        {
+            private readonly object? _mspDB, _dataBases;
+            private readonly DateTime _mspWrittenUtc, _dataBasesWrittenUtc;
+
+            private LibraryFiles(string mspFile, string dataBasesFile, object? mspDB, object? dataBases, DateTime mspWrittenUtc, DateTime dataBasesWrittenUtc) {
+                MspFile = mspFile;
+                DataBasesFile = dataBasesFile;
+                _mspDB = mspDB;
+                _dataBases = dataBases;
+                _mspWrittenUtc = mspWrittenUtc;
+                _dataBasesWrittenUtc = dataBasesWrittenUtc;
+            }
+
+            public string MspFile { get; }
+            public string DataBasesFile { get; }
+
+            /// <summary>The files a save to this stream manager writes, or null when it does not write them to a folder.</summary>
+            public static LibraryFiles? At(IStreamManager streamManager, string mspKey, string dataBasesKey) {
+                if (streamManager is not DirectoryTreeStreamManager directory) {
+                    return null;
+                }
+                try {
+                    return new LibraryFiles(
+                        Path.GetFullPath(Path.Combine(directory.RootDirectory, mspKey)),
+                        Path.GetFullPath(Path.Combine(directory.RootDirectory, dataBasesKey)),
+                        null, null, DateTime.MinValue, DateTime.MinValue);
+                }
+                catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException) {
+                    return null;
+                }
+            }
+
+            public LibraryFiles With(object? mspDB, object? dataBases, DateTime mspWrittenUtc, DateTime dataBasesWrittenUtc) {
+                return new LibraryFiles(MspFile, DataBasesFile, mspDB, dataBases, mspWrittenUtc, dataBasesWrittenUtc);
+            }
+
+            /// <summary>True when the files at <paramref name="target"/> are these, still there, and hold these libraries.</summary>
+            public bool Hold(LibraryFiles target, object? mspDB, object? dataBases) {
+                return ReferenceEquals(_mspDB, mspDB)
+                    && ReferenceEquals(_dataBases, dataBases)
+                    && string.Equals(MspFile, target.MspFile, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(DataBasesFile, target.DataBasesFile, StringComparison.OrdinalIgnoreCase)
+                    && File.Exists(MspFile) && File.GetLastWriteTimeUtc(MspFile) == _mspWrittenUtc
+                    && File.Exists(DataBasesFile) && File.GetLastWriteTimeUtc(DataBasesFile) == _dataBasesWrittenUtc;
             }
         }
 
@@ -220,6 +298,9 @@ namespace CompMs.MsdialCore.DataObj
                 LoadDataBaseMapper(mapper, storage);
                 storage.DataBaseMapper = mapper;
                 storage.MspDB = await LoadMspDBAsync(streamManager, Combine(prefix, GetNewMspFileName(projectTitle))).ConfigureAwait(false);
+                if (storage is MsdialDataStorageBase loaded) {
+                    loaded.RememberLoadedLibraries(streamManager, Combine(prefix, GetNewMspFileName(projectTitle)), Combine(prefix, GetDataBasesFileName(projectTitle)));
+                }
                 foreach (var file in storage.AnalysisFiles) {
                     if (file.AcquisitionType == Common.Enum.AcquisitionType.None) {
 #pragma warning disable CS0618 // Type or member is obsolete

@@ -105,7 +105,7 @@ namespace CompMs.App.Msdial.Model.ImagingImms
             return null;
         }
 
-        public override Task SaveAsync()
+        protected override Task SaveCoreAsync()
         {
             if (Image is null || Image.ImageResult is null)
             {

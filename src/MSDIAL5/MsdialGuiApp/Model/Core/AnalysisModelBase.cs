@@ -28,7 +28,7 @@ using System.Threading.Tasks;
 using System.Windows;
 
 namespace CompMs.App.Msdial.Model.Core {
-    public abstract class AnalysisModelBase : BindableBase, IAnalysisModel, IDisposable
+    public abstract class AnalysisModelBase : BindableBase, IAnalysisModel, IDataChangeSource, IDisposable
     {
         private readonly ChromatogramPeakFeatureCollection _peakCollection;
         private readonly MolecularSpectrumNetworkingBaseParameter _molecularSpectrumNetworkingParameter;
@@ -166,6 +166,8 @@ namespace CompMs.App.Msdial.Model.Core {
         public Task SaveAsync(CancellationToken token) {
             return _peakCollection.SerializeAsync(AnalysisFileModel.File, token);
         }
+
+        public IObservable<System.Reactive.Unit> DataChanged => DataChangeObservable.OfElements(Ms1Peaks);
 
         // IDisposable fields and methods
         protected CompositeDisposable Disposables = new CompositeDisposable();

@@ -42,11 +42,14 @@ namespace CompMs.App.Msdial.Model.Core
             _alignmentFileBeanModelCollection = new AlignmentFileBeanModelCollection(storage.AlignmentFiles, storage.AnalysisFiles).AddTo(Disposables);
             AnalysisFilePropertyResetModel = new AnalysisFilePropertyResetModel(files, _projectBaseParameter);
             FileClassSetModel = new FileClassSetModel(_projectBaseParameter);
+            AnalysisFilePropertyResetModel.Updated += (s, e) => _settingsChanged = true;
+            DataChangeObservable.OfElements(FileClassSetModel.FileClassProperties).Subscribe(_ => _settingsChanged = true).AddTo(Disposables);
 
             allProcessMethodSettingModel = new MethodSettingModel(ProcessOption.All, files, _alignmentFileBeanModelCollection, storage, HandlerAsync, _projectBaseParameter, StudyContext, broker);
             identificationProcessMethodSettingModel = new MethodSettingModel(ProcessOption.IdentificationPlusAlignment, files, _alignmentFileBeanModelCollection, storage, HandlerAsync, _projectBaseParameter, StudyContext, broker);
             alignmentProcessMethodSettingModel = new MethodSettingModel(ProcessOption.Alignment, files, _alignmentFileBeanModelCollection, storage, HandlerAsync, _projectBaseParameter, StudyContext, broker);
             _methodDisposable = new SerialDisposable().AddTo(Disposables);
+            RememberSavedSettings();
         }
 
         public IMethodModel? Method {
@@ -92,12 +95,47 @@ namespace CompMs.App.Msdial.Model.Core
         public FileClassSetModel FileClassSetModel { get; }
         public StudyContextModel StudyContext { get; }
 
+        private volatile bool _settingsChanged;
+        private byte[]? _savedParameter;
+        private DataBaseStorage? _savedDataBases;
+
+        public bool HasUnsavedChanges => _settingsChanged || SettingsChangedSinceSaved() || (Method?.HasUnsavedChanges ?? false);
+
+        // Settings are changed through many dialogs, so they are compared as saved instead of watched.
+        private void RememberSavedSettings() {
+            _savedParameter = SerializeParameter();
+            _savedDataBases = Storage.DataBases;
+        }
+
+        private bool SettingsChangedSinceSaved() {
+            if (!ReferenceEquals(_savedDataBases, Storage.DataBases)) {
+                return true;
+            }
+            var parameter = SerializeParameter();
+            return _savedParameter is null || parameter is null || !System.Linq.Enumerable.SequenceEqual(parameter, _savedParameter);
+        }
+
+        private byte[]? SerializeParameter() {
+            try {
+                using var stream = new MemoryStream();
+                Storage.SaveParameterAsync(stream).GetAwaiter().GetResult();
+                return stream.ToArray();
+            }
+            catch (Exception e) {
+                System.Diagnostics.Debug.WriteLine(e);
+                return null;
+            }
+        }
+
         public async Task SaveAsync() {
+            _settingsChanged = false;
             // TODO: implement process when project save failed.
             // The full identity, not the displayed version: this is provenance, and a project has
             // to be able to say which build made it after two builds on one day.
             Storage.Parameter.ProjectParam.MsdialVersionNumber = MsdialBuildIdentity.FullIdentity;
             Storage.Parameter.ProjectParam.FinalSavedDate = DateTime.Now;
+            var savedParameter = SerializeParameter();
+            var savedDataBases = Storage.DataBases;
             using (var streamManager = new DirectoryTreeStreamManager(Storage.Parameter.ProjectFolderPath)) {
                 await Task.WhenAll(new[]
                 {
@@ -106,6 +144,7 @@ namespace CompMs.App.Msdial.Model.Core
                 }).ConfigureAwait(false);
                 ((IStreamManager)streamManager).Complete();
             }
+            (_savedParameter, _savedDataBases) = (savedParameter, savedDataBases);
         }
 
         public async Task SaveAsAsync() {
@@ -141,6 +180,8 @@ namespace CompMs.App.Msdial.Model.Core
         public async Task LoadAsync() {
             var factory = new MethodSettingModelFactory(_analysisFileBeanModelCollection, _alignmentFileBeanModelCollection, Storage, _projectBaseParameter, StudyContext, ProcessOption.All, _broker);
             Method = await OpenMethodAsync(factory.BuildMethod(), _analysisFileBeanModelCollection, _broker).ConfigureAwait(false);
+            // Opening a method may fill in settings it needs; that is not a change the user made.
+            RememberSavedSettings();
         }
 
         /// <summary>

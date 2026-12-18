@@ -166,6 +166,9 @@ namespace CompMs.App.Msdial.Model.Core
             });
         }
 
+        /// <summary>True when the open project has edits that are not saved.</summary>
+        public bool HasUnsavedChanges => CurrentProject?.HasUnsavedChanges ?? false;
+
         public Task SaveAsync() {
             if (CurrentProject is null) {
                 return Task.CompletedTask;
@@ -187,6 +190,8 @@ namespace CompMs.App.Msdial.Model.Core
                 _settings.PreviousProjects = PreviousProjects.ToList();
                 TrySaveSettings();
             }
+            // Saving can be quick enough to pass unnoticed; the window says it is done.
+            _broker.Publish(new ProjectSavedNotice(project.Storage.ProjectParameter.Title));
         }
 
         public async Task SaveAsAsync() {
