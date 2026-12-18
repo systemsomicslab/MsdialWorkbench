@@ -187,6 +187,12 @@ namespace CompMs.Common.Lipidomics
             };
         }
 
+        // Sort complete, interchangeable chains so LipidName and the Sn fields agree.
+        // Chain elements are carbon count, double bond count and optionally oxygen count.
+        internal static List<int[]> OrderUnpositionedAcyls(List<int[]> acyls)
+        {
+            return acyls.OrderBy(chain => chain[0]).ThenBy(chain => chain[1]).ToList();
+        }
 
         public static LipidMolecule getPhospholipidMoleculeObjAsLevel2(string lipidClass, LbmClass lbmClass,
             int sn1Carbon, int sn1Double, int sn2Carbon, int sn2Double, double score)
@@ -197,11 +203,10 @@ namespace CompMs.Common.Lipidomics
             var totalString = totalCarbon + ":" + totalDB;
             var totalName = lipidClass + " " + totalString;
 
-            //finally, acyl name ordering is determined by double bond count and acyl length
             var acyls = new List<int[]>() {
                 new int[] { sn1Carbon, sn1Double }, new int[] { sn2Carbon, sn2Double }
             };
-            acyls = acyls.OrderBy(n => n[1]).ThenBy(n => n[0]).ToList();
+            acyls = OrderUnpositionedAcyls(acyls);
             var sn1CarbonCount = acyls[0][0];
             var sn1DbCount = acyls[0][1];
             var sn2CarbonCount = acyls[1][0];
@@ -238,16 +243,6 @@ namespace CompMs.Common.Lipidomics
             var totalDB = sn1Double + sn2Double;
             var totalString = totalCarbon + ":" + totalDB;
             var totalName = lipidClass + " " + totalString;
-
-            ////finally, acyl name ordering is determined by double bond count and acyl length
-            //var acyls = new List<int[]>() {
-            //    new int[] { sn1Carbon, sn1Double }, new int[] { sn2Carbon, sn2Double }
-            //};
-            //acyls = acyls.OrderBy(n => n[1]).ThenBy(n => n[0]).ToList();
-            //var sn1CarbonCount = acyls[0][0];
-            //var sn1DbCount = acyls[0][1];
-            //var sn2CarbonCount = acyls[1][0];
-            //var sn2DbCount = acyls[1][1];
 
             var sn1ChainString = sn1Carbon + ":" + sn1Double;
             var sn2ChainString = sn2Carbon + ":" + sn2Double;
@@ -487,7 +482,7 @@ namespace CompMs.Common.Lipidomics
                 new int[] { sn1Carbon, sn1Double, sn1Oxydized }, new int[] { sn2Carbon, sn2Double, sn2Oxydized }
             };
 
-            acyls = acyls.OrderBy(n => n[2]).ThenBy(n => n[1]).ThenBy(n => n[0]).ToList();
+            acyls = acyls.OrderBy(n => n[0]).ThenBy(n => n[1]).ThenBy(n => n[2]).ToList();
 
 
             var sn1CarbonCount = acyls[0][0];
@@ -692,7 +687,7 @@ namespace CompMs.Common.Lipidomics
             var acyls = new List<int[]>() {
                 new int[] { sn1Carbon, sn1Double }, new int[] { sn2Carbon, sn2Double }, new int[] { sn3Carbon, sn3Double }
             };
-            acyls = acyls.OrderBy(n => n[1]).ThenBy(n => n[0]).ToList();
+            acyls = OrderUnpositionedAcyls(acyls);
 
             var sn1CarbonCount = acyls[0][0];
             var sn1DbCount = acyls[0][1];
@@ -737,28 +732,16 @@ namespace CompMs.Common.Lipidomics
             var totalDB = sn1Double + sn2Double + sn3Double;
             var totalString = etherPrefix + totalCarbon + ":" + totalDB;
             var totalName = lipidClass + " " + totalString;
-            var sn2Carbon2 = sn2Carbon; var sn2Double2 = sn2Double;
-            var sn3Carbon2 = sn3Carbon; var sn3Double2 = sn3Double;
-
-            if (sn2Double > sn3Double ||
-                (sn2Double == sn3Double && sn2Carbon > sn3Carbon))
-            {
-                sn2Carbon2 = sn3Carbon;
-                sn2Double2 = sn3Double;
-                sn3Carbon2 = sn2Carbon;
-                sn3Double2 = sn2Double;
-            }
-
-            var acyls = new List<int[]>() {
-                new int[] { sn1Carbon, sn1Double }, new int[] { sn2Carbon2, sn2Double2 }, new int[] { sn3Carbon2, sn3Double2 }
-            };
-
-            var sn1CarbonCount = acyls[0][0];
-            var sn1DbCount = acyls[0][1];
-            var sn2CarbonCount = acyls[1][0];
-            var sn2DbCount = acyls[1][1];
-            var sn3CarbonCount = acyls[2][0];
-            var sn3DbCount = acyls[2][1];
+            // Keep the ether chain first. Only the two ester-linked chains are interchangeable.
+            var acyls = OrderUnpositionedAcyls(new List<int[]> {
+                new int[] { sn2Carbon, sn2Double }, new int[] { sn3Carbon, sn3Double }
+            });
+            var sn1CarbonCount = sn1Carbon;
+            var sn1DbCount = sn1Double;
+            var sn2CarbonCount = acyls[0][0];
+            var sn2DbCount = acyls[0][1];
+            var sn3CarbonCount = acyls[1][0];
+            var sn3DbCount = acyls[1][1];
 
             var sn1ChainString = etherPrefix + sn1CarbonCount + ":" + sn1DbCount;
             var sn2ChainString = sn2CarbonCount + ":" + sn2DbCount;
@@ -1278,7 +1261,7 @@ namespace CompMs.Common.Lipidomics
             var acyls = new List<int[]>() {
                 new int[] { sn2Carbon, sn2Double }, new int[] { sn3Carbon, sn3Double }
             };
-            acyls = acyls.OrderBy(n => n[1]).ThenBy(n => n[0]).ToList();
+            acyls = OrderUnpositionedAcyls(acyls);
 
             var sn2CarbonCount = acyls[0][0];
             var sn2DbCount = acyls[0][1];
@@ -1324,7 +1307,7 @@ namespace CompMs.Common.Lipidomics
             var acyls = new List<int[]>() {
                 new int[] { sn2Carbon, sn2Double }, new int[] { sn3Carbon, sn3Double }
             };
-            acyls = acyls.OrderBy(n => n[1]).ThenBy(n => n[0]).ToList();
+            acyls = OrderUnpositionedAcyls(acyls);
 
             var sn2CarbonCount = acyls[0][0];
             var sn2DbCount = acyls[0][1];
@@ -1373,7 +1356,7 @@ namespace CompMs.Common.Lipidomics
             var acyls = new List<int[]>() {
                 new int[] { sn1Carbon, sn1Double }, new int[] { sn2Carbon, sn2Double }
             };
-            acyls = acyls.OrderBy(n => n[1]).ThenBy(n => n[0]).ToList();
+            acyls = OrderUnpositionedAcyls(acyls);
 
             var sn1CarbonCount = acyls[0][0];
             var sn1DbCount = acyls[0][1];
@@ -1416,7 +1399,7 @@ namespace CompMs.Common.Lipidomics
             var acyls = new List<int[]>() {
                 new int[] { sn1_2Carbon, sn1_2Double }, new int[] { sn3_4Carbon, sn3_4Double }
             };
-            acyls = acyls.OrderBy(n => n[1]).ThenBy(n => n[0]).ToList();
+            acyls = OrderUnpositionedAcyls(acyls);
             var sn1CarbonCount = acyls[0][0];
             var sn1DbCount = acyls[0][1];
             var sn2CarbonCount = acyls[1][0];
@@ -1459,7 +1442,7 @@ namespace CompMs.Common.Lipidomics
             //
             var acyls = new List<int[]>() {
                 new int[] { sn1Carbon, sn1Double }, new int[] { sn2Carbon, sn2Double }, new int[] { sn3Carbon, sn3Double }, new int[] { sn4Carbon, sn4Double }};
-            acyls = acyls.OrderBy(n => n[1]).ThenBy(n => n[0]).ToList();
+            acyls = OrderUnpositionedAcyls(acyls);
             var sn1CarbonCount = acyls[0][0];
             var sn1DbCount = acyls[0][1];
             var sn2CarbonCount = acyls[1][0];
@@ -1516,12 +1499,12 @@ namespace CompMs.Common.Lipidomics
             //
             var acyls = new List<int[]>() {
                 new int[] { sn1Carbon, sn1Double }, new int[] { sn2Carbon, sn2Double } };
-            acyls = acyls.OrderBy(n => n[1]).ThenBy(n => n[0]).ToList();
+            acyls = OrderUnpositionedAcyls(acyls);
 
             var acyls2 = new List<int[]>() {
                 new int[] { sn3Carbon, sn3Double }, new int[] { sn4Carbon, sn4Double }
             };
-            acyls2 = acyls2.OrderBy(n => n[1]).ThenBy(n => n[0]).ToList();
+            acyls2 = OrderUnpositionedAcyls(acyls2);
 
             var acyls3 = new List<int[]> {
                 new int[] {
@@ -1533,10 +1516,11 @@ namespace CompMs.Common.Lipidomics
                     acyls2[1][0], acyls2[1][1]
                 }
             }
-            .OrderBy(n => n[1])
-            .ThenBy(n => n[0])
-            .ThenBy(n => n[3])
+            // Keep the experimentally resolved pairs together.
+            .OrderBy(n => n[0])
+            .ThenBy(n => n[1])
             .ThenBy(n => n[2])
+            .ThenBy(n => n[3])
             .ToList();
 
             var sn1CarbonCount = acyls3[0][0];
@@ -1599,7 +1583,7 @@ namespace CompMs.Common.Lipidomics
             var acyls = new List<int[]>() {
                 new int[] { sn2Carbon, sn2Double }, new int[] { sn3Carbon, sn3Double }
             };
-            acyls = acyls.OrderBy(n => n[1]).ThenBy(n => n[0]).ToList();
+            acyls = OrderUnpositionedAcyls(acyls);
             var sn2CarbonCount = acyls[0][0];
             var sn2DbCount = acyls[0][1];
             var sn3CarbonCount = acyls[1][0];
@@ -1650,7 +1634,6 @@ namespace CompMs.Common.Lipidomics
             var acyls = new List<int[]>() {
                 new int[] { sn1Carbon, sn1Double }, new int[] { sn2Carbon, sn2Double }
             };
-            //acyls = acyls.OrderBy(n => n[1]).ThenBy(n => n[0]).ToList();
             var sn1CarbonCount = acyls[0][0];
             var sn1DbCount = acyls[0][1];
             var sn2CarbonCount = acyls[1][0];
@@ -1903,21 +1886,18 @@ namespace CompMs.Common.Lipidomics
             var totalString = totalCarbon + ":" + totalDB + totalOxidizedString;
             var totalName = lipidClass + " " + totalString;
 
-            var acyls = new List<int[]>() {
-                new int[] { sn1Carbon, sn1Double }, new int[] { sn2Carbon, sn2Double }
-            };
-            acyls = acyls.OrderBy(n => n[1]).ThenBy(n => n[0]).ToList();
+            var acyls = OrderUnpositionedAcyls(new List<int[]> {
+                new int[] { sn1Carbon, sn1Double, 0 },
+                new int[] { sn2Carbon, sn2Double, 0 },
+                new int[] { sn3Carbon, sn3Double, totalOxidized }
+            });
 
-            var sn1CarbonCount = acyls[0][0];
-            var sn1DbCount = acyls[0][1];
-            var sn2CarbonCount = acyls[1][0];
-            var sn2DbCount = acyls[1][1];
-            var sn3CarbonCount = sn3Carbon;
-            var sn3DbCount = sn3Double;
+            string ChainName(int[] chain) =>
+                chain[0] + ":" + chain[1] + (chain[2] > 0 ? totalOxidizedString : string.Empty);
 
-            var sn1ChainString = sn1CarbonCount + ":" + sn1DbCount;
-            var sn2ChainString = sn2CarbonCount + ":" + sn2DbCount;
-            var sn3ChainString = sn3CarbonCount + ":" + sn3DbCount + totalOxidizedString;
+            var sn1ChainString = ChainName(acyls[0]);
+            var sn2ChainString = ChainName(acyls[1]);
+            var sn3ChainString = ChainName(acyls[2]);
             var chainString = sn1ChainString + "_" + sn2ChainString + "_" + sn3ChainString;
             var lipidName = lipidClass + " " + chainString;
 
@@ -1932,15 +1912,17 @@ namespace CompMs.Common.Lipidomics
                 TotalChainString = totalString,
                 TotalOxidizedCount = totalOxidized,
                 Score = score,
-                Sn1CarbonCount = sn1CarbonCount,
-                Sn1DoubleBondCount = sn1DbCount,
+                Sn1CarbonCount = acyls[0][0],
+                Sn1DoubleBondCount = acyls[0][1],
+                Sn1Oxidizedount = acyls[0][2],
                 Sn1AcylChainString = sn1ChainString,
-                Sn2CarbonCount = sn2CarbonCount,
-                Sn2DoubleBondCount = sn2DbCount,
+                Sn2CarbonCount = acyls[1][0],
+                Sn2DoubleBondCount = acyls[1][1],
+                Sn2Oxidizedount = acyls[1][2],
                 Sn2AcylChainString = sn2ChainString,
-                Sn3CarbonCount = sn3CarbonCount,
-                Sn3DoubleBondCount = sn3DbCount,
-                Sn3Oxidizedount = totalOxidized,
+                Sn3CarbonCount = acyls[2][0],
+                Sn3DoubleBondCount = acyls[2][1],
+                Sn3Oxidizedount = acyls[2][2],
                 Sn3AcylChainString = sn3ChainString
             };
         }
@@ -1958,7 +1940,7 @@ namespace CompMs.Common.Lipidomics
             var acyls = new List<int[]>() {
                 new int[] { sn1Carbon, sn1Double }, new int[] { sn2Carbon, sn2Double }
             };
-            acyls = acyls.OrderBy(n => n[1]).ThenBy(n => n[0]).ToList();
+            acyls = OrderUnpositionedAcyls(acyls);
 
             var sn1CarbonCount = acyls[0][0];
             var sn1DbCount = acyls[0][1];

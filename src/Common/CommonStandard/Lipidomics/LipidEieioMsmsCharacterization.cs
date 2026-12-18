@@ -203,11 +203,9 @@ namespace CompMs.Common.Lipidomics
             var totalString = totalCarbon + ":" + totalDB;
             var totalName = lipidClass + " " + totalString;
 
-            //finally, acyl name ordering is determined by double bond count and acyl length
             var acyls = new List<int[]>() {
                 new int[] { sn1Carbon, sn1Double }, new int[] { sn2Carbon, sn2Double }
             };
-            //acyls = acyls.OrderBy(n => n[1]).ThenBy(n => n[0]).ToList();
             var sn1CarbonCount = acyls[0][0];
             var sn1DbCount = acyls[0][1];
             var sn2CarbonCount = acyls[1][0];
@@ -248,7 +246,8 @@ namespace CompMs.Common.Lipidomics
             var acyls = new List<int[]>() {
                 new int[] { sn1Carbon, sn1Double },  new int[] { sn3Carbon, sn3Double }
             };
-            acyls = acyls.OrderBy(n => n[1]).ThenBy(n => n[0]).ToList();
+            // sn-2 is fixed. Only the two outer chains were unresolved.
+            acyls = LipidMsmsCharacterizationUtility.OrderUnpositionedAcyls(acyls);
 
             var sn1CarbonCount = acyls[0][0];
             var sn1DbCount = acyls[0][1];

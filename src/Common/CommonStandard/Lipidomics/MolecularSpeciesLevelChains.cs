@@ -60,8 +60,8 @@ namespace CompMs.Common.Lipidomics
 
         class ChainComparer : IComparer<IChain> {
             public int Compare(IChain x, IChain y) {
-                var priorityx = (TypeToOrder(x), x.DoubleBondCount, x.CarbonCount, x.OxidizedCount);
-                var priorityy = (TypeToOrder(y), y.DoubleBondCount, y.CarbonCount, y.OxidizedCount);
+                var priorityx = (TypeToOrder(x), x.CarbonCount, x.DoubleBondCount, x.OxidizedCount);
+                var priorityy = (TypeToOrder(y), y.CarbonCount, y.DoubleBondCount, y.OxidizedCount);
                 return priorityx.CompareTo(priorityy);
             }
 
