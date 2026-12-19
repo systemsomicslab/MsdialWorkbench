@@ -36,6 +36,8 @@ namespace CompMs.App.Msdial.ViewModel.Setting
 
             SmoothingMethod = Model.PeakPickSettingModel
                 .ToReactivePropertySlimAsSynchronized(m => m.SmoothingMethod).AddTo(Disposables);
+            RemoveTailingPeakArtifacts = Model.PeakPickSettingModel
+                .ToReactivePropertySlimAsSynchronized(m => m.RemoveTailingPeakArtifacts).AddTo(Disposables);
 
             SmoothingLevel = Model.PeakPickSettingModel.ToReactivePropertyAsSynchronized(
                 m => m.SmoothingLevel,
@@ -98,6 +100,7 @@ namespace CompMs.App.Msdial.ViewModel.Setting
                 SmoothingMethod.ToUnit(),
                 SmoothingLevel.ToUnit(),
                 MinimumDatapoints.ToUnit(),
+                RemoveTailingPeakArtifacts.ToUnit(),
                 ExcludedMassList.ObserveElementPropertyChanged().ToUnit(),
             }.Merge();
 
@@ -138,6 +141,8 @@ namespace CompMs.App.Msdial.ViewModel.Setting
         [RegularExpression(@"\d+", ErrorMessage = "Data points should be a positive whole number.")]
         [Range(1d, int.MaxValue, ErrorMessage = "Data points should be between 1 and 2147483647.")]
         public ReactiveProperty<string> MinimumDatapoints { get; }
+
+        public ReactivePropertySlim<bool> RemoveTailingPeakArtifacts { get; }
 
         public ReadOnlyReactiveCollection<MzSearchQueryViewModel> ExcludedMassList { get; }
 

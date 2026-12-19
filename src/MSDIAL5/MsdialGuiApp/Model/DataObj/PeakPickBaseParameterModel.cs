@@ -29,6 +29,7 @@ public partial class PeakPickBaseParameterModel
         SmoothingLevel = parameter.SmoothingLevel;
         MinimumAmplitude = parameter.MinimumAmplitude;
         MinimumDatapoints = parameter.MinimumDatapoints;
+        RemoveTailingPeakArtifacts = parameter.RemoveTailingPeakArtifacts;
         MassSliceWidth = parameter.MassSliceWidth;
         RetentionTimeBegin = parameter.RetentionTimeBegin;
         RetentionTimeEnd = parameter.RetentionTimeEnd;

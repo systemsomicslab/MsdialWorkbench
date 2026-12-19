@@ -1,0 +1,33 @@
+using CompMs.App.Msdial.Model.DataObj;
+using CompMs.App.Msdial.Model.Setting;
+using CompMs.Common.Enum;
+using CompMs.MsdialCore.Parameter;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System.Reactive.Linq;
+
+namespace CompMs.App.Msdial.ViewModel.Setting.Tests;
+
+[TestClass]
+public class TailingPeakCleanupSettingTests
+{
+    [TestMethod]
+    public void SettingStartsOffAndCommitsOnlyWhenRequested() {
+        var parameter = new PeakPickBaseParameter();
+        var model = new PeakPickBaseParameterModel(parameter);
+        using var viewModel = new PeakDetectionSettingViewModel(new PeakDetectionSettingModel(model, ProcessOption.All), Observable.Return(true));
+        Assert.IsFalse(viewModel.RemoveTailingPeakArtifacts.Value);
+        viewModel.RemoveTailingPeakArtifacts.Value = true;
+        Assert.IsFalse(parameter.RemoveTailingPeakArtifacts, "Editing is buffered.");
+        model.Commit();
+        Assert.IsTrue(parameter.RemoveTailingPeakArtifacts);
+    }
+
+    [TestMethod]
+    public void TemplateLoadTransfersTheCleanupChoice() {
+        var model = new PeakPickBaseParameterModel(new PeakPickBaseParameter());
+        model.LoadParameter(new PeakPickBaseParameter { RemoveTailingPeakArtifacts = true });
+        Assert.IsTrue(model.RemoveTailingPeakArtifacts);
+        model.LoadParameter(new PeakPickBaseParameter());
+        Assert.IsFalse(model.RemoveTailingPeakArtifacts);
+    }
+}

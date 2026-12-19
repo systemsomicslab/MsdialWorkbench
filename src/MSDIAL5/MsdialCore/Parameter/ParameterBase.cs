@@ -181,6 +181,8 @@ namespace CompMs.MsdialCore.Parameter
         [IgnoreMember]
         public double MinimumDatapoints { get => PeakPickBaseParam.MinimumDatapoints; set => PeakPickBaseParam.MinimumDatapoints = value; }
         [IgnoreMember]
+        public bool RemoveTailingPeakArtifacts { get => PeakPickBaseParam.RemoveTailingPeakArtifacts; set => PeakPickBaseParam.RemoveTailingPeakArtifacts = value; }
+        [IgnoreMember]
         public float MassSliceWidth { get => PeakPickBaseParam.MassSliceWidth; set => PeakPickBaseParam.MassSliceWidth = value; }
         [IgnoreMember]
         public float RetentionTimeBegin { get => PeakPickBaseParam.RetentionTimeBegin; set => PeakPickBaseParam.RetentionTimeBegin = value; }
@@ -641,6 +643,7 @@ namespace CompMs.MsdialCore.Parameter
             pStrings.Add(String.Join(": ", new string[] { "Smoothing level", SmoothingLevel.ToString() }));
             pStrings.Add(String.Join(": ", new string[] { "Minimum peak height", MinimumAmplitude.ToString() }));
             pStrings.Add(String.Join(": ", new string[] { "Minimum peak width", MinimumDatapoints.ToString() }));
+            pStrings.Add(String.Join(": ", new string[] { "Remove tailing peak artifacts", RemoveTailingPeakArtifacts.ToString() }));
             pStrings.Add(String.Join(": ", new string[] { "Average peak width", AveragePeakWidth.ToString() }));
             pStrings.Add(String.Join(": ", new string[] { "Mass slice width", MassSliceWidth.ToString() }));
             pStrings.Add(String.Join(": ", new string[] { "Retention time begin", RetentionTimeBegin.ToString() }));
@@ -1247,6 +1250,10 @@ namespace CompMs.MsdialCore.Parameter
         public List<MzSearchQuery> ExcludedMassList { get; set; } = new List<MzSearchQuery>();
         [Key(16)]
         public int MaxIsotopesDetectedInMs1Spectrum { get; set; } = 2;
+
+        // Opt-in so existing projects and methods retain their original peak lists.
+        [Key(17)]
+        public bool RemoveTailingPeakArtifacts { get; set; } = false;
 
         public bool ShouldExclude(double mass) {
             foreach (var query in ExcludedMassList) {
