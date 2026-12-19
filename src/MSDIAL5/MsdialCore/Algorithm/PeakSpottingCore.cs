@@ -19,9 +19,14 @@ using System.Threading.Tasks;
 namespace CompMs.MsdialCore.Algorithm {
     public sealed class PeakSpottingCore {
         private readonly ParameterBase _parameter;
+        private readonly bool _applyTailingCleanup;
 
-        public PeakSpottingCore(ParameterBase parameter) {
+        public PeakSpottingCore(ParameterBase parameter) : this(parameter, applyTailingCleanup: true) {
+        }
+
+        public PeakSpottingCore(ParameterBase parameter, bool applyTailingCleanup) {
             _parameter = parameter;
+            _applyTailingCleanup = applyTailingCleanup;
         }
 
         // feature detection for rt (or ion mobility), m/z, and intensity (3D) data 
@@ -310,11 +315,15 @@ namespace CompMs.MsdialCore.Algorithm {
 
         #region peak detection utilities
         public List<ChromatogramPeakFeature> GetChromatogramPeakFeatures(Chromatogram chromatogram) {
-            var smoothedPeaklist = chromatogram.ChromatogramSmoothing(_parameter.SmoothingMethod, _parameter.SmoothingLevel).AsPeakArray();
+            using var smoothed = chromatogram.ChromatogramSmoothing(_parameter.SmoothingMethod, _parameter.SmoothingLevel);
+            var smoothedPeaklist = smoothed.AsPeakArray();
             //var detectedPeaks = PeakDetection.GetDetectedPeakInformationCollectionFromDifferentialBasedPeakDetectionAlgorithm(analysisParametersBean.MinimumDatapoints, analysisParametersBean.MinimumAmplitude, analysisParametersBean.AmplitudeNoiseFactor, analysisParametersBean.SlopeNoiseFactor, analysisParametersBean.PeaktopNoiseFactor, smoothedPeaklist);
             var minDatapoints = _parameter.MinimumDatapoints;
             var minAmps = _parameter.MinimumAmplitude;
             var detectedPeaks = PeakDetection.PeakDetectionVS1(smoothedPeaklist, minDatapoints, minAmps);
+            if (_applyTailingCleanup && _parameter.RemoveTailingPeakArtifacts && detectedPeaks != null) {
+                detectedPeaks = TailingPeakCleanup.RemoveArtifacts(detectedPeaks, smoothed);
+            }
             if (detectedPeaks == null || detectedPeaks.Count == 0) return null;
 
             var chromPeakFeatures = new List<ChromatogramPeakFeature>();
@@ -345,6 +354,9 @@ namespace CompMs.MsdialCore.Algorithm {
         public List<ChromatogramPeakFeature> GetChromatogramPeakFeatures(ExtractedIonChromatogram chromatogram, PeakDetection detector) {
             using ExtractedIonChromatogram smoothedChromatogram = chromatogram.ChromatogramSmoothing(_parameter.SmoothingMethod, _parameter.SmoothingLevel);
             var detectedPeaks = detector.PeakDetectionVS1(smoothedChromatogram);
+            if (_applyTailingCleanup && _parameter.RemoveTailingPeakArtifacts) {
+                detectedPeaks = TailingPeakCleanup.RemoveArtifacts(detectedPeaks, smoothedChromatogram);
+            }
             if (detectedPeaks == null || detectedPeaks.Count == 0) return null;
 
             var chromPeakFeatures = new List<ChromatogramPeakFeature>();

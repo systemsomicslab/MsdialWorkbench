@@ -47,7 +47,7 @@ namespace CompMs.MsdialCore.Algorithm {
             if (iStdLib.IsEmptyOrNull()) return new List<StandardPair>();
 
             var targetList = new List<StandardPair>();
-            var peakpickCore = new PeakSpottingCore(param);
+            var peakpickCore = new PeakSpottingCore(param, applyTailingCleanup: false);
             var rawSpectra = new RawSpectra(provider, param.IonMode, file.AcquisitionType);
             var chromatogramRange = new ChromatogramRange(param.RetentionTimeBegin, param.RetentionTimeEnd, ChromXType.RT, ChromXUnit.Min);
             var detector = new PeakDetection(param.MinimumDatapoints, param.MinimumAmplitude);

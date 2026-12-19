@@ -93,6 +93,11 @@
                         <TextBox Text="{Binding MinimumDatapoints.Value}"
                                  IsReadOnly="{Binding IsReadOnly, Mode=OneTime}"/>
                     </ui:LabeledContent>
+                    <CheckBox Content="Remove small spike peaks on unresolved tails (experimental)"
+                              IsChecked="{Binding RemoveTailingPeakArtifacts.Value}"
+                              IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
+                              ToolTip="Optional post-detection cleanup. May remove weak coeluting peaks; off preserves historical results. Retained peak areas and boundaries are not changed."
+                              AutomationProperties.AutomationId="CheckBox_RemoveTailingPeakArtifacts"/>
                 </StackPanel>
 
                 <DockPanel Grid.Row="1">
