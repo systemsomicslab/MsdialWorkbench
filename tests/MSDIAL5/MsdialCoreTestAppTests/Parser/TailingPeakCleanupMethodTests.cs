@@ -22,4 +22,12 @@ public class TailingPeakCleanupMethodTests
         Assert.IsTrue(ConfigParser.ReadCommonParameter(parameter, "Remove tailing peak artifacts", "sometimes").IsUnusableValue);
         Assert.IsFalse(parameter.RemoveTailingPeakArtifacts);
     }
+
+    [TestMethod]
+    public void LcmsTemplateOffersCleanupDisabledWithItsExperimentalWarning() {
+        var template = MethodFileTemplate.Create(MethodFileMode.Lcms);
+        StringAssert.Contains(template, "Remove tailing peak artifacts: False");
+        StringAssert.Contains(template, "May remove weak coeluting peaks");
+        Assert.IsFalse(MethodFileTemplate.Create(MethodFileMode.Dims).Contains("Remove tailing peak artifacts:"));
+    }
 }
