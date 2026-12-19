@@ -70,12 +70,19 @@
                           AutomationProperties.Name="{Binding Definition.Label}"
                           AutomationProperties.AutomationId="{Binding AutomationId}"/>
         </DataTemplate>
+        <Style x:Key="AutomaticTagDetails" TargetType="FrameworkElement">
+            <Setter Property="ToolTip" Value="{Binding AutomaticName}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Definition.Id}" Value="6">
+                    <Setter Property="ToolTip" Value="{Binding Row.LipidRtCheckDetail, TargetNullValue='Lipid RT check passed (automatic)', FallbackValue='Lipid RT check passed (automatic)'}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
         <DataTemplate x:Key="AutomaticTagSlot">
             <Border Width="21" Height="19" Margin="0,1,1,1" CornerRadius="3" BorderThickness="1"
-                    ToolTipService.ShowDuration="60000" ClipToBounds="True"
-                    ToolTip="{Binding Row.LipidRtCheckDetail, TargetNullValue='Lipid RT check passed (automatic)', FallbackValue='Lipid RT check passed (automatic)'}">
+                    ToolTipService.ShowDuration="60000" ClipToBounds="True">
                 <Border.Style>
-                    <Style TargetType="Border">
+                    <Style TargetType="Border" BasedOn="{StaticResource AutomaticTagDetails}">
                         <Setter Property="Background" Value="#F0F2F9"/>
                         <Setter Property="BorderBrush" Value="#A8AFC6"/>
                         <Setter Property="TextElement.Foreground" Value="#425070"/>
@@ -107,7 +114,7 @@
             </CheckBox>
         </DataTemplate>
         <DataTemplate x:Key="AutomaticPopupTag">
-            <DockPanel Margin="2,3" ToolTip="{Binding Row.LipidRtCheckDetail}">
+            <DockPanel Margin="2,3" Style="{StaticResource AutomaticTagDetails}">
                 <TextBlock Text="Automatic" DockPanel.Dock="Right" Foreground="#425070" Margin="12,0,0,0"/>
                 <TextBlock Text="{Binding Definition.Label}" TextWrapping="Wrap"
                            AutomationProperties.Name="{Binding AutomaticName}"

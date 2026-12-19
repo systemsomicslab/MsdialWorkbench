@@ -33,6 +33,7 @@ public sealed class PeakCharacterEstimator {
         new MsdialCore.Algorithm.PeakCharacterEstimator(0d, 100d).ResetAdductAndLink(chromPeakFeatures, evaluator);
 
         CharacterAssigner(file, chromPeakFeatures, provider, msdecResults, evaluator, parameter);
+        InSourceFragmentTag.Refresh(chromPeakFeatures);
         reporeter.Report(chromPeakFeatures.Count, chromPeakFeatures.Count);
 
         FinalizationForAdduct(chromPeakFeatures, parameter);
