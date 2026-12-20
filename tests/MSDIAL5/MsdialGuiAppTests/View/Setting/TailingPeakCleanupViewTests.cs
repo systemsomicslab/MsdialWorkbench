@@ -3,6 +3,7 @@ using CompMs.App.Msdial.Model.Setting;
 using CompMs.App.Msdial.Utility.Tests;
 using CompMs.App.Msdial.ViewModel.Setting;
 using CompMs.Common.Enum;
+using CompMs.Common.Algorithm.PeakPick;
 using CompMs.MsdialCore.Parameter;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System.Collections.Generic;
@@ -44,6 +45,15 @@ public class TailingPeakCleanupViewTests
                 Assert.IsTrue(viewModel.RemoveTailingPeakArtifacts.Value);
                 model.Commit();
                 Assert.IsTrue(parameter.RemoveTailingPeakArtifacts);
+                var strength = Descendants(view).OfType<ComboBox>().Single(item =>
+                    AutomationProperties.GetAutomationId(item) == "ComboBox_TailingPeakCleanupStrength");
+                var strengthPeer = new ComboBoxAutomationPeer(strength);
+                ((IExpandCollapseProvider)strengthPeer.GetPattern(PatternInterface.ExpandCollapse)).Expand();
+                window.UpdateLayout();
+                var strongPeer = new ListBoxItemAutomationPeer(strength.Items[2], strengthPeer);
+                ((ISelectionItemProvider)strongPeer.GetPattern(PatternInterface.SelectionItem)).Select();
+                model.Commit();
+                Assert.AreEqual(TailingPeakCleanupStrength.Strong, parameter.TailingPeakCleanupStrength);
                 toggle.Toggle();
                 model.Commit();
                 Assert.IsFalse(parameter.RemoveTailingPeakArtifacts);

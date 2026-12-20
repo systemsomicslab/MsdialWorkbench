@@ -64,6 +64,9 @@ namespace CompMs.MsdialCore.Algorithm {
             // test
             cmbinedFeatures = cmbinedFeatures.OrderBy(n => n.PeakFeature.Mass).ThenBy(n => n.PeakFeature.ChromXsTop.Value).ToList();
             cmbinedFeatures = GetFurtherCleanupedChromPeakFeatures(cmbinedFeatures);
+            if (_applyTailingCleanup && _parameter.RemoveTailingPeakArtifacts && _parameter.MachineCategory == MachineCategory.LCMS) {
+                cmbinedFeatures = FinalTailingPeakCleanup.Filter(cmbinedFeatures, provider, type, _parameter);
+            }
             cmbinedFeatures = GetOtherChromPeakFeatureProperties(cmbinedFeatures);
 
             return cmbinedFeatures;
@@ -321,9 +324,6 @@ namespace CompMs.MsdialCore.Algorithm {
             var minDatapoints = _parameter.MinimumDatapoints;
             var minAmps = _parameter.MinimumAmplitude;
             var detectedPeaks = PeakDetection.PeakDetectionVS1(smoothedPeaklist, minDatapoints, minAmps);
-            if (_applyTailingCleanup && _parameter.RemoveTailingPeakArtifacts && detectedPeaks != null) {
-                detectedPeaks = TailingPeakCleanup.RemoveArtifacts(detectedPeaks, smoothed);
-            }
             if (detectedPeaks == null || detectedPeaks.Count == 0) return null;
 
             var chromPeakFeatures = new List<ChromatogramPeakFeature>();
@@ -354,9 +354,6 @@ namespace CompMs.MsdialCore.Algorithm {
         public List<ChromatogramPeakFeature> GetChromatogramPeakFeatures(ExtractedIonChromatogram chromatogram, PeakDetection detector) {
             using ExtractedIonChromatogram smoothedChromatogram = chromatogram.ChromatogramSmoothing(_parameter.SmoothingMethod, _parameter.SmoothingLevel);
             var detectedPeaks = detector.PeakDetectionVS1(smoothedChromatogram);
-            if (_applyTailingCleanup && _parameter.RemoveTailingPeakArtifacts) {
-                detectedPeaks = TailingPeakCleanup.RemoveArtifacts(detectedPeaks, smoothedChromatogram);
-            }
             if (detectedPeaks == null || detectedPeaks.Count == 0) return null;
 
             var chromPeakFeatures = new List<ChromatogramPeakFeature>();

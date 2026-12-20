@@ -35,8 +35,12 @@ internal static class Program
                     var parameter = new ParameterBase { IonMode = IonMode.Positive, SmoothingLevel = level,
                         SmoothingMethod = SmoothingMethod.LinearWeightedMovingAverage, MinimumDatapoints = width, MinimumAmplitude = 50000 };
                     var baseline = new PeakSpottingCore(parameter).GetChromatogramPeakFeatures(trace, new PeakDetection(width, 50000)) ?? new List<ChromatogramPeakFeature>();
+                    using var smoothed = trace.ChromatogramSmoothing(parameter.SmoothingMethod, level);
+                    var detected = new PeakDetection(width, 50000).PeakDetectionVS1(smoothed);
+                    var accepted = TailingPeakCleanup.RemoveArtifacts(detected, smoothed, TailingPeakCleanupStrength.Conservative, trace)
+                        .Select(p => p.ScanNumAtPeakTop).ToHashSet();
+                    var after = baseline.Where(p => accepted.Contains(p.PeakFeature.ChromScanIdTop)).ToList();
                     parameter.RemoveTailingPeakArtifacts = true;
-                    var after = new PeakSpottingCore(parameter).GetChromatogramPeakFeatures(trace, new PeakDetection(width, 50000)) ?? new List<ChromatogramPeakFeature>();
                     var anchors = new PeakSpottingCore(parameter, applyTailingCleanup: false).GetChromatogramPeakFeatures(trace, new PeakDetection(width, 50000)) ?? new List<ChromatogramPeakFeature>();
                     if (!baseline.Select(p => p.PeakFeature.ChromScanIdTop).SequenceEqual(anchors.Select(p => p.PeakFeature.ChromScanIdTop))) {
                         throw new InvalidOperationException("Anchor bypass changed the original detections.");
@@ -49,13 +53,13 @@ internal static class Program
                             throw new InvalidOperationException("Cleanup changed a retained peak's boundaries or area.");
                         }
                     }
-                    using var smoothed = trace.ChromatogramSmoothing(parameter.SmoothingMethod, level);
                     var retained = after.Select(p => p.PeakFeature.ChromScanIdTop).ToHashSet();
                     var peaks = baseline.Select(p => new { left_rt = p.PeakFeature.ChromXsLeft.Value,
                         apex_rt = p.PeakFeature.ChromXsTop.Value, right_rt = p.PeakFeature.ChromXsRight.Value,
                         height = p.PeakFeature.PeakHeightTop, area = p.PeakFeature.PeakAreaAboveZero,
                         kept = retained.Contains(p.PeakFeature.ChromScanIdTop) }).ToArray();
-                    var item = new { sample = Path.GetFileNameWithoutExtension(input), smoothing_level = level, minimum_datapoints = width,
+                    var item = new { scope = "Direct EIC morphology only; not the production final-feature filter", strength = "Conservative",
+                        sample = Path.GetFileNameWithoutExtension(input), smoothing_level = level, minimum_datapoints = width,
                         minimum_amplitude = 50000, before = baseline.Count, after = after.Count,
                         points = values.Select((point, i) => new { rt = point.Time, raw = point.Intensity, smooth = smoothed.Intensity(i) }).ToArray(), peaks };
                     summary.Add(item);

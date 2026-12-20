@@ -1,84 +1,106 @@
-# Optional cleanup of spike peaks on chromatographic tails
+# Optional cleanup of protrusions on chromatographic tails
 
-The original detector, smoothing choice and peak quantification are unchanged.
-MS-DIAL 5 can optionally reject small, narrow protrusions on the unresolved
-descending tail of a much larger detected peak. This is experimental, not a
-compound identity or coelution test. Keep the original results for comparison.
+This experimental **LC-MS** option removes detected features resembling weak
+protrusions on a much larger unresolved descending tail. It is not a chemical
+identity test. A small genuine coeluting compound may still be removed.
 
-## Enable
+## Controls
 
 The Peak detection page's Advanced panel contains **Remove small spike peaks
-on unresolved tails (experimental)**. In a Console method file:
+on unresolved tails (experimental)** and **Tail cleanup strength**. The Console
+uses the same settings:
 
 ```text
 Remove tailing peak artifacts: True
+Tailing peak cleanup strength: Balanced
 ```
 
-The default is False, including projects saved before MessagePack key 17 was
-added to PeakPickBaseParameter. Text exports now explicitly report this setting;
-historical compatibility means unchanged peak results when disabled, not
-byte-identical method reports or binary parameter files. MSDIAL4 callers are
-unchanged. The option is applied by MSDIAL5 PeakSpottingCore, shared by several
-chromatographic modes; the supplied-data evaluation is LC-MS only.
+The enable flag defaults to **False**. Strength defaults to **Conservative** and
+has no effect while disabled. Existing projects missing MessagePack keys 17 and
+18 retain these defaults. There is no automatic activation or recommended
+strength. Record the method file and source version when comparing strengths.
+MSDIAL4 and other modalities are not changed.
 
-## Rejection criteria
+| Maximum or minimum criterion | Conservative | Balanced | Strong |
+| --- | ---: | ---: | ---: |
+| Candidate / parent height, maximum | 0.20 | 0.30 | 0.50 |
+| Local prominence / candidate height, maximum | 0.20 | 0.40 | 0.60 |
+| Bump half-prominence width / parent FWHM, maximum | 0.50 | 1.00 | 1.50 |
+| Parent-to-candidate distance / parent FWHM, maximum | 6 | 8 | 10 |
+| Preceding decline / candidate height, minimum | 0.10 | 0.08 | 0.04 |
 
-All criteria must hold on the same smoothed EIC used for detection:
+These thresholds are transparent heuristic profiles, not calibrated error
+rates. Strong relaxes all geometric constraints but retains the same signal
+protection safeguards. It need not remove every visible tail shoulder.
 
-- A preceding retained peak has at least five times the candidate's height
-  above the preceding peak's baseline (the lower of its two edge intensities).
-- The valley between apices remains elevated: candidate prominence above that
-  valley is positive but at most 20% of its height above the preceding baseline.
-- The candidate occurs within six preceding-peak FWHM estimates. Widths are
-  measured in chromatographic time, not scan counts.
-- The local bump's half-prominence width is at most half the preceding peak's
-  FWHM estimate, and the right side actually falls below that half-prominence.
-- Before the bump, the first and last thirds of a local preceding-width window
-  show a decline of at least 10% of the candidate height. Elevated plateaus or
-  rising backgrounds are not sufficient evidence of a descending tail.
+## Decision and preservation
 
-Integer sampled crossings estimate widths without interpolating them. Invalid
-indices are retained. Non-finite, negative or non-increasing-time EIC evidence
-skips cleanup rather than guessing. Parent metrics are cached and expired
-outside their time window, but exceptionally dense overlapping traces can
-still require repeated pair comparisons. This is not a large-scale timing
-benchmark.
+Inspect the smoothed EIC at the candidate's final centroid mass, using the
+configured MS1 tolerance, smoothing method and level. Compare it with earlier,
+larger detected peaks at the same mass. Require all geometric criteria in the
+table: small relative height, shallow intervening valley, narrow local bump,
+limited time separation and a preceding decline. A plateau or rising background
+alone is not a tail. Stop across a baseline return. Widths use retention time,
+not a fixed number of scans.
 
-The cleanup never merges peaks, extends their boundaries, recalculates retained
-areas or removes a feature because it shares an annotation name. A genuine weak
-coeluting peak can still meet these criteria, so this must remain opt-in pending
-broader validation. Broad shoulders and unresolved features that do not meet all
-conditions are deliberately retained.
+A putative parent must still form a genuine local maximum on the candidate's
+EIC, above both edges and with both half-height crossings available. A nearby
+mass that contributes only a slope or plateau cannot serve as parent evidence.
+Extraction includes noise flanks and smoothing margins. Time-based smoothing
+uses the configured RT range to keep its sampling-interval estimate consistent.
 
-## Anchor safety
+Protect a candidate when its local raw-signal support score is at least 3:
 
-User-defined RT correction and user-library anchors for automatic alignment RT
-correction construct PeakSpottingCore with `applyTailingCleanup: false`. Changing
-ordinary feature cleanup must not silently discard a person's chosen standard.
-Fully automatic alignment anchors learned from the detected feature list still
-use that list, as intended.
-
-## Reproducible bounded EIC audit
-
-`benchmark/PeakTailAudit` reads already-extracted CSVs with columns
-`scan,rt_min,intensity`. It does not open vendor RAWs. Use a new output folder:
-
-```powershell
-dotnet run --project benchmark/PeakTailAudit -c Release -- <new-output-dir> <EIC.csv> [EIC.csv ...]
-./benchmark/PeakTailAudit/Render-Audit.ps1 -AuditJson <output-dir>/audit.json -OutputHtml <output-dir>/report.html
+```text
+support = (median(raw intensity at apex +/- 1 point) - smoothed valley)
+          / (1.4826 * MAD(raw - smoothed in the local tail))
 ```
 
-This audit is specifically configured for Lys m/z 147.1128 +/- 0.005 Da, RT
-3-7 min, minimum height 50,000, linear weighted moving average levels 3/6,
-and minimum data points 5/10. It checks the fast EIC detection path, verifies
-anchor bypass and verifies that retained boundaries and areas are unchanged.
-It is not full mass-slice processing, annotation or alignment.
+This is an uncalibrated heuristic, **not** a p-value or the feature's reported
+S/N. Fewer than twelve usable flank residuals or zero MAD preserve the peak
+rather than guessing. A true peak sampled effectively at only one point remains
+indistinguishable from a spike by this evidence alone. No fitting of
+an exponential tail, probability classifier or annotation-name deduplication is
+used. Parent evidence comes from the original feature set, not progressively
+from the surviving set, so a stronger profile cannot undo a weaker rejection.
 
-On the 11 supplied Orbitrap EICs, level 3 / minimum 5 gave 31 detections before
-and 28 after cleanup. FruLys_A0h1 was 2 -> 1, FruLys_C30min1 was 3 -> 2,
-and LysQC1 was 3 -> 2. The other eight traces were unchanged. These are not the
-level-6 results (24 -> 20 across the same 11 traces), nor are they the
-46 Lys annotation rows in the original alignment export: only 11 RAW files
-were supplied, versus the export's 46 sample columns. See the external private
-audit for plots and the full parameter comparison; private chromatograms are
-not committed here.
+Cleanup runs **after** centroid-mass recalculation and existing duplicate cleanup,
+but **before** final IDs, population ranks and isotope estimation. It filters
+existing feature objects; it does not change retained masses, apexes, edges,
+areas, heights, spectrum associations or S/N. IDs and ranks may change when the
+list shrinks, and downstream isotope relationships may legitimately change.
+
+OFF preserves historical peak results, not byte-identical parameter reports or
+binary parameter files. ON intentionally differs from the initial experimental
+implementation: early mass-slice filtering could alter which slice supplied a
+retained feature's quantification. Final-feature filtering avoids that side effect.
+
+## Alignment and anchors
+
+Removing the only feature that seeds an alignment row can prevent a spurious
+row from being created. If another file retains a matching feature, that row
+can remain and gap filling can quantify its tail again. Cleanup does **not**
+disable gap filling or guarantee that a rejected per-file feature can never
+appear as a nonzero gap-filled cell. Detection-rate and QC filters also affect
+which master rows survive. No gap-filling behavior is changed here.
+
+User-defined RT correction and user-library automatic-alignment anchors bypass
+ordinary feature cleanup. Automatically learned anchors use the final retained
+feature list. Original raw data are never rewritten.
+
+## Validation
+
+Compare OFF and each profile on the same data and method. Require an unchanged
+OFF baseline and zero retained measurement changes. Inspect rejected and retained
+chromatograms, especially low-abundance coeluters and broad shoulders. Removal
+percentage alone is not sensitivity or specificity; chemical ground truth is
+needed to establish those.
+
+Common tests use synthetic EICs; Core tests cover finalization and anchor bypass.
+Parameter tests cover missing binary keys and method round trips; GUI tests
+exercise the buffered checkbox and strength selector. Private-data figures and
+per-sample tables are kept outside the source repository.
+
+The earlier `benchmark/PeakTailAudit` utility is a bounded, direct-EIC detector
+audit, **not** full mass-slice/final-feature validation. It does not measure
+alignment-row or gap-filling effects.

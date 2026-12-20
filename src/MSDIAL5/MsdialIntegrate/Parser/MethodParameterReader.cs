@@ -848,6 +848,8 @@ namespace CompMs.MsdialIntegrate.Parser
                 case MethodParameterKeys.MinimumPeakWidth: return Count(valueLower, v => param.MinimumDatapoints = v);
                 case MethodParameterKeys.MinimumPeakHeight: return Count(valueLower, v => param.MinimumAmplitude = v);
                 case MethodParameterKeys.RemoveTailingPeakArtifacts: return TrueOrFalse(valueLower, v => param.RemoveTailingPeakArtifacts = v);
+                case MethodParameterKeys.TailingPeakCleanupStrength:
+                    return Named<CompMs.Common.Algorithm.PeakPick.TailingPeakCleanupStrength>(value, v => param.TailingPeakCleanupStrength = v);
                 case MethodParameterKeys.MassSliceWidth: return Number(valueLower, v => param.MassSliceWidth = (float)v);
                 case MethodParameterKeys.MaxChargeNumber: return Count(valueLower, v => param.MaxChargeNumber = v);
                 case MethodParameterKeys.SearchedAdductIons: return SearchedAdductIons(value, adducts => param.SearchedAdductIons = adducts);

@@ -10,6 +10,127 @@ namespace CompMs.Common.Algorithm.PeakPick.Tests;
 [TestClass]
 public class TailingPeakCleanupTests
 {
+    private static readonly TailingPeakCleanupStrength[] Profiles = {
+        TailingPeakCleanupStrength.Conservative, TailingPeakCleanupStrength.Balanced, TailingPeakCleanupStrength.Strong,
+    };
+
+    [DataTestMethod]
+    [DataRow(12d, 0)]
+    [DataRow(45d, 1)]
+    [DataRow(100d, 2)]
+    [DataRow(190d, 3)]
+    public void IncreasingStrengthOnlyAddsRejections(double amplitude, int firstRejection) {
+        using var trace = CreateTrace(amplitude: amplitude);
+        var parent = Peak(0, 10, 30);
+        var candidate = Peak(30, 40, 50);
+        var peaks = new List<PeakDetectionResult> { candidate, parent };
+        foreach (var profile in Profiles) {
+            var result = TailingPeakCleanup.RemoveArtifacts(peaks, trace, profile);
+            if ((int)profile < firstRejection) Assert.AreSame(peaks, result);
+            else CollectionAssert.AreEqual(new[] { parent }, result);
+            CollectionAssert.AreEqual(new[] { candidate, parent }, peaks);
+            Assert.AreEqual(40, candidate.ScanNumAtPeakTop);
+        }
+    }
+
+    [TestMethod]
+    public void LocalNoiseWindowUsesElapsedTimeAndRequiresTwelveResiduals() {
+        using var source = CreateTrace();
+        var peaks = new List<PeakDetectionResult> { Peak(0, 10, 30), Peak(30, 40, 50) };
+        // Parent FWHM spans 11 time units. Scans 28..38 precede the half-bump
+        // crossing at 39. After crossing 41, only scan 42 can fall before the gap.
+        foreach (int gapStart in new[] { 42, 43 }) {
+            using var trace = new Chromatogram(Enumerable.Range(0, source.Length).Select(i =>
+                new ValuePeak(i, i < gapStart ? i : i + 12, 147d, source.Intensity(i))), ChromXType.RT, ChromXUnit.Min);
+            using var raw = Raw(trace, 5);
+            foreach (var profile in Profiles) {
+                var result = TailingPeakCleanup.RemoveArtifacts(peaks, trace, profile, raw);
+                if (gapStart == 42) Assert.AreSame(peaks, result, "Eleven residuals cannot support rejection.");
+                else CollectionAssert.AreEqual(new[] { peaks[0] }, result, "Twelve residuals with positive MAD.");
+            }
+        }
+    }
+
+    [TestMethod]
+    public void UndefinedStrengthDoesNotSilentlySelectAProfile() {
+        var invalid = (TailingPeakCleanupStrength)3;
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => TailingPeakCleanupOptions.ForStrength(invalid));
+        using var trace = CreateTrace();
+        var peaks = new List<PeakDetectionResult> { Peak(0, 10, 30), Peak(30, 40, 50) };
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => TailingPeakCleanup.RemoveArtifacts(peaks, trace, invalid));
+    }
+
+    [DataTestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void AsymmetricallySampledGaussianIsProtectedButMatchedSingleScanSpikeIsNot(bool gaussian) {
+        // Same descending tail, apex and noisy flanks. Only the early neighbor
+        // samples the Gaussian strongly; a lone high scan cannot establish a peak.
+        double[] noise = { 2, -2, 1, -1 };
+        using var raw = new Chromatogram(Enumerable.Range(0, 65).Select(i => {
+            double t = i == 39 ? 39.35 : i == 41 ? 41.25 : i;
+            double tail = i <= 10 ? 100 * t : i <= 20 ? 1000 - 85 * (t - 10) : 190 - 2 * t;
+            double signal = gaussian ? 26 * Math.Exp(-.5 * Math.Pow((t - 40) / .65, 2)) : i == 40 ? 26 : 0;
+            return new ValuePeak(i, t / 64, 147d, tail + signal + noise[i % noise.Length]);
+        }), ChromXType.RT, ChromXUnit.Min);
+        using var trace = raw.ChromatogramSmoothing(SmoothingMethod.LinearWeightedMovingAverage, 1);
+        Assert.IsTrue(trace.Intensity(39) < trace.Intensity(40) && trace.Intensity(40) > trace.Intensity(41));
+        var peaks = new List<PeakDetectionResult> { Peak(0, 10, 30), Peak(30, 40, 50) };
+        foreach (var profile in Profiles) {
+            CollectionAssert.AreEqual(new[] { peaks[0] }, TailingPeakCleanup.RemoveArtifacts(peaks, trace, profile),
+                "Geometry alone must reject both controls.");
+            var result = TailingPeakCleanup.RemoveArtifacts(peaks, trace, profile, raw);
+            if (gaussian) Assert.AreSame(peaks, result);
+            else CollectionAssert.AreEqual(new[] { peaks[0] }, result);
+        }
+    }
+
+    [TestMethod]
+    public void LocalNoiseSeparatesWeakBumpFromSupportedSmallCoeluter() {
+        using var trace = CreateTrace();
+        using var noisy = Raw(trace, 5);
+        using var quiet = Raw(trace, .1);
+        using var invalid = CreateTrace(nonFinite: true);
+        var peaks = new List<PeakDetectionResult> { Peak(0, 10, 30), Peak(30, 40, 50) };
+        foreach (var profile in Profiles) {
+            CollectionAssert.AreEqual(new[] { peaks[0] }, TailingPeakCleanup.RemoveArtifacts(peaks, trace, profile, noisy));
+            Assert.AreSame(peaks, TailingPeakCleanup.RemoveArtifacts(peaks, trace, profile, quiet));
+            Assert.AreSame(peaks, TailingPeakCleanup.RemoveArtifacts(peaks, trace, profile, trace), "Zero MAD");
+            Assert.AreSame(peaks, TailingPeakCleanup.RemoveArtifacts(peaks, trace, profile, invalid));
+        }
+    }
+
+    private static Chromatogram Raw(Chromatogram trace, double scale) =>
+        new Chromatogram(Enumerable.Range(0, trace.Length).Select(i =>
+            new ValuePeak(i, trace.Time(i), 147d, Math.Max(0, trace.Intensity(i)
+                + (Math.Abs(i - 40) <= 1 ? 0 : (i % 5 - 2) * scale)))), ChromXType.RT, ChromXUnit.Min);
+
+    [TestMethod]
+    public void RejectedMiddlePeakStillSuppliesEvidenceForLaterBump() {
+        // The last bump lies below the first parent's baseline, so only the middle peak can reject it.
+        using var trace = new Chromatogram(Enumerable.Range(0, 90).Select(i => {
+            double tail = i <= 10 ? 100 + 100 * i : i <= 20 ? 1100 - 86 * (i - 10) : Math.Max(0, 240 - 4 * (i - 20));
+            double middle = 65 * Math.Max(0, 1 - Math.Abs(i - 40) / 5d);
+            double bump = 10 * Math.Max(0, 1 - Math.Abs(i - 73) / 2d);
+            return new ValuePeak(i, i * .01, 147, tail + middle + bump);
+        }), ChromXType.RT, ChromXUnit.Min);
+        var peaks = new List<PeakDetectionResult> { Peak(0, 10, 30), Peak(35, 40, 80), Peak(68, 73, 78) };
+        CollectionAssert.AreEqual(new[] { peaks[0], peaks[1] }, TailingPeakCleanup.RemoveArtifacts(peaks, trace, Profiles[0]));
+        foreach (var profile in Profiles.Skip(1)) {
+            CollectionAssert.AreEqual(new[] { peaks[0] }, TailingPeakCleanup.RemoveArtifacts(peaks, trace, profile));
+        }
+    }
+
+    [TestMethod]
+    public void KeepsBroadGaussianOnRaisedTail() {
+        using var trace = new Chromatogram(Enumerable.Range(0, 220).Select(i =>
+            new ValuePeak(i, i * .01, 147d, 10 + 1000 * Math.Exp(-.5 * Math.Pow((i - 40) / 8d, 2))
+                + 40 * Math.Exp(-Math.Abs(i - 40) / (i >= 40 ? 80d : 5d))
+                + 10 * Math.Exp(-.5 * Math.Pow((i - 120) / 12d, 2)))), ChromXType.RT, ChromXUnit.Min);
+        var peaks = new List<PeakDetectionResult> { Peak(10, 40, 75), Peak(80, 117, 180) };
+        foreach (var profile in Profiles) Assert.AreSame(peaks, TailingPeakCleanup.RemoveArtifacts(peaks, trace, profile));
+    }
+
     [TestMethod]
     public void RejectsOnlySmallNarrowProtrusionOnAnUnresolvedTail() {
         using var trace = CreateTrace();
@@ -29,6 +150,7 @@ public class TailingPeakCleanupTests
         using var trace = CreateTrace(baselineReturn: true);
         var peaks = new List<PeakDetectionResult> { Peak(0, 10, 30), Peak(30, 40, 50) };
         Assert.AreSame(peaks, TailingPeakCleanup.RemoveArtifacts(peaks, trace));
+        foreach (var profile in Profiles) Assert.AreSame(peaks, TailingPeakCleanup.RemoveArtifacts(peaks, trace, profile));
     }
 
     [TestMethod]
@@ -70,13 +192,14 @@ public class TailingPeakCleanupTests
                 : 150d + slope * (i - 20) + 12d * Math.Max(0d, 1d - Math.Abs(i - 40) / 2d))), ChromXType.RT, ChromXUnit.Min);
         var peaks = new List<PeakDetectionResult> { Peak(0, 10, 30), Peak(30, 40, 50) };
         Assert.AreSame(peaks, TailingPeakCleanup.RemoveArtifacts(peaks, trace));
+        foreach (var profile in Profiles) Assert.AreSame(peaks, TailingPeakCleanup.RemoveArtifacts(peaks, trace, profile));
     }
 
     private static PeakDetectionResult Peak(int left, int top, int right) => new() {
         ScanNumAtLeftPeakEdge = left, ScanNumAtPeakTop = top, ScanNumAtRightPeakEdge = right,
     };
 
-    private static Chromatogram CreateTrace(bool baselineReturn = false, bool broad = false, bool large = false, bool nonFinite = false) {
+    private static Chromatogram CreateTrace(bool baselineReturn = false, bool broad = false, bool large = false, bool nonFinite = false, double amplitude = 12d) {
         var values = Enumerable.Range(0, 65).Select(i => {
             double value;
             if (i <= 10) value = i * 100d;
@@ -84,7 +207,7 @@ public class TailingPeakCleanupTests
             else value = 150d - (i - 20) * 2d;
             if (baselineReturn && i >= 25) value = 0d;
             var width = broad ? 12d : 2d;
-            var bump = (baselineReturn || large ? 500d : 12d) * Math.Max(0d, 1d - Math.Abs(i - 40) / width);
+            var bump = (baselineReturn || large ? 500d : amplitude) * Math.Max(0d, 1d - Math.Abs(i - 40) / width);
             return new ValuePeak(i, i * .01, 147d, nonFinite && i == 20 ? double.NaN : Math.Max(0d, value + bump));
         });
         return new Chromatogram(values, ChromXType.RT, ChromXUnit.Min);

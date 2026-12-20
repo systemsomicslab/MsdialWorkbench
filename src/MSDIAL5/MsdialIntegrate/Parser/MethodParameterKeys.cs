@@ -59,6 +59,7 @@ namespace CompMs.MsdialIntegrate.Parser
         public const string MaxChargeNumber = "max charge number";
         public const string MinimumPeakHeight = "minimum peak height";
         public const string RemoveTailingPeakArtifacts = "remove tailing peak artifacts";
+        public const string TailingPeakCleanupStrength = "tailing peak cleanup strength";
         public const string MinimumPeakWidth = "minimum peak width";
         public const string MsMsEntropyCleanup = "ms/ms entropy cleanup";
         public const string MsMsEntropyCleanupProtectedPercentOfBasePeak = "ms/ms entropy cleanup protected percent of base peak";

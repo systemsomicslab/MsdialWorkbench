@@ -1,3 +1,4 @@
+using CompMs.Common.Algorithm.PeakPick;
 using CompMs.Common.Components;
 using CompMs.Common.DataObj;
 using CompMs.Common.Enum;
@@ -72,6 +73,8 @@ public class TailingCleanupRtAnchorTests {
     }
 
     private static ParameterBase CreateParameter() => new() {
+        MachineCategory = MachineCategory.LCMS,
+        TailingPeakCleanupStrength = TailingPeakCleanupStrength.Strong,
         IonMode = IonMode.Positive,
         RetentionTimeBegin = 0f,
         RetentionTimeEnd = 6f,
@@ -111,7 +114,9 @@ public class TailingCleanupRtAnchorTests {
             double g = (i - 169d) / 3d;
             double parent = 1e9 * Math.Exp(x < 0d ? -0.5d * x * x / 64d : -x / 30d);
             double bump = 1e9 * Math.Exp(-69d / 30d) * 0.32d * Math.Exp(-0.5d * g * g);
-            double intensity = parent + bump;
+            // Weak raw support despite a reproducible smoothed apex.
+            double noise = (i % 4) switch { 0 => -.5, 1 => 1, 2 => .5, _ => -1 };
+            double intensity = parent + bump + noise * Math.Min(6e6, .23 * (parent + bump));
             return new RawSpectrum {
                 Index = i,
                 OriginalIndex = i,
