@@ -36,7 +36,7 @@ internal static class Program
                         SmoothingMethod = SmoothingMethod.LinearWeightedMovingAverage, MinimumDatapoints = width, MinimumAmplitude = 50000 };
                     var baseline = new PeakSpottingCore(parameter).GetChromatogramPeakFeatures(trace, new PeakDetection(width, 50000)) ?? new List<ChromatogramPeakFeature>();
                     using var smoothed = trace.ChromatogramSmoothing(parameter.SmoothingMethod, level);
-                    var detected = new PeakDetection(width, 50000).PeakDetectionVS1(smoothed);
+                    var detected = new PeakDetection(width, 50000).PeakDetectionVS1(smoothed) ?? new List<PeakDetectionResult>();
                     var accepted = TailingPeakCleanup.RemoveArtifacts(detected, smoothed, TailingPeakCleanupStrength.Conservative, trace)
                         .Select(p => p.ScanNumAtPeakTop).ToHashSet();
                     var after = baseline.Where(p => accepted.Contains(p.PeakFeature.ChromScanIdTop)).ToList();
