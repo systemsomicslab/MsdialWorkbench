@@ -2802,7 +2802,8 @@ namespace CompMs.Common.Lipidomics
             var totalDoubleBond = sn1DoubleBond + sn2DoubleBond;
             var totalOxidizedCount = sn1OxidizedCount + sn2OxidizedCount;
             var chainPrefix = sn1AcylChainString.StartsWith("O-") ? "O-" : sn1AcylChainString.StartsWith("P-") ? "P-" : string.Empty;
-            var totalChain = getTotalChainString(totalCarbonCount, totalDoubleBond, totalOxidizedCount, lipidclass, chainPrefix, 2);
+            var totalChain = getTotalChainString(totalCarbonCount, totalDoubleBond, totalOxidizedCount, lipidclass, chainPrefix, 2,
+                hasExplicitEster: lipidname.Contains("(FA "));
             var sublevelLipidName = lipidHeader + " " + totalChain;
 
             molecule.SublevelLipidName = sublevelLipidName;
@@ -2821,7 +2822,7 @@ namespace CompMs.Common.Lipidomics
             molecule.Sn2Oxidizedount = sn2OxidizedCount;
         }
 
-        private static string getTotalChainString(int carbon, int rdb, int oxidized, LbmClass lipidclass, string chainPrefix, int acylChainCount)
+        private static string getTotalChainString(int carbon, int rdb, int oxidized, LbmClass lipidclass, string chainPrefix, int acylChainCount, bool hasExplicitEster = false)
         {
             var rdbString = rdb.ToString();
 
@@ -2843,7 +2844,8 @@ namespace CompMs.Common.Lipidomics
 
             if (lipidclass == LbmClass.Cer_EOS || lipidclass == LbmClass.HexCer_EOS)
             {
-                if (acylChainCount != 2)
+                // 44:1;O3(FA 18:1) needs the ester carbonyl; 18:1;O2/44:2;O2 already includes it.
+                if (acylChainCount != 2 || hasExplicitEster)
                 {
                     rdbString = (rdb + 1).ToString();
                     oxidized = oxidized + 1;

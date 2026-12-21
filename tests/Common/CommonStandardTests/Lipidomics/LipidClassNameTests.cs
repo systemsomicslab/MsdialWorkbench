@@ -92,6 +92,25 @@ namespace CompMs.Common.Lipidomics.Tests
         }
 
         [DataTestMethod]
+        [DataRow(LbmClass.Cer_EOS, "Cer", "Cer")]
+        [DataRow(LbmClass.HexCer_EOS, "HexCer", "Hex-Cer")]
+        public void EosReferenceMatchesMsmsWithSeparateOrCombinedEster(LbmClass lipidClass, string header, string display)
+        {
+            var separate = getEsterceramideMoleculeObjAsLevel2_0(header, lipidClass, "d", 44, 1, 18, 1, 42);
+            var combined = getEsterceramideMoleculeObjAsLevel2_1(header, lipidClass, "d", 18, 1, 44, 2, 42);
+            foreach (var candidate in new[] { separate, combined }) {
+                var reference = new MoleculeMsReference {
+                    Name = candidate.LipidName,
+                    CompoundClass = lipidClass.ToString(),
+                    AdductType = AdductIon.GetAdductIon("[M-H]-"),
+                };
+                var expected = LipidClassName.FormatAnnotation(candidate);
+                StringAssert.StartsWith(expected, display + " 62:3;O4|");
+                Assert.AreEqual(expected, MsScanMatching.GetLipidNameFromReference(reference));
+            }
+        }
+
+        [DataTestMethod]
         [DataRow(LbmClass.CSPHex, "27:1")]
         [DataRow(LbmClass.BRSPHex, "28:2")]
         [DataRow(LbmClass.CASPHex, "28:1")]
