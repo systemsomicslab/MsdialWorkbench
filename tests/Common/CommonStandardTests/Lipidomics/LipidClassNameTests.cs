@@ -61,10 +61,11 @@ namespace CompMs.Common.Lipidomics.Tests
             };
             var annotation = MsScanMatching.GetLipidNameFromReference(reference);
             StringAssert.StartsWith(annotation, display + " ");
-            StringAssert.EndsWith(annotation, display + " " + chains);
+            var displayChains = lipidClass == LbmClass.HexCer_AP ? "16:1;O3/12:0;2OH" : chains;
+            StringAssert.EndsWith(annotation, display + " " + displayChains);
             Assert.AreEqual(legacy + " " + chains, reference.Name);
 
-            reference.Name = display + " " + chains;
+            reference.Name = display + " " + displayChains;
             Assert.AreEqual(annotation, MsScanMatching.GetLipidNameFromReference(reference));
         }
 
@@ -139,6 +140,52 @@ namespace CompMs.Common.Lipidomics.Tests
             Assert.IsTrue(parsed.IsValidatedFormat);
             Assert.AreEqual("20:5", parsed.Sn1AcylChainString);
             Assert.AreEqual("16:0", parsed.Sn2AcylChainString);
+        }
+
+        [DataTestMethod]
+        [DataRow(LbmClass.Cer_ADS, 1, ";2OH")]
+        [DataRow(LbmClass.Cer_BDS, 1, ";3OH")]
+        [DataRow(LbmClass.Cer_AP, 1, ";2OH")]
+        [DataRow(LbmClass.Cer_AH, 1, ";2OH")]
+        [DataRow(LbmClass.Cer_AS, 1, ";2OH")]
+        [DataRow(LbmClass.Cer_BS, 1, ";3OH")]
+        [DataRow(LbmClass.Cer_ABP, 2, ";2OH,3OH")]
+        [DataRow(LbmClass.Cer_HS, 1, ";O")]
+        public void HydroxylPositionsAreSeparatedFromTheAcylChain(LbmClass lipidClass, int count, string suffix)
+        {
+            var lipid = getCeramideoxMoleculeObjAsLevel2("Cer", lipidClass, "t", 18, 0, 24, 0, count, 42);
+            Assert.AreEqual("Cer 18:0;O3/24:0" + suffix, lipid.LipidName);
+            Assert.AreEqual("24:0" + suffix, lipid.Sn2AcylChainString);
+            Assert.AreEqual("Cer 42:0;O" + (3 + count), lipid.SublevelLipidName);
+        }
+
+        [TestMethod]
+        public void PositionedEsterUsesOxygenWithoutHydrogen()
+        {
+            var ester = getEsterceramideMoleculeObjAsLevel2("Cer", LbmClass.Cer_EBDS, "d", 18, 0, 26, 0, 18, 1, 42);
+            Assert.AreEqual("Cer 18:0;O2/26:0;3O(FA 18:1)", ester.LipidName);
+            Assert.AreEqual("Cer 62:2;O4", ester.SublevelLipidName);
+            var unknown = getEsterceramideMoleculeObjAsLevel2("Cer", LbmClass.Cer_EODS, "d", 18, 0, 26, 0, 18, 1, 42);
+            Assert.AreEqual("Cer 18:0;O2/26:0;O(FA 18:1)", unknown.LipidName);
+            Assert.AreEqual("FA 18:0;2OH", getAlphaOxfaMoleculeObjAsLevel1("FA", LbmClass.OxFA, 18, 0, 1, 42).LipidName);
+        }
+
+        [DataTestMethod]
+        [DataRow("Cer_EBDS", "Cer 18:0;O2/26:0(3OH)(FA 18:1)", "Cer 18:0;O2/26:0;3O(FA 18:1)", "Cer 62:2;O4", 1)]
+        [DataRow("Cer_ABP", "Cer 18:0;O3/24:0(2OH,3OH)", "Cer 18:0;O3/24:0;2OH,3OH", "Cer 42:0;O5", 2)]
+        [DataRow("HexCer_AP", "HexCer 18:0;O3/24:0(2OH)", "Hex-Cer 18:0;O3/24:0;2OH", "Hex-Cer 42:0;O4", 1)]
+        [DataRow("Cer_HS", "Cer 18:1;O2/24:0;3O", "Cer 18:1;O2/24:0;3O", "Cer 42:1;O5", 3)]
+        public void OxygenPositionsDoNotChangeTheComposition(string ontology, string legacy, string display, string species, int count)
+        {
+            foreach (var name in new[] { legacy, display })
+            {
+                var reference = new MoleculeMsReference { Name = name, CompoundClass = ontology, AdductType = AdductIon.GetAdductIon("[M-H]-") };
+                var parsed = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(reference);
+                Assert.IsTrue(parsed.IsValidatedFormat, name);
+                Assert.AreEqual(count, parsed.Sn2Oxidizedount);
+                Assert.AreEqual(species + "|" + display, MsScanMatching.GetLipidNameFromReference(reference));
+                Assert.AreEqual(name, reference.Name);
+            }
         }
 
         [TestMethod]

@@ -51,6 +51,12 @@ namespace CompMs.Common.Lipidomics
         public static string ToDisplayName(LbmClass lipidClass, string name)
         {
             if (string.IsNullOrEmpty(name)) return name;
+            if (name.Contains("OH)"))
+            {
+                // A hydroxyl carrying an additional fatty acid denotes an ester, not a free OH.
+                name = Regex.Replace(name, @";?\((\d+)OH\)(?=\(FA )", ";$1O");
+                name = Regex.Replace(name, @";?\((\d+OH(?:,\d+OH)*)\)", ";$1");
+            }
             if (lipidClass == LbmClass.LNAPE || lipidClass == LbmClass.LNAPS)
             {
                 var header = lipidClass == LbmClass.LNAPE ? "LPE-N" : "LPS-N";
@@ -83,9 +89,22 @@ namespace CompMs.Common.Lipidomics
             return name;
         }
 
+        // Interpret the position before splitting off the ester chain. Standalone ;3O still means three oxygens.
+        internal static string NormalizeEsterPosition(string name)
+        {
+            return name.Contains("O(FA ")
+                ? Regex.Replace(name, @";(\d+)O(?=\(FA )", "($1OH)")
+                : name;
+        }
+
         public static string ToParserName(string name)
         {
             name = NormalizeNAcylName(name);
+            name = NormalizeEsterPosition(name);
+            if (name.Contains("OH"))
+            {
+                name = Regex.Replace(name, @";(\d+OH(?:,\d+OH)*)", "($1)");
+            }
             var space = name.IndexOf(' ');
             return space > 0 && ParserPrefixes.TryGetValue(name.Substring(0, space), out var legacy)
                 ? legacy + name.Substring(space)

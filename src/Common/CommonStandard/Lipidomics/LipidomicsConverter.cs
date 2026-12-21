@@ -3596,6 +3596,7 @@ namespace CompMs.Common.Lipidomics
 
             if (chainString.Contains("/") && chainString.Contains("(FA"))
             { // pattern 4
+                chainString = LipidClassName.NormalizeEsterPosition(chainString);
                 var regexes = Regex.Match(chainString, pattern4).Groups;
                 chains = new List<string>() { regexes["chain1"].Value, regexes["chain2"].Value, regexes["chain3"].Value };
             }
