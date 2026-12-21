@@ -8,7 +8,6 @@ using CompMs.Common.Interfaces;
 using CompMs.Common.Parameter;
 using CompMs.Common.Parser;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using System;
 using System.Collections.Generic;
 
 
@@ -20,14 +19,20 @@ namespace CompMs.Common.Lipidomics.Tests
         private AdductIon adduct;
 
         [DataTestMethod]
-        [DataRow("SM 36:1;O2(FA 16:0)")]
-        [DataRow("SM 18:1;O2/18:0(FA 16:0)")]
-        [DataRow("SM 36:1;O2(FA16:0)")]
-        [DataRow("SM 18:1;O2(FA16:0)/18:0")]
-        public void ASMAnnotationUsesExternalAcylChainForBothReferenceNames(string referenceName)
+        [DataRow("SM 36:1;O2(FA16:0)", false)]
+        [DataRow("SM 18:1;O2(FA16:0)/18:0", false)]
+        [DataRow("SM 36:1;O2(FA16:0)", true)]
+        [DataRow("SM 18:1;O2(FA16:0)/18:0", true)]
+        public void ASMAnnotationUsesExternalAcylChainForBothReferenceNames(string referenceName, bool useLegacyInput)
         {
             const string expectedName = "SM 36:1;O2(FA16:0)";
-            var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(referenceName, "ASM");
+            var inputName = referenceName;
+            if (useLegacyInput)
+            {
+                inputName = LipidClassName.ToParserName(referenceName);
+                Assert.AreNotEqual(referenceName, inputName);
+            }
+            var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(inputName, "ASM");
             Assert.IsTrue(molecule.IsValidatedFormat);
 
             // The amide chain is 18:0 and the external acyl chain is 16:0.
@@ -43,15 +48,15 @@ namespace CompMs.Common.Lipidomics.Tests
             };
             molecule.Adduct = AdductIon.GetAdductIon("[M+H]+");
             molecule.Mz = (float)positive.PrecursorMz;
-            AssertAcylCeramideAnnotation(MsScanMatching.GetLipidMoleculeAnnotationResult(positive, molecule, 0.025), LbmClass.ASM, expectedName, "MS/MS [M+H]+");
-            AssertAcylCeramideAnnotation(MsScanMatching.GetLipidMoleculerSpeciesLevelAnnotationResultForEIEIO(positive, molecule, 0.025), LbmClass.ASM, expectedName, "EIEIO [M+H]+");
-            AssertAcylCeramideAnnotation(MsScanMatching.GetLipidMoleculerSpeciesLevelAnnotationResultForOAD(positive, molecule, 0.025), LbmClass.ASM, expectedName, "OAD [M+H]+");
+            AssertAnnotation(MsScanMatching.GetLipidMoleculeAnnotationResult(positive, molecule, 0.025), LbmClass.ASM, expectedName, "MS/MS [M+H]+");
+            AssertAnnotation(MsScanMatching.GetLipidMoleculerSpeciesLevelAnnotationResultForEIEIO(positive, molecule, 0.025), LbmClass.ASM, expectedName, "EIEIO [M+H]+");
+            AssertAnnotation(MsScanMatching.GetLipidMoleculerSpeciesLevelAnnotationResultForOAD(positive, molecule, 0.025), LbmClass.ASM, expectedName, "OAD [M+H]+");
 
             var negative = CreateNegativeAsmScan();
             molecule.Adduct = AdductIon.GetAdductIon("[M+HCOO]-");
             molecule.Mz = (float)negative.PrecursorMz;
-            AssertAcylCeramideAnnotation(MsScanMatching.GetLipidMoleculeAnnotationResult(negative, molecule, 0.025), LbmClass.ASM, expectedName, "MS/MS [M+HCOO]-");
-            AssertAcylCeramideAnnotation(MsScanMatching.GetLipidMoleculerSpeciesLevelAnnotationResultForOAD(negative, molecule, 0.025), LbmClass.ASM, expectedName, "OAD [M+HCOO]-");
+            AssertAnnotation(MsScanMatching.GetLipidMoleculeAnnotationResult(negative, molecule, 0.025), LbmClass.ASM, expectedName, "MS/MS [M+HCOO]-");
+            AssertAnnotation(MsScanMatching.GetLipidMoleculerSpeciesLevelAnnotationResultForOAD(negative, molecule, 0.025), LbmClass.ASM, expectedName, "OAD [M+HCOO]-");
         }
 
         [DataTestMethod]
@@ -67,15 +72,15 @@ namespace CompMs.Common.Lipidomics.Tests
             double amide18Intensity, double amide20Intensity, string expectedName)
         {
             var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(
-                "SM 36:1;O2(FA 16:0)", "ASM");
+                "SM 36:1;O2(FA16:0)", "ASM");
             molecule.Adduct = AdductIon.GetAdductIon("[M+HCOO]-");
             var scan = CreateNegativeAsmScan(
                 new SpectrumPeak { Mass = 314.270068, Intensity = amide18Intensity },
                 new SpectrumPeak { Mass = 342.301368, Intensity = amide20Intensity });
             molecule.Mz = (float)scan.PrecursorMz;
 
-            AssertAcylCeramideAnnotation(MsScanMatching.GetLipidMoleculeAnnotationResult(scan, molecule, 0.025), LbmClass.ASM, expectedName, "MS/MS [M+HCOO]-");
-            AssertAcylCeramideAnnotation(MsScanMatching.GetLipidMoleculerSpeciesLevelAnnotationResultForOAD(scan, molecule, 0.025), LbmClass.ASM, expectedName, "OAD [M+HCOO]-");
+            AssertAnnotation(MsScanMatching.GetLipidMoleculeAnnotationResult(scan, molecule, 0.025), LbmClass.ASM, expectedName, "MS/MS [M+HCOO]-");
+            AssertAnnotation(MsScanMatching.GetLipidMoleculerSpeciesLevelAnnotationResultForOAD(scan, molecule, 0.025), LbmClass.ASM, expectedName, "OAD [M+HCOO]-");
         }
 
         [DataTestMethod]
@@ -88,15 +93,15 @@ namespace CompMs.Common.Lipidomics.Tests
             double excludedAmideMz, double excludedAmideIntensity, double amide18Intensity, string expectedName)
         {
             var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(
-                "SM 36:1;O2(FA 16:0)", "ASM");
+                "SM 36:1;O2(FA16:0)", "ASM");
             molecule.Adduct = AdductIon.GetAdductIon("[M+HCOO]-");
             var scan = CreateNegativeAsmScan(
                 new SpectrumPeak { Mass = excludedAmideMz, Intensity = excludedAmideIntensity },
                 new SpectrumPeak { Mass = 314.270068, Intensity = amide18Intensity });
             molecule.Mz = (float)scan.PrecursorMz;
 
-            AssertAcylCeramideAnnotation(MsScanMatching.GetLipidMoleculeAnnotationResult(scan, molecule, 0.025), LbmClass.ASM, expectedName, "MS/MS [M+HCOO]-");
-            AssertAcylCeramideAnnotation(MsScanMatching.GetLipidMoleculerSpeciesLevelAnnotationResultForOAD(scan, molecule, 0.025), LbmClass.ASM, expectedName, "OAD [M+HCOO]-");
+            AssertAnnotation(MsScanMatching.GetLipidMoleculeAnnotationResult(scan, molecule, 0.025), LbmClass.ASM, expectedName, "MS/MS [M+HCOO]-");
+            AssertAnnotation(MsScanMatching.GetLipidMoleculerSpeciesLevelAnnotationResultForOAD(scan, molecule, 0.025), LbmClass.ASM, expectedName, "OAD [M+HCOO]-");
         }
 
         private static MSScanProperty CreateNegativeAsmScan(params SpectrumPeak[] amidePeaks)
@@ -119,8 +124,8 @@ namespace CompMs.Common.Lipidomics.Tests
         }
 
         [DataTestMethod]
-        [DataRow("ASHexCer (O-16:0)42:2;O3")]
-        [DataRow("ASHexCer (O-16:0)18:1;O2/24:1;O")]
+        [DataRow("ASHex-Cer (O-16:0)42:2;O3")]
+        [DataRow("ASHex-Cer (O-16:0)18:1;O2/24:1;O")]
         public void ASHexCerNegativeAnnotationUsesCeramideSumForBothReferenceNames(string referenceName)
         {
             const string expectedName = "ASHex-Cer (O-16:0)42:2;O3";
@@ -139,26 +144,30 @@ namespace CompMs.Common.Lipidomics.Tests
             molecule.Adduct = AdductIon.GetAdductIon("[M-H]-");
             molecule.Mz = (float)scan.PrecursorMz;
 
-            AssertAcylCeramideAnnotation(MsScanMatching.GetLipidMoleculeAnnotationResult(scan, molecule, 0.025), LbmClass.ASHexCer, expectedName, "MS/MS [M-H]-");
-            AssertAcylCeramideAnnotation(MsScanMatching.GetLipidMoleculerSpeciesLevelAnnotationResultForEIEIO(scan, molecule, 0.025), LbmClass.ASHexCer, expectedName, "EIEIO [M-H]-");
-            AssertAcylCeramideAnnotation(MsScanMatching.GetLipidMoleculerSpeciesLevelAnnotationResultForOAD(scan, molecule, 0.025), LbmClass.ASHexCer, expectedName, "OAD [M-H]-");
+            AssertAnnotation(MsScanMatching.GetLipidMoleculeAnnotationResult(scan, molecule, 0.025), LbmClass.ASHexCer, expectedName, "MS/MS [M-H]-");
+            AssertAnnotation(MsScanMatching.GetLipidMoleculerSpeciesLevelAnnotationResultForEIEIO(scan, molecule, 0.025), LbmClass.ASHexCer, expectedName, "EIEIO [M-H]-");
+            AssertAnnotation(MsScanMatching.GetLipidMoleculerSpeciesLevelAnnotationResultForOAD(scan, molecule, 0.025), LbmClass.ASHexCer, expectedName, "OAD [M-H]-");
         }
 
-        private static void AssertAcylCeramideAnnotation(LipidMolecule result, LbmClass expectedClass, string expectedName, string method)
+        private static void AssertAnnotation(LipidMolecule result, LbmClass expectedClass, string expectedName,
+            string method, string expectedSublevelName = null, int expectedLevel = 2)
         {
             Assert.IsNotNull(result, method);
             Assert.AreEqual(expectedClass, result.LipidClass, method);
-            Assert.AreEqual(2, result.AnnotationLevel, method);
             Assert.AreEqual(expectedName, result.LipidName, method);
+            Assert.AreEqual(expectedLevel, result.AnnotationLevel, method);
+            if (expectedSublevelName != null)
+            {
+                Assert.AreEqual(expectedSublevelName, result.SublevelLipidName, method);
+            }
         }
 
         [TestMethod()]
         public void ASHexCerCharacterizationTest()
         {
-            //ASHexCer (O-16:0)42:2;O2
-            var name1 = "ASHexCer (O-16:0)42:2;O2";
+            const string expectedName1 = "ASHex-Cer (O-16:0)42:2;O2";
             var PRECURSORTYPE1 = "[M-H]-";
-            var molecule1 = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(name1, "ASHexCer");
+            var molecule1 = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(expectedName1, "ASHexCer");
             var target1 = new MSScanProperty
             {
                 PrecursorMz = 1126.85547,
@@ -182,25 +191,11 @@ namespace CompMs.Common.Lipidomics.Tests
             molecule1.Adduct = AdductIon.GetAdductIon(PRECURSORTYPE1);
             molecule1.Mz = (float)target1.PrecursorMz;
             var result1 = MsScanMatching.GetLipidMoleculeAnnotationResult(target1, molecule1, 0.025);
-            //var totalCarbon = 58;
-            //var totalDbBond = 2;
-            //var totalOxidized = 2;
-            //var sn1Carbon = 18;
-            //var sn1DbBond = 1;
-            //var sn2Carbon = 24;
-            //var sn2DbBond = 1;
-            //var sn3Carbon = 16;
-            //var sn3DbBond = 0;
-            Console.WriteLine("Test 1: ASHexCer(NStype)[M-H]-");
-            Assert.AreEqual("ASHex-Cer (O-16:0)42:2;O2", result1.LipidName);
-            Console.WriteLine($"LipidName:{result1.LipidName}");
-            Console.WriteLine($"AnnotationLevel:{result1.AnnotationLevel}");
-            Assert.AreEqual(2, result1.AnnotationLevel);
+            AssertAnnotation(result1, LbmClass.ASHexCer, expectedName1, PRECURSORTYPE1);
 
-            //ASHexCer (O-16:0)42:2;O3
-            var name2 = "ASHexCer (O-16:0)42:2;O3";
+            const string expectedName2 = "ASHex-Cer (O-16:0)42:2;O3";
             var PRECURSORTYPE2 = "[M-H]-";
-            var molecule2 = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(name2, "ASHexCer");
+            var molecule2 = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(expectedName2, "ASHexCer");
             var target2 = new MSScanProperty
             {
                 PrecursorMz = 1142.8486,
@@ -215,25 +210,11 @@ namespace CompMs.Common.Lipidomics.Tests
             molecule2.Adduct = AdductIon.GetAdductIon(PRECURSORTYPE2);
             molecule2.Mz = (float)target2.PrecursorMz;
             var result2 = MsScanMatching.GetLipidMoleculeAnnotationResult(target2, molecule2, 0.025);
-            //var totalCarbon = 58;
-            //var totalDbBond = 2;
-            //var totalOxidized = 2;
-            //var sn1Carbon = 18;
-            //var sn1DbBond = 1;
-            //var sn2Carbon = 24;
-            //var sn2DbBond = 1;
-            //var sn3Carbon = 16;
-            //var sn3DbBond = 0;
-            Console.WriteLine("Test 2: ASHexCer(AStype)[M-H]-");
-            Assert.AreEqual("ASHex-Cer (O-16:0)42:2;O3", result2.LipidName);
-            Console.WriteLine($"LipidName:{result2.LipidName}");
-            Console.WriteLine($"AnnotationLevel:{result2.AnnotationLevel}");
-            Assert.AreEqual(2, result2.AnnotationLevel);
+            AssertAnnotation(result2, LbmClass.ASHexCer, expectedName2, PRECURSORTYPE2);
 
-            //ASHexCer (O-16:0)18:1;O2/24:1;O
-            var name3 = "ASHexCer (O-16:0)18:1;O2/24:1;O";
+            const string expectedName3 = "ASHex-Cer (O-16:0)18:1;O2/24:1;O";
             var PRECURSORTYPE3 = "[M+H]+";
-            var molecule3 = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(name3, "ASHexCer");
+            var molecule3 = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(expectedName3, "ASHexCer");
             var target3 = new MSScanProperty
             {
                 PrecursorMz = 1144.86314,
@@ -252,27 +233,14 @@ namespace CompMs.Common.Lipidomics.Tests
             molecule3.Adduct = AdductIon.GetAdductIon(PRECURSORTYPE3);
             molecule3.Mz = (float)target3.PrecursorMz;
             var result3 = MsScanMatching.GetLipidMoleculeAnnotationResult(target3, molecule3, 0.025);
-            //var totalCarbon = 58;
-            //var totalDbBond = 2;
-            //var totalOxidized = 2;
-            //var sn1Carbon = 18;
-            //var sn1DbBond = 1;
-            //var sn2Carbon = 24;
-            //var sn2DbBond = 1;
-            //var sn3Carbon = 16;
-            //var sn3DbBond = 0;
-            Console.WriteLine("Test 3: ASHexCer(AStype)[M+H]+");
-            Assert.AreEqual("ASHex-Cer (O-16:0)18:1;O2/24:1;O", result3.LipidName);
-            Console.WriteLine($"LipidName:{result3.LipidName}");
-            Console.WriteLine($"AnnotationLevel:{result3.AnnotationLevel}");
-            Assert.AreEqual(2, result3.AnnotationLevel);
+            AssertAnnotation(result3, LbmClass.ASHexCer, expectedName3, PRECURSORTYPE3);
         }
-
 
         [TestMethod()]
         public void CeramideNPTest()
         {
-            //NAME: Cer 18:1;O3/16:0
+            const string expectedName = "Cer 18:1;O3/16:0";
+            const string expectedSublevelName = "Cer 34:1;O3";
             //PRECURSORTYPE: [M+HCOO]-
             var target = new MSScanProperty
             {
@@ -313,16 +281,8 @@ namespace CompMs.Common.Lipidomics.Tests
             };
             var totalCarbon = 34;
             var totalDbBond = 1;
-            var totalOxidized = 0;
             var sn1Carbon = 18;
             var sn1DbBond = 1;
-            var sn2Carbon = 16;
-            var sn2DbBond = 0;
-
-            //public static LipidMolecule JudgeIfHexceramidens(IMSScanProperty msScanProp, double ms2Tolerance,
-            //double theoreticalMz, int totalCarbon, int totalDoubleBond, // If the candidate PC 46:6, totalCarbon = 46 and totalDoubleBond = 6
-            //int minSphCarbon, int maxSphCarbon, int minSphDoubleBond, int maxSphDoubleBond,
-            //AdductIon adduct)
 
             var result = LipidMsmsCharacterization.JudgeIfCeramidenp(target, 0.025,
                 598.505212f, totalCarbon, totalDbBond,
@@ -333,20 +293,15 @@ namespace CompMs.Common.Lipidomics.Tests
                 554.514286f, totalCarbon, totalDbBond,
                          sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond,
                          adduct = AdductIon.GetAdductIon("[M+H]+"));
-            Console.WriteLine($"Cer_NP test (Cer 34:1;O3|Cer 18:1;O3/16:0)");
-            Console.WriteLine($"[M+HCOO]-");
-            Console.WriteLine($"LipidName:{result.LipidName}");
-            Console.WriteLine($"AnnotationLevel:{result.AnnotationLevel}");
-            Console.WriteLine($"[M+H]+");
-            Console.WriteLine($"LipidName:{result2.LipidName}");
-            Console.WriteLine($"AnnotationLevel:{result2.AnnotationLevel}");
+            AssertAnnotation(result, LbmClass.Cer_NP, expectedName, "[M+HCOO]-", expectedSublevelName);
+            AssertAnnotation(result2, LbmClass.Cer_NP, expectedName, "[M+H]+", expectedSublevelName);
         }
-
 
         [TestMethod()]
         public void HexCeramideNSTest()
         {
-            //HexCer 42:1;O2|HexCer 18:1;O2/24:0
+            const string expectedName = "Hex-Cer 18:1;O2/24:0";
+            const string expectedSublevelName = "Hex-Cer 42:1;O2";
             var target = new MSScanProperty
             {
                 PrecursorMz = 812.69766,
@@ -381,16 +336,8 @@ namespace CompMs.Common.Lipidomics.Tests
             };
             var totalCarbon = 42;
             var totalDbBond = 1;
-            var totalOxidized = 2;
             var sn1Carbon = 18;
             var sn1DbBond = 1;
-            var sn2Carbon = 24;
-            var sn2DbBond = 0;
-
-            //public static LipidMolecule JudgeIfHexceramidens(IMSScanProperty msScanProp, double ms2Tolerance,
-            //double theoreticalMz, int totalCarbon, int totalDoubleBond, // If the candidate PC 46:6, totalCarbon = 46 and totalDoubleBond = 6
-            //int minSphCarbon, int maxSphCarbon, int minSphDoubleBond, int maxSphDoubleBond,
-            //AdductIon adduct)
 
             var result = LipidMsmsCharacterization.JudgeIfHexceramidens(target, 0.025,
                 812.69739f, totalCarbon, totalDbBond,
@@ -401,18 +348,14 @@ namespace CompMs.Common.Lipidomics.Tests
                 794.68683f, totalCarbon, totalDbBond,
                          sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond,
                          adduct = AdductIon.GetAdductIon("[M+H-H2O]+"));
-            Console.WriteLine($"HexCer_NS test (HexCer 42:1;O2|HexCer 18:1;O2/24:0)");
-            Console.WriteLine($"[M+H]+");
-            Console.WriteLine($"LipidName:{result.LipidName}");
-            Console.WriteLine($"AnnotationLevel:{result.AnnotationLevel}");
-            Console.WriteLine($"[M+H-H2O]+");
-            Console.WriteLine($"LipidName:{result2.LipidName}");
-            Console.WriteLine($"AnnotationLevel:{result2.AnnotationLevel}");
+            AssertAnnotation(result, LbmClass.HexCer_NS, expectedName, "[M+H]+", expectedSublevelName);
+            AssertAnnotation(result2, LbmClass.HexCer_NS, expectedName, "[M+H-H2O]+", expectedSublevelName);
         }
         [TestMethod()]
         public void HexCeramideNDSTest()
         {
-            //HexCer 18:0;O2/24:1
+            const string expectedName = "Hex-Cer 18:0;O2/24:1";
+            const string expectedSublevelName = "Hex-Cer 42:1;O2";
             var target = new MSScanProperty
             {
                 PrecursorMz = 812.6974,
@@ -448,16 +391,8 @@ namespace CompMs.Common.Lipidomics.Tests
             };
             var totalCarbon = 42;
             var totalDbBond = 1;
-            var totalOxidized = 2;
             var sn1Carbon = 18;
             var sn1DbBond = 0;
-            var sn2Carbon = 24;
-            var sn2DbBond = 1;
-
-            //public static LipidMolecule JudgeIfHexceramidens(IMSScanProperty msScanProp, double ms2Tolerance,
-            //double theoreticalMz, int totalCarbon, int totalDoubleBond, // If the candidate PC 46:6, totalCarbon = 46 and totalDoubleBond = 6
-            //int minSphCarbon, int maxSphCarbon, int minSphDoubleBond, int maxSphDoubleBond,
-            //AdductIon adduct)
 
             var result = LipidMsmsCharacterization.JudgeIfHexceramidends(target, 0.025,
                 812.6974f, totalCarbon, totalDbBond,
@@ -468,18 +403,15 @@ namespace CompMs.Common.Lipidomics.Tests
                 794.6868f, totalCarbon, totalDbBond,
                          sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond,
                          adduct = AdductIon.GetAdductIon("[M+H-H2O]+"));
-            Console.WriteLine($"HexCer_NDS test (HexCer 42:1;O2|HexCer 18:0;O2/24:1)");
-            Console.WriteLine($"[M+H]+:{result.LipidName}");
-            Console.WriteLine($"[M+H]+:{result.AnnotationLevel}");
-            Console.WriteLine($"[M+H-H2O]+:{result2.LipidName}");
-            Console.WriteLine($"[M+H-H2O]+:{result2.AnnotationLevel}");
-            //
+            AssertAnnotation(result, LbmClass.HexCer_NDS, expectedName, "[M+H]+", expectedSublevelName);
+            AssertAnnotation(result2, LbmClass.HexCer_NDS, expectedName, "[M+H-H2O]+", expectedSublevelName);
         }
 
         [TestMethod()]
         public void HexCeramideHSTest()
         {
-            //HexCer 34:1;O3|HexCer 18:1;O2/16:0;O
+            const string expectedName = "Hex-Cer 18:1;O2/16:0;O";
+            const string expectedSublevelName = "Hex-Cer 34:1;O3";
             var target = new MSScanProperty
             {
                 PrecursorMz = 716.56508,
@@ -517,13 +449,8 @@ namespace CompMs.Common.Lipidomics.Tests
             };
             var totalCarbon = 34;
             var totalDbBond = 1;
-            var totalOxidized = 3;
             var sn1Carbon = 18;
             var sn1DbBond = 1;
-            var sn2Carbon = 16;
-            var sn2DbBond = 0;
-
-
 
             var result = LipidMsmsCharacterization.JudgeIfHexceramideo(target, 0.025,
                 716.56708f, totalCarbon, totalDbBond,
@@ -534,17 +461,14 @@ namespace CompMs.Common.Lipidomics.Tests
                 698.5565f, totalCarbon, totalDbBond,
                          sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond,
                          adduct = AdductIon.GetAdductIon("[M+H-H2O]+"));
-            Console.WriteLine($"HexCer_HS test (HexCer 34:1;O3|HexCer 18:1;O2/16:0;O)");
-            Console.WriteLine($"[M+H]+:{result.LipidName}");
-            Console.WriteLine($"[M+H]+:{result.AnnotationLevel}");
-            Console.WriteLine($"[M+H-H2O]+:{result2.LipidName}");
-            Console.WriteLine($"[M+H-H2O]+:{result2.AnnotationLevel}");
-            //
+            AssertAnnotation(result, LbmClass.HexCer_HS, expectedName, "[M+H]+", expectedSublevelName);
+            AssertAnnotation(result2, LbmClass.HexCer_HS, expectedName, "[M+H-H2O]+", expectedSublevelName);
         }
         [TestMethod()]
         public void HexCeramideAPTest()
         {
-            //HexCer 18:1;O3/24:0;(2OH)
+            const string expectedName = "Hex-Cer 18:1;O3/24:0;2OH";
+            const string expectedSublevelName = "Hex-Cer 42:1;O4";
             var target = new MSScanProperty
             {
                 PrecursorMz = 844.6872,
@@ -575,13 +499,8 @@ namespace CompMs.Common.Lipidomics.Tests
             };
             var totalCarbon = 42;
             var totalDbBond = 1;
-            var totalOxidized = 4;
             var sn1Carbon = 18;
             var sn1DbBond = 1;
-            var sn2Carbon = 24;
-            var sn2DbBond = 0;
-
-
 
             var result = LipidMsmsCharacterization.JudgeIfHexceramideap(target, 0.025,
                 844.6872f, totalCarbon, totalDbBond,
@@ -592,12 +511,8 @@ namespace CompMs.Common.Lipidomics.Tests
                 826.6767f, totalCarbon, totalDbBond,
                          sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond,
                          adduct = AdductIon.GetAdductIon("[M+H-H2O]+"));
-            Console.WriteLine($"HexCer_AP test (HexCer 18:1;O3/24:0;(2OH))");
-            Console.WriteLine($"[M+H]+:{result.LipidName}");
-            Console.WriteLine($"[M+H]+:{result.AnnotationLevel}");
-            Console.WriteLine($"[M+H-H2O]+:{result2.LipidName}");
-            Console.WriteLine($"[M+H-H2O]+:{result2.AnnotationLevel}");
-            //
+            AssertAnnotation(result, LbmClass.HexCer_AP, expectedName, "[M+H]+", expectedSublevelName);
+            AssertAnnotation(result2, LbmClass.HexCer_AP, expectedName, "[M+H-H2O]+", expectedSublevelName);
         }
 
         [DataTestMethod]
@@ -613,7 +528,8 @@ namespace CompMs.Common.Lipidomics.Tests
             string adductName, double precursorMz, double productMz, bool hasSphingoidIon, string expectedName)
         {
             var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(
-                "AHexCer (O-18:1)18:1;O2/24:0;O", "AHexCer");
+                "AHex-Cer (O-18:1)18:1;O2/24:0;O", "AHexCer");
+            Assert.IsTrue(molecule.IsValidatedFormat);
             molecule.Adduct = AdductIon.GetAdductIon(adductName);
             molecule.Mz = (float)precursorMz;
             var scan = new MSScanProperty
@@ -633,13 +549,14 @@ namespace CompMs.Common.Lipidomics.Tests
                 Assert.IsNull(result);
                 return;
             }
-            AssertAcylCeramideAnnotation(result, LbmClass.AHexCer, expectedName, adductName);
+            AssertAnnotation(result, LbmClass.AHexCer, expectedName, adductName);
         }
 
         [TestMethod()]
         public void AHexCerTest()
         {
-            //AHexCer 60:2;3O|AHexCer (O-18:1)18:1;2O/24:0;O
+            const string expectedName = "AHex-Cer (O-18:1)18:1;O2/24:0;O";
+            const string expectedSublevelName = "AHex-Cer 60:2;O3";
             var target = new MSScanProperty
             {
                 PrecursorMz = 1092.9376,
@@ -682,12 +599,6 @@ namespace CompMs.Common.Lipidomics.Tests
             var ExtAcylCarbon = 18;
             var ExtAcylDoubleBond = 1;
 
-            //public static LipidMolecule JudgeIfAcylhexcer(IMSScanProperty msScanProp, double ms2Tolerance,
-            //    double theoreticalMz, int totalCarbon, int totalDoubleBond, int totalOxidized,// If the candidate PC 46:6, totalCarbon = 46 and totalDoubleBond = 6
-            //    int minExtAcylCarbon, int maxExtAcylCarbon, int minExtAcylDoubleBond, int maxExtAcylDoubleBond,
-            //    int minSphCarbon, int maxSphCarbon, int minSphDoubleBond, int maxSphDoubleBond,
-            //    AdductIon adduct)
-
             var result = LipidMsmsCharacterization.JudgeIfAcylhexcer(target, 0.025,
                 1092.9376f, totalCarbon, totalDbBond, totalOxidized,
                 ExtAcylCarbon, ExtAcylCarbon, ExtAcylDoubleBond, ExtAcylDoubleBond,
@@ -699,18 +610,14 @@ namespace CompMs.Common.Lipidomics.Tests
                 ExtAcylCarbon, ExtAcylCarbon, ExtAcylDoubleBond, ExtAcylDoubleBond,
                 SphCarbon, SphCarbon, SphDoubleBond, SphDoubleBond,
                 adduct = AdductIon.GetAdductIon("[M+H-H2O]+"));
-            Console.WriteLine($"AHexCer test (AHexCer (O-18:0)18:1;2O/24:0;O)");
-            Console.WriteLine($"[M+H]+:{result.LipidName}");
-            Console.WriteLine($"[M+H]+:{result.AnnotationLevel}");
-            Console.WriteLine($"[M+H-H2O]+:{result2.LipidName}");
-            Console.WriteLine($"[M+H-H2O]+:{result2.AnnotationLevel}");
-            //
+            AssertAnnotation(result, LbmClass.AHexCer, expectedName, "[M+H]+", expectedSublevelName);
+            AssertAnnotation(result2, LbmClass.AHexCer, expectedName, "[M+H-H2O]+", expectedSublevelName);
         }
         #region
         //[TestMethod()]
         //public void HexCeramideNSTest2()
         //{
-        //    //HexCer 34:1;O2|HexCer 18:1;O2/16:0
+        //    // Hex-Cer 34:1;O2|Hex-Cer 18:1;O2/16:0
         //    var target = new MSScanProperty
         //    {
         //        PrecursorMz = 682.56325,
@@ -927,17 +834,13 @@ namespace CompMs.Common.Lipidomics.Tests
         //        682.5616f, totalCarbon, totalDbBond,
         //                 sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond,
         //                 adduct = AdductIon.GetAdductIon("[M+H-H2O]+"));
-        //    Console.WriteLine($"HexCer_NS test (HexCer 34:1;O2|HexCer 18:1;O2/16:0)");
-        //    Console.WriteLine($"[M+H-H2O]+");
-        //    Console.WriteLine($"LipidName:{result.LipidName}");
-        //    Console.WriteLine($"AnnotationLevel:{result.AnnotationLevel}");
-        //    //
+        //    AssertAnnotation(result, LbmClass.HexCer_NS, "Hex-Cer 18:1;O2/16:0", "[M+H-H2O]+");
         //}
 
         //[TestMethod()]
         //public void HexCeramideNSTest3()
         //{
-        //    //HexCer 34:1;O2|HexCer 18:1;O2/16:0
+        //    // Hex-Cer 34:1;O2|Hex-Cer 18:1;O2/16:0
         //    var target = new MSScanProperty
         //    {
         //        PrecursorMz = 700.57254,
@@ -1139,17 +1042,13 @@ namespace CompMs.Common.Lipidomics.Tests
         //        700.5722f, totalCarbon, totalDbBond,
         //                 sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond,
         //                 adduct = AdductIon.GetAdductIon("[M+H]+"));
-        //    Console.WriteLine($"HexCer_NS test (HexCer 34:1;O2|HexCer 18:1;O2/16:0)");
-        //    Console.WriteLine($"[M+H]+");
-        //    Console.WriteLine($"LipidName:{result.LipidName}");
-        //    Console.WriteLine($"AnnotationLevel:{result.AnnotationLevel}");
-        //    //
+        //    AssertAnnotation(result, LbmClass.HexCer_NS, "Hex-Cer 18:1;O2/16:0", "[M+H]+");
         //}
 
         //[TestMethod()]
         //public void HexCeramideNSTest4()
         //{
-        //    //HexCer 34:1;O2|HexCer 18:1;O2/16:0
+        //    // Hex-Cer 40:1;O2|Hex-Cer 18:1;O2/22:0
         //    var target = new MSScanProperty
         //    {
         //        PrecursorMz = 766.65181,
@@ -1805,16 +1704,12 @@ namespace CompMs.Common.Lipidomics.Tests
         //        766.65181f, totalCarbon, totalDbBond,
         //                 sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond,
         //                 adduct = AdductIon.GetAdductIon("[M+H-H2O]+"));
-        //    Console.WriteLine($"HexCer_NS test (HexCer 40:1;O2|HexCer 18:1;O2/22:0)");
-        //    Console.WriteLine($"[M+H-H2O]+");
-        //    Console.WriteLine($"LipidName:{result.LipidName}");
-        //    Console.WriteLine($"AnnotationLevel:{result.AnnotationLevel}");
-        //    //
+        //    AssertAnnotation(result, LbmClass.HexCer_NS, "Hex-Cer 18:1;O2/22:0", "[M+H-H2O]+");
         //}
         //[TestMethod()]
         //public void HexCeramideHSTest2()
         //{
-        //    //HexCer 18:1;2O/16:0;O
+        //    // Hex-Cer 18:1;O2/16:0;O
         //    var target = new MSScanProperty
         //    {
         //        PrecursorMz = 698.55462,
@@ -1901,17 +1796,14 @@ namespace CompMs.Common.Lipidomics.Tests
         //        698.5565f, totalCarbon, totalDbBond,
         //                 sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond,
         //                 adduct = AdductIon.GetAdductIon("[M+H-H2O]+"));
-        //    Console.WriteLine($"HexCer_HS test (HexCer 18:1;2O/16:0;O)");
-        //    Console.WriteLine($"[M+H-H2O]+");
-        //    Console.WriteLine($"LipidName:{result.LipidName}");
-        //    Console.WriteLine($"AnnotationLevel:{result.AnnotationLevel}");
-        //    //
+        //    AssertAnnotation(result, LbmClass.HexCer_HS, "Hex-Cer 18:1;O2/16:0;O", "[M+H-H2O]+");
         //}
         #endregion
         [TestMethod()]
         public void CerNsD7Test()
         {
-            //Cer_d7 45:7;O2|Cer_d7 29:3;O2/16:4 
+            const string expectedName = "Cer 29:3;O2[D7]/16:4";
+            const string expectedSublevelName = "Cer 45:7;O2[D7]";
             var PRECURSORTYPE = "[M-H]-";
             var target = new MSScanProperty
             {
@@ -1948,16 +1840,8 @@ namespace CompMs.Common.Lipidomics.Tests
             };
             var totalCarbon = 45;
             var totalDbBond = 7;
-            var totalOxidized = 2;
             var sn1Carbon = 29;
             var sn1DbBond = 3;
-            var sn2Carbon = 16;
-            var sn2DbBond = 4;
-
-            //public static LipidMolecule JudgeIfHexceramidens(IMSScanProperty msScanProp, double ms2Tolerance,
-            //double theoreticalMz, int totalCarbon, int totalDoubleBond, // If the candidate PC 46:6, totalCarbon = 46 and totalDoubleBond = 6
-            //int minSphCarbon, int maxSphCarbon, int minSphDoubleBond, int maxSphDoubleBond,
-            //AdductIon adduct)
 
             var result = LipidMsmsCharacterization.JudgeIfCeramidensD7(target, 0.025,
                 685.627f, totalCarbon, totalDbBond,
@@ -1968,21 +1852,15 @@ namespace CompMs.Common.Lipidomics.Tests
                 687.6416f, totalCarbon, totalDbBond,
                          sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond,
                          adduct = AdductIon.GetAdductIon(PRECURSORTYPE2));
-            Console.WriteLine($"HexCer_NS test (Cer_d7 45:7;O2|Cer_d7 29:3;O2/16:4 ");
-            Console.WriteLine(PRECURSORTYPE);
-            Console.WriteLine($"LipidName:{result.LipidName}");
-            Console.WriteLine($"AnnotationLevel:{result.AnnotationLevel}");
-            Console.WriteLine(PRECURSORTYPE2);
-            Console.WriteLine($"LipidName:{result2.LipidName}");
-            Console.WriteLine($"AnnotationLevel:{result2.AnnotationLevel}");
+            AssertAnnotation(result, LbmClass.Cer_NS_d7, expectedName, PRECURSORTYPE, expectedSublevelName);
+            AssertAnnotation(result2, LbmClass.Cer_NS_d7, expectedName, PRECURSORTYPE2, expectedSublevelName);
         }
 
         [TestMethod()]
         public void PCadductHCO3Test()
         {
-            //PC 17:1(9)/18:1(9)
+            const string expectedName = "PC 17:1/18:1";
             var PRECURSORTYPE = "[M+HCO3]-";
-
 
             var target = new MSScanProperty
             {
@@ -1999,34 +1877,23 @@ namespace CompMs.Common.Lipidomics.Tests
 
             var totalCarbon = 35;
             var totalDbBond = 2;
-            var totalOxidized = 0;
             var minSnCarbon = 6;
             var minSnDoubleBond = 0;
             var maxSnCarbon = 22;
             var maxSnDoubleBond = totalDbBond;
-
-            //public static LipidMolecule JudgeIfPhosphatidylcholine(IMSScanProperty msScanProp, double ms2Tolerance,
-            //    double theoreticalMz, int totalCarbon, int totalDoubleBond, // If the candidate PC 46:6, totalCarbon = 46 and totalDoubleBond = 6
-            //    int minSnCarbon, int maxSnCarbon, int minSnDoubleBond, int maxSnDoubleBond,
-            //    AdductIon adduct)
 
             var result = LipidMsmsCharacterization.JudgeIfPhosphatidylcholine(target, 0.025,
                 832.5709f, totalCarbon, totalDbBond,
                          minSnCarbon, maxSnCarbon, minSnDoubleBond, maxSnDoubleBond,
                          adduct = AdductIon.GetAdductIon(PRECURSORTYPE));
 
-            Console.WriteLine($"PC [M+HCO3]- test (PC 17:1(9)_18:1(9)");
-            Console.WriteLine(PRECURSORTYPE);
-            Console.WriteLine($"LipidName:{result.LipidName}");
-            Console.WriteLine($"AnnotationLevel:{result.AnnotationLevel}");
-
+            AssertAnnotation(result, LbmClass.PC, expectedName, PRECURSORTYPE, expectedLevel: 3);
         }
         [TestMethod()]
         public void EtherPCadductHCO3Test()
         {
-            //PC O-18:1_16:0
+            const string expectedName = "PC O-18:1_16:0";
             var PRECURSORTYPE = "[M+HCO3]-";
-
 
             var target = new MSScanProperty
             {
@@ -2045,7 +1912,6 @@ namespace CompMs.Common.Lipidomics.Tests
 
             var totalCarbon = 34;
             var totalDbBond = 1;
-            var totalOxidized = 0;
             var minSnCarbon = 6;
             var minSnDoubleBond = 0;
             var maxSnCarbon = 22;
@@ -2056,16 +1922,12 @@ namespace CompMs.Common.Lipidomics.Tests
                          minSnCarbon, maxSnCarbon, minSnDoubleBond, maxSnDoubleBond,
                          adduct = AdductIon.GetAdductIon(PRECURSORTYPE));
 
-            Console.WriteLine($"EtherPC [M+HCO3]- test (PC O-18:1_16:0)");
-            Console.WriteLine(PRECURSORTYPE);
-            Console.WriteLine($"LipidName:{result.LipidName}");
-            Console.WriteLine($"AnnotationLevel:{result.AnnotationLevel}");
-
+            AssertAnnotation(result, LbmClass.EtherPC, expectedName, PRECURSORTYPE);
         }
         [TestMethod()]
         public void LPCadductHCO3Test()
         {
-            //LPC 17:1
+            const string expectedName = "LPC 17:1";
             var PRECURSORTYPE = "[M+HCO3]-";
             var target = new MSScanProperty
             {
@@ -2083,32 +1945,23 @@ namespace CompMs.Common.Lipidomics.Tests
 
             var totalCarbon = 17;
             var totalDbBond = 1;
-            var totalOxidized = 0;
             var minSnCarbon = 6;
             var minSnDoubleBond = 0;
             var maxSnCarbon = 22;
             var maxSnDoubleBond = totalDbBond;
-
-            //public static LipidMolecule JudgeIfLysopc(IMSScanProperty msScanProp, double ms2Tolerance,
-            //    double theoreticalMz, int totalCarbon, int totalDoubleBond, // 
-            //    int minSnCarbon, int maxSnCarbon, int minSnDoubleBond, int maxSnDoubleBond,
-            //    AdductIon adduct)
 
             var result = LipidMsmsCharacterization.JudgeIfLysopc(target, 0.025,
                 568.3256f, totalCarbon, totalDbBond,
                          minSnCarbon, maxSnCarbon, minSnDoubleBond, maxSnDoubleBond,
                          adduct = AdductIon.GetAdductIon(PRECURSORTYPE));
 
-            Console.WriteLine($"LPC [M+HCO3]- test (LPC 17:1)");
-            Console.WriteLine(PRECURSORTYPE);
-            Console.WriteLine($"LipidName:{result.LipidName}");
-            Console.WriteLine($"AnnotationLevel:{result.AnnotationLevel}");
+            AssertAnnotation(result, LbmClass.LPC, expectedName, PRECURSORTYPE);
         }
 
         [TestMethod()]
         public void EtherLPCadductHCO3Test()
         {
-            //LPC O-18:1
+            const string expectedName = "LPC O-18:1";
             var PRECURSORTYPE = "[M+HCO3]-";
             var target = new MSScanProperty
             {
@@ -2124,31 +1977,22 @@ namespace CompMs.Common.Lipidomics.Tests
 
             var totalCarbon = 18;
             var totalDbBond = 1;
-            var totalOxidized = 0;
             var minSnCarbon = 6;
             var minSnDoubleBond = 0;
             var maxSnCarbon = 22;
             var maxSnDoubleBond = totalDbBond;
-
-            //public static LipidMolecule JudgeIfLysopc(IMSScanProperty msScanProp, double ms2Tolerance,
-            //    double theoreticalMz, int totalCarbon, int totalDoubleBond, // 
-            //    int minSnCarbon, int maxSnCarbon, int minSnDoubleBond, int maxSnDoubleBond,
-            //    AdductIon adduct)
 
             var result = LipidMsmsCharacterization.JudgeIfEtherlysopc(target, 0.025,
                 570.3776f, totalCarbon, totalDbBond,
                          minSnCarbon, maxSnCarbon, minSnDoubleBond, maxSnDoubleBond,
                          adduct = AdductIon.GetAdductIon(PRECURSORTYPE));
 
-            Console.WriteLine($"EtherLPC [M+HCO3]- test (LPC O-18:1)");
-            Console.WriteLine(PRECURSORTYPE);
-            Console.WriteLine($"LipidName:{result.LipidName}");
-            Console.WriteLine($"AnnotationLevel:{result.AnnotationLevel}");
+            AssertAnnotation(result, LbmClass.EtherLPC, expectedName, PRECURSORTYPE);
         }
         [TestMethod()]
         public void OxPCadductHCO3Test()
         {
-            //PC 18:1/16:1;O2
+            const string expectedName = "PC 18:1/16:1;O2";
             var PRECURSORTYPE = "[M+HCO3]-";
 
             var target = new MSScanProperty
@@ -2166,7 +2010,7 @@ namespace CompMs.Common.Lipidomics.Tests
                 }
             };
 
-            //PC 16:1;O2/18:1
+            const string expectedName2 = "PC 16:1;O2/18:1";
             var target2 = new MSScanProperty
             {
                 PrecursorMz = 850.5451,
@@ -2189,21 +2033,13 @@ namespace CompMs.Common.Lipidomics.Tests
             var maxSnCarbon = 22;
             var maxSnDoubleBond = totalDbBond;
 
-            //public static LipidMolecule JudgeIfOxpc(IMSScanProperty msScanProp, double ms2Tolerance,
-            //double theoreticalMz, int totalCarbon, int totalDoubleBond, // If the candidate PC 46:6, totalCarbon = 46 and totalDoubleBond = 6
-            //int minSnCarbon, int maxSnCarbon, int minSnDoubleBond, int maxSnDoubleBond,
-            //AdductIon adduct, int TotalOxidized, int sn1MaxOxidized, int sn2MaxOxidized)
-
             var result = LipidMsmsCharacterization.JudgeIfOxpc(target, 0.025,
                 850.545102f, totalCarbon, totalDbBond,
                          minSnCarbon, maxSnCarbon, minSnDoubleBond, maxSnDoubleBond,
                          adduct = AdductIon.GetAdductIon(PRECURSORTYPE),
                          totalOxidized, totalOxidized, totalOxidized);
 
-            Console.WriteLine($"OxPC [M+HCO3]- test (PC 18:1/16:1;O2)");
-            Console.WriteLine(PRECURSORTYPE);
-            Console.WriteLine($"LipidName:{result.LipidName}");
-            Console.WriteLine($"AnnotationLevel:{result.AnnotationLevel}");
+            AssertAnnotation(result, LbmClass.OxPC, expectedName, PRECURSORTYPE, expectedLevel: 3);
 
             var result2 = LipidMsmsCharacterization.JudgeIfOxpc(target2, 0.025,
                 850.545102f, totalCarbon, totalDbBond,
@@ -2211,15 +2047,12 @@ namespace CompMs.Common.Lipidomics.Tests
                  adduct = AdductIon.GetAdductIon(PRECURSORTYPE),
                  totalOxidized, totalOxidized, totalOxidized);
 
-            Console.WriteLine($"OxPC [M+HCO3]- test (PC 16:1;O2/18:1)");
-            Console.WriteLine(PRECURSORTYPE);
-            Console.WriteLine($"LipidName:{result2.LipidName}");
-            Console.WriteLine($"AnnotationLevel:{result2.AnnotationLevel}");
+            AssertAnnotation(result2, LbmClass.OxPC, expectedName2, PRECURSORTYPE, expectedLevel: 3);
         }
         [TestMethod()]
         public void EtherOxPCadductHCO3Test()
         {
-            //PC O-18:1_16:0;O2
+            const string expectedName = "PC O-18:1_16:0;O2";
             var PRECURSORTYPE = "[M+HCO3]-";
 
             var target = new MSScanProperty
@@ -2237,7 +2070,7 @@ namespace CompMs.Common.Lipidomics.Tests
                 }
             };
 
-            //PC O-16:0_18:1;O2
+            const string expectedName2 = "PC O-16:0_18:1;O2";
             var target2 = new MSScanProperty
             {
                 PrecursorMz = 838.5815,
@@ -2260,21 +2093,13 @@ namespace CompMs.Common.Lipidomics.Tests
             var maxSnCarbon = 22;
             var maxSnDoubleBond = totalDbBond;
 
-            //public static LipidMolecule JudgeIfOxpc(IMSScanProperty msScanProp, double ms2Tolerance,
-            //double theoreticalMz, int totalCarbon, int totalDoubleBond, // If the candidate PC 46:6, totalCarbon = 46 and totalDoubleBond = 6
-            //int minSnCarbon, int maxSnCarbon, int minSnDoubleBond, int maxSnDoubleBond,
-            //AdductIon adduct, int TotalOxidized, int sn1MaxOxidized, int sn2MaxOxidized)
-
             var result = LipidMsmsCharacterization.JudgeIfEtheroxpc(target, 0.025,
                 838.5815f, totalCarbon, totalDbBond,
                          minSnCarbon, maxSnCarbon, minSnDoubleBond, maxSnDoubleBond,
                          adduct = AdductIon.GetAdductIon(PRECURSORTYPE),
                          totalOxidized, totalOxidized, totalOxidized);
 
-            Console.WriteLine($"EtherOxPC [M+HCO3]- test (PC O-18:1_16:0;O2)");
-            Console.WriteLine(PRECURSORTYPE);
-            Console.WriteLine($"LipidName:{result.LipidName}");
-            Console.WriteLine($"AnnotationLevel:{result.AnnotationLevel}");
+            AssertAnnotation(result, LbmClass.EtherOxPC, expectedName, PRECURSORTYPE);
 
             var result2 = LipidMsmsCharacterization.JudgeIfEtheroxpc(target2, 0.025,
                 838.5815f, totalCarbon, totalDbBond,
@@ -2282,10 +2107,7 @@ namespace CompMs.Common.Lipidomics.Tests
                  adduct = AdductIon.GetAdductIon(PRECURSORTYPE),
                  totalOxidized, totalOxidized, totalOxidized);
 
-            Console.WriteLine($"EtherOxPC [M+HCO3]- test (PC O-16:0_18:1;O2)");
-            Console.WriteLine(PRECURSORTYPE);
-            Console.WriteLine($"LipidName:{result2.LipidName}");
-            Console.WriteLine($"AnnotationLevel:{result2.AnnotationLevel}");
+            AssertAnnotation(result2, LbmClass.EtherOxPC, expectedName2, PRECURSORTYPE);
         }
         [TestMethod()]
         public void EtherPECharacterizationTest_PlasmalogenPreservesVinylDoubleBond()
@@ -2399,7 +2221,7 @@ namespace CompMs.Common.Lipidomics.Tests
         [TestMethod()]
         public void SMadductHCO3Test()
         {
-            //SM 18:1;O2/12:0
+            const string expectedName = "SM 18:1;O2/12:0";
             var PRECURSORTYPE = "[M+HCO3]-";
             var target = new MSScanProperty
             {
@@ -2442,31 +2264,22 @@ namespace CompMs.Common.Lipidomics.Tests
 
             var totalCarbon = 30;
             var totalDbBond = 1;
-            var totalOxidized = 0;
             var minSnCarbon = 6;
             var minSnDoubleBond = 0;
             var maxSnCarbon = 22;
             var maxSnDoubleBond = totalDbBond;
-
-            //public static LipidMolecule JudgeIfSphingomyelin(IMSScanProperty msScanProp, double ms2Tolerance,
-            //    double theoreticalMz, int totalCarbon, int totalDoubleBond, // If the candidate PC 46:6, totalCarbon = 46 and totalDoubleBond = 6
-            //    int minSphCarbon, int maxSphCarbon, int minSphDoubleBond, int maxSphDoubleBond,
-            //    AdductIon adduct)
 
             var result = LipidMsmsCharacterization.JudgeIfSphingomyelin(target, 0.025,
                 707.4981f, totalCarbon, totalDbBond,
                          minSnCarbon, maxSnCarbon, minSnDoubleBond, maxSnDoubleBond,
                          adduct = AdductIon.GetAdductIon(PRECURSORTYPE));
 
-            Console.WriteLine($"SM [M+HCO3]- test (SM 18:1;O2/12:0)");
-            Console.WriteLine(PRECURSORTYPE);
-            Console.WriteLine($"LipidName:{result.LipidName}");
-            Console.WriteLine($"AnnotationLevel:{result.AnnotationLevel}");
+            AssertAnnotation(result, LbmClass.SM, expectedName, PRECURSORTYPE);
         }
         [TestMethod()]
         public void WaxEsterTest()
         {
-            //WE 16:0/18:1
+            const string expectedName = "WE 16:0/18:1";
             var PRECURSORTYPE = "[M+NH4]+";
 
             var target = new MSScanProperty
@@ -2487,28 +2300,20 @@ namespace CompMs.Common.Lipidomics.Tests
             var maxSnCarbon = 22;
             var maxSnDoubleBond = totalDbBond;
 
-            //public static LipidMolecule JudgeIfWaxEster(IMSScanProperty msScanProp, double ms2Tolerance,
-            //    double theoreticalMz, int totalCarbon, int totalDoubleBond, int totalOxidized,
-            //    int minSnCarbon, int maxSnCarbon, int minSnDoubleBond, int maxSnDoubleBond,
-            //    AdductIon adduct)
-
             var result = LipidMsmsCharacterization.JudgeIfWaxEster(target, 0.025,
                 524.540107, totalCarbon, totalDbBond, totalOxidized,
                          minSnCarbon, maxSnCarbon, minSnDoubleBond, maxSnDoubleBond,
                          adduct = AdductIon.GetAdductIon(PRECURSORTYPE)
                          );
 
-            Console.WriteLine($"WE [M+NH4]+ test (WE 16:0/18:1)");
-            Console.WriteLine(PRECURSORTYPE);
-            Console.WriteLine($"LipidName:{result.LipidName}");
-            Console.WriteLine($"AnnotationLevel:{result.AnnotationLevel}");
-
+            AssertAnnotation(result, LbmClass.WE, expectedName, PRECURSORTYPE);
         }
 
         [TestMethod()]
         public void CerNHTest()
         {
-            //Cer 18:1;O3/16:0;O
+            const string expectedName = "Cer 18:1;O3/16:0";
+            const string expectedSublevelName = "Cer 34:1;O3";
             var PRECURSORTYPE = "[M-H]-";
             var target = new MSScanProperty
             {
@@ -2548,11 +2353,8 @@ namespace CompMs.Common.Lipidomics.Tests
 
             var totalCarbon = 34;
             var totalDbBond = 1;
-            var totalOxidized = 3;
             var sn1Carbon = 18;
             var sn1DbBond = 1;
-            var sn2Carbon = 16;
-            var sn2DbBond = 0;
 
             var result = LipidMsmsCharacterization.JudgeIfCeramideNh(target, 0.025,
                 552.499733f, totalCarbon, totalDbBond,
@@ -2563,18 +2365,14 @@ namespace CompMs.Common.Lipidomics.Tests
                 554.5143f, totalCarbon, totalDbBond,
                          sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond,
                          adduct = AdductIon.GetAdductIon(PRECURSORTYPE2));
-            Console.WriteLine($"Cer_NH test (Cer 18:1;O3/16:0)");
-            Console.WriteLine(PRECURSORTYPE);
-            Console.WriteLine($"LipidName:{result.LipidName}");
-            Console.WriteLine($"AnnotationLevel:{result.AnnotationLevel}");
-            Console.WriteLine(PRECURSORTYPE2);
-            Console.WriteLine($"LipidName:{result2.LipidName}");
-            Console.WriteLine($"AnnotationLevel:{result2.AnnotationLevel}");
+            AssertAnnotation(result, LbmClass.Cer_NH, expectedName, PRECURSORTYPE, expectedSublevelName);
+            AssertAnnotation(result2, LbmClass.Cer_NH, expectedName, PRECURSORTYPE2, expectedSublevelName);
         }
         [TestMethod()]
         public void CerAHTest()
         {
-            //Cer 18:1;O3/16:0;O2
+            const string expectedName = "Cer 18:1;O3/16:0;2OH";
+            const string expectedSublevelName = "Cer 34:1;O4";
             var PRECURSORTYPE = "[M-H]-";
             var target = new MSScanProperty
             {
@@ -2610,11 +2408,8 @@ namespace CompMs.Common.Lipidomics.Tests
             };
             var totalCarbon = 34;
             var totalDbBond = 1;
-            var totalOxidized = 4;
             var sn1Carbon = 18;
             var sn1DbBond = 1;
-            var sn2Carbon = 16;
-            var sn2DbBond = 0;
 
             var result = LipidMsmsCharacterization.JudgeIfCeramideAh(target, 0.025,
                 568.4946f, totalCarbon, totalDbBond,
@@ -2625,19 +2420,15 @@ namespace CompMs.Common.Lipidomics.Tests
                 570.5092f, totalCarbon, totalDbBond,
                          sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond,
                          adduct = AdductIon.GetAdductIon(PRECURSORTYPE2));
-            Console.WriteLine($"Cer_AH test (Cer 18:1;O3/16:0(2OH))");
-            Console.WriteLine(PRECURSORTYPE);
-            Console.WriteLine($"LipidName:{result.LipidName}");
-            Console.WriteLine($"AnnotationLevel:{result.AnnotationLevel}");
-            Console.WriteLine(PRECURSORTYPE2);
-            Console.WriteLine($"LipidName:{result2.LipidName}");
-            Console.WriteLine($"AnnotationLevel:{result2.AnnotationLevel}");
+            AssertAnnotation(result, LbmClass.Cer_AH, expectedName, PRECURSORTYPE, expectedSublevelName);
+            AssertAnnotation(result2, LbmClass.Cer_AH, expectedName, PRECURSORTYPE2, expectedSublevelName);
         }
 
         [TestMethod()]
         public void CerNHd9Test()
         {
-            //Cer 18:1;O3/16:0;O
+            const string expectedName = "Cer 18:1;O3/16:0[D9]";
+            const string expectedSublevelName = "Cer 34:1;O3[D9]";
             var PRECURSORTYPE = "[M-H]-";
             var target = new MSScanProperty
             {
@@ -2677,11 +2468,8 @@ namespace CompMs.Common.Lipidomics.Tests
 
             var totalCarbon = 34;
             var totalDbBond = 1;
-            var totalOxidized = 3;
             var sn1Carbon = 18;
             var sn1DbBond = 1;
-            var sn2Carbon = 16;
-            var sn2DbBond = 0;
 
             var result = LipidMsmsCharacterization.JudgeIfCeramideNhD9(target, 0.025,
                 561.5562f, totalCarbon, totalDbBond,
@@ -2692,25 +2480,14 @@ namespace CompMs.Common.Lipidomics.Tests
                 563.5708f, totalCarbon, totalDbBond,
                          sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond,
                          adduct = AdductIon.GetAdductIon(PRECURSORTYPE2));
-            foreach (var annotation in new[] { result, result2 })
-            {
-                Assert.IsNotNull(annotation);
-                Assert.AreEqual(LbmClass.Cer_NH_d9, annotation.LipidClass);
-                Assert.AreEqual(2, annotation.AnnotationLevel);
-                Assert.AreEqual("Cer 34:1;O3[D9]", annotation.SublevelLipidName);
-                Assert.AreEqual("Cer 18:1;O3/16:0[D9]", annotation.LipidName);
-            }
-            Console.WriteLine(PRECURSORTYPE);
-            Console.WriteLine($"LipidName:{result.LipidName}");
-            Console.WriteLine($"AnnotationLevel:{result.AnnotationLevel}");
-            Console.WriteLine(PRECURSORTYPE2);
-            Console.WriteLine($"LipidName:{result2.LipidName}");
-            Console.WriteLine($"AnnotationLevel:{result2.AnnotationLevel}");
+            AssertAnnotation(result, LbmClass.Cer_NH_d9, expectedName, PRECURSORTYPE, expectedSublevelName);
+            AssertAnnotation(result2, LbmClass.Cer_NH_d9, expectedName, PRECURSORTYPE2, expectedSublevelName);
         }
         [TestMethod()]
         public void CerAHd9Test()
         {
-            //Cer 18:1;O3/16:0;O2
+            const string expectedName = "Cer 18:1;O3/16:0;2OH[D9]";
+            const string expectedSublevelName = "Cer 34:1;O4[D9]";
             var PRECURSORTYPE = "[M-H]-";
             var target = new MSScanProperty
             {
@@ -2747,11 +2524,8 @@ namespace CompMs.Common.Lipidomics.Tests
             };
             var totalCarbon = 34;
             var totalDbBond = 1;
-            var totalOxidized = 4;
             var sn1Carbon = 18;
             var sn1DbBond = 1;
-            var sn2Carbon = 16;
-            var sn2DbBond = 0;
 
             var result = LipidMsmsCharacterization.JudgeIfCeramideAhD9(target, 0.025,
                 577.551139f, totalCarbon, totalDbBond,
@@ -2762,26 +2536,14 @@ namespace CompMs.Common.Lipidomics.Tests
                 579.565691f, totalCarbon, totalDbBond,
                          sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond,
                          adduct = AdductIon.GetAdductIon(PRECURSORTYPE2));
-            foreach (var annotation in new[] { result, result2 })
-            {
-                Assert.IsNotNull(annotation);
-                Assert.AreEqual(LbmClass.Cer_AH_d9, annotation.LipidClass);
-                Assert.AreEqual(2, annotation.AnnotationLevel);
-                Assert.AreEqual("Cer 34:1;O4[D9]", annotation.SublevelLipidName);
-                Assert.AreEqual("Cer 18:1;O3/16:0;2OH[D9]", annotation.LipidName);
-            }
-            Console.WriteLine(PRECURSORTYPE);
-            Console.WriteLine($"LipidName:{result.LipidName}");
-            Console.WriteLine($"AnnotationLevel:{result.AnnotationLevel}");
-            Console.WriteLine(PRECURSORTYPE2);
-            Console.WriteLine($"LipidName:{result2.LipidName}");
-            Console.WriteLine($"AnnotationLevel:{result2.AnnotationLevel}");
+            AssertAnnotation(result, LbmClass.Cer_AH_d9, expectedName, PRECURSORTYPE, expectedSublevelName);
+            AssertAnnotation(result2, LbmClass.Cer_AH_d9, expectedName, PRECURSORTYPE2, expectedSublevelName);
         }
 
         [TestMethod()]
         public void SMd9adductHCO3Test()
         {
-            //SM_d9 18:1;O2/12:0 C35H62D9N2O6P
+            const string expectedName = "SM[D9] 18:1;O2/12:0"; // C35H62D9N2O6P
             var PRECURSORTYPE = "[M+HCO3]-";
             var target = new MSScanProperty
             {
@@ -2799,31 +2561,22 @@ namespace CompMs.Common.Lipidomics.Tests
 
             var totalCarbon = 30;
             var totalDbBond = 1;
-            var totalOxidized = 0;
             var minSnCarbon = 6;
             var minSnDoubleBond = 0;
             var maxSnCarbon = 22;
             var maxSnDoubleBond = totalDbBond;
-
-            //public static LipidMolecule JudgeIfSphingomyelin(IMSScanProperty msScanProp, double ms2Tolerance,
-            //    double theoreticalMz, int totalCarbon, int totalDoubleBond, // If the candidate PC 46:6, totalCarbon = 46 and totalDoubleBond = 6
-            //    int minSphCarbon, int maxSphCarbon, int minSphDoubleBond, int maxSphDoubleBond,
-            //    AdductIon adduct)
 
             var result = LipidMsmsCharacterization.JudgeIfSphingomyelinD9(target, 0.025,
                 716.5546f, totalCarbon, totalDbBond,
                          minSnCarbon, maxSnCarbon, minSnDoubleBond, maxSnDoubleBond,
                          adduct = AdductIon.GetAdductIon(PRECURSORTYPE));
 
-            Console.WriteLine($"SM [M+HCO3]- test (SM_d9 18:1;O2/12:0)");
-            Console.WriteLine(PRECURSORTYPE);
-            Console.WriteLine($"LipidName:{result.LipidName}");
-            Console.WriteLine($"AnnotationLevel:{result.AnnotationLevel}");
+            AssertAnnotation(result, LbmClass.SM_d9, expectedName, PRECURSORTYPE, expectedSublevelName: "SM[D9] 30:1;O2");
         }
         [TestMethod()]
         public void CerEODSTest()
         {
-            //Cer 18:0;O2/16:0;O(FA 12:0)
+            const string expectedName = "Cer 18:0;O2/16:0;O(FA 12:0)";
             var PRECURSORTYPE = "[M-H]-";
             var target = new MSScanProperty
             {
@@ -2841,20 +2594,17 @@ namespace CompMs.Common.Lipidomics.Tests
 
             var molMsRef = new MoleculeMsReference
             {
-                Name = "Cer 18:0;O2/16:0;O(FA 12:0)",
+                Name = expectedName,
                 PrecursorMz = 736.6824,
                 CompoundClass = "Cer_EODS",
             };
             var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(molMsRef);
             var totalCarbon = molecule.TotalCarbonCount; //46
             var totalDbBond = molecule.TotalDoubleBondCount; //0
-            var totalOxidized = molecule.TotalOxidizedCount; //4
             var sn1Carbon = molecule.Sn1CarbonCount; //18
             var sn1DbBond = molecule.Sn1DoubleBondCount; //0
             var sn2Carbon = molecule.Sn2CarbonCount; //16
             var sn2DbBond = molecule.Sn2DoubleBondCount; //0
-            var ExCarbon = molecule.Sn3CarbonCount; //12
-            var ExDbBond = molecule.Sn3DoubleBondCount; //0
 
             var result = LipidMsmsCharacterization.JudgeIfCeramideeods(target, 0.025,
                 736.6824f, totalCarbon, totalDbBond,
@@ -2862,18 +2612,13 @@ namespace CompMs.Common.Lipidomics.Tests
                          sn2Carbon, sn2Carbon, sn2DbBond, sn2DbBond,
                          adduct = AdductIon.GetAdductIon(PRECURSORTYPE));
 
-
-            Console.WriteLine($"CerEODS test (Cer 18:0;O2/16:0;O(FA 12:0))");
-            Console.WriteLine(PRECURSORTYPE);
-            Console.WriteLine($"LipidName:{result.LipidName}");
-            Console.WriteLine($"AnnotationLevel:{result.AnnotationLevel}");
-
+            AssertAnnotation(result, LbmClass.Cer_EODS, expectedName, PRECURSORTYPE);
         }
 
         [TestMethod()]
         public void HexCerEOSTest()
         {
-            //HexCer 34:1;O3(FA 12:0)
+            const string expectedName = "Hex-Cer 34:1;O3(FA 12:0)";
             var PRECURSORTYPE = "[M-H]-";
             var target = new MSScanProperty
             {
@@ -2891,14 +2636,13 @@ namespace CompMs.Common.Lipidomics.Tests
 
             var molMsRef = new MoleculeMsReference
             {
-                Name = "HexCer 34:1;O3(FA 12:0)",
+                Name = expectedName,
                 PrecursorMz = 896.7196,
                 CompoundClass = "HexCer_EOS",
             };
             var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(molMsRef);
             var totalCarbon = molecule.TotalCarbonCount; //46
             var totalDbBond = molecule.TotalDoubleBondCount; //1
-            var totalOxidized = molecule.TotalOxidizedCount; //3
             var sn1Carbon = molecule.Sn1CarbonCount; //34
             var sn1DbBond = molecule.Sn1DoubleBondCount; //1
             var sn2Carbon = molecule.Sn2CarbonCount; //12
@@ -2910,12 +2654,7 @@ namespace CompMs.Common.Lipidomics.Tests
                          sn2Carbon, sn2Carbon, sn2DbBond, sn2DbBond,
                          adduct = AdductIon.GetAdductIon(PRECURSORTYPE));
 
-
-            Console.WriteLine($"HexCerEOS test (HexCer 34:1;O3(FA 12:0))");
-            Console.WriteLine(PRECURSORTYPE);
-            Console.WriteLine($"LipidName:{result.LipidName}");
-            Console.WriteLine($"AnnotationLevel:{result.AnnotationLevel}");
-
+            AssertAnnotation(result, LbmClass.HexCer_EOS, expectedName, PRECURSORTYPE);
         }
 
         [TestMethod()]
@@ -2944,12 +2683,12 @@ namespace CompMs.Common.Lipidomics.Tests
         },
             };
 
-            string lipidName = "SM 34:1;O2(FA 16:0)";
-            var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(lipidName, "ASM");
+            const string expectedName = "SM 34:1;O2(FA16:0)";
+            var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(expectedName, "ASM");
 
             Assert.IsTrue(molecule.IsValidatedFormat);
             Assert.AreEqual(LbmClass.ASM, molecule.LipidClass);
-            Assert.AreEqual(lipidName, molecule.LipidName);
+            Assert.AreEqual(expectedName, molecule.LipidName);
 
             var totalCarbon = molecule.TotalCarbonCount;
             var totalDbBond = molecule.TotalDoubleBondCount;
@@ -2966,38 +2705,18 @@ namespace CompMs.Common.Lipidomics.Tests
                 AdductIon.GetAdductIon("[M+H]+"));
 
             var result2 = LipidMsmsCharacterization.JudgeIfAcylsm(
-            target2, 0.025, target2.PrecursorMz, totalCarbon, totalDbBond,
-            cerCarbon, cerCarbon, cerDbBond, cerDbBond,
-            extCarbon, extCarbon, extDbBond, extDbBond,
-            AdductIon.GetAdductIon("[M+HCOO]-"));
+                target2, 0.025, target2.PrecursorMz, totalCarbon, totalDbBond,
+                cerCarbon, cerCarbon, cerDbBond, cerDbBond,
+                extCarbon, extCarbon, extDbBond, extDbBond,
+                AdductIon.GetAdductIon("[M+HCOO]-"));
 
-            Assert.IsNotNull(result);
-            Assert.AreEqual(LbmClass.ASM, result.LipidClass);
-            Assert.AreEqual("SM 34:1;O2(FA16:0)", result.LipidName);
-            Assert.AreEqual(2, result.AnnotationLevel);
-
-            Console.WriteLine($"ASM test (SM 34:1;O2(FA16:0))");
-
-            Console.WriteLine("lipid parser");
-            Console.WriteLine(molecule.SublevelLipidName+"|"+ molecule.Sn1AcylChainString + "(FA "+ molecule.Sn2AcylChainString + ")");
-
-            Console.WriteLine("[M+H]+ annotation");
-            Console.WriteLine($"LipidName:{result.LipidName}");
-            Console.WriteLine($"AnnotationLevel:{result.AnnotationLevel}");
-
-            Assert.IsNotNull(result2);
-            Assert.AreEqual(LbmClass.ASM, result2.LipidClass);
-            Assert.AreEqual("SM 34:1;O2(FA16:0)", result2.LipidName);
-            Assert.AreEqual(2, result2.AnnotationLevel);
-
-            Console.WriteLine("[M+HCOO]- annotation");
-            Console.WriteLine($"LipidName:{result2.LipidName}");
-            Console.WriteLine($"AnnotationLevel:{result2.AnnotationLevel}");
+            AssertAnnotation(result, LbmClass.ASM, expectedName, "[M+H]+");
+            AssertAnnotation(result2, LbmClass.ASM, expectedName, "[M+HCOO]-");
         }
         [TestMethod()]
         public void SPEHexTest()
         {
-            //SG 27:1;O;Hex;PE
+            const string expectedName = "SG 27:1;O;Hex;PE";
             var PRECURSORTYPE = "[M+NH4]+";
             var target = new MSScanProperty
             {
@@ -3014,28 +2733,23 @@ namespace CompMs.Common.Lipidomics.Tests
 
             var molMsRef = new MoleculeMsReference
             {
-                Name = "SG 27:1;O;Hex;PE",
+                Name = expectedName,
                 PrecursorMz = 689.450045,
                 CompoundClass = "SPEHex",
             };
-            var lipidname = "SG 27:1;O;Hex;PE";
             var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(molMsRef);
             var totalCarbon = molecule.TotalCarbonCount;
             var totalDbBond = molecule.TotalDoubleBondCount;
-            var totalOxidized = molecule.TotalOxidizedCount;
 
-            var result = LipidMsmsCharacterization.JudgeIfSpehex(lipidname, target, 0.025,
+            var result = LipidMsmsCharacterization.JudgeIfSpehex(expectedName, target, 0.025,
                 689.450045f, totalCarbon, totalDbBond,
                          adduct = AdductIon.GetAdductIon(PRECURSORTYPE));
-            Console.WriteLine($"SPEHexTest");
-            Console.WriteLine(PRECURSORTYPE);
-            Console.WriteLine($"LipidName:{result.LipidName}");
-            Console.WriteLine($"AnnotationLevel:{result.AnnotationLevel}");
+            AssertAnnotation(result, LbmClass.SPEHex, expectedName, PRECURSORTYPE);
         }
         [TestMethod()]
         public void SPGHexTest()
         {
-            //SG 27:1;O;Hex;PG
+            const string expectedName = "SG 27:1;O;Hex;PG";
             var PRECURSORTYPE01 = "[M+NH4]+";
             var target01 = new MSScanProperty
             {
@@ -3050,7 +2764,7 @@ namespace CompMs.Common.Lipidomics.Tests
             };
             var molMsRef01 = new MoleculeMsReference
             {
-                Name = "SG 27:1;O;Hex;PG",
+                Name = expectedName,
                 PrecursorMz = 720.444625,
                 CompoundClass = "SPGHex",
             };
@@ -3068,34 +2782,24 @@ namespace CompMs.Common.Lipidomics.Tests
             };
             var molMsRef02 = new MoleculeMsReference
             {
-                Name = "SG 27:1;O;Hex;PG",
+                Name = expectedName,
                 PrecursorMz = 701.4035,
                 CompoundClass = "SPGHex",
             };
 
-
-            var lipidname = "SG 27:1;O;Hex;PG";
             var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(molMsRef01);
             var totalCarbon = molecule.TotalCarbonCount;
             var totalDbBond = molecule.TotalDoubleBondCount;
-            var totalOxidized = molecule.TotalOxidizedCount;
 
-            var result01 = LipidMsmsCharacterization.JudgeIfSpghex(lipidname, target01, 0.025,
+            var result01 = LipidMsmsCharacterization.JudgeIfSpghex(expectedName, target01, 0.025,
                 molMsRef01.PrecursorMz, totalCarbon, totalDbBond,
                          adduct = AdductIon.GetAdductIon(PRECURSORTYPE01));
-            Console.WriteLine($"SPGHexTest");
-            Console.WriteLine(PRECURSORTYPE01);
-            Console.WriteLine($"LipidName:{result01.LipidName}");
-            Console.WriteLine($"AnnotationLevel:{result01.AnnotationLevel}");
+            AssertAnnotation(result01, LbmClass.SPGHex, expectedName, PRECURSORTYPE01);
 
-            var result02 = LipidMsmsCharacterization.JudgeIfSpghex(lipidname, target02, 0.025,
+            var result02 = LipidMsmsCharacterization.JudgeIfSpghex(expectedName, target02, 0.025,
                 molMsRef02.PrecursorMz, totalCarbon, totalDbBond,
                          adduct = AdductIon.GetAdductIon(PRECURSORTYPE02));
-            Console.WriteLine($"SPGHexTest");
-            Console.WriteLine(PRECURSORTYPE02);
-            Console.WriteLine($"LipidName:{result02.LipidName}");
-            Console.WriteLine($"AnnotationLevel:{result02.AnnotationLevel}");
-
+            AssertAnnotation(result02, LbmClass.SPGHex, expectedName, PRECURSORTYPE02);
         }
         [TestMethod()]
         public void EtherLPECharacterizationTest_PlasmalogenWhenSn1EtherIonFound()
@@ -3160,10 +2864,8 @@ namespace CompMs.Common.Lipidomics.Tests
         [TestMethod()]
         public void NATryAFahfaTest()
         {
-            // NATryA 18:1;O(FA 20:4)
-            var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2("NATryA 18:1;O(FA 20:4)", "NATryA");
-
-            
+            const string expectedName = "NATryA 18:1;O(FA 20:4)";
+            var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(expectedName, "NATryA");
             var PRECURSORTYPE = "[M-H]-";
             var target = new MSScanProperty
             {
@@ -3178,8 +2880,8 @@ namespace CompMs.Common.Lipidomics.Tests
             molecule.Adduct = AdductIon.GetAdductIon(PRECURSORTYPE);
             molecule.Mz = (float)target.PrecursorMz;
             var result1 = MsScanMatching.GetLipidMoleculeAnnotationResult(target, molecule, 0.025);
-            Assert.IsNotNull(result1);
-            // NATryA 18:1;O(FA 20:4)
+            AssertAnnotation(result1, LbmClass.NATryA, expectedName, PRECURSORTYPE);
+
             var PRECURSORTYPE2 = "[M+H]+";
             var target2 = new MSScanProperty
             {
@@ -3194,20 +2896,7 @@ namespace CompMs.Common.Lipidomics.Tests
             molecule.Adduct = AdductIon.GetAdductIon(PRECURSORTYPE2);
             molecule.Mz = (float)target2.PrecursorMz;
             var result2 = MsScanMatching.GetLipidMoleculeAnnotationResult(target2, molecule, 0.025);
-            Assert.IsNotNull(result2);
-
-            Console.WriteLine("NATryA Fahfa type test (NATryA 18:1;O(FA 20:4))");
-            Console.WriteLine(PRECURSORTYPE);
-            Assert.AreEqual("NATryA 18:1;O(FA 20:4)", result1.LipidName);
-
-            Console.WriteLine($"LipidName:{result1.LipidName}");
-            Console.WriteLine($"AnnotationLevel:{result1.AnnotationLevel}");
-
-            Console.WriteLine(PRECURSORTYPE2);
-            Assert.AreEqual("NATryA 18:1;O(FA 20:4)", result2.LipidName);
-            Console.WriteLine($"LipidName:{result2.LipidName}");
-            Console.WriteLine($"AnnotationLevel:{result2.AnnotationLevel}");
-            Assert.AreEqual(2, result2.AnnotationLevel);
+            AssertAnnotation(result2, LbmClass.NATryA, expectedName, PRECURSORTYPE2);
         }
     }
 }
