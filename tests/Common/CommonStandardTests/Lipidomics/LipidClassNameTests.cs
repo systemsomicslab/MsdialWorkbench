@@ -216,6 +216,47 @@ namespace CompMs.Common.Lipidomics.Tests
             Assert.AreEqual(species, LipidClassName.FormatAnnotation(parsedTotal));
         }
 
+        [DataTestMethod]
+        [DataRow(LbmClass.GDCAE, "BA 24:1;O4;G", "BA 24:1;O3;G", "BA 24:1;O3;Gly", 430.29628, 414.30027)]
+        [DataRow(LbmClass.GLCAE, "BA 24:1;O3;G", "BA 24:1;O2;G", "BA 24:1;O2;Gly", 414.30137, 416.31592)]
+        [DataRow(LbmClass.TDCAE, "BA 24:1;O4;T", "BA 24:1;O3;T", "BA 24:1;O3;Tau", 480.27892, 464.28291)]
+        [DataRow(LbmClass.TLCAE, "BA 24:1;O3;T", "BA 24:1;O2;T", "BA 24:1;O2;Tau", 464.28400, 466.29856)]
+        public void BileAcidConjugatesUseTheSameCoreForLibraryAndBothIonModes(
+            LbmClass lipidClass, string oldLibrary, string oldAnnotation, string header, double negativeMz, double positiveMz)
+        {
+            Assert.AreEqual(header, LipidClassDictionary.Default.LbmItems[lipidClass].DisplayName);
+            foreach (var prefix in new[] { oldLibrary, oldAnnotation, header })
+            {
+                var reference = new MoleculeMsReference {
+                    Name = prefix + "/18:1;O", CompoundClass = lipidClass.ToString(), AdductType = AdductIon.GetAdductIon("[M-H]-"),
+                };
+                Assert.AreEqual(header + "/18:1;O", MsScanMatching.GetLipidNameFromReference(reference));
+                Assert.AreEqual(prefix + "/18:1;O", reference.Name);
+            }
+
+            foreach (var ion in new[] { "[M-H]-", "[M+NH4]+" })
+            {
+                var adduct = AdductIon.GetAdductIon(ion);
+                var scan = new MSScanProperty {
+                    Spectrum = new List<SpectrumPeak> {
+                        new SpectrumPeak(fattyacidProductIon(18, 1), 50),
+                        new SpectrumPeak(ion == "[M-H]-" ? negativeMz : positiveMz, 100),
+                    },
+                };
+                var result = lipidClass switch {
+                    LbmClass.GDCAE => LipidMsmsCharacterization.JudgeIfGdcae(scan, 0.01, 700, 18, 1, adduct, 0),
+                    LbmClass.GLCAE => LipidMsmsCharacterization.JudgeIfGlcae(scan, 0.01, 700, 18, 1, adduct, 0),
+                    LbmClass.TDCAE => LipidMsmsCharacterization.JudgeIfTdcae(scan, 0.01, 700, 18, 1, adduct, 0),
+                    LbmClass.TLCAE => LipidMsmsCharacterization.JudgeIfTlcae(scan, 0.01, 700, 18, 1, adduct, 0),
+                    _ => throw new System.ArgumentOutOfRangeException(nameof(lipidClass)),
+                };
+                Assert.IsNotNull(result, ion);
+                Assert.AreEqual(lipidClass, result.LipidClass);
+                Assert.AreEqual(header + "/18:1", result.LipidName);
+                Assert.AreEqual(result.LipidName, result.SublevelLipidName);
+            }
+        }
+
         [TestMethod]
         public void SelectedCandidateKeepsItsScoreAndLinkedChains()
         {

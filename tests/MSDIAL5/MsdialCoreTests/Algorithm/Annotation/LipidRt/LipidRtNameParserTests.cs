@@ -99,6 +99,10 @@ namespace CompMs.MsdialCore.Algorithm.Annotation.LipidRt.Tests
         [DataRow("Cer_ABP", "Cer 42:0;O5|Cer 18:0;O3/24:0(2OH,3OH)", "Cer 42:0;O5|Cer 18:0;O3/24:0;2OH,3OH")]
         [DataRow("Cer_AH_d9", "Cer_d9 42:1;O4|Cer_d9 18:1;O3/24:0(2OH)", "Cer 42:1;O4[D9]|Cer 18:1;O3/24:0;2OH[D9]")]
         [DataRow("Cer_NH_d9", "Cer_d9 42:1;O3|Cer_d9 18:1;O3/24:0", "Cer 42:1;O3[D9]|Cer 18:1;O3/24:0[D9]")]
+        [DataRow("GDCAE", "BA 24:1;O3;G/18:1", "BA 24:1;O3;Gly/18:1")]
+        [DataRow("GLCAE", "BA 24:1;O2;G/18:1", "BA 24:1;O2;Gly/18:1")]
+        [DataRow("TDCAE", "BA 24:1;O3;T/18:1", "BA 24:1;O3;Tau/18:1")]
+        [DataRow("TLCAE", "BA 24:1;O2;T/18:1", "BA 24:1;O2;Tau/18:1")]
         public void DisplayNamesKeepTheOriginalCompositionAndChainRoles(string ontology, string legacy, string display) {
             var original = LipidRtNameParser.Parse(legacy, ontology);
             var parsed = LipidRtNameParser.Parse(display, ontology);
@@ -110,7 +114,7 @@ namespace CompMs.MsdialCore.Algorithm.Annotation.LipidRt.Tests
             Assert.AreEqual(original.Oxygen, parsed.Oxygen);
             Assert.AreEqual(original.Level, parsed.Level);
             Assert.AreEqual(string.Join("|", original.Chains), string.Join("|", parsed.Chains));
-            Assert.AreEqual(display, parsed.Species + "|" + parsed.Molecular);
+            Assert.AreEqual(display, display.Contains("|") ? parsed.Species + "|" + parsed.Molecular : parsed.Species);
         }
 
         public static IEnumerable<object[]> CaseIndices => Enumerable.Range(0, Cases.Length).Select(i => new object[] { i, Cases[i].Name });

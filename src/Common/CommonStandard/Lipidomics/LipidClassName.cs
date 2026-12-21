@@ -51,6 +51,13 @@ namespace CompMs.Common.Lipidomics
         public static string ToDisplayName(LbmClass lipidClass, string name)
         {
             if (string.IsNullOrEmpty(name)) return name;
+            // Legacy MSP headers counted one extra oxygen. Keep the esterified chain unchanged.
+            if (lipidClass is LbmClass.GDCAE or LbmClass.GLCAE or LbmClass.TDCAE or LbmClass.TLCAE)
+            {
+                var header = LipidClassDictionary.Default.LbmItems[lipidClass].DisplayName;
+                var conjugate = lipidClass is LbmClass.GDCAE or LbmClass.GLCAE ? "G(ly)?" : "T(au)?";
+                return Regex.Replace(name, @"^BA 24:1;O[234];" + conjugate + "(?=/|$)", header);
+            }
             if (name.Contains("OH)"))
             {
                 // A hydroxyl carrying an additional fatty acid denotes an ester, not a free OH.

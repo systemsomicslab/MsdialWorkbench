@@ -15438,7 +15438,7 @@ AdductIon adduct)
 
                     var candidates = new List<LipidMolecule>();
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("BA 24:1;O3;G", LbmClass.GDCAE, string.Empty, theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult(LipidClassDictionary.Default.LbmItems[LbmClass.GDCAE].DisplayName, LbmClass.GDCAE, string.Empty, theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, totalOxidized, candidates, 1);
                 }
 
@@ -15459,7 +15459,7 @@ AdductIon adduct)
 
                 var candidates = new List<LipidMolecule>();
 
-                return LipidMsmsCharacterizationUtility.returnAnnotationResult("BA 24:1;O3;G", LbmClass.GDCAE, string.Empty, theoreticalMz, adduct,
+                return LipidMsmsCharacterizationUtility.returnAnnotationResult(LipidClassDictionary.Default.LbmItems[LbmClass.GDCAE].DisplayName, LbmClass.GDCAE, string.Empty, theoreticalMz, adduct,
                     totalCarbon, totalDoubleBond, totalOxidized, candidates, 1);
             }
 
@@ -15493,7 +15493,7 @@ AdductIon adduct)
 
                     var candidates = new List<LipidMolecule>();
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("BA 24:1;O2;G", LbmClass.GLCAE, string.Empty, theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult(LipidClassDictionary.Default.LbmItems[LbmClass.GLCAE].DisplayName, LbmClass.GLCAE, string.Empty, theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, totalOxidized, candidates, 1);
                 }
 
@@ -15514,7 +15514,7 @@ AdductIon adduct)
 
                 var candidates = new List<LipidMolecule>();
 
-                return LipidMsmsCharacterizationUtility.returnAnnotationResult("BA 24:1;O2;G", LbmClass.GLCAE, string.Empty, theoreticalMz, adduct,
+                return LipidMsmsCharacterizationUtility.returnAnnotationResult(LipidClassDictionary.Default.LbmItems[LbmClass.GLCAE].DisplayName, LbmClass.GLCAE, string.Empty, theoreticalMz, adduct,
                     totalCarbon, totalDoubleBond, totalOxidized, candidates, 1);
             }
             return null;
@@ -15549,7 +15549,7 @@ AdductIon adduct)
 
                     var candidates = new List<LipidMolecule>();
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("BA 24:1;O3;T", LbmClass.TDCAE, string.Empty, theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult(LipidClassDictionary.Default.LbmItems[LbmClass.TDCAE].DisplayName, LbmClass.TDCAE, string.Empty, theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, totalOxidized, candidates, 1);
                 }
             }
@@ -15570,7 +15570,7 @@ AdductIon adduct)
 
                 var candidates = new List<LipidMolecule>();
 
-                return LipidMsmsCharacterizationUtility.returnAnnotationResult("BA 24:1;O3;T", LbmClass.TDCAE, string.Empty, theoreticalMz, adduct,
+                return LipidMsmsCharacterizationUtility.returnAnnotationResult(LipidClassDictionary.Default.LbmItems[LbmClass.TDCAE].DisplayName, LbmClass.TDCAE, string.Empty, theoreticalMz, adduct,
                     totalCarbon, totalDoubleBond, totalOxidized, candidates, 1);
             }
             return null;
@@ -15605,7 +15605,7 @@ AdductIon adduct)
 
                     var candidates = new List<LipidMolecule>();
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("BA 24:1;O2;T", LbmClass.TLCAE, string.Empty, theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult(LipidClassDictionary.Default.LbmItems[LbmClass.TLCAE].DisplayName, LbmClass.TLCAE, string.Empty, theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, totalOxidized, candidates, 1);
                 }
 
@@ -15627,7 +15627,7 @@ AdductIon adduct)
 
                 var candidates = new List<LipidMolecule>();
 
-                return LipidMsmsCharacterizationUtility.returnAnnotationResult("BA 24:1;O2;T", LbmClass.TLCAE, string.Empty, theoreticalMz, adduct,
+                return LipidMsmsCharacterizationUtility.returnAnnotationResult(LipidClassDictionary.Default.LbmItems[LbmClass.TLCAE].DisplayName, LbmClass.TLCAE, string.Empty, theoreticalMz, adduct,
                     totalCarbon, totalDoubleBond, totalOxidized, candidates, 1);
             }
             return null;

@@ -138,10 +138,10 @@ Vitamin_D,,,,,,0
 CoQ,CoQ,,,,,0
 CE,CE,1,,,,1
 DCAE,SE 24:1;O4,1,,,,1
-GDCAE,BA 24:1;O4;G,1,,,,1
-GLCAE,BA 24:1;O3;G,1,,,,1
-TDCAE,BA 24:1;O4;T,1,,,,1
-TLCAE,BA 24:1;O3;T,1,,,,1
+GDCAE,BA 24:1;O3;Gly,1,,,,1
+GLCAE,BA 24:1;O2;Gly,1,,,,1
+TDCAE,BA 24:1;O3;Tau,1,,,,1
+TLCAE,BA 24:1;O2;Tau,1,,,,1
 BileAcid,,,,,,0
 VAE,VAE,1,,,,1
 BRSE,SE 28:2,1,,,,1
