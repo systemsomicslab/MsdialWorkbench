@@ -2829,7 +2829,8 @@ namespace CompMs.Common.Lipidomics
             if (lipidclass == LbmClass.Cer_EODS || lipidclass == LbmClass.Cer_EBDS
                 || lipidclass == LbmClass.ASM
                 || lipidclass == LbmClass.NAGly || lipidclass == LbmClass.NAGlySer || lipidclass == LbmClass.NAOrn
-                || lipidclass == LbmClass.TG_EST
+                // A combined TG_EST chain such as 32:1;O2 already includes the ester carbonyl.
+                || (lipidclass == LbmClass.TG_EST && (acylChainCount != 3 || hasExplicitEster))
                 || lipidclass == LbmClass.NATryA)
             {
                 rdbString = (rdb + 1).ToString();
@@ -3009,7 +3010,8 @@ namespace CompMs.Common.Lipidomics
             {
                 chainPrefix = sn1AcylChainString.StartsWith("O-") ? "O-" : sn1AcylChainString.StartsWith("P-") ? "P-" : string.Empty;
             }
-            var totalChain = getTotalChainString(totalCarbonCount, totalDoubleBond, totalOxidizedCount, lipidclass, chainPrefix, 3);
+            var totalChain = getTotalChainString(totalCarbonCount, totalDoubleBond, totalOxidizedCount, lipidclass, chainPrefix, 3,
+                hasExplicitEster: lipidname.Contains("(FA "));
 
             var sublevelLipidName = lipidHeader + " " + totalChain;
 

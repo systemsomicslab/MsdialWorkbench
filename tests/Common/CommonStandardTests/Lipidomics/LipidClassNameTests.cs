@@ -110,6 +110,26 @@ namespace CompMs.Common.Lipidomics.Tests
             }
         }
 
+        [TestMethod]
+        public void TgEstReferencesMatchMsmsWithSeparateOrCombinedEster()
+        {
+            const string species = "TG 68:3;O2";
+            const string separate = "TG 18:1_18:1_16:0;O(FA 16:0)";
+            const string combined = "TG 18:1_18:1_32:1;O2";
+            var candidate = getFahfaTriacylglycerolMoleculeObjAsLevel2("TG", LbmClass.TG_EST,
+                18, 1, 18, 1, 16, 0, 16, 0, 2, 42);
+            Assert.AreEqual(species + "|" + separate, LipidClassName.FormatAnnotation(candidate));
+
+            foreach (var detail in new[] { separate, combined }) {
+                var reference = new MoleculeMsReference {
+                    Name = detail,
+                    CompoundClass = LbmClass.TG_EST.ToString(),
+                    AdductType = AdductIon.GetAdductIon("[M+NH4]+"),
+                };
+                Assert.AreEqual(species + "|" + detail, MsScanMatching.GetLipidNameFromReference(reference));
+            }
+        }
+
         [DataTestMethod]
         [DataRow(LbmClass.CSPHex, "27:1")]
         [DataRow(LbmClass.BRSPHex, "28:2")]
