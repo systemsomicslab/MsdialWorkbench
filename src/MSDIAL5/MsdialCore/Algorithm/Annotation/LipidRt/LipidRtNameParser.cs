@@ -92,7 +92,8 @@ namespace CompMs.MsdialCore.Algorithm.Annotation.LipidRt
     /// <item>sterol-type names (SE, SG, ASG, ST, BA): VS2 returns the acyl only and drops the ring core. The core is
     /// the same for every row of one Ontology, so the order is unaffected, but the species total includes it;</item>
     /// <item>a name VS2 cannot total (it throws, or returns no carbons), such as the LNAPE species form "LPE-N (FA)36:4";</item>
-    /// <item>the ester scale: for a single chain-level name of FAHFA, NAGly, TG_EST, ASM, Cer_EOS and their kin, the
+    /// <item>FAHFA and DMEDFAHFA use the chain sum for display. RT retains the ester carbonyl in its DBE scale.</item>
+    /// <item>the ester scale: for a single chain-level name of NAGly, TG_EST, ASM, Cer_EOS and their kin, the
     /// species string MS-DIAL writes carries one more double bond (and oxygen) for the ester bond than the chains add
     /// up to, so that offset is added and one Ontology never mixes two scales.</item>
     /// </list>
@@ -185,8 +186,7 @@ namespace CompMs.MsdialCore.Algorithm.Annotation.LipidRt
         }
 
         /// <summary>
-        /// The (double bond, oxygen) offset MS-DIAL's species string carries for the ester bond, relative to the sum of
-        /// the chains (SPEC 2.2, verified on the dual names).
+        /// The (double bond, oxygen) offset used for RT relative to the sum of the chains.
         /// </summary>
         internal static readonly Dictionary<string, (int DoubleBond, int Oxygen)> EsterScale = new Dictionary<string, (int, int)>(StringComparer.Ordinal) {
             ["FAHFA"] = (1, 0), ["DMEDFAHFA"] = (1, 0),
@@ -292,6 +292,12 @@ namespace CompMs.MsdialCore.Algorithm.Annotation.LipidRt
                 carbon = vs2Carbon;
                 doubleBond = vs2DoubleBondEquivalent - (plasmenyl ? 1 : 0);
                 oxygen = vs2Oxygen;
+            }
+            // Legacy FAHFA totals already include the carbonyl. Only restore it for a new,
+            // chain-resolved annotation whose displayed total matches the chain sum.
+            if (molecular != null && (ontology == "FAHFA" || ontology == "DMEDFAHFA")
+                && chains.Count == 2 && doubleBond == chains.Sum(c => c.DoubleBond)) {
+                doubleBond += EsterScale[ontology].DoubleBond;
             }
             var applyEsterScale = molecular is null && speciesChains.Count > 1
                 && EsterScale.TryGetValue(ontology, out _)

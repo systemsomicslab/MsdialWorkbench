@@ -70,6 +70,28 @@ namespace CompMs.Common.Lipidomics.Tests
         }
 
         [DataTestMethod]
+        [DataRow(LbmClass.FAHFA, "FAHFA", 0, 0)]
+        [DataRow(LbmClass.FAHFA, "FAHFA", 0, 1)]
+        [DataRow(LbmClass.FAHFA, "AAHFA", 0, 1)]
+        [DataRow(LbmClass.DMEDFAHFA, "DMEDFAHFA", 4, 1)]
+        public void FahfaDisplaysOnlyChainDoubleBonds(LbmClass lipidClass, string header, int first, int second)
+        {
+            var species = $"{header} 34:{first + second};O";
+            var detail = $"{header} 16:{first}/18:{second};O";
+            var candidate = getFahfaMoleculeObjAsLevel2_0(header, lipidClass, 16, first, 18, second, 42);
+            Assert.AreEqual(first + second + 1, candidate.TotalDoubleBondCount);
+            Assert.AreEqual(species, candidate.SublevelLipidName);
+            Assert.AreEqual(detail, candidate.LipidName);
+            var reference = new MoleculeMsReference {
+                Name = detail, CompoundClass = lipidClass.ToString(),
+                AdductType = AdductIon.GetAdductIon(lipidClass == LbmClass.FAHFA ? "[M-H]-" : "[M+H]+"),
+            };
+            var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(reference);
+            Assert.AreEqual(first + second, molecule.TotalDoubleBondCount);
+            Assert.AreEqual(species + "|" + detail, MsScanMatching.GetLipidNameFromReference(reference));
+        }
+
+        [DataTestMethod]
         [DataRow(LbmClass.AHexBRS, "28:2")]
         [DataRow(LbmClass.AHexCAS, "28:1")]
         [DataRow(LbmClass.AHexCS, "27:1")]

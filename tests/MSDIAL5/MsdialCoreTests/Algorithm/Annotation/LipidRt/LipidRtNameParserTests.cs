@@ -97,6 +97,8 @@ namespace CompMs.MsdialCore.Algorithm.Annotation.LipidRt.Tests
         [DataRow("LNAPS", "LPS-N (FA)34:1|LPS-N (FA 18:1)16:0", "LPS-N[FA] 34:1|LPS-N[FA 18:1] 16:0")]
         [DataRow("Cer_EBDS", "Cer 52:1;O4|Cer 22:0;O2/14:0(3OH)(FA 16:0)", "Cer 52:1;O4|Cer 22:0;O2/14:0;3O(FA 16:0)")]
         [DataRow("Cer_ABP", "Cer 42:0;O5|Cer 18:0;O3/24:0(2OH,3OH)", "Cer 42:0;O5|Cer 18:0;O3/24:0;2OH,3OH")]
+        [DataRow("FAHFA", "FAHFA 34:2;O|FAHFA 16:0/18:1;O", "FAHFA 34:1;O|FAHFA 16:0/18:1;O")]
+        [DataRow("DMEDFAHFA", "DMEDFAHFA 34:1;O|DMEDFAHFA 16:0/18:0;O", "DMEDFAHFA 34:0;O|DMEDFAHFA 16:0/18:0;O")]
         [DataRow("AHexBRS", "ASG 28:2;O;Hex;FA 18:1", "ASG 28:2;O;Hex;FA18:1")]
         [DataRow("AHexCAS", "ASG 28:1;O;Hex;FA 18:1", "ASG 28:1;O;Hex;FA18:1")]
         [DataRow("AHexCS", "ASG 27:1;O;Hex;FA 18:1", "ASG 27:1;O;Hex;FA18:1")]

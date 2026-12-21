@@ -2827,12 +2827,18 @@ namespace CompMs.Common.Lipidomics
 
             if (lipidclass == LbmClass.Cer_EODS || lipidclass == LbmClass.Cer_EBDS
                 || lipidclass == LbmClass.ASM
-                || lipidclass == LbmClass.FAHFA || lipidclass == LbmClass.NAGly || lipidclass == LbmClass.NAGlySer || lipidclass == LbmClass.NAOrn
-                || lipidclass == LbmClass.TG_EST || lipidclass == LbmClass.DMEDFAHFA
+                || lipidclass == LbmClass.NAGly || lipidclass == LbmClass.NAGlySer || lipidclass == LbmClass.NAOrn
+                || lipidclass == LbmClass.TG_EST
                 || lipidclass == LbmClass.NATryA)
             {
                 rdbString = (rdb + 1).ToString();
                 oxidized = oxidized + 1;
+            }
+
+            // FAHFA already carries the ester oxygen on its hydroxy fatty acid chain.
+            if (lipidclass == LbmClass.FAHFA || lipidclass == LbmClass.DMEDFAHFA)
+            {
+                oxidized = Math.Max(1, oxidized);
             }
 
             if (lipidclass == LbmClass.Cer_EOS || lipidclass == LbmClass.HexCer_EOS)

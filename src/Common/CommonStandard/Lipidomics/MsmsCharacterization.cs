@@ -1627,8 +1627,10 @@ namespace CompMs.Common.Lipidomics
         {
 
             var totalCarbon = sn1Carbon + sn2Carbon;
-            var totalDB = sn1Double + sn2Double + 1;
-            var totalString = totalCarbon + ":" + totalDB + ";O";
+            // The ester carbonyl contributes to internal DBE, but not to the displayed chain sum.
+            var chainDoubleBonds = sn1Double + sn2Double;
+            var totalDB = chainDoubleBonds + 1;
+            var totalString = totalCarbon + ":" + chainDoubleBonds + ";O";
             var totalName = lipidClass + " " + totalString;
 
             //
