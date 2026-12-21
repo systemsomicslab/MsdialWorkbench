@@ -15747,10 +15747,6 @@ AdductIon adduct)
             return null;
         }
 
-        // Notice 20261118
-        // The SE shorthand omits the two oxygens of the ester linkage.
-        // A ketodeoxycholic acid ester with an unoxidized fatty acyl chain has six
-        // oxygens in total, giving O4 in the annotation. (ref:LIPIDMAPS)
         public static LipidMolecule JudgeIfKdcae(IMSScanProperty msScanProp, double ms2Tolerance, float theoreticalMz,
         int totalCarbon, int totalDoubleBond, AdductIon adduct, int totalOxidized)
         {
@@ -15778,7 +15774,7 @@ AdductIon adduct)
 
                     var candidates = new List<LipidMolecule>();
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("SE 24:2;O4", LbmClass.KDCAE, string.Empty, theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("SE 24:2;O5", LbmClass.KDCAE, string.Empty, theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, totalOxidized, candidates, 1);
                 }
             }
@@ -15797,7 +15793,7 @@ AdductIon adduct)
 
                 var candidates = new List<LipidMolecule>();
 
-                return LipidMsmsCharacterizationUtility.returnAnnotationResult("SE 24:2;O4", LbmClass.KDCAE, string.Empty, theoreticalMz, adduct,
+                return LipidMsmsCharacterizationUtility.returnAnnotationResult("SE 24:2;O5", LbmClass.KDCAE, string.Empty, theoreticalMz, adduct,
                     totalCarbon, totalDoubleBond, totalOxidized, candidates, 1);
             }
             return null;

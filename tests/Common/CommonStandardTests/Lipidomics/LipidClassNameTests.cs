@@ -322,6 +322,8 @@ namespace CompMs.Common.Lipidomics.Tests
         [DataRow(LbmClass.GLCAE, "BA 24:1;O3;G", "BA 24:1;O2;G", "BA 24:1;O2;Gly", 414.30137, 416.31592)]
         [DataRow(LbmClass.TDCAE, "BA 24:1;O4;T", "BA 24:1;O3;T", "BA 24:1;O3;Tau", 480.27892, 464.28291)]
         [DataRow(LbmClass.TLCAE, "BA 24:1;O3;T", "BA 24:1;O2;T", "BA 24:1;O2;Tau", 464.28400, 466.29856)]
+        [DataRow(LbmClass.KDCAE, "SE 24:2;O5", "SE 24:2;O5", "SE 24:2;O5", 387.254084, 371.2580718)]
+        [DataRow(LbmClass.KLCAE, "SE 24:2;O4", "SE 24:2;O4", "SE 24:2;O4", 371.2591694, 373.2737222)]
         public void BileAcidConjugatesUseTheSameCoreForLibraryAndBothIonModes(
             LbmClass lipidClass, string oldLibrary, string oldAnnotation, string header, double negativeMz, double positiveMz)
         {
@@ -349,6 +351,8 @@ namespace CompMs.Common.Lipidomics.Tests
                     LbmClass.GLCAE => LipidMsmsCharacterization.JudgeIfGlcae(scan, 0.01, 700, 18, 1, adduct, 0),
                     LbmClass.TDCAE => LipidMsmsCharacterization.JudgeIfTdcae(scan, 0.01, 700, 18, 1, adduct, 0),
                     LbmClass.TLCAE => LipidMsmsCharacterization.JudgeIfTlcae(scan, 0.01, 700, 18, 1, adduct, 0),
+                    LbmClass.KDCAE => LipidMsmsCharacterization.JudgeIfKdcae(scan, 0.01, 700, 18, 1, adduct, 0),
+                    LbmClass.KLCAE => LipidMsmsCharacterization.JudgeIfKlcae(scan, 0.01, 700, 18, 1, adduct, 0),
                     _ => throw new System.ArgumentOutOfRangeException(nameof(lipidClass)),
                 };
                 Assert.IsNotNull(result, ion);
