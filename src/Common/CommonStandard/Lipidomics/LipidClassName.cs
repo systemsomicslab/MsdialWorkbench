@@ -64,6 +64,11 @@ namespace CompMs.Common.Lipidomics
                 name = Regex.Replace(name, @";?\((\d+)OH\)(?=\(FA )", ";$1O");
                 name = Regex.Replace(name, @";?\((\d+OH(?:,\d+OH)*)\)", ";$1");
             }
+            if (lipidClass is LbmClass.AHexBRS or LbmClass.AHexCAS or LbmClass.AHexCS
+                or LbmClass.AHexSIS or LbmClass.AHexSTS)
+            {
+                return name.Replace(";Hex;FA ", ";Hex;FA");
+            }
             if (lipidClass == LbmClass.Cer_NS_d7)
             {
                 // D7 labels the sphingoid base. For species names the label follows the total.
@@ -146,8 +151,17 @@ namespace CompMs.Common.Lipidomics
                 : name;
         }
 
+        // The sterol and retention-time parsers use a space to separate the acyl chain.
+        internal static string NormalizeAsg(string name)
+        {
+            return name.StartsWith("ASG ", StringComparison.Ordinal)
+                ? Regex.Replace(name, @";Hex;FA(?=\d+:)", ";Hex;FA ")
+                : name;
+        }
+
         public static string ToParserName(string name)
         {
+            name = NormalizeAsg(name);
             name = NormalizeCeramideD7(name);
             name = NormalizeAsm(name);
             name = NormalizeCeramideD9(name);

@@ -69,6 +69,35 @@ namespace CompMs.Common.Lipidomics.Tests
             Assert.AreEqual(annotation, MsScanMatching.GetLipidNameFromReference(reference));
         }
 
+        [DataTestMethod]
+        [DataRow(LbmClass.AHexBRS, "28:2")]
+        [DataRow(LbmClass.AHexCAS, "28:1")]
+        [DataRow(LbmClass.AHexCS, "27:1")]
+        [DataRow(LbmClass.AHexSIS, "29:1")]
+        [DataRow(LbmClass.AHexSTS, "29:2")]
+        public void AsgNamesKeepTheSterolAndFattyAcidSeparate(LbmClass lipidClass, string core)
+        {
+            var legacy = $"ASG {core};O;Hex;FA 18:1";
+            var display = $"ASG {core};O;Hex;FA18:1";
+            var candidate = getSteroidalEtherMoleculeObj("ASG", lipidClass, core, "AHex", 18, 1);
+            Assert.AreEqual(display, candidate.SublevelLipidName);
+            Assert.AreEqual(display, candidate.LipidName);
+            foreach (var name in new[] { legacy, display })
+            {
+                var reference = new MoleculeMsReference {
+                    Name = name, CompoundClass = lipidClass.ToString(),
+                    AdductType = AdductIon.GetAdductIon("[M+NH4]+"),
+                };
+                var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(reference);
+                Assert.IsTrue(molecule.IsValidatedFormat);
+                Assert.AreEqual(lipidClass, molecule.LipidClass);
+                Assert.AreEqual(18, molecule.TotalCarbonCount);
+                Assert.AreEqual(1, molecule.TotalDoubleBondCount);
+                Assert.AreEqual(display, MsScanMatching.GetLipidNameFromReference(reference));
+                Assert.AreEqual(name, reference.Name);
+            }
+        }
+
         [TestMethod]
         public void CeramideD7LabelsTheBaseAndPreservesTheParserMass()
         {

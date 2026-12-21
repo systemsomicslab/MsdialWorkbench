@@ -3676,6 +3676,7 @@ namespace CompMs.Common.Lipidomics
 
             headerString = string.Empty;
             chainString = string.Empty;
+            moleculeString = LipidClassName.NormalizeAsg(moleculeString);
             const string paSeparator = ";PA "; // case of SG 27:1;O;Hex;PA 16:0/18:1
             var paIndex = moleculeString.LastIndexOf(paSeparator, StringComparison.Ordinal);
             if (paIndex >= 0)

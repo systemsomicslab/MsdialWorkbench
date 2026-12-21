@@ -1722,7 +1722,7 @@ namespace CompMs.Common.Lipidomics
                     totalString = steroidString + "/" + totalCarbon + ":" + totalDB;
                     break;
                 case "AHex":
-                    totalString = steroidString + ";O;Hex;FA " + totalCarbon + ":" + totalDB;
+                    totalString = steroidString + ";O;Hex;FA" + totalCarbon + ":" + totalDB;
                     break;
             }
             var totalName = lipidClass + " " + totalString;
