@@ -22,9 +22,11 @@ namespace CompMs.Common.Lipidomics.Tests
         [DataTestMethod]
         [DataRow("SM 36:1;O2(FA 16:0)")]
         [DataRow("SM 18:1;O2/18:0(FA 16:0)")]
+        [DataRow("SM 36:1;O2(FA16:0)")]
+        [DataRow("SM 18:1;O2(FA16:0)/18:0")]
         public void ASMAnnotationUsesExternalAcylChainForBothReferenceNames(string referenceName)
         {
-            const string expectedName = "SM 36:1;O2(FA 16:0)";
+            const string expectedName = "SM 36:1;O2(FA16:0)";
             var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(referenceName, "ASM");
             Assert.IsTrue(molecule.IsValidatedFormat);
 
@@ -53,14 +55,14 @@ namespace CompMs.Common.Lipidomics.Tests
         }
 
         [DataTestMethod]
-        [DataRow(100d, 1d, "SM 18:1;O2/18:0(FA 16:0)")]
-        [DataRow(1d, 100d, "SM 16:1;O2/20:0(FA 16:0)")]
-        [DataRow(100d, 100d, "SM 36:1;O2(FA 16:0)")]
-        [DataRow(100d, 95d, "SM 36:1;O2(FA 16:0)")]
-        [DataRow(90d, 100d, "SM 36:1;O2(FA 16:0)")]
-        [DataRow(89d, 100d, "SM 16:1;O2/20:0(FA 16:0)")]
-        [DataRow(100d, 0d, "SM 18:1;O2/18:0(FA 16:0)")]
-        [DataRow(0d, 0d, "SM 36:1;O2(FA 16:0)")]
+        [DataRow(100d, 1d, "SM 18:1;O2(FA16:0)/18:0")]
+        [DataRow(1d, 100d, "SM 16:1;O2(FA16:0)/20:0")]
+        [DataRow(100d, 100d, "SM 36:1;O2(FA16:0)")]
+        [DataRow(100d, 95d, "SM 36:1;O2(FA16:0)")]
+        [DataRow(90d, 100d, "SM 36:1;O2(FA16:0)")]
+        [DataRow(89d, 100d, "SM 16:1;O2(FA16:0)/20:0")]
+        [DataRow(100d, 0d, "SM 18:1;O2(FA16:0)/18:0")]
+        [DataRow(0d, 0d, "SM 36:1;O2(FA16:0)")]
         public void ASMNegativeAnnotationRanksAmideIonsAndLeavesCloseCandidatesUnresolved(
             double amide18Intensity, double amide20Intensity, string expectedName)
         {
@@ -77,11 +79,11 @@ namespace CompMs.Common.Lipidomics.Tests
         }
 
         [DataTestMethod]
-        [DataRow(73.988366, 100d, 50d, "SM 18:1;O2/18:0(FA 16:0)")] // Amide 1:1
-        [DataRow(73.988366, 48d, 50d, "SM 18:1;O2/18:0(FA 16:0)")] // No false competition
-        [DataRow(76.004017, 100d, 50d, "SM 18:1;O2/18:0(FA 16:0)")] // Amide 1:0
-        [DataRow(552.536119, 100d, 50d, "SM 18:1;O2/18:0(FA 16:0)")] // Sphingoid 1:1 with amide 35:0
-        [DataRow(76.004017, 100d, 0d, "SM 36:1;O2(FA 16:0)")] // No valid amide evidence
+        [DataRow(73.988366, 100d, 50d, "SM 18:1;O2(FA16:0)/18:0")] // Amide 1:1
+        [DataRow(73.988366, 48d, 50d, "SM 18:1;O2(FA16:0)/18:0")] // No false competition
+        [DataRow(76.004017, 100d, 50d, "SM 18:1;O2(FA16:0)/18:0")] // Amide 1:0
+        [DataRow(552.536119, 100d, 50d, "SM 18:1;O2(FA16:0)/18:0")] // Sphingoid 1:1 with amide 35:0
+        [DataRow(76.004017, 100d, 0d, "SM 36:1;O2(FA16:0)")] // No valid amide evidence
         public void ASMNegativeAnnotationExcludesOneCarbonChains(
             double excludedAmideMz, double excludedAmideIntensity, double amide18Intensity, string expectedName)
         {
@@ -2971,10 +2973,10 @@ namespace CompMs.Common.Lipidomics.Tests
 
             Assert.IsNotNull(result);
             Assert.AreEqual(LbmClass.ASM, result.LipidClass);
-            Assert.AreEqual("SM 34:1;O2(FA 16:0)", result.LipidName);
+            Assert.AreEqual("SM 34:1;O2(FA16:0)", result.LipidName);
             Assert.AreEqual(2, result.AnnotationLevel);
 
-            Console.WriteLine($"ASM test (SM 34:1;O2(FA 16:0))");
+            Console.WriteLine($"ASM test (SM 34:1;O2(FA16:0))");
 
             Console.WriteLine("lipid parser");
             Console.WriteLine(molecule.SublevelLipidName+"|"+ molecule.Sn1AcylChainString + "(FA "+ molecule.Sn2AcylChainString + ")");
@@ -2985,7 +2987,7 @@ namespace CompMs.Common.Lipidomics.Tests
 
             Assert.IsNotNull(result2);
             Assert.AreEqual(LbmClass.ASM, result2.LipidClass);
-            Assert.AreEqual("SM 34:1;O2(FA 16:0)", result2.LipidName);
+            Assert.AreEqual("SM 34:1;O2(FA16:0)", result2.LipidName);
             Assert.AreEqual(2, result2.AnnotationLevel);
 
             Console.WriteLine("[M+HCOO]- annotation");

@@ -3547,6 +3547,14 @@ namespace CompMs.Common.Lipidomics
 
         private static List<string> acylChainStringSeparatorVS2(string moleculeString, string ontology)
         {
+            if (ontology == "Cer_NS_d7")
+            {
+                moleculeString = LipidClassName.NormalizeCeramideD7(moleculeString);
+            }
+            else if (ontology == "ASM")
+            {
+                moleculeString = LipidClassName.NormalizeAsm(moleculeString);
+            }
             if (moleculeString.EndsWith("[D9]", StringComparison.Ordinal))
             {
                 var lipidClass = ConvertMsdialClassDefinitionToLbmClassEnumVS2(ontology);

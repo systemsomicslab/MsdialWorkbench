@@ -64,6 +64,16 @@ namespace CompMs.Common.Lipidomics
                 name = Regex.Replace(name, @";?\((\d+)OH\)(?=\(FA )", ";$1O");
                 name = Regex.Replace(name, @";?\((\d+OH(?:,\d+OH)*)\)", ";$1");
             }
+            if (lipidClass == LbmClass.Cer_NS_d7)
+            {
+                // D7 labels the sphingoid base. For species names the label follows the total.
+                return Regex.Replace(name, @"^Cer(?:_d7)? ([^/|\[]+)(?=/|$)", "Cer $1[D7]");
+            }
+            if (lipidClass == LbmClass.ASM)
+            {
+                // A partial assignment has only the combined ceramide and the ester chain.
+                return Regex.Replace(name, @"^(SM [^/|]+?)(/[^/|]+)?\(FA (\d+:\d+)\)$", "$1(FA$3)$2");
+            }
             if (lipidClass == LbmClass.Cer_AH_d9 || lipidClass == LbmClass.Cer_NH_d9)
             {
                 // The label belongs to the N-acyl chain, or to the total when chains are unresolved.
@@ -114,6 +124,21 @@ namespace CompMs.Common.Lipidomics
                 : name;
         }
 
+        internal static string NormalizeCeramideD7(string name)
+        {
+            return name.StartsWith("Cer ", StringComparison.Ordinal)
+                ? Regex.Replace(name, @"^Cer ([^/|]+?)\[D7\](?=/|\||$)", "Cer_d7 $1")
+                : name;
+        }
+
+        // Existing chain parsers expect the ester last, after the optional N-acyl chain.
+        internal static string NormalizeAsm(string name)
+        {
+            return name.StartsWith("SM ", StringComparison.Ordinal)
+                ? Regex.Replace(name, @"^(SM [^/|]+?)\(FA(\d+:\d+)\)(/[^/|]+)?$", "$1$3(FA $2)")
+                : name;
+        }
+
         internal static string NormalizeCeramideD9(string name)
         {
             return name.StartsWith("Cer ", StringComparison.Ordinal) && name.EndsWith("[D9]", StringComparison.Ordinal)
@@ -123,6 +148,8 @@ namespace CompMs.Common.Lipidomics
 
         public static string ToParserName(string name)
         {
+            name = NormalizeCeramideD7(name);
+            name = NormalizeAsm(name);
             name = NormalizeCeramideD9(name);
             name = NormalizeNAcylName(name);
             name = NormalizeEsterPosition(name);

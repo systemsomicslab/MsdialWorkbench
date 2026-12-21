@@ -69,12 +69,35 @@ namespace CompMs.Common.Lipidomics.Tests
             Assert.AreEqual(annotation, MsScanMatching.GetLipidNameFromReference(reference));
         }
 
+        [TestMethod]
+        public void CeramideD7LabelsTheBaseAndPreservesTheParserMass()
+        {
+            const string species = "Cer 34:1;O2[D7]";
+            const string detail = "Cer 18:1;O2[D7]/16:0";
+            const string legacy = "Cer_d7 18:1;O2/16:0";
+            var candidate = getCeramideMoleculeObjAsLevel2("Cer_d7", LbmClass.Cer_NS_d7, "d", 18, 1, 16, 0, 42);
+            var adduct = AdductIon.GetAdductIon("[M+H]+");
+            var result = returnAnnotationResult("Cer_d7", LbmClass.Cer_NS_d7, "d", 700, adduct,
+                34, 1, 0, new List<LipidMolecule> { candidate }, 2);
+            Assert.AreEqual(species, result.SublevelLipidName);
+            Assert.AreEqual(detail, result.LipidName);
+            var annotation = species + "|" + detail;
+            Assert.AreEqual(annotation, LipidClassName.FormatAnnotation(result));
+            var parser = new CeramideNsD7LipidParser();
+            Assert.AreEqual(parser.Parse(legacy).Mass, parser.Parse(detail).Mass);
+            Assert.AreEqual(LbmClass.Cer_NS_d7, FacadeLipidParser.Default.Parse(annotation).LipidClass);
+            foreach (var name in new[] { legacy, detail })
+            {
+                var reference = new MoleculeMsReference { Name = name, CompoundClass = "Cer_NS_d7", AdductType = adduct };
+                Assert.AreEqual(annotation, MsScanMatching.GetLipidNameFromReference(reference));
+            }
+        }
+
         [DataTestMethod]
         [DataRow(LbmClass.LDGTA, "LDGTA 18:1")]
         [DataRow(LbmClass.DGTS, "DGTS 16:0_18:1")]
         [DataRow(LbmClass.Hex2Cer, "Hex2Cer 42:1;O2")]
         [DataRow(LbmClass.Hex3Cer, "Hex3Cer 42:1;O2")]
-        [DataRow(LbmClass.Cer_NS_d7, "Cer_d7 34:1;O2")]
         [DataRow(LbmClass.Cer_AH, "Cer 42:1;O4")]
         [DataRow(LbmClass.Cer_NH, "Cer 42:1;O3")]
         [DataRow(LbmClass.PC, "PC_d5 34:1")]

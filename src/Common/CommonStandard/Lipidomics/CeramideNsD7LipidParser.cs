@@ -19,7 +19,7 @@ namespace CompMs.Common.Lipidomics
 
         public ILipid Parse(string lipidStr)
         {
-            var match = pattern.Match(lipidStr);
+            var match = pattern.Match(LipidClassName.NormalizeCeramideD7(lipidStr));
             if (match.Success)
             {
                 var group = match.Groups;
