@@ -48,15 +48,15 @@ namespace CompMs.Common.Lipidomics.Tests
             };
             molecule.Adduct = AdductIon.GetAdductIon("[M+H]+");
             molecule.Mz = (float)positive.PrecursorMz;
-            AssertAnnotation(MsScanMatching.GetLipidMoleculeAnnotationResult(positive, molecule, 0.025), LbmClass.ASM, expectedName, "MS/MS [M+H]+");
-            AssertAnnotation(MsScanMatching.GetLipidMoleculerSpeciesLevelAnnotationResultForEIEIO(positive, molecule, 0.025), LbmClass.ASM, expectedName, "EIEIO [M+H]+");
-            AssertAnnotation(MsScanMatching.GetLipidMoleculerSpeciesLevelAnnotationResultForOAD(positive, molecule, 0.025), LbmClass.ASM, expectedName, "OAD [M+H]+");
+            AssertAnnotation(MsScanMatching.GetLipidMoleculeAnnotationResult(positive, molecule, 0.025), LbmClass.ASM, expectedName, "MS/MS [M+H]+", "SM 52:2;O3");
+            AssertAnnotation(MsScanMatching.GetLipidMoleculerSpeciesLevelAnnotationResultForEIEIO(positive, molecule, 0.025), LbmClass.ASM, expectedName, "EIEIO [M+H]+", "SM 52:2;O3");
+            AssertAnnotation(MsScanMatching.GetLipidMoleculerSpeciesLevelAnnotationResultForOAD(positive, molecule, 0.025), LbmClass.ASM, expectedName, "OAD [M+H]+", "SM 52:2;O3");
 
             var negative = CreateNegativeAsmScan();
             molecule.Adduct = AdductIon.GetAdductIon("[M+HCOO]-");
             molecule.Mz = (float)negative.PrecursorMz;
-            AssertAnnotation(MsScanMatching.GetLipidMoleculeAnnotationResult(negative, molecule, 0.025), LbmClass.ASM, expectedName, "MS/MS [M+HCOO]-");
-            AssertAnnotation(MsScanMatching.GetLipidMoleculerSpeciesLevelAnnotationResultForOAD(negative, molecule, 0.025), LbmClass.ASM, expectedName, "OAD [M+HCOO]-");
+            AssertAnnotation(MsScanMatching.GetLipidMoleculeAnnotationResult(negative, molecule, 0.025), LbmClass.ASM, expectedName, "MS/MS [M+HCOO]-", "SM 52:2;O3");
+            AssertAnnotation(MsScanMatching.GetLipidMoleculerSpeciesLevelAnnotationResultForOAD(negative, molecule, 0.025), LbmClass.ASM, expectedName, "OAD [M+HCOO]-", "SM 52:2;O3");
         }
 
         [DataTestMethod]
@@ -79,8 +79,8 @@ namespace CompMs.Common.Lipidomics.Tests
                 new SpectrumPeak { Mass = 342.301368, Intensity = amide20Intensity });
             molecule.Mz = (float)scan.PrecursorMz;
 
-            AssertAnnotation(MsScanMatching.GetLipidMoleculeAnnotationResult(scan, molecule, 0.025), LbmClass.ASM, expectedName, "MS/MS [M+HCOO]-");
-            AssertAnnotation(MsScanMatching.GetLipidMoleculerSpeciesLevelAnnotationResultForOAD(scan, molecule, 0.025), LbmClass.ASM, expectedName, "OAD [M+HCOO]-");
+            AssertAnnotation(MsScanMatching.GetLipidMoleculeAnnotationResult(scan, molecule, 0.025), LbmClass.ASM, expectedName, "MS/MS [M+HCOO]-", "SM 52:2;O3");
+            AssertAnnotation(MsScanMatching.GetLipidMoleculerSpeciesLevelAnnotationResultForOAD(scan, molecule, 0.025), LbmClass.ASM, expectedName, "OAD [M+HCOO]-", "SM 52:2;O3");
         }
 
         [DataTestMethod]
@@ -100,8 +100,8 @@ namespace CompMs.Common.Lipidomics.Tests
                 new SpectrumPeak { Mass = 314.270068, Intensity = amide18Intensity });
             molecule.Mz = (float)scan.PrecursorMz;
 
-            AssertAnnotation(MsScanMatching.GetLipidMoleculeAnnotationResult(scan, molecule, 0.025), LbmClass.ASM, expectedName, "MS/MS [M+HCOO]-");
-            AssertAnnotation(MsScanMatching.GetLipidMoleculerSpeciesLevelAnnotationResultForOAD(scan, molecule, 0.025), LbmClass.ASM, expectedName, "OAD [M+HCOO]-");
+            AssertAnnotation(MsScanMatching.GetLipidMoleculeAnnotationResult(scan, molecule, 0.025), LbmClass.ASM, expectedName, "MS/MS [M+HCOO]-", "SM 52:2;O3");
+            AssertAnnotation(MsScanMatching.GetLipidMoleculerSpeciesLevelAnnotationResultForOAD(scan, molecule, 0.025), LbmClass.ASM, expectedName, "OAD [M+HCOO]-", "SM 52:2;O3");
         }
 
         private static MSScanProperty CreateNegativeAsmScan(params SpectrumPeak[] amidePeaks)
@@ -2710,8 +2710,8 @@ namespace CompMs.Common.Lipidomics.Tests
                 extCarbon, extCarbon, extDbBond, extDbBond,
                 AdductIon.GetAdductIon("[M+HCOO]-"));
 
-            AssertAnnotation(result, LbmClass.ASM, expectedName, "[M+H]+");
-            AssertAnnotation(result2, LbmClass.ASM, expectedName, "[M+HCOO]-");
+            AssertAnnotation(result, LbmClass.ASM, expectedName, "[M+H]+", "SM 50:2;O3");
+            AssertAnnotation(result2, LbmClass.ASM, expectedName, "[M+HCOO]-", "SM 50:2;O3");
         }
         [TestMethod()]
         public void SPEHexTest()

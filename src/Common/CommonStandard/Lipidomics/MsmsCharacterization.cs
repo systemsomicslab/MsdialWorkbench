@@ -1110,7 +1110,8 @@ namespace CompMs.Common.Lipidomics
 
             var totalCarbon = sphCarbon + acylCarbon + esterCarbon;
             var totalDB = sphDouble + acylDouble + esterDouble;
-            var totalString = totalCarbon + ":" + totalDB;
+            // Include the ester carbonyl in the species name only, keeping the chain double bond count.
+            var totalString = totalCarbon + ":" + (totalDB + 1);
             var totalName = lipidClass + " " + totalString + ";O" + (sphHydroxyCount + 1).ToString();
 
             var sphChainString = sphCarbon.ToString() + ":" + sphDouble + ";O" + sphHydroxyCount.ToString();
@@ -2012,6 +2013,10 @@ namespace CompMs.Common.Lipidomics
                     totalString = totalOxygen == 0 ?
                         totalCarbon + ":" + totalDB + ";O" :
                         totalCarbon + ":" + totalDB + ";O" + (totalOxygen + 1).ToString();
+                    break;
+                case "d" when lbmClass == LbmClass.ASM:
+                    // The external ester adds one DBE and one oxygen to the SM species.
+                    totalString = totalCarbon + ":" + (totalDB + 1) + ";O" + (totalOxygen + 3);
                     break;
                 case "d":
                     totalString = totalOxygen == 0 ?

@@ -130,6 +130,37 @@ namespace CompMs.Common.Lipidomics.Tests
             }
         }
 
+        [TestMethod]
+        public void AsmSpeciesMatchesForResolvedAndPartialChainsAndReferences()
+        {
+            const string species = "SM 54:3;O3";
+            var resolved = getAsmMoleculeObjAsLevel2("SM", LbmClass.ASM, "d", 12, 1, 24, 0, 18, 1, 42);
+            var partial = getAsmMoleculeObjAsLevel2_0("SM", LbmClass.ASM, "d", 36, 1, 18, 1, 42);
+            Assert.AreEqual(2, resolved.TotalDoubleBondCount);
+            Assert.AreEqual(species + "|SM 12:1;O2(FA18:1)/24:0", LipidClassName.FormatAnnotation(resolved));
+            Assert.AreEqual(species + "|SM 36:1;O2(FA18:1)", LipidClassName.FormatAnnotation(partial));
+
+            foreach (var candidate in new[] { resolved, partial }) {
+                var reference = new MoleculeMsReference {
+                    Name = candidate.LipidName,
+                    CompoundClass = LbmClass.ASM.ToString(),
+                    AdductType = AdductIon.GetAdductIon("[M+HCOO]-"),
+                };
+                Assert.AreEqual(LipidClassName.FormatAnnotation(candidate), MsScanMatching.GetLipidNameFromReference(reference));
+            }
+        }
+
+        [TestMethod]
+        public void AsmSpeciesIncludesEsterCarbonylWhenNoChainsAreAssigned()
+        {
+            var result = returnAnnotationResult("SM", LbmClass.ASM, "d", 1000, AdductIon.GetAdductIon("[M+HCOO]-"),
+                58, 1, 0, new List<LipidMolecule>(), 3);
+            Assert.AreEqual(1, result.AnnotationLevel);
+            Assert.AreEqual(1, result.TotalDoubleBondCount);
+            Assert.AreEqual("SM 58:2;O3", result.SublevelLipidName);
+            Assert.AreEqual(result.SublevelLipidName, result.LipidName);
+        }
+
         [DataTestMethod]
         [DataRow(LbmClass.CSPHex, "27:1")]
         [DataRow(LbmClass.BRSPHex, "28:2")]
