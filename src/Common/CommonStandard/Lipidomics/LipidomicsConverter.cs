@@ -2594,8 +2594,8 @@ namespace CompMs.Common.Lipidomics
         public static void SetLipidAcylChainProperties(LipidMolecule molecule, MoleculeMsReference query)
         {
             var lipidname = query.Name?.Trim() ?? string.Empty; // e.g. ST 28:2;O;Hex;PA 12:0_12:0, SE 28:2/8:0
-            var chainStrings = acylChainStringSeparatorVS2(lipidname);
             var ontology = query.CompoundClass;
+            var chainStrings = acylChainStringSeparatorVS2(lipidname, ontology);
             //var lipidSuperClass = ConvertMsdialClassDefinitionToSuperClassVS2(ontology);
 
             // set basic properties
@@ -2616,7 +2616,7 @@ namespace CompMs.Common.Lipidomics
         public static void SetLipidAcylChainProperties(LipidMolecule molecule, string lipidname, string ontology)
         {
             if (lipidname == null) return;
-            var chainStrings = acylChainStringSeparatorVS2(lipidname);
+            var chainStrings = acylChainStringSeparatorVS2(lipidname, ontology);
             if (chainStrings == null) return;
             switch (chainStrings.Count())
             {
@@ -3545,9 +3545,16 @@ namespace CompMs.Common.Lipidomics
         //    return chains;
         //}
 
-        private static List<string> acylChainStringSeparatorVS2(string moleculeString)
+        private static List<string> acylChainStringSeparatorVS2(string moleculeString, string ontology)
         {
-
+            if (moleculeString.EndsWith("[D9]", StringComparison.Ordinal))
+            {
+                var lipidClass = ConvertMsdialClassDefinitionToLbmClassEnumVS2(ontology);
+                if (lipidClass == LbmClass.Cer_AH_d9 || lipidClass == LbmClass.Cer_NH_d9)
+                {
+                    moleculeString = LipidClassName.NormalizeCeramideD9(moleculeString);
+                }
+            }
             moleculeString = LipidClassName.NormalizeNAcylName(moleculeString);
             // A species-level (FA) marker contains no second chain.
             if (moleculeString.StartsWith("LPE-N (FA)", StringComparison.Ordinal)

@@ -57,6 +57,16 @@ namespace CompMs.Common.Lipidomics
                 name = Regex.Replace(name, @";?\((\d+)OH\)(?=\(FA )", ";$1O");
                 name = Regex.Replace(name, @";?\((\d+OH(?:,\d+OH)*)\)", ";$1");
             }
+            if (lipidClass == LbmClass.Cer_AH_d9 || lipidClass == LbmClass.Cer_NH_d9)
+            {
+                // The label belongs to the N-acyl chain, or to the total when chains are unresolved.
+                if (name.StartsWith("Cer_d9 ", StringComparison.Ordinal))
+                {
+                    name = "Cer " + name.Substring("Cer_d9 ".Length);
+                }
+                return name.StartsWith("Cer ", StringComparison.Ordinal) && !name.EndsWith("[D9]", StringComparison.Ordinal)
+                    ? name + "[D9]" : name;
+            }
             if (lipidClass == LbmClass.LNAPE || lipidClass == LbmClass.LNAPS)
             {
                 var header = lipidClass == LbmClass.LNAPE ? "LPE-N" : "LPS-N";
@@ -97,8 +107,16 @@ namespace CompMs.Common.Lipidomics
                 : name;
         }
 
+        internal static string NormalizeCeramideD9(string name)
+        {
+            return name.StartsWith("Cer ", StringComparison.Ordinal) && name.EndsWith("[D9]", StringComparison.Ordinal)
+                ? "Cer_d9 " + name.Substring("Cer ".Length, name.Length - "Cer ".Length - "[D9]".Length)
+                : name;
+        }
+
         public static string ToParserName(string name)
         {
+            name = NormalizeCeramideD9(name);
             name = NormalizeNAcylName(name);
             name = NormalizeEsterPosition(name);
             if (name.Contains("OH"))

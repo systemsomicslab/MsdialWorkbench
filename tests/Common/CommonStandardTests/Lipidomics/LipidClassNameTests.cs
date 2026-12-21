@@ -75,8 +75,8 @@ namespace CompMs.Common.Lipidomics.Tests
         [DataRow(LbmClass.Hex2Cer, "Hex2Cer 42:1;O2")]
         [DataRow(LbmClass.Hex3Cer, "Hex3Cer 42:1;O2")]
         [DataRow(LbmClass.Cer_NS_d7, "Cer_d7 34:1;O2")]
-        [DataRow(LbmClass.Cer_AH_d9, "Cer_d9 42:1;O4")]
-        [DataRow(LbmClass.Cer_NH_d9, "Cer_d9 42:1;O3")]
+        [DataRow(LbmClass.Cer_AH, "Cer 42:1;O4")]
+        [DataRow(LbmClass.Cer_NH, "Cer 42:1;O3")]
         [DataRow(LbmClass.PC, "PC_d5 34:1")]
         [DataRow(LbmClass.PC_d5, "[D5]PC 34:1")]
         [DataRow(LbmClass.MMPE, "MMPE2 34:1")]
@@ -186,6 +186,34 @@ namespace CompMs.Common.Lipidomics.Tests
                 Assert.AreEqual(species + "|" + display, MsScanMatching.GetLipidNameFromReference(reference));
                 Assert.AreEqual(name, reference.Name);
             }
+        }
+
+        [DataTestMethod]
+        [DataRow(LbmClass.Cer_AH_d9, 1, "Cer_d9 18:1;O3/24:0(2OH)", "Cer 18:1;O3/24:0;2OH[D9]", "Cer 42:1;O4[D9]")]
+        [DataRow(LbmClass.Cer_NH_d9, 0, "Cer_d9 18:1;O3/24:0", "Cer 18:1;O3/24:0[D9]", "Cer 42:1;O3[D9]")]
+        public void CeramideD9LabelsTheAcylChainOrSpecies(LbmClass lipidClass, int acylOxygen, string legacy, string detail, string species)
+        {
+            var adduct = AdductIon.GetAdductIon("[M-H]-");
+            var total = returnAnnotationResult("Cer_d9", lipidClass, "t", 700, adduct, 42, 1, acylOxygen, null, 2);
+            Assert.AreEqual(species, LipidClassName.FormatAnnotation(total));
+            Assert.AreEqual(1, total.AnnotationLevel);
+            Assert.AreEqual(lipidClass, total.LipidClass);
+
+            foreach (var name in new[] { legacy, detail, legacy.Replace("(2OH)", ";2OH") })
+            {
+                var reference = new MoleculeMsReference { Name = name, CompoundClass = lipidClass.ToString(), AdductType = adduct };
+                var parsed = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(reference);
+                Assert.IsTrue(parsed.IsValidatedFormat);
+                Assert.AreEqual(lipidClass, parsed.LipidClass);
+                Assert.AreEqual(24, parsed.Sn2CarbonCount);
+                Assert.AreEqual(acylOxygen, parsed.Sn2Oxidizedount);
+                Assert.AreEqual(species + "|" + detail, MsScanMatching.GetLipidNameFromReference(reference));
+                Assert.AreEqual(name, reference.Name);
+            }
+            var parsedTotal = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(species, lipidClass.ToString());
+            Assert.IsTrue(parsedTotal.IsValidatedFormat);
+            Assert.AreEqual(3 + acylOxygen, parsedTotal.TotalOxidizedCount);
+            Assert.AreEqual(species, LipidClassName.FormatAnnotation(parsedTotal));
         }
 
         [TestMethod]

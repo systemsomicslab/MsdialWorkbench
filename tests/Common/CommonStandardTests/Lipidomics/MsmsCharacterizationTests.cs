@@ -2690,7 +2690,14 @@ namespace CompMs.Common.Lipidomics.Tests
                 563.5708f, totalCarbon, totalDbBond,
                          sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond,
                          adduct = AdductIon.GetAdductIon(PRECURSORTYPE2));
-            Console.WriteLine($"Cer_NH_d9 test (Cer_d9 18:1;O3/16:0)");
+            foreach (var annotation in new[] { result, result2 })
+            {
+                Assert.IsNotNull(annotation);
+                Assert.AreEqual(LbmClass.Cer_NH_d9, annotation.LipidClass);
+                Assert.AreEqual(2, annotation.AnnotationLevel);
+                Assert.AreEqual("Cer 34:1;O3[D9]", annotation.SublevelLipidName);
+                Assert.AreEqual("Cer 18:1;O3/16:0[D9]", annotation.LipidName);
+            }
             Console.WriteLine(PRECURSORTYPE);
             Console.WriteLine($"LipidName:{result.LipidName}");
             Console.WriteLine($"AnnotationLevel:{result.AnnotationLevel}");
@@ -2753,7 +2760,14 @@ namespace CompMs.Common.Lipidomics.Tests
                 579.565691f, totalCarbon, totalDbBond,
                          sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond,
                          adduct = AdductIon.GetAdductIon(PRECURSORTYPE2));
-            Console.WriteLine($"Cer_AH_d9 test (Cer_d9 18:1;O3/16:0(2OH)");
+            foreach (var annotation in new[] { result, result2 })
+            {
+                Assert.IsNotNull(annotation);
+                Assert.AreEqual(LbmClass.Cer_AH_d9, annotation.LipidClass);
+                Assert.AreEqual(2, annotation.AnnotationLevel);
+                Assert.AreEqual("Cer 34:1;O4[D9]", annotation.SublevelLipidName);
+                Assert.AreEqual("Cer 18:1;O3/16:0;2OH[D9]", annotation.LipidName);
+            }
             Console.WriteLine(PRECURSORTYPE);
             Console.WriteLine($"LipidName:{result.LipidName}");
             Console.WriteLine($"AnnotationLevel:{result.AnnotationLevel}");

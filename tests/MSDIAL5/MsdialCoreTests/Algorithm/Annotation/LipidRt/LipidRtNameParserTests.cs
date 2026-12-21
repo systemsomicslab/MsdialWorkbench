@@ -97,6 +97,8 @@ namespace CompMs.MsdialCore.Algorithm.Annotation.LipidRt.Tests
         [DataRow("LNAPS", "LPS-N (FA)34:1|LPS-N (FA 18:1)16:0", "LPS-N[FA] 34:1|LPS-N[FA 18:1] 16:0")]
         [DataRow("Cer_EBDS", "Cer 52:1;O4|Cer 22:0;O2/14:0(3OH)(FA 16:0)", "Cer 52:1;O4|Cer 22:0;O2/14:0;3O(FA 16:0)")]
         [DataRow("Cer_ABP", "Cer 42:0;O5|Cer 18:0;O3/24:0(2OH,3OH)", "Cer 42:0;O5|Cer 18:0;O3/24:0;2OH,3OH")]
+        [DataRow("Cer_AH_d9", "Cer_d9 42:1;O4|Cer_d9 18:1;O3/24:0(2OH)", "Cer 42:1;O4[D9]|Cer 18:1;O3/24:0;2OH[D9]")]
+        [DataRow("Cer_NH_d9", "Cer_d9 42:1;O3|Cer_d9 18:1;O3/24:0", "Cer 42:1;O3[D9]|Cer 18:1;O3/24:0[D9]")]
         public void DisplayNamesKeepTheOriginalCompositionAndChainRoles(string ontology, string legacy, string display) {
             var original = LipidRtNameParser.Parse(legacy, ontology);
             var parsed = LipidRtNameParser.Parse(display, ontology);
