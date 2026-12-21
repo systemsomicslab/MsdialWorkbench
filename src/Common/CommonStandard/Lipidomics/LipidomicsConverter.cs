@@ -3687,6 +3687,7 @@ namespace CompMs.Common.Lipidomics
             var paIndex = moleculeString.LastIndexOf(paSeparator, StringComparison.Ordinal);
             if (paIndex >= 0)
             {
+                headerString = moleculeString.Substring(0, paIndex + paSeparator.Length).TrimEnd();
                 chainString = moleculeString.Substring(paIndex + paSeparator.Length).Trim();
                 return;
             }

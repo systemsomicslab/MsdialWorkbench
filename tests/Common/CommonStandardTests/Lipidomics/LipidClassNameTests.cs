@@ -92,6 +92,33 @@ namespace CompMs.Common.Lipidomics.Tests
         }
 
         [DataTestMethod]
+        [DataRow(LbmClass.CSPHex, "27:1")]
+        [DataRow(LbmClass.BRSPHex, "28:2")]
+        [DataRow(LbmClass.CASPHex, "28:1")]
+        [DataRow(LbmClass.SISPHex, "29:1")]
+        [DataRow(LbmClass.STSPHex, "29:2")]
+        public void SterolPaSpeciesKeepTheSterolHeader(LbmClass lipidClass, string core)
+        {
+            var header = $"SG {core};O;Hex;PA";
+            var species = header + " 34:1";
+            foreach (var chains in new[] { "16:0_18:1", "16:0/18:1" })
+            {
+                var detail = header + " " + chains;
+                var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(detail, lipidClass.ToString());
+                Assert.AreEqual(species, molecule.SublevelLipidName);
+                Assert.AreEqual(detail, molecule.LipidName);
+                Assert.AreEqual(34, molecule.TotalCarbonCount);
+                Assert.AreEqual(1, molecule.TotalDoubleBondCount);
+
+                var reference = new MoleculeMsReference {
+                    Name = detail, CompoundClass = lipidClass.ToString(),
+                    AdductType = AdductIon.GetAdductIon("[M+NH4]+"),
+                };
+                Assert.AreEqual(species + "|" + detail, MsScanMatching.GetLipidNameFromReference(reference));
+            }
+        }
+
+        [DataTestMethod]
         [DataRow(LbmClass.AHexBRS, "28:2")]
         [DataRow(LbmClass.AHexCAS, "28:1")]
         [DataRow(LbmClass.AHexCS, "27:1")]
