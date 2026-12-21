@@ -2,6 +2,7 @@ using CompMs.Common.Enum;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace CompMs.Common.Lipidomics
 {
@@ -49,7 +50,22 @@ namespace CompMs.Common.Lipidomics
 
         public static string ToDisplayName(LbmClass lipidClass, string name)
         {
-            if (string.IsNullOrEmpty(name) || !Prefixes.TryGetValue(lipidClass, out var prefix)
+            if (string.IsNullOrEmpty(name)) return name;
+            if (lipidClass == LbmClass.LNAPE || lipidClass == LbmClass.LNAPS)
+            {
+                var header = lipidClass == LbmClass.LNAPE ? "LPE-N" : "LPS-N";
+                if (name.StartsWith(header + " (FA", StringComparison.Ordinal))
+                {
+                    return Regex.Replace(name, @"^(\S+) \(FA( \d+:\d+)?\)\s*(?=\d+:)", "$1[FA$2] ");
+                }
+                // Both the class-only annotation and the reconstructed library total lack the FA group.
+                if (Regex.IsMatch(name, @"^(?:" + header + "|" + lipidClass + @") \d+:\d+$"))
+                {
+                    return header + "[FA]" + name.Substring(name.IndexOf(' '));
+                }
+                return name;
+            }
+            if (!Prefixes.TryGetValue(lipidClass, out var prefix)
                 || !name.StartsWith(prefix.Legacy + " ", StringComparison.Ordinal))
             {
                 return name;
@@ -57,8 +73,19 @@ namespace CompMs.Common.Lipidomics
             return prefix.Display + name.Substring(prefix.Legacy.Length);
         }
 
+        // Keep the N-acyl group intact before the existing parsers split at the first space.
+        internal static string NormalizeNAcylName(string name)
+        {
+            if (name.StartsWith("LPE-N[FA", StringComparison.Ordinal) || name.StartsWith("LPS-N[FA", StringComparison.Ordinal))
+            {
+                return Regex.Replace(name, @"^(LP[ES]-N)\[FA( \d+:\d+)?\] (?=\d+:)", "$1 (FA$2)");
+            }
+            return name;
+        }
+
         public static string ToParserName(string name)
         {
+            name = NormalizeNAcylName(name);
             var space = name.IndexOf(' ');
             return space > 0 && ParserPrefixes.TryGetValue(name.Substring(0, space), out var legacy)
                 ? legacy + name.Substring(space)

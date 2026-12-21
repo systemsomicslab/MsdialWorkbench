@@ -93,6 +93,8 @@ namespace CompMs.MsdialCore.Algorithm.Annotation.LipidRt.Tests
         [DataTestMethod]
         [DataRow("PC_d5", "PC_d5 34:1|PC_d5 16:0/18:1", "PC[D5] 34:1|PC[D5] 16:0/18:1")]
         [DataRow("PE_Cer", "PE-Cer 28:4;O3|PE-Cer 12:0;O2/16:4;O", "CerPE 28:4;O3|CerPE 12:0;O2/16:4;O")]
+        [DataRow("LNAPE", "LPE-N (FA)34:1|LPE-N (FA 18:1)16:0", "LPE-N[FA] 34:1|LPE-N[FA 18:1] 16:0")]
+        [DataRow("LNAPS", "LPS-N (FA)34:1|LPS-N (FA 18:1)16:0", "LPS-N[FA] 34:1|LPS-N[FA 18:1] 16:0")]
         public void DisplayNamesKeepTheOriginalCompositionAndChainRoles(string ontology, string legacy, string display) {
             var original = LipidRtNameParser.Parse(legacy, ontology);
             var parsed = LipidRtNameParser.Parse(display, ontology);

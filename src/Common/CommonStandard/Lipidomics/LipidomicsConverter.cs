@@ -3082,7 +3082,7 @@ namespace CompMs.Common.Lipidomics
 
         public static string GetLipidHeaderString(string lipidname)
         {
-            var lipidHeader = lipidname.Split(' ')[0];
+            var lipidHeader = LipidClassName.NormalizeNAcylName(lipidname).Split(' ')[0];
             if (lipidHeader == "SE" || lipidHeader == "ST" || lipidHeader == "SG" || lipidHeader == "BA" || lipidHeader == "ASG")
             {
                 var dummyString = string.Empty;
@@ -3548,6 +3548,13 @@ namespace CompMs.Common.Lipidomics
         private static List<string> acylChainStringSeparatorVS2(string moleculeString)
         {
 
+            moleculeString = LipidClassName.NormalizeNAcylName(moleculeString);
+            // A species-level (FA) marker contains no second chain.
+            if (moleculeString.StartsWith("LPE-N (FA)", StringComparison.Ordinal)
+                || moleculeString.StartsWith("LPS-N (FA)", StringComparison.Ordinal))
+            {
+                moleculeString = moleculeString.Replace(" (FA)", " ");
+            }
             if (moleculeString.Split(' ').Length == 1) return null;
 
             // pattern [1] ADGGA 12:0_12:0_12:0

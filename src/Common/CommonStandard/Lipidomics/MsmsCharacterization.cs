@@ -163,11 +163,11 @@ namespace CompMs.Common.Lipidomics
             var totalCarbon = sn1Carbon + sn2Carbon;
             var totalDB = sn1Double + sn2Double;
             var totalString = totalCarbon + ":" + totalDB;
-            var totalName = lipidHeader + " (FA)" + totalString;
+            var totalName = lipidHeader + "[FA] " + totalString;
 
             var sn1ChainString = sn1Carbon + ":" + sn1Double;
             var sn2ChainString = sn2Carbon + ":" + sn2Double;
-            var lipidName = lipidHeader + " (FA " + sn2ChainString + ")" + sn1ChainString;
+            var lipidName = lipidHeader + "[FA " + sn2ChainString + "] " + sn1ChainString;
 
             return new LipidMolecule()
             {

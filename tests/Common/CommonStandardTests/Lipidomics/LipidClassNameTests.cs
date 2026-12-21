@@ -76,14 +76,69 @@ namespace CompMs.Common.Lipidomics.Tests
         [DataRow(LbmClass.Cer_NS_d7, "Cer_d7 34:1;O2")]
         [DataRow(LbmClass.Cer_AH_d9, "Cer_d9 42:1;O4")]
         [DataRow(LbmClass.Cer_NH_d9, "Cer_d9 42:1;O3")]
-        [DataRow(LbmClass.LNAPE, "LPE-N (FA 18:1)16:0")]
-        [DataRow(LbmClass.LNAPS, "LPS-N (FA 18:1)16:0")]
         [DataRow(LbmClass.PC, "PC_d5 34:1")]
         [DataRow(LbmClass.PC_d5, "[D5]PC 34:1")]
         [DataRow(LbmClass.MMPE, "MMPE2 34:1")]
         public void UnrelatedNamesArePreserved(LbmClass lipidClass, string name)
         {
             Assert.AreEqual(name, LipidClassName.ToDisplayName(lipidClass, name));
+        }
+
+        [DataTestMethod]
+        [DataRow(LbmClass.LNAPE, "LPE-N")]
+        [DataRow(LbmClass.LNAPS, "LPS-N")]
+        public void NAcylAnnotationsKeepTheSubstituentAndMainChainDistinct(LbmClass lipidClass, string header)
+        {
+            var species = header + "[FA] 34:1";
+            var detail = header + "[FA 18:1] 16:0";
+            var adduct = AdductIon.GetAdductIon("[M-H]-");
+            var candidate = getNacylphospholipidMoleculeObjAsLevel2(lipidClass.ToString(), lipidClass, 16, 0, 18, 1, 42);
+            Assert.AreEqual(species, candidate.SublevelLipidName);
+            Assert.AreEqual(detail, candidate.LipidName);
+            Assert.AreEqual(42d, candidate.Score);
+            var total = returnAnnotationResult(lipidClass.ToString(), lipidClass, "", 700, adduct, 34, 1, 0, null, 2);
+            Assert.AreEqual(species, total.LipidName);
+            Assert.AreEqual(1, total.AnnotationLevel);
+
+            foreach (var name in new[] { header + " (FA 18:1)16:0", detail, header + " (FA)34:1", species })
+            {
+                var reference = new MoleculeMsReference { Name = name, CompoundClass = lipidClass.ToString(), AdductType = adduct };
+                var lipid = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(reference);
+                Assert.IsTrue(lipid.IsValidatedFormat, name);
+                Assert.AreEqual(lipidClass, lipid.LipidClass);
+                Assert.AreEqual(34, lipid.TotalCarbonCount);
+                Assert.AreEqual(1, lipid.TotalDoubleBondCount);
+                if (name.Contains("18:1"))
+                {
+                    Assert.AreEqual("16:0", lipid.Sn1AcylChainString);
+                    Assert.AreEqual("18:1", lipid.Sn2AcylChainString);
+                    Assert.AreEqual(species + "|" + detail, MsScanMatching.GetLipidNameFromReference(reference));
+                }
+                else
+                {
+                    Assert.AreEqual(species, MsScanMatching.GetLipidNameFromReference(reference));
+                }
+                Assert.AreEqual(name, reference.Name);
+            }
+        }
+
+        [DataTestMethod]
+        [DataRow(LbmClass.LNAPE, "LPE-N")]
+        [DataRow(LbmClass.LNAPS, "LPS-N")]
+        public void ShorterNAcylChainStaysInBracketsAfterCandidateSelection(LbmClass lipidClass, string header)
+        {
+            var adduct = AdductIon.GetAdductIon("[M-H]-");
+            var candidate = getNacylphospholipidMoleculeObjAsLevel2(lipidClass.ToString(), lipidClass, 20, 5, 16, 0, 42);
+            var result = returnAnnotationResult(lipidClass.ToString(), lipidClass, "", 700, adduct, 36, 5, 0,
+                new List<LipidMolecule> { candidate }, 2);
+
+            Assert.AreEqual(lipidClass, result.LipidClass);
+            Assert.AreEqual(2, result.AnnotationLevel);
+            Assert.AreEqual(header + "[FA] 36:5|" + header + "[FA 16:0] 20:5", LipidClassName.FormatAnnotation(result));
+            var parsed = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(result.LipidName, lipidClass.ToString());
+            Assert.IsTrue(parsed.IsValidatedFormat);
+            Assert.AreEqual("20:5", parsed.Sn1AcylChainString);
+            Assert.AreEqual("16:0", parsed.Sn2AcylChainString);
         }
 
         [TestMethod]
