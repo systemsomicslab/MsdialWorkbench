@@ -50,6 +50,7 @@
         </Skelton>
         <LbmClasses>
             <LbmClass>PA</LbmClass>
+            <LbmClass Oxidized="True">OxPA</LbmClass>
         </LbmClasses>
     </Lipid>
     <Lipid>

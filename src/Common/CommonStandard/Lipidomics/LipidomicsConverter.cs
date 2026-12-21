@@ -3891,6 +3891,7 @@ namespace CompMs.Common.Lipidomics
                 case LbmClass.EtherLPS: return "EtherLPS";
                 case LbmClass.EtherLPI: return "EtherLPI";
                 case LbmClass.EtherLPG: return "EtherLPG";
+                case LbmClass.OxPA: return "OxPA";
                 case LbmClass.OxPC: return "OxPC";
                 case LbmClass.OxPE: return "OxPE";
                 case LbmClass.OxPG: return "OxPG";
@@ -4324,6 +4325,7 @@ namespace CompMs.Common.Lipidomics
                 case "EtherDGDG": return LbmClass.EtherDGDG;
                 case "EtherSMGDG": return LbmClass.EtherSMGDG;
 
+                case "OxPA": return LbmClass.OxPA;
                 case "OxPC": return LbmClass.OxPC;
                 case "OxPE": return LbmClass.OxPE;
                 case "OxPG": return LbmClass.OxPG;
@@ -4836,6 +4838,7 @@ namespace CompMs.Common.Lipidomics
                 case "EtherLPG": return "Glycerophospholipids";
                 case "EtherLPI": return "Glycerophospholipids";
 
+                case "OxPA": return "Glycerophospholipids";
                 case "OxPC": return "Glycerophospholipids";
                 case "OxPE": return "Glycerophospholipids";
                 case "OxPG": return "Glycerophospholipids";

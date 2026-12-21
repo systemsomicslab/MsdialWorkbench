@@ -162,6 +162,26 @@ namespace CompMs.Common.Lipidomics.Tests
         }
 
         [DataTestMethod]
+        [DataRow("PA 16:0_18:1;O", "PA 34:1;O|PA 16:0_18:1;O", 1)]
+        [DataRow("PA 16:0/18:1;O2", "PA 34:1;O2|PA 16:0/18:1;O2", 2)]
+        [DataRow("PA 34:1;O", "PA 34:1;O", 1)]
+        public void OxPaReferencePreservesOxidationAndUsesPaHeader(string name, string expected, int oxygenCount)
+        {
+            var reference = new MoleculeMsReference {
+                Name = name,
+                CompoundClass = "OxPA",
+                AdductType = AdductIon.GetAdductIon("[M-H]-"),
+            };
+            var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(reference);
+            Assert.IsTrue(molecule.IsValidatedFormat);
+            Assert.AreEqual(LbmClass.OxPA, molecule.LipidClass);
+            Assert.AreEqual("OxPA", LipidomicsConverter.ConvertLbmClassEnumToMsdialClassDefinitionVS2(molecule.LipidClass));
+            Assert.AreEqual("Glycerophospholipids", molecule.LipidCategory);
+            Assert.AreEqual(oxygenCount, molecule.TotalOxidizedCount);
+            Assert.AreEqual(expected, MsScanMatching.GetLipidNameFromReference(reference));
+        }
+
+        [DataTestMethod]
         [DataRow(LbmClass.CSPHex, "27:1")]
         [DataRow(LbmClass.BRSPHex, "28:2")]
         [DataRow(LbmClass.CASPHex, "28:1")]

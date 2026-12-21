@@ -91,6 +91,17 @@ namespace CompMs.Common.Lipidomics.Tests
     [TestClass()]
     public class PALipidParserTests
     {
+        [DataTestMethod]
+        [DataRow("PA 34:1;O")]
+        [DataRow("PA 16:0_18:1;O")]
+        [DataRow("PA 16:0/18:1;O2")]
+        public void OxidizedPaUsesOxPaClass(string name)
+        {
+            var lipid = new PALipidParser().Parse(name);
+            Assert.IsNotNull(lipid);
+            Assert.AreEqual(LbmClass.OxPA, lipid.LipidClass);
+        }
+
         [TestMethod()]
         public void ParseTest()
         {
