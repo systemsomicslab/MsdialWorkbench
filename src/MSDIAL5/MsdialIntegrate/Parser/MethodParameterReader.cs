@@ -4,6 +4,7 @@ using CompMs.Common.Enum;
 using CompMs.Common.Extension;
 using CompMs.Common.Parser;
 using CompMs.Common.Query;
+using CompMs.MsdialCore.Algorithm.Alignment;
 using CompMs.MsdialCore.DataObj;
 using CompMs.MsdialCore.MSDec;
 using CompMs.MsdialCore.Parameter;
@@ -1010,6 +1011,10 @@ namespace CompMs.MsdialIntegrate.Parser
                 case MethodParameterKeys.Ms1FactorForAlignment: return Number(valueLower, v => param.Ms1AlignmentFactor = (float)v);
                 case MethodParameterKeys.ForceInsertPeaksInGapFilling: return TrueOrFalse(valueLower, v => param.IsForceInsertForGapFilling = v);
                 case MethodParameterKeys.UseReferenceMatchedPeaksOnlyForAlignment: return TrueOrFalse(valueLower, v => param.AlignmentBaseParam.UseRefMatchedPeaksOnly = v);
+                case MethodParameterKeys.RemoveLadderNoiseAtAlignment: return TrueOrFalse(valueLower, v => param.AlignmentBaseParam.RemoveLadderNoise = v);
+                case MethodParameterKeys.AlignmentLadderNoiseMaximumRise: return NumberFrom(LadderNoiseRowCleanupOptions.MaxRisePercentLowerBound, LadderNoiseRowCleanupOptions.MaxRisePercentUpperBound, valueLower, v => param.AlignmentBaseParam.LadderNoiseMaxRisePercent = v);
+                case MethodParameterKeys.AlignmentLadderNoiseMaximumFiles: return CountFrom(LadderNoiseRowCleanupOptions.MaxFilesLowerBound, LadderNoiseRowCleanupOptions.MaxFilesUpperBound, valueLower, v => param.AlignmentBaseParam.LadderNoiseMaxFiles = v);
+                case MethodParameterKeys.AlignmentLadderNoiseMinimumRows: return CountFrom(LadderNoiseRowCleanupOptions.MinRowsLowerBound, LadderNoiseRowCleanupOptions.MinRowsUpperBound, valueLower, v => param.AlignmentBaseParam.LadderNoiseMinRows = v);
                 case MethodParameterKeys.TogetherWithAlignment: return TrueOrFalse(valueLower, v => param.TogetherWithAlignment = v);
                 case MethodParameterKeys.ExportAsMztabMFormat: return TrueOrFalse(valueLower, v => param.IsExportedAsMzTabM = v);
 

@@ -4,11 +4,14 @@ A persistent ion, such as a solvent cluster or a contaminant, gives a signal
 through the whole run. Its fluctuations are detected as many small peaks at one
 m/z, which stand above each other as a ladder in the peak spot viewer and add
 rows to the alignment. This **LC-MS** option removes them. It is off by default,
-in new and in existing projects and method files.
+in new and in existing projects and method files. A second, separate option
+[removes the rows](#removing-the-rows-at-alignment) that such noise still has
+after the alignment.
 
 A real peak can be as small as a rung of such a ladder. The size, the width or
 the number of peaks at one m/z are therefore not used. A peak is judged only by
-its neighbours on the same extracted ion chromatogram.
+its neighbours on the same extracted ion chromatogram, and a row by whether the
+other files show the peak too.
 
 ## The two tests
 
@@ -79,16 +82,60 @@ files when the run is finished; the Console log has them per file:
 Peak cleanup (sample01): 312 of 4210 detected peaks removed (ladder noise: 270, regular ladders: 42); listed in sample01.mdremovedpeaks.tsv
 ```
 
+## Removing the rows at alignment
+
+Seen in one file, some fluctuations look like a small compound: a bump on the
+long tail of an intense ion can be clear and stand alone. It differs from a
+compound in one respect, which only the alignment can see: the other files do not
+show it at the same retention time. This second option removes a row that meets
+all of these limits:
+
+- in every file where the peak was detected it is **shallow**: it rises above the
+  higher of its two edges by less than the *maximum rise*, in % of its height. The
+  edges are those of the detected peak;
+- it was detected in no more than the *maximum number of files*, and in no more
+  than a quarter of the files, whatever that number is. Files that were only
+  gap-filled do not count. With fewer than four files nothing is removed;
+- there are at least the *minimum number of rows* that are shallow at its m/z,
+  itself included. Rows within half the MS1 tolerance have the same m/z.
+
+A row identified in a library with its retention time stays.
+
+The option is independent of the one above, and off by default as well. It is in
+the **Ladder noise** group in the Advanced panel of the Alignment page and in the
+method file:
+
+| Method-file key | Unit | Default | Range |
+| --- | --- | ---: | --- |
+| `Remove ladder noise at alignment` | True or False | False | |
+| `Alignment ladder noise maximum rise` | % of the peak's height | 40 | 5-80 |
+| `Alignment ladder noise maximum files` | files | 2 | 1-100 |
+| `Alignment ladder noise minimum rows` | rows | 10 | 3-1000 |
+
+A higher rise or more files remove more, more rows remove less.
+
+The removed rows are listed in `<alignment>.mdremovedrows.tsv`, in the project
+folder in the application and in the output folder in the Console, with their
+name, the number of files with the peak, its rise and the number of shallow rows
+at the m/z. Read this table before you rely on the option: **a weak compound that
+only one or two samples have, at an m/z crowded with noise, is removed too.** Leave
+the option off when single samples matter, as in a screening of unrelated samples.
+The peaks stay in the peak lists of the files.
+
 ## What it does not do
 
 - It runs after the masses are recalculated and after the
   [tail-spike cleanup](tailing-peak-cleanup.md), and before the final IDs, ranks
   and isotope estimation. The peaks that stay keep their mass, edges, height,
   area and S/N; IDs and ranks close up.
-- It judges one file at a time. A rung that is higher than its neighbours in one
-  file stays there, and its alignment row is then filled in the other files as
-  before. The number of alignment rows falls less than the number of peaks, and a
-  strong persistent ion can keep half of its rows or more.
+- The first option judges one file at a time. A rung that is higher than its
+  neighbours in one file stays there, and its alignment row is then filled in the
+  other files as before. The number of alignment rows falls less than the number
+  of peaks, and a strong persistent ion can keep half of its rows or more. The
+  option at alignment is for these.
+- Fragments made in the ion source from compounds that elute on the tail of an
+  intense ion give real peaks at its m/z. They come back in the other files and
+  stay.
 - A weak real compound on a strongly fluctuating background cannot be told from
   the fluctuation by its chromatogram and can be removed. Its row stays when
   another file keeps the peak.

@@ -194,6 +194,23 @@ public class MethodFileImportTests
     }
 
     [TestMethod]
+    public void TextImportAppliesTheLadderNoiseKeysOfTheAlignment() {
+        var broker = new MessageBroker();
+        var model = CreateModel(broker);
+        var alignment = (AlignmentParameterSettingModel)model.AlignmentParameterSettingModel!;
+        using var subscription = broker.Subscribe<MessageRequest>(request => Assert.Fail(request.Content + request.Details));
+
+        WithTextFile(new[] {
+            "Remove ladder noise at alignment: True", "Alignment ladder noise maximum rise: 32.5", "Alignment ladder noise maximum files: 3",
+        }, model.LoadParameterFile);
+
+        Assert.IsTrue(alignment.RemoveLadderNoise);
+        Assert.AreEqual(32.5, alignment.LadderNoiseMaxRisePercent);
+        Assert.AreEqual(3, alignment.LadderNoiseMaxFiles);
+        Assert.AreEqual(10, alignment.LadderNoiseMinRows, "Not in the file.");
+    }
+
+    [TestMethod]
     public void TextImportUpdatesOnlyUsableExplicitSettingsAndReportsTheRest() {
         var broker = new MessageBroker();
         var model = CreateModel(broker);

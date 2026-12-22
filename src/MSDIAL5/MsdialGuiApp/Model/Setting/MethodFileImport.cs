@@ -199,6 +199,11 @@ internal static class MethodFileImport
         if (settings.AlignmentParameterSettingModel is AlignmentParameterSettingModel { IsReadOnly: false } alignment) {
             if (parameter is MsdialLcmsParameter and not MsdialLcImMsParameter) {
                 Register(MethodParameterKeys.UseReferenceMatchedPeaksOnlyForAlignment, () => alignment.UseRefMatchedPeaksOnly = parameter.AlignmentBaseParam.UseRefMatchedPeaksOnly);
+                var ladder = parameter.AlignmentBaseParam;
+                Register(MethodParameterKeys.RemoveLadderNoiseAtAlignment, () => alignment.RemoveLadderNoise = ladder.RemoveLadderNoise);
+                Register(MethodParameterKeys.AlignmentLadderNoiseMaximumRise, () => alignment.LadderNoiseMaxRisePercent = ladder.GetLadderNoiseRowCleanupOptions().MaxRisePercent);
+                Register(MethodParameterKeys.AlignmentLadderNoiseMaximumFiles, () => alignment.LadderNoiseMaxFiles = ladder.GetLadderNoiseRowCleanupOptions().MaxFiles);
+                Register(MethodParameterKeys.AlignmentLadderNoiseMinimumRows, () => alignment.LadderNoiseMinRows = ladder.GetLadderNoiseRowCleanupOptions().MinRows);
             }
             Register(MethodParameterKeys.KeepSuggestedMetabolites, () => alignment.IsKeepSuggestedMetaboliteFeatures = parameter.IsKeepSuggestedMetaboliteFeatures);
             RegisterEqualitySettings(alignment.EqualityParameterSettings);

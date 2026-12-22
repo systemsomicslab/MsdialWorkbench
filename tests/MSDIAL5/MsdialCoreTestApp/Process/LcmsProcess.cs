@@ -1093,6 +1093,7 @@ public sealed class LcmsProcess
             IDisposable? alignmentLightMsdecResults = null;
             LipidRtUnitRun? lipidRtRun;
             IReadOnlyList<RemovedIsotopeSpot>? removedIsotopeSpots;
+            IReadOnlyList<RemovedLadderNoiseRow>? removedLadderNoiseRows;
             if (isAlignmentLightMode) {
                 Console.WriteLine("Alignment light mode: streaming peak matrix, file-backed alignment deconvolution access, GUI chromatogram serialization, GUI alignment object serialization, and ion-abundance correlation links are disabled; text exports remain enabled.");
                 Console.WriteLine("Alignment started.");
@@ -1112,6 +1113,7 @@ public sealed class LcmsProcess
                 alignmentLightMsdecResults = lightResult.MsdecResults as IDisposable;
                 lipidRtRun = lightResult.LipidRtRun;
                 removedIsotopeSpots = lightResult.RemovedIsotopeSpots;
+                removedLadderNoiseRows = lightResult.RemovedLadderNoiseRows;
                 Console.WriteLine("Alignment finished.");
             }
             else {
@@ -1139,6 +1141,7 @@ public sealed class LcmsProcess
                 Console.WriteLine("Alignment finished.");
                 lipidRtRun = aligner.LipidRtRun;
                 removedIsotopeSpots = aligner.RemovedIsotopeSpots;
+                removedLadderNoiseRows = aligner.RemovedLadderNoiseRows;
                 using (StageTiming.Measure(null, "console alignment save")) {
                     result.Save(alignmentFile);
                 }
@@ -1159,6 +1162,11 @@ public sealed class LcmsProcess
                 var removedIsotopeFile = RemovedIsotopeSpotWriter.PathFor(outputFolder, alignmentFile.FileName);
                 RemovedIsotopeSpotWriter.Write(removedIsotopeFile, removedIsotopeSpots);
                 Console.WriteLine($"Alignment spots removed as isotopes: {removedIsotopeSpots.Count}, listed in {removedIsotopeFile}");
+            }
+            if (removedLadderNoiseRows is not null) {
+                var removedRowsFile = RemovedLadderNoiseRowWriter.PathFor(outputFolder, alignmentFile.FileName);
+                RemovedLadderNoiseRowWriter.Write(removedRowsFile, removedLadderNoiseRows);
+                Console.WriteLine($"Alignment rows removed as ladder noise: {removedLadderNoiseRows.Count}, listed in {removedRowsFile}");
             }
 
             var align_outputfile = Path.Combine(outputFolder, alignmentFile.FileName + ".mdalign");

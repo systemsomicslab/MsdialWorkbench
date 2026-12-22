@@ -123,6 +123,7 @@ internal sealed class LcmsAlignmentLightRunner {
             spot => representatives.TryGetValue(spot, out var peak) ? peak : null,
             beforeRefinement.Select(acc => acc.RepresentativePeak!).Where(peak => peak is not null));
         Console.WriteLine($"Alignment light mode: {removedIsotopeSpots.Count} alignment spots removed as isotopes (M + n) of another ion.");
+        var removedLadderNoiseRows = LadderNoiseRowCleanup.IsEnabled(_parameter) ? RemoveLadderNoise(ref kept, analysisFiles.Count) : null;
         kept = AssignLightAlignmentIds(kept, peakStore);
         SetLightIsotopeAnalysis(kept);
         Console.WriteLine($"Alignment light mode: {kept.Count} alignment spots retained after spot-level LC-MS refinement.");
@@ -142,7 +143,7 @@ internal sealed class LcmsAlignmentLightRunner {
         // objects are not saved, so the verdicts and the RT pass tags reach only this run's exports (the Comment
         // column, the mzTab-M columns and the review list) and are not persisted.
         var lipidRt = RunLipidRtCheck(container.AlignmentSpotProperties, _storage);
-        return new LcmsAlignmentLightResult(container, msdecResults, lipidRt, removedIsotopeSpots);
+        return new LcmsAlignmentLightResult(container, msdecResults, lipidRt, removedIsotopeSpots, removedLadderNoiseRows);
     }
 
     /// <summary>
@@ -285,6 +286,25 @@ internal sealed class LcmsAlignmentLightRunner {
         }
 
         return cleaned;
+    }
+
+    // As AlignmentRefiner.Refine does it, from what the accumulators hold.
+    private IReadOnlyList<RemovedLadderNoiseRow> RemoveLadderNoise(ref List<LightSpotAccumulator> accumulators, int fileCount) {
+        var rows = accumulators.Select(acc => new LadderNoiseRow(acc.Spot.MassCenter, acc.DetectedCount, acc.MaximumRisePercent)).ToArray();
+        var counts = LadderNoiseRowCleanup.Select(rows, fileCount, LadderNoiseRowCleanup.MassTolerance(_parameter), _parameter.AlignmentBaseParam.GetLadderNoiseRowCleanupOptions());
+        var retained = new List<LightSpotAccumulator>(accumulators.Count);
+        var removed = new List<RemovedLadderNoiseRow>();
+        for (var i = 0; i < rows.Length; i++) {
+            var acc = accumulators[i];
+            if (counts[i] is int count && !LadderNoiseRowCleanup.IsIdentifiedWithRetentionTime(acc.Spot, _evaluator)) {
+                removed.Add(new RemovedLadderNoiseRow(acc.Spot, rows[i], count, acc.RepresentativePeak?.FileName));
+            }
+            else {
+                retained.Add(acc);
+            }
+        }
+        accumulators = retained;
+        return removed;
     }
 
     private void TryMergeToMaster(LightSpotAccumulator acc, List<LightSpotAccumulator> cleaned, HashSet<int> done) {
@@ -441,6 +461,7 @@ internal sealed class LcmsAlignmentLightRunner {
         /// </summary>
         public double MaximumDetectedPeakWidth { get; private set; }
         public float EstimatedNoise { get; private set; } = 1f;
+        public double MaximumRisePercent { get; private set; }
         public AlignmentChromPeakFeature? RepresentativePeak { get; private set; }
 
         public ChromXs GapFillCenter => new ChromXs(new RetentionTime(_rtSum / Math.Max(1, DetectedCount), ChromXUnit.Min)) {
@@ -470,6 +491,8 @@ internal sealed class LcmsAlignmentLightRunner {
             PeakWidth = Math.Max(PeakWidth, peak.PeakWidth(ChromXType.RT));
             MaximumDetectedPeakWidth = Math.Max(MaximumDetectedPeakWidth, peak.PeakWidth(ChromXType.RT));
             EstimatedNoise = Math.Max(EstimatedNoise, peak.PeakShape.EstimatedNoise);
+            var rise = LadderNoiseRowCleanup.RisePercent(peak);
+            MaximumRisePercent = DetectedCount == 1 ? rise : Math.Max(MaximumRisePercent, rise);
             if (peak.PeakHeightTop > _maxHeightForMass) {
                 _maxHeightForMass = peak.PeakHeightTop;
                 _massAtMaxHeight = peak.Mass;
@@ -556,15 +579,19 @@ internal sealed class LcmsAlignmentLightRunner {
 }
 
 internal sealed class LcmsAlignmentLightResult {
-    public LcmsAlignmentLightResult(AlignmentResultContainer container, IReadOnlyList<MSDecResult> msdecResults, LipidRtUnitRun? lipidRtRun = null, IReadOnlyList<RemovedIsotopeSpot>? removedIsotopeSpots = null) {
+    public LcmsAlignmentLightResult(AlignmentResultContainer container, IReadOnlyList<MSDecResult> msdecResults, LipidRtUnitRun? lipidRtRun = null, IReadOnlyList<RemovedIsotopeSpot>? removedIsotopeSpots = null, IReadOnlyList<RemovedLadderNoiseRow>? removedLadderNoiseRows = null) {
         Container = container;
         MsdecResults = msdecResults;
         LipidRtRun = lipidRtRun;
         RemovedIsotopeSpots = removedIsotopeSpots ?? Array.Empty<RemovedIsotopeSpot>();
+        RemovedLadderNoiseRows = removedLadderNoiseRows;
     }
 
     /// <summary>The spots the refinement removed as isotopes of another ion.</summary>
     public IReadOnlyList<RemovedIsotopeSpot> RemovedIsotopeSpots { get; }
+
+    /// <summary>Null when the cleanup of ladder noise at alignment is off.</summary>
+    public IReadOnlyList<RemovedLadderNoiseRow>? RemovedLadderNoiseRows { get; }
 
     public AlignmentResultContainer Container { get; }
     public IReadOnlyList<MSDecResult> MsdecResults { get; }

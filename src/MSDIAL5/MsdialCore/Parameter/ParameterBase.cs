@@ -10,6 +10,7 @@ using CompMs.Common.Proteomics.DataObj;
 using CompMs.Common.Proteomics.Parser;
 using CompMs.Common.Query;
 using CompMs.Common.Utility;
+using CompMs.MsdialCore.Algorithm.Alignment;
 using CompMs.MsdialCore.DataObj;
 using CompMs.MsdialCore.Properties;
 using MessagePack;
@@ -751,6 +752,11 @@ namespace CompMs.MsdialCore.Parameter
             pStrings.Add(String.Join(": ", new string[] { "MS1 factor for alignment", Ms1AlignmentFactor.ToString() }));
             pStrings.Add(String.Join(": ", new string[] { "Force insert peaks in gap filling", IsForceInsertForGapFilling.ToString() }));
             pStrings.Add(String.Join(": ", new string[] { "Use reference matched peaks only for alignment", AlignmentBaseParam.UseRefMatchedPeaksOnly.ToString() }));
+            var ladderNoiseRowCleanup = AlignmentBaseParam.GetLadderNoiseRowCleanupOptions();
+            pStrings.Add($"Remove ladder noise at alignment: {AlignmentBaseParam.RemoveLadderNoise}");
+            pStrings.Add(FormattableString.Invariant($"Alignment ladder noise maximum rise: {ladderNoiseRowCleanup.MaxRisePercent}"));
+            pStrings.Add(FormattableString.Invariant($"Alignment ladder noise maximum files: {ladderNoiseRowCleanup.MaxFiles}"));
+            pStrings.Add(FormattableString.Invariant($"Alignment ladder noise minimum rows: {ladderNoiseRowCleanup.MinRows}"));
             pStrings.Add(String.Join(": ", new string[] { "Execute automatic RT correction for alignment", AlignmentBaseParam.AutomaticRtCorrection.Execute.ToString() }));
             pStrings.Add(String.Join(": ", new string[] { "Automatic RT correction reference file ID", AlignmentBaseParam.AutomaticRtCorrection.ReferenceFileId.ToString(CultureInfo.InvariantCulture) }));
             pStrings.Add(String.Join(": ", new string[] { "Automatic RT correction RT bin width", AlignmentBaseParam.AutomaticRtCorrection.RtBinWidth.ToString(CultureInfo.InvariantCulture) }));
@@ -1402,6 +1408,24 @@ namespace CompMs.MsdialCore.Parameter
             set => _automaticRtCorrection = value;
         }
         private AutomaticAlignmentRetentionTimeCorrectionParameter _automaticRtCorrection = new AutomaticAlignmentRetentionTimeCorrectionParameter();
+
+        // The cleanup of the rows of ladder noise. Off in every project and method file that does not mention it. A number
+        // is null in a project made before it existed and then has the default. LadderNoiseRowCleanupOptions says what
+        // each means.
+        [Key(11)]
+        public bool RemoveLadderNoise { get; set; }
+        [Key(12)]
+        public double? LadderNoiseMaxRisePercent { get; set; } = LadderNoiseRowCleanupOptions.DefaultMaxRisePercent;
+        [Key(13)]
+        public int? LadderNoiseMaxFiles { get; set; } = LadderNoiseRowCleanupOptions.DefaultMaxFiles;
+        [Key(14)]
+        public int? LadderNoiseMinRows { get; set; } = LadderNoiseRowCleanupOptions.DefaultMinRows;
+
+        /// <summary>The settings the cleanup uses: those set above, the others by default.</summary>
+        public LadderNoiseRowCleanupOptions GetLadderNoiseRowCleanupOptions() => new(
+            LadderNoiseMaxRisePercent ?? LadderNoiseRowCleanupOptions.DefaultMaxRisePercent,
+            LadderNoiseMaxFiles ?? LadderNoiseRowCleanupOptions.DefaultMaxFiles,
+            LadderNoiseMinRows ?? LadderNoiseRowCleanupOptions.DefaultMinRows);
     }
 
     /// <summary>

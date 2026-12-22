@@ -42,6 +42,9 @@ public class PeakAligner {
     /// </summary>
     public IReadOnlyList<RemovedIsotopeSpot>? RemovedIsotopeSpots => (Refiner as AlignmentRefiner)?.RemovedIsotopeSpots;
 
+    /// <summary>The rows the last alignment removed as ladder noise. Null when that cleanup is off.</summary>
+    public IReadOnlyList<RemovedLadderNoiseRow>? RemovedLadderNoiseRows => (Refiner as AlignmentRefiner)?.RemovedLadderNoiseRows;
+
     /// <summary>
     /// The annotators that search a library of predicted spectra, whose matches the lipid RT check does not evaluate
     /// (<see cref="LipidRtInputBuilder.PredictedLibraryAnnotators"/>). Null when the factory does not know them.

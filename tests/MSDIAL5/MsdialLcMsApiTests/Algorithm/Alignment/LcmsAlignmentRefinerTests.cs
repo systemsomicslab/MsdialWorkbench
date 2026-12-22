@@ -1661,6 +1661,62 @@ namespace CompMs.MsdialLcMsApi.Algorithm.Alignment.Tests
             Assert.AreEqual(0, refiner.RemovedIsotopeSpots.Count);
         }
 
+        [DataTestMethod()]
+        [DataRow(true, 2)]
+        [DataRow(false, 13)]
+        public void RefineRemovesLadderNoiseOnRequestTest(bool isOn, int expected) {
+            const int files = 8;
+            var param = new MsdialLcmsParameter
+            {
+                FileID_AnalysisFileType = Enumerable.Range(0, files).ToDictionary(i => i, _ => AnalysisFileType.Sample),
+                FileID_ClassName = Enumerable.Range(0, files).ToDictionary(i => i, _ => "A"),
+                RetentionTimeAlignmentTolerance = 0.05f,
+                Ms1AlignmentTolerance = 0.015f,
+            };
+            param.AlignmentBaseParam.RemoveLadderNoise = isOn;
+            var spots = Enumerable.Range(0, 13).Select(i => Row(i, 1)).ToList();
+            spots[4] = Row(4, 3); // Three files show it, so it stays.
+            var identified = BuildMsScanMatchResult(1);
+            identified.IsReferenceMatched = identified.IsPrecursorMzMatch = identified.IsRtMatch = true;
+            identified.AnnotatorID = "library";
+            var evaluator = new FacadeMatchResultEvaluator();
+            evaluator.Add("library", new MsScanMatchResultEvaluator(new Common.Parameter.MsRefSearchParameterBase()));
+            spots[7].MatchResults.AddResult(identified); // Identified with its retention time, so it stays.
+            spots[7].Name = "Compound";
+            var refiner = new LcmsAlignmentRefiner(param, new IupacDatabase(), evaluator, null);
+
+            (var actuals, _) = refiner.Refine(spots);
+
+            Assert.AreEqual(expected, actuals.Count);
+            if (!isOn) {
+                Assert.IsNull(refiner.RemovedLadderNoiseRows);
+                return;
+            }
+            CollectionAssert.AreEquivalent(new[] { spots[4], spots[7] }, actuals.ToArray());
+            Assert.AreEqual(11, refiner.RemovedLadderNoiseRows.Count);
+            var removed = refiner.RemovedLadderNoiseRows[0];
+            Assert.AreEqual(1, removed.DetectedFiles);
+            Assert.AreEqual(10d, removed.RisePercent, 1e-6);
+            Assert.AreEqual(13, removed.RowsAtMz);
+
+            AlignmentSpotProperty Row(int i, int detected) {
+                var row = BuildUnannotatedSpot(id: i, mz: 300.2, peakId: 100 + i, weight: 0, parentPeakId: 100 + i, height: 1000);
+                row.TimesCenter = new ChromXs(5d + i);
+                var first = row.AlignedPeakProperties[0];
+                first.ChromXsTop = new ChromXs(5d + i);
+                (first.PeakHeightLeft, first.PeakHeightRight) = (900, 500);
+                for (int file = 1; file < files; file++) {
+                    row.AlignedPeakProperties.Add(new AlignmentChromPeakFeature
+                    {
+                        PeakID = file < detected ? 100 + i : -1, MasterPeakID = file < detected ? 100 + i : -1, FileID = file, FileName = $"file{file}",
+                        Mass = 300.2, ChromXsTop = new ChromXs(5d + i), PeakHeightTop = 1000, PeakHeightLeft = 900, PeakHeightRight = 900,
+                        PeakCharacter = BuildIonFeatureCharacter(),
+                    });
+                }
+                return row;
+            }
+        }
+
         AlignmentSpotProperty BuildUnannotatedSpot(int id, double mz, int peakId, int weight, int parentPeakId, double height) {
             IonFeatureCharacter Character() => new IonFeatureCharacter
             {
