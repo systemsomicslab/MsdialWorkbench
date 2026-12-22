@@ -1011,6 +1011,7 @@ public sealed class LcmsProcess
         Console.WriteLine($"File processing: {Math.Min(fileWorkers, Math.Max(1, files.Count))} of {files.Count} files at once, {threadsPerFile} threads each ({(processBase.NumThreads > 1 && processBase.ThreadsPerFile > 0 ? "Threads per file" : "automatic")}).");
         var process = new FileProcess(providerFactory, storage, annotationProcess, evaluator, threadsPerFile, recalibrationProcess) {
             Ms1ScanTimes = ms1ScanTimes,
+            RemovedPeaksFolder = outputFolder,
         };
         var runner = new ProcessRunner(process, fileWorkers);
         await runner.RunAllAsync(files, ProcessOption.All, Enumerable.Repeat(default(IProgress<int>?), files.Count), null, default).ConfigureAwait(false);

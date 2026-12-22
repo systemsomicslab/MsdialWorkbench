@@ -40,12 +40,17 @@ namespace CompMs.MsdialLcMsApi.Algorithm
             _numThreads = numThreads;
         }
 
+        /// <summary>The peaks that the peak cleanups removed in the last <see cref="Run"/>; null when no cleanup ran.</summary>
+        public IReadOnlyList<RemovedPeak>? RemovedPeaks { get; private set; }
+
         public List<ChromatogramPeakFeature> Run(IDataProvider provider, MsdialLcmsParameter param, IProgress<int>? progress, CancellationToken token) {
             var coreProcess = new PeakSpottingCore(param);
             var chromatogramRange = new ChromatogramRange(param.RetentionTimeBegin, param.RetentionTimeEnd, ChromXType.RT, ChromXUnit.Min);
             //return coreProcess.Execute3DFeatureDetection(provider, param.NumThreads, token, reportAction?.FromRange(_initialProgress, _progressMax), chromatogramRange);
             var numThreads = _numThreads > 0 ? _numThreads : LcmsThreadBudget.ThreadsPerFile(param.ProcessBaseParam);
-            return coreProcess.Execute3DFeatureDetection(_analysisFile, provider, numThreads, token, ReportProgress.FromRange(progress, _initialProgress, _progressMax), chromatogramRange);
+            var peaks = coreProcess.Execute3DFeatureDetection(_analysisFile, provider, numThreads, token, ReportProgress.FromRange(progress, _initialProgress, _progressMax), chromatogramRange);
+            RemovedPeaks = coreProcess.RemovedPeaks;
+            return peaks;
         }
     }
 }

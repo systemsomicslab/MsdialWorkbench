@@ -64,6 +64,7 @@ public class TailingPeakCleanupPipelineTests
         var baseline = core.FinalizePeakSpottingResult(new[] { DetectSlice() }, .01f, provider, AcquisitionType.DDA);
         Assert.AreEqual(2, baseline.Count);
         Assert.AreEqual(2 * 167, baseline[1].MS1RawSpectrumIdTop);
+        Assert.IsNull(core.RemovedPeaks, "No cleanup ran.");
 
         parameter.RemoveTailingPeakArtifacts = true;
         parameter.TailingPeakCleanupStrength = TailingPeakCleanupStrength.Strong;
@@ -72,6 +73,21 @@ public class TailingPeakCleanupPipelineTests
         var original = input.ToArray();
         var actual = core.FinalizePeakSpottingResult(new[] { input }, .01f, provider, AcquisitionType.DDA);
         Assert.AreEqual(remove ? 1 : baseline.Count, actual.Count);
+        if (!apply || mode != MachineCategory.LCMS) {
+            Assert.IsNull(core.RemovedPeaks);
+        }
+        else {
+            Assert.AreEqual(remove ? 1 : 0, core.RemovedPeaks.Count);
+        }
+        if (remove) {
+            var removed = core.RemovedPeaks[0];
+            Assert.AreEqual(PeakCleanupKind.TailSpike, removed.Kind);
+            Assert.AreEqual(original[1].PeakFeature.Mass, removed.Mz);
+            Assert.AreEqual(original[1].PeakFeature.ChromXsTop.Value, removed.Rt);
+            Assert.AreEqual(original[1].PeakFeature.PeakHeightTop, removed.Height);
+            Assert.AreEqual(original[0].PeakFeature.ChromXsTop.Value, removed.LargerPeakRt);
+            Assert.IsTrue(removed.RawSupport < 3);
+        }
         for (int i = 0; i < actual.Count; i++) {
             Assert.AreSame(original[i], actual[i]);
             Assert.AreEqual(Measurements(baseline[i]), Measurements(actual[i]));

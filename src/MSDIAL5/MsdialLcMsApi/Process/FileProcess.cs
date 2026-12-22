@@ -12,6 +12,7 @@ using CompMs.MsdialLcMsApi.Algorithm.Alignment;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -89,6 +90,12 @@ public sealed class FileProcess : IFileProcessor {
     /// </summary>
     public AutomaticRtCorrectionMs1ScanTimes? Ms1ScanTimes { get; set; }
 
+    /// <summary>
+    /// The folder of the tables of the peaks that the peak cleanups removed, "[analysis file name].mdremovedpeaks.tsv";
+    /// null, the default, writes each beside the file's peaks, under their name.
+    /// </summary>
+    public string? RemovedPeaksFolder { get; set; }
+
     public async Task RunAsync(AnalysisFileBean analysisFile, ProcessOption option, IProgress<int>? progress, CancellationToken token = default) {
         if (!option.HasFlag(ProcessOption.PeakSpotting) && !option.HasFlag(ProcessOption.Identification)) {
             return;
@@ -149,6 +156,9 @@ public sealed class FileProcess : IFileProcessor {
         token.ThrowIfCancellationRequested();
         using (StageTiming.Measure(analysisFile.AnalysisFileName, "save")) {
             await SaveToFileAsync(analysisFile, chromPeakFeatures, mSDecResultCollections).ConfigureAwait(false);
+            if (option.HasFlag(ProcessOption.PeakSpotting)) {
+                SaveRemovedPeaks(analysisFile, chromPeakFeatures, RemovedPeaksFolder);
+            }
         }
         progress?.Report(100);
     }
@@ -203,6 +213,23 @@ public sealed class FileProcess : IFileProcessor {
             mSDecResultCollections = _spectrumDeconvolutionProcess.Deconvolute(provider, chromPeakFeatures.Items, analysisFile, summaryDto, progress, token);
         }
         return (chromPeakFeatures, mSDecResultCollections.ToArray());
+    }
+
+    /// <summary>
+    /// Writes and reports the peaks that the cleanups removed from this file. Without a cleanup a table left by an earlier
+    /// run of the file goes, since it would not describe these peaks.
+    /// </summary>
+    internal static void SaveRemovedPeaks(AnalysisFileBean file, ChromatogramPeakFeatureCollection chromPeakFeatures, string? folder) {
+        var peaksPath = file.PeakAreaBeanInformationFilePath;
+        var path = folder is null
+            ? Path.Combine(Path.GetDirectoryName(peaksPath), Path.GetFileNameWithoutExtension(peaksPath) + RemovedPeakWriter.FileSuffix)
+            : Path.Combine(folder, file.AnalysisFileName + RemovedPeakWriter.FileSuffix);
+        if (chromPeakFeatures.RemovedPeaks is not { } removed) {
+            File.Delete(path);
+            return;
+        }
+        RemovedPeakWriter.Write(path, removed);
+        Console.WriteLine($"Peak cleanup ({file.AnalysisFileName}): {RemovedPeakWriter.Describe(removed, chromPeakFeatures.Items.Count)}; listed in {Path.GetFileName(path)}");
     }
 
     internal static async Task SaveToFileAsync(AnalysisFileBean file, ChromatogramPeakFeatureCollection chromPeakFeatures, IReadOnlyList<MSDecResultCollection> mSDecResultCollections) {

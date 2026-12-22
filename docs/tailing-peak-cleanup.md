@@ -39,6 +39,22 @@ The numbers are heuristic limits, not calibrated error rates. Strong relaxes
 the five shape limits but not the raw signal support. It need not remove every
 visible tail shoulder.
 
+## Looking at what was removed
+
+Every file processed with the cleanup on gets a table of the peaks that were
+removed, `<file>.mdremovedpeaks.tsv`: beside the file's `.pai2` in the
+application, in the output folder in the Console. A row has the peak's retention
+time, m/z, edges and height, the larger peak whose tail it was on, and the
+measured value of each limit above, so that a peak that should have stayed shows
+which number to change. The Console log counts them per file:
+
+```text
+Peak cleanup (sample01): 57 of 4210 detected peaks removed (tail spikes: 57); listed in sample01.mdremovedpeaks.tsv
+```
+
+A run without the cleanup writes no table and removes the one an earlier run of
+the same file left.
+
 ## Decision and preservation
 
 Inspect the smoothed EIC at the candidate's final centroid mass, using the

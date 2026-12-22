@@ -67,6 +67,33 @@ public class TailingPeakCleanupTests
     }
 
     [TestMethod]
+    public void EvidenceIsWhatTheLimitsAreComparedWith() {
+        using var trace = CreateTrace();
+        using var noisy = Raw(trace, 5);
+        var peaks = new List<PeakDetectionResult> { Peak(0, 10, 30), Peak(30, 40, 50) };
+        var evidence = new Dictionary<PeakDetectionResult, TailingPeakEvidence>();
+        TailingPeakCleanup.RemoveArtifacts(peaks, trace, TailingPeakCleanupOptions.ForStrength(TailingPeakCleanupStrength.Conservative), noisy, evidence);
+        var measured = evidence.Single();
+        Assert.AreSame(peaks[1], measured.Key);
+        Assert.AreSame(peaks[0], measured.Value.LargerPeak);
+        // The larger peak is 1000 high, 11 scans wide at half height and its top is 30 scans before the spike, which is
+        // 122 high and follows a valley of 114.
+        Assert.AreEqual(12.2, measured.Value.HeightPercent, 1e-9);
+        Assert.AreEqual(100d * 8 / 122, measured.Value.ProminencePercent, 1e-9);
+        Assert.AreEqual(30d / 11, measured.Value.Distance, 1e-9);
+        // Each limit set to the measured value still removes; a little below keeps, and the reverse for the decline.
+        List<PeakDetectionResult> Clean(double scale, int which) {
+            double Limit(int i, double value) => i == which ? value * scale : value;
+            var e = measured.Value;
+            return TailingPeakCleanup.RemoveArtifacts(peaks, trace, new TailingPeakCleanupOptions(Limit(0, e.HeightPercent * 1.000001),
+                Limit(1, e.ProminencePercent * 1.000001), Limit(2, e.WidthPercent * 1.000001), Limit(3, e.Distance * 1.000001),
+                Limit(4, e.DeclinePercent * .999999), Limit(5, e.RawSupport.Value * 1.000001)), noisy);
+        }
+        Assert.AreEqual(1, Clean(1, -1).Count);
+        for (int i = 0; i < 6; i++) Assert.AreEqual(2, Clean(i == 4 ? 1.01 : .99, i).Count, i.ToString());
+    }
+
+    [TestMethod]
     public void RawSupportIsAdjustable() {
         using var trace = CreateTrace();
         using var quiet = Raw(trace, .1);

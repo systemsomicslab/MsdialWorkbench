@@ -29,8 +29,9 @@ public sealed class PeakPickProcess
     }
 
     public ChromatogramPeakFeatureCollection Pick(AnalysisFileBean file, IDataProvider provider, IProgress<int>? progress, CancellationToken token) {
-        var chromPeakFeatures = new PeakSpotting(file, 0, 30, _numThreads).Run(provider, _storage.Parameter, progress, token);
+        var peakSpotting = new PeakSpotting(file, 0, 30, _numThreads);
+        var chromPeakFeatures = peakSpotting.Run(provider, _storage.Parameter, progress, token);
         IsotopeEstimator.Process(chromPeakFeatures, _storage.Parameter, _storage.IupacDatabase);
-        return new ChromatogramPeakFeatureCollection(chromPeakFeatures);
+        return new ChromatogramPeakFeatureCollection(chromPeakFeatures, peakSpotting.RemovedPeaks);
     }
 }
