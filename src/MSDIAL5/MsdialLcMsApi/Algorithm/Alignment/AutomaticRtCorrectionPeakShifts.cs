@@ -159,8 +159,16 @@ internal sealed class AutomaticRtCorrectionMisfit {
 /// nine at a time, in RT order, and a stretch counts when the median of the nine lies off the
 /// corrected RT by more than two peak tops rounded to whole MS1 scans can, by more than three
 /// standard errors of that median (from the scatter of the peaks about their neighbours), and by
-/// more than a fifth of the RT tolerance of the alignment, below which the alignment does not care;
-/// when it lies farther off than without the correction; and when four in five of its peaks agree.
+/// more than two fifths of the RT tolerance of the alignment; when that is farther off than without
+/// the correction, by more than one such rounding and by more than a fifth of the tolerance; and
+/// when four in five of its peaks agree.
+/// The run is judged from its first clear peak to its last, before the first anchor and after the
+/// last one too.
+/// <para>
+/// Two fifths, because a smaller shift hardly changes what the alignment finds: it takes fewer than
+/// two in a hundred compounds out of the tolerance. From there on the share rises fast, to about
+/// one in ten at six tenths of the tolerance and to most of them beyond the tolerance.
+/// </para>
 /// </remarks>
 internal sealed class AutomaticRtCorrectionFitCheck {
     private const int PeaksPerWindow = 9;
@@ -169,23 +177,26 @@ internal sealed class AutomaticRtCorrectionFitCheck {
     private const double MinimumShareThatAgrees = 0.8d;
     private const int MinimumPeaksNear = 5;
     private const double MinutesNear = 0.5d;
+    private const double MinutesNearAtMost = 1d;
     // Rounding both peak tops to whole scans moves a shift by up to two cycles.
     private const double CyclesOfRounding = 2.5d;
-    // Worse than without the correction by more than one peak top's rounding.
-    private const double CyclesWorse = 1.5d;
     private const double StandardErrors = 3d;
-    private const double ShareOfAlignmentTolerance = 0.2d;
+    private const double ShareOfAlignmentTolerance = 0.4d;
+    // Worse than without the correction by more than one peak top's rounding, and by enough to matter.
+    private const double CyclesWorse = 1.5d;
+    private const double ShareOfAlignmentToleranceWorse = 0.2d;
     // A peak this many times the usual scatter off its neighbours is another compound.
     private const double ScattersOfAnotherCompound = 5d;
     private const int NeighboursOnEachSide = 5;
 
     private readonly Dictionary<int, List<AutomaticRtCorrectionPeakShift>> _shifts;
     private readonly double _scatter;
-    private readonly double _smallestThatMatters;
+    private readonly double _smallestWorsening;
 
     /// <param name="alignmentRtTolerance">The RT tolerance of the alignment (min); 0 when unknown.</param>
     public AutomaticRtCorrectionFitCheck(IEnumerable<AutomaticRtCorrectionPeakShift> shifts, AlignmentRetentionTimeCorrectionCollection correction, double alignmentRtTolerance) {
-        _smallestThatMatters = ShareOfAlignmentTolerance * alignmentRtTolerance;
+        SmallestThatMatters = ShareOfAlignmentTolerance * alignmentRtTolerance;
+        _smallestWorsening = ShareOfAlignmentToleranceWorse * alignmentRtTolerance;
         var all = shifts.GroupBy(shift => shift.FileId).ToDictionary(file => file.Key, file => file.OrderBy(shift => shift.OriginalRt).ToList());
         var scatter = Scatter(all.Values);
         _shifts = all.ToDictionary(file => file.Key, file => WithoutOtherCompounds(file.Value, scatter));
@@ -198,16 +209,23 @@ internal sealed class AutomaticRtCorrectionFitCheck {
 
     public IReadOnlyList<AutomaticRtCorrectionMisfit> Misfits { get; }
 
+    /// <summary>A shift smaller than this (min) hardly changes what the alignment finds; 0 when its RT tolerance is unknown.</summary>
+    public double SmallestThatMatters { get; }
+
     /// <summary>The file's shifts the check used, in RT order.</summary>
     public IReadOnlyList<AutomaticRtCorrectionPeakShift> ShiftsOf(int fileId) => _shifts.TryGetValue(fileId, out var shifts) ? shifts : Array.Empty<AutomaticRtCorrectionPeakShift>();
 
     /// <summary>
     /// Whether the peaks nearest <paramref name="rt"/> were shifted by <paramref name="shift"/> too;
-    /// null when too few lie near it to say.
+    /// null when too few lie near it to say. Where that is so, peaks twice as far away can still
+    /// confirm the shift. They cannot contradict it, since the RT may drift from there to here.
     /// </summary>
-    public bool? Agrees(int fileId, double rt, double shift) {
+    public bool? Agrees(int fileId, double rt, double shift) => Agrees(fileId, rt, shift, MinutesNear)
+        ?? (Agrees(fileId, rt, shift, MinutesNearAtMost) == true ? true : null);
+
+    private bool? Agrees(int fileId, double rt, double shift, double minutes) {
         var near = ShiftsOf(fileId)
-            .Where(peak => Math.Abs(peak.OriginalRt - rt) <= MinutesNear)
+            .Where(peak => Math.Abs(peak.OriginalRt - rt) <= minutes)
             .OrderBy(peak => Math.Abs(peak.OriginalRt - rt))
             .Take(PeaksPerWindow)
             .ToList();
@@ -225,7 +243,7 @@ internal sealed class AutomaticRtCorrectionFitCheck {
         CyclesOfRounding * cycle,
         // 1.2533 / sqrt(n) of the scatter is the standard error of a median of n.
         StandardErrors * 1.2533d * _scatter / Math.Sqrt(PeaksPerWindow),
-        _smallestThatMatters,
+        SmallestThatMatters,
     }.Max();
 
     private static double CycleOf(IReadOnlyList<AutomaticRtCorrectionPeakShift> shifts) => Median(shifts.Select(shift => shift.Ms1CycleTime));
@@ -237,6 +255,7 @@ internal sealed class AutomaticRtCorrectionFitCheck {
             yield break;
         }
         var limit = Limit(cycle);
+        var worsening = Math.Max(CyclesWorse * cycle, _smallestWorsening);
         var off = peaks.Select(peak => peak.Shift - applied(peak.OriginalRt)).ToList();
         // Of each nine peaks: 1 when they lie later than the corrected RT, -1 when earlier, 0 when it fits.
         var windows = Enumerable.Range(0, peaks.Count - PeaksPerWindow + 1)
@@ -244,7 +263,7 @@ internal sealed class AutomaticRtCorrectionFitCheck {
                 var median = Median(off.GetRange(first, PeaksPerWindow));
                 var uncorrected = Median(peaks.GetRange(first, PeaksPerWindow).Select(peak => peak.Shift));
                 return Math.Abs(median) > limit
-                    && Math.Abs(median) > Math.Abs(uncorrected) + CyclesWorse * cycle
+                    && Math.Abs(median) > Math.Abs(uncorrected) + worsening
                     && peaks[first + PeaksPerWindow - 1].OriginalRt - peaks[first].OriginalRt <= MaximumMinutesOfWindow
                     ? Math.Sign(median) : 0;
             })

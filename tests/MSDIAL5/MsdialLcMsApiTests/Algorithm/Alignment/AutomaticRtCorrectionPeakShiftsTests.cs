@@ -70,10 +70,28 @@ public class AutomaticRtCorrectionPeakShiftsTests {
         Assert.AreEqual(3, misfit.FileId);
         // The first peak after 6 min lies between the two halves of its neighbours and is left out.
         Assert.AreEqual(6.3d, misfit.Start, 1e-9);
-        // Half the limit of 2.5 MS1 cycles is where a peak no longer counts as off.
-        Assert.AreEqual(10.3d, misfit.End, 1e-9);
-        Assert.AreEqual(-0.054d, misfit.Off, 1e-9);
+        // The last nine peaks with a median more than two fifths of the tolerance off end here.
+        Assert.AreEqual(9.7d, misfit.End, 1e-9);
+        Assert.AreEqual(-0.06d, misfit.Off, 1e-9);
         Assert.AreEqual(0d, misfit.Uncorrected, 1e-9);
+    }
+
+    // Before the first anchor the map keeps its shift, and after the last one that anchor's. The
+    // peak next to where the measured shift changes is left out here too.
+    [TestMethod]
+    [DataRow(5.1d, 7.9d, 2.1d, 4.7d)]
+    [DataRow(2.1d, 6.1d, 6.5d, 10.9d)]
+    public void AStretchBeyondTheOutermostAnchorIsFoundToo(double firstAnchor, double lastAnchor, double start, double end) {
+        var model = new PiecewiseLinearAlignmentRetentionTimeCorrectionModel(new[] {
+            new AlignmentRetentionTimeCorrectionControlPoint(1, 200d, firstAnchor, firstAnchor + 0.1d, 1d),
+            new AlignmentRetentionTimeCorrectionControlPoint(2, 300d, lastAnchor, lastAnchor + 0.1d, 1d),
+        });
+
+        var misfit = Check(rt => rt < firstAnchor - 0.01d || rt > lastAnchor + 0.01d ? 0d : 0.1d, model: model).Misfits.First();
+
+        Assert.AreEqual(start, misfit.Start, 1e-9);
+        Assert.AreEqual(end, misfit.End, 1e-9);
+        Assert.AreEqual(-0.1d, misfit.Off, 1e-9);
     }
 
     [TestMethod]
@@ -81,7 +99,8 @@ public class AutomaticRtCorrectionPeakShiftsTests {
     [DataRow("a few peaks only")]
     [DataRow("peaks without a common shift")]
     [DataRow("less than without the correction")]
-    [DataRow("less than the alignment tolerates")]
+    [DataRow("less than two fifths of the alignment tolerance")]
+    [DataRow("hardly more than without the correction")]
     [DataRow("less than rounding to whole scans")]
     [DataRow("unknown MS1 cycle")]
     [DataRow("a file that was not corrected")]
@@ -91,7 +110,10 @@ public class AutomaticRtCorrectionPeakShiftsTests {
             "a few peaks only" => Check(rt => rt is > 6d and < 6.9d ? 0d : Applied(rt)),
             "peaks without a common shift" => Check(rt => (int)Math.Round(rt * 5d) % 2 == 0 ? 0.15d : -0.15d),
             "less than without the correction" => Check(rt => 0.6d * Applied(rt)),
-            "less than the alignment tolerates" => Check(rt => rt <= 6d ? Applied(rt) : 0d, alignmentRtTolerance: 0.6d),
+            // At most 0.094 min off, 0.078 in the median of the nine farthest.
+            "less than two fifths of the alignment tolerance" => Check(rt => rt <= 6d ? Applied(rt) : 0d, alignmentRtTolerance: 0.2d),
+            // Off by 0.06 min before; the map moves the nine it moves most another 0.0195 min away.
+            "hardly more than without the correction" => Check(rt => rt <= 6d ? 0.25d * Applied(rt) : -0.06d, scale: 0.25d),
             "less than rounding to whole scans" => Check(rt => rt <= 6d ? Applied(rt) : 0d, cycle: 0.05d),
             "unknown MS1 cycle" => Check(rt => rt <= 6d ? Applied(rt) : 0d, cycle: 0d),
             _ => Check(rt => rt <= 6d ? Applied(rt) : 0d, correctedFile: 4),
@@ -112,17 +134,21 @@ public class AutomaticRtCorrectionPeakShiftsTests {
     [TestMethod]
     [DataRow(8d, 0d, true)]
     [DataRow(8d, 0.02d, true)]
-    [DataRow(8d, 0.03d, false)]
+    [DataRow(8d, 0.04d, true)]
+    [DataRow(8d, 0.05d, false)]
+    // Fewer than five peaks within 0.5 min: those within 1 min may confirm, but not contradict.
+    [DataRow(11.05d, 0d, true)]
+    [DataRow(11.05d, 0.05d, null)]
     [DataRow(16d, 0d, null)]
     public void AShiftIsHeldAgainstThePeaksNearIt(double rt, double shift, bool? agrees) {
         Assert.AreEqual(agrees, Check(_ => 0d).Agrees(3, rt, shift));
     }
 
     // One peak every 0.2 min from 2.1 to 10.9 min.
-    private static AutomaticRtCorrectionFitCheck Check(Func<double, double> measured, double alignmentRtTolerance = 0.1d, double cycle = 0.01d, int correctedFile = 3) {
-        var model = new PiecewiseLinearAlignmentRetentionTimeCorrectionModel(new[] {
+    private static AutomaticRtCorrectionFitCheck Check(Func<double, double> measured, double alignmentRtTolerance = 0.1d, double cycle = 0.01d, int correctedFile = 3, double scale = 1d, IAlignmentRetentionTimeCorrectionModel? model = null) {
+        model ??= new PiecewiseLinearAlignmentRetentionTimeCorrectionModel(new[] {
             new AlignmentRetentionTimeCorrectionControlPoint(1, 200d, 2d, 2d, 1d),
-            new AlignmentRetentionTimeCorrectionControlPoint(2, 300d, 6d, 6.1d, 1d),
+            new AlignmentRetentionTimeCorrectionControlPoint(2, 300d, 6d, 6d + 0.1d * scale, 1d),
             new AlignmentRetentionTimeCorrectionControlPoint(3, 400d, 11d, 11d, 1d),
         });
         return new AutomaticRtCorrectionFitCheck(

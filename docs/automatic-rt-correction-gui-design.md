@@ -123,11 +123,34 @@ cannot be written is a warning, not a failed run.
 A correction is right at its anchors whatever lies between them, so the page holds it against
 peaks that take no part in it (`AutomaticRtCorrectionPeakShifts.cs`): the peaks that are clear in
 both the file and the reference (monoisotopic, low at both edges, the only one of their m/z near),
-one shift per co-eluting group. Where the median of nine neighbouring ones lies farther from the
-reference after the correction than before it, by more than the rounding of two peak tops to MS1
-scans, three standard errors and a fifth of the alignment's RT tolerance, the page names the files
-and the RT range and says what can help. Where they agree with an anchor at which the shift jumps,
-the page does not ask to check that anchor.
+one shift per co-eluting group. The page names the files and the RT range, before the first anchor
+and after the last one too, where the median of nine neighbouring ones
+
+- lies off the reference after the correction by more than the rounding of two peak tops to MS1
+  scans, three standard errors and two fifths of the alignment's RT tolerance, and
+- lies farther off than before the correction, by more than the rounding of one peak top and a
+  fifth of that tolerance.
+
+A smaller shift is not named, because it hardly changes what the alignment finds: below two fifths
+of the tolerance fewer than two in a hundred compounds leave it, at six tenths about one in ten.
+For the same reason a jump of the shift at an anchor below two fifths is not named. Neither is one
+the peaks near the anchor confirm; where fewer than five lie within 0.5 min, those within 1 min can
+confirm it, but not contradict it.
+
+What the page says can help depends on the file's anchors between the two used ones around the
+stretch:
+
+| There | Advice |
+| --- | --- |
+| found, but refused as an outlier or out of RT order | the file elutes differently there: check the file, or name a compound there |
+| not found, or more than one peak fits | name a compound there that the file has |
+| none, and as many anchors in use as "Maximum anchors" allows | raise it, or name a compound there |
+| none, and fewer in use; or before the first or after the last used anchor | name a compound there |
+
+More automatic anchors rarely help in the other cases: with twelve anchors instead of six, most
+stretches with a refused or missing anchor stay, and so do nearly all beyond the outermost anchor,
+while most of those between two anchors with nothing between them go. In the mode with user anchors
+only, the page suggests the Hybrid mode where no anchor lies there.
 
 ## 5. GUI settings
 
