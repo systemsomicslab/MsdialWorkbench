@@ -168,13 +168,13 @@
                             <StackPanel IsEnabled="{Binding RemoveLadderNoise.Value}" Margin="16,0,0,0">
                                 <ui:LabeledContent PrependLabel="Keep when larger than the ripples by:"
                                                    AppendLabel="x"
-                                                   ToolTip="The prominence of a peak is its rise above the higher of its two valleys. A peak at least this many times as prominent as the ripples around it is kept. Higher removes more. Default: 2, range: 1 to 10"
+                                                   ToolTip="The prominence of a peak is its rise above the higher of its two valleys. A peak at least this many times as prominent as the ripples around it is kept. Higher removes more. Default: 2.5, range: 1 to 10"
                                                    Style="{StaticResource AlignedContent}">
                                     <TextBox Text="{Binding LadderNoiseMinRippleRatio.Value}" AutomationProperties.AutomationId="TextBox_LadderNoiseMinRippleRatio"/>
                                 </ui:LabeledContent>
                                 <ui:LabeledContent PrependLabel="Maximum prominence (of the peak's height):"
                                                    AppendLabel="%"
-                                                   ToolTip="A peak at least this prominent, in % of its height, is always kept, except in a regular ladder. A peak that is resolved down to the baseline has 100 %. Higher removes more. Default: 40, range: 5 to 80"
+                                                   ToolTip="A peak at least this prominent, in % of its height, is always kept, except in a regular ladder. A peak that is resolved down to the baseline has 100 %. Higher removes more. Default: 30, range: 5 to 80"
                                                    Style="{StaticResource AlignedContent}">
                                     <TextBox Text="{Binding LadderNoiseMaxProminence.Value}" AutomationProperties.AutomationId="TextBox_LadderNoiseMaxProminence"/>
                                 </ui:LabeledContent>
@@ -203,7 +203,7 @@
                                     </ui:LabeledContent>
                                     <ui:LabeledContent PrependLabel="Maximum spacing variation:"
                                                        AppendLabel="%"
-                                                       ToolTip="Standard deviation of the distances between the peaks of the run, in % of their mean. Higher removes more. Default: 15, range: 1 to 30"
+                                                       ToolTip="Standard deviation of the distances between the peaks of the run, in % of their mean. Higher removes more. Default: 10, range: 1 to 30"
                                                        Style="{StaticResource AlignedContent}">
                                         <TextBox Text="{Binding RegularLadderMaxSpacingVariation.Value}" AutomationProperties.AutomationId="TextBox_RegularLadderMaxSpacingVariation"/>
                                     </ui:LabeledContent>

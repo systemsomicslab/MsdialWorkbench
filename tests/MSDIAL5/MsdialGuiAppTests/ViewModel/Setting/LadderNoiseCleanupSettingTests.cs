@@ -21,7 +21,7 @@ public class LadderNoiseCleanupSettingTests
         using var viewModel = new PeakDetectionSettingViewModel(new PeakDetectionSettingModel(model, ProcessOption.All), Observable.Return(true));
         Assert.IsFalse(viewModel.RemoveLadderNoise.Value);
         Assert.IsTrue(viewModel.RemoveRegularLadders.Value);
-        CollectionAssert.AreEqual(new[] { "2", "40", "120", "5", "9", "15" }, new[] {
+        CollectionAssert.AreEqual(new[] { "2.5", "30", "120", "5", "9", "10" }, new[] {
             viewModel.LadderNoiseMinRippleRatio.Value, viewModel.LadderNoiseMaxProminence.Value, viewModel.LadderNoiseRippleWindow.Value,
             viewModel.LadderNoiseMinRipples.Value, viewModel.RegularLadderMinPeaks.Value, viewModel.RegularLadderMaxSpacingVariation.Value,
         });

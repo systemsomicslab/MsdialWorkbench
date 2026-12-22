@@ -42,8 +42,8 @@ public class LadderNoiseCleanupViewTests
                 Update();
                 T Find<T>(string id) where T : FrameworkElement => Descendants(view).OfType<T>().Single(item => AutomationProperties.GetAutomationId(item) == id);
                 var numbers = new[] {
-                    ("TextBox_LadderNoiseMinRippleRatio", "2"), ("TextBox_LadderNoiseMaxProminence", "40"), ("TextBox_LadderNoiseRippleWindow", "120"),
-                    ("TextBox_LadderNoiseMinRipples", "5"), ("TextBox_RegularLadderMinPeaks", "9"), ("TextBox_RegularLadderMaxSpacingVariation", "15"),
+                    ("TextBox_LadderNoiseMinRippleRatio", "2.5"), ("TextBox_LadderNoiseMaxProminence", "30"), ("TextBox_LadderNoiseRippleWindow", "120"),
+                    ("TextBox_LadderNoiseMinRipples", "5"), ("TextBox_RegularLadderMinPeaks", "9"), ("TextBox_RegularLadderMaxSpacingVariation", "10"),
                 }.Select(item => (Box: Find<TextBox>(item.Item1), Default: item.Item2)).ToArray();
                 foreach (var (box, text) in numbers) {
                     Assert.AreEqual(text, box.Text, AutomationProperties.GetAutomationId(box));
