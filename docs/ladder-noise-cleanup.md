@@ -51,8 +51,9 @@ ripple window; where it does not, it is a background and not a peak.
 | `Regular ladder minimum peaks` | peaks | 9 | 6-50 |
 | `Regular ladder maximum spacing variation` | standard deviation, % of the mean distance | 15 | 1-30 |
 
-A higher ratio or a higher maximum prominence removes more. More ripples, more
-regular peaks or a smaller spacing variation remove less. A key left out has its
+A higher ratio or a higher maximum prominence removes more, and so, usually, does
+a wider ripple window. More ripples, more regular peaks or a smaller spacing
+variation remove less. A key left out has its
 default. A value outside the range is reported and not used.
 
 ## Looking at what was removed
@@ -62,7 +63,8 @@ time, m/z, edges and height, the test that removed it (`ladder noise` or
 `regular ladders`) and what was measured: the prominence, its ratio to the
 reference ripple, the number of ripples, and the spacing and spacing variation of
 the most regular run. The table is beside the file's `.pai2` in the application
-and in the output folder in the Console. The Console log has the numbers:
+and in the output folder in the Console. The application shows the counts of all
+files when the run is finished; the Console log has them per file:
 
 ```text
 Peak cleanup (sample01): 312 of 4210 detected peaks removed (ladder noise: 270, regular ladders: 42); listed in sample01.mdremovedpeaks.tsv
@@ -76,9 +78,16 @@ Peak cleanup (sample01): 312 of 4210 detected peaks removed (ladder noise: 270, 
   area and S/N; IDs and ranks close up.
 - It judges one file at a time. A rung that is higher than its neighbours in one
   file stays there, and its alignment row is then filled in the other files as
-  before. The number of alignment rows falls less than the number of peaks.
+  before. The number of alignment rows falls less than the number of peaks, and a
+  strong persistent ion can keep half of its rows or more.
 - A weak real compound on a strongly fluctuating background cannot be told from
   the fluctuation by its chromatogram and can be removed. Its row stays when
   another file keeps the peak.
+- It cannot tell a dense series of isomers from a ladder. Isomers that are not
+  resolved from each other are each other's ripples: with six or more such
+  shallow peaks in the ripple window the shallowest can be removed, also on a
+  clean chromatogram. Series of nine or more that happen to be evenly spaced
+  count as a regular ladder. Look at the table of removed peaks when such isomers
+  matter, and lower the maximum prominence or switch the regular ladders off.
 - The peaks of RT anchors and of a targeted compound list always stay. LC-IM-MS,
   IM-MS, GC-MS and direct infusion are not changed.
