@@ -73,6 +73,9 @@ public sealed class AutomaticRtCorrectionFileAudit {
     /// user anchor was detected in the file.
     /// </summary>
     public double? LibraryRtDeviation { get; internal set; }
+    /// <summary>The RTs of the file's first and last MS1 scans, for the report's plots; null when unknown.</summary>
+    public double? FirstScanRt { get; internal set; }
+    public double? LastScanRt { get; internal set; }
 }
 
 public sealed class AutomaticRtCorrectionAnchorAudit {
@@ -132,6 +135,8 @@ public sealed class AutomaticRtCorrectionAnchorAudit {
     /// window held, the nearest rejected peak); empty for an automatic anchor.
     /// </summary>
     public string Detection { get; internal set; } = string.Empty;
+    /// <summary>For a user anchor, the raw chromatogram its peak was looked for on, for the report; null when not recorded.</summary>
+    public AutomaticRtCorrectionAnchorChromatogram? Chromatogram { get; internal set; }
 }
 
 /// <summary>
@@ -223,6 +228,11 @@ public sealed class Ms1CycleProfile {
     }
 
     public int ScanCount => _times.Length;
+
+    /// <summary>The RT (min) of the first MS1 scan; null with none.</summary>
+    public double? FirstScanRt => _times.Length == 0 ? null : _times[0];
+    /// <summary>The RT (min) of the last MS1 scan; null with none.</summary>
+    public double? LastScanRt => _times.Length == 0 ? null : _times[_times.Length - 1];
 
     /// <summary>The time-weighted median MS1 spacing (min) over the whole file; 0 with fewer than two scans.</summary>
     public double CycleTime { get; }
@@ -339,6 +349,10 @@ public sealed class AutomaticAlignmentRetentionTimeCorrectionResult {
     public const string SummaryFileName = "automatic_alignment_rt_correction_summary.tsv";
     public const string AnchorsFileName = "automatic_alignment_rt_correction_anchors.tsv";
     public const string ExclusionsFileName = "automatic_alignment_rt_correction_exclusions.tsv";
+    /// <summary>The audit as a page to read, <see cref="AutomaticRtCorrectionHtmlReport"/>.</summary>
+    public const string ReportFileName = "automatic_alignment_rt_correction_report.html";
+    /// <summary>Every file name of the audit.</summary>
+    public static IReadOnlyList<string> AuditFileNames { get; } = new[] { SummaryFileName, AnchorsFileName, ExclusionsFileName, ReportFileName };
 
     public AlignmentRetentionTimeCorrectionCollection Correction { get; }
     public IReadOnlyList<AutomaticRtCorrectionFileAudit> Files { get; }
@@ -365,12 +379,12 @@ public sealed class AutomaticAlignmentRetentionTimeCorrectionResult {
 
     /// <summary>
     /// Removes the audit files of an earlier run from <paramref name="outputFolder"/>, so that a run
-    /// that fails before it writes its own cannot leave them looking like its own. Only these
-    /// three file names are removed. Returns how many there were.
+    /// that fails before it writes its own cannot leave them looking like its own. Only
+    /// <see cref="AuditFileNames"/> are removed. Returns how many there were.
     /// </summary>
     public static int RemoveAudit(string outputFolder) {
         var removed = 0;
-        foreach (var name in new[] { SummaryFileName, AnchorsFileName, ExclusionsFileName }) {
+        foreach (var name in AuditFileNames) {
             var path = Path.Combine(outputFolder, name);
             if (File.Exists(path)) {
                 File.Delete(path);
@@ -949,6 +963,8 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
                     ? excludedCandidates.Count
                     : null,
                 LibraryRtDeviation = summary.LibraryRtDeviation,
+                FirstScanRt = cycleProfiles[file.AnalysisFileId].FirstScanRt,
+                LastScanRt = cycleProfiles[file.AnalysisFileId].LastScanRt,
             };
 
             if (file.AnalysisFileId == reference.File.AnalysisFileId) {
@@ -1032,7 +1048,7 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
             fileAudits.Add(fileAudit);
             anchorAudits.AddRange(relevantMatches
                 .Concat(unusedUserByFile[file.AnalysisFileId])
-                .Select(match => ToAudit(file, match, cycleProfiles[file.AnalysisFileId])));
+                .Select(match => ToAudit(file, match, readings[file.AnalysisFileId])));
         }
 
         var warnings = new List<string>();
@@ -1095,6 +1111,8 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
                     ? null
                     : DistinctUserAnchorsDetected(ReadingOf(summary.File)!),
                 LibraryRtDeviation = summary.LibraryRtDeviation,
+                FirstScanRt = ReadingOf(summary.File)?.CycleProfile.FirstScanRt,
+                LastScanRt = ReadingOf(summary.File)?.CycleProfile.LastScanRt,
                 Note = $"Not corrected: {reason}",
             })
             .ToList();
@@ -1153,6 +1171,7 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
                     Detection = duplicateOf is null
                         ? note
                         : $"Its peak lies within two MS1 scans of {duplicateOf}'s in this file, so it counts once. {note}".TrimEnd(),
+                    Chromatogram = reading.UserAnchorChromatograms?[index],
                 });
             }
         }
@@ -1865,7 +1884,7 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
             match.Peak.QualityScore);
     }
 
-    private static AutomaticRtCorrectionAnchorAudit ToAudit(AnalysisFileBean file, AnchorMatch match, Ms1CycleProfile cycleProfile) {
+    private static AutomaticRtCorrectionAnchorAudit ToAudit(AnalysisFileBean file, AnchorMatch match, AutomaticRtCorrectionRawFileReading reading) {
         return new AutomaticRtCorrectionAnchorAudit {
             FileId = file.AnalysisFileId,
             FileName = file.AnalysisFileName,
@@ -1883,7 +1902,7 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
             OutlierScale = match.OutlierScale,
             // Judged anchors carry the floor they were judged with; the reference file's and Blank
             // files' anchors are read here, for the record.
-            Ms1CycleTime = match.Peak is null ? null : match.Ms1CycleTime ?? cycleProfile.CycleTimeAt(match.Peak.Rt),
+            Ms1CycleTime = match.Peak is null ? null : match.Ms1CycleTime ?? reading.CycleProfile.CycleTimeAt(match.Peak.Rt),
             Source = match.Reference.IsUser ? AutomaticRtCorrectionAnchorSource.User : AutomaticRtCorrectionAnchorSource.Automatic,
             AnchorName = match.Reference.Name,
             LibraryRt = match.Reference.LibraryRt,
@@ -1893,6 +1912,7 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
                 ? null
                 : match.Reference.IsUser ? NullIfNaN(match.Peak.ObservedMz) : match.Peak.Mz,
             Detection = match.Note,
+            Chromatogram = match.Reference.IsUser ? reading.UserAnchorChromatograms?[match.Reference.UserIndex] : null,
         };
     }
 

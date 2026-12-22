@@ -174,7 +174,8 @@ public static class AutomaticAlignmentRtCorrectionWorkflow {
         return new AutomaticRtCorrectionRawFileReading(
             Ms1CycleProfile.FromSpectra(provider.LoadMsSpectrums(), parameter.IonMode),
             detection.Observations,
-            detection.Notes);
+            detection.Notes,
+            detection.Chromatograms);
     }
 
     /// <summary>
@@ -199,7 +200,9 @@ public static class AutomaticAlignmentRtCorrectionWorkflow {
     /// looking like this run's. When the correction fails after the raw data was read, what was
     /// read (each file, each user anchor's detection, the exclusions) is written as the audit, with
     /// the reason in every file's note: the person can see which anchor was not found where. The
-    /// summary names the kind of run and the anchor library by file name and SHA-256.
+    /// summary names the kind of run and the anchor library by file name and SHA-256. The same
+    /// audit is written as a page to read (<see cref="AutomaticRtCorrectionHtmlReport"/>), headed
+    /// with <paramref name="resultName"/> when the caller has one.
     /// </remarks>
     public static AutomaticAlignmentRetentionTimeCorrectionResult? Build(
         IReadOnlyList<AnalysisFileBean> files,
@@ -209,7 +212,21 @@ public static class AutomaticAlignmentRtCorrectionWorkflow {
         Func<AnalysisFileBean, List<ChromatogramPeakFeature>> peakLoader,
         Func<AnalysisFileBean, IReadOnlyList<MoleculeMsReference>, AutomaticRtCorrectionRawFileReading> rawFileReader,
         string run,
-        IAutomaticRtCorrectionReporter reporter) {
+        IAutomaticRtCorrectionReporter reporter,
+        string resultName = "") {
+        void WriteReport(AutomaticAlignmentRetentionTimeCorrectionResult audit, string? failure) {
+            var path = Path.Combine(auditFolder, AutomaticAlignmentRetentionTimeCorrectionResult.ReportFileName);
+            try {
+                AutomaticRtCorrectionHtmlReport.Write(path, audit, parameter.AlignmentBaseParam.AutomaticRtCorrection, new AutomaticRtCorrectionReportHeader(
+                    resultName, run, inputs.AnchorLibraryName, inputs.AnchorLibrarySha256, failure));
+                reporter.Info($"Automatic alignment RT correction report: {AutomaticAlignmentRetentionTimeCorrectionResult.ReportFileName} (open it in a web browser)");
+            }
+            catch (Exception ex) {
+                // The page repeats what the tables hold; a run is not lost for it.
+                reporter.Info($"Warning: the automatic alignment RT correction report could not be written: {ex.Message}");
+            }
+        }
+
         try {
             AutomaticAlignmentRetentionTimeCorrectionResult.RemoveAudit(auditFolder);
             reporter.Info("Automatic alignment RT correction: selecting anchors after peak picking.");
@@ -222,6 +239,7 @@ public static class AutomaticAlignmentRtCorrectionWorkflow {
                 rawFileReader);
             result.WriteAudit(auditFolder, run, inputs.AnchorLibraryName, inputs.AnchorLibrarySha256);
             Report(result, reporter);
+            WriteReport(result, null);
             return result;
         }
         catch (AutomaticRtCorrectionFailedException ex) {
@@ -229,6 +247,7 @@ public static class AutomaticAlignmentRtCorrectionWorkflow {
             try {
                 ex.PartialAudit.WriteAudit(auditFolder, run, inputs.AnchorLibraryName, inputs.AnchorLibrarySha256);
                 reporter.Error($"What was read before it failed, each user anchor's detection in each file included, is in {AutomaticAlignmentRetentionTimeCorrectionResult.SummaryFileName} and {AutomaticAlignmentRetentionTimeCorrectionResult.AnchorsFileName}.");
+                WriteReport(ex.PartialAudit, ex.Message);
             }
             catch (Exception writeError) {
                 reporter.Error($"The audit of the failed correction could not be written: {writeError.Message}");
@@ -243,12 +262,17 @@ public static class AutomaticAlignmentRtCorrectionWorkflow {
 
     /// <summary>
     /// The folder the audit of an alignment result's correction is written to when the result is
-    /// aligned by the GUI: beside the result, named after it, holding the Console's three file names.
+    /// aligned by the GUI: beside the result, named after it, holding the Console's file names.
     /// </summary>
     public static string AuditFolderFor(AlignmentFileBean alignmentFile) {
         if (alignmentFile is null) throw new ArgumentNullException(nameof(alignmentFile));
         var folder = Path.GetDirectoryName(alignmentFile.FilePath) ?? string.Empty;
         return Path.Combine(folder, alignmentFile.FileName + "_automatic_rt_correction");
+    }
+
+    /// <summary>The page the correction of an alignment result aligned by the GUI is written as; it may not exist.</summary>
+    public static string ReportPathFor(AlignmentFileBean alignmentFile) {
+        return Path.Combine(AuditFolderFor(alignmentFile), AutomaticAlignmentRetentionTimeCorrectionResult.ReportFileName);
     }
 
     /// <summary>
@@ -277,7 +301,8 @@ public static class AutomaticAlignmentRtCorrectionWorkflow {
             file => MsdialCore.Parser.MsdialPeakSerializer.LoadChromatogramPeakFeatures(file.PeakAreaBeanInformationFilePath),
             (file, anchors) => ReadRawFile(file, providerFactory.Create(file), parameter, anchors),
             "Run",
-            reporter);
+            reporter,
+            alignmentFile.FileName);
         if (result is null) {
             return null;
         }

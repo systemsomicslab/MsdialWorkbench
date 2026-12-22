@@ -96,15 +96,29 @@ one before an uncorrected alignment into the same name.
 2. In the progress task: `Build` with peaks from each file's `.pai2` and raw readings from the
    GUI's data provider (`StandardDataProviderFactory`, the same reader the Console uses),
    `run = "Run"`. The audit goes to `<project folder>/<alignment file name>_automatic_rt_correction/`
-   (the Console's three file names, so the readers that read the Console's audit read it).
+   (the Console's file names, so the readers that read the Console's audit read it).
 3. `AlignmentReferenceFileID` is set to the correction's reference, as the Console does.
 4. `LcmsAlignmentProcessFactory.AlignmentRtCorrection` = the correction.
 5. The map is written beside the alignment result.
 6. The report lines (reference, uncorrected files, unused anchors, exclusions that matched
-   nothing) are shown once processing ends, as a warning when any line is a warning.
+   nothing) are shown once processing ends, as a warning when any line is a warning, with the
+   question whether to open the report page. The page can be opened later from the alignment
+   result's right-click menu in the navigator ("Open RT correction report").
 
 A failed correction stops the alignment and says why; the partial audit is written as the
 Console writes it. The `_param_` file the GUI saves after processing now describes what ran.
+
+### Report page
+
+`automatic_alignment_rt_correction_report.html`, beside the audit TSVs, is the same audit as a page
+for a person (`AutomaticRtCorrectionHtmlReport`): what to check first, the reference file and why
+it was chosen, each file's shift against RT with its anchors, the user anchors' extracted ion
+chromatograms before and after, and for every file and anchor whether it was found and used, and
+why. The Console and the GUI write it through the same code. It is one file without script or
+anything loaded from elsewhere, and names the anchor library by file name and SHA-256 only. The
+chromatograms are the raw data the correction reads anyway to detect the user anchors; automatic
+anchors come from the peak lists and have none. Overlays draw at most 100 files. A page that
+cannot be written is a warning, not a failed run.
 
 ## 5. GUI settings
 

@@ -1,0 +1,802 @@
+using CompMs.Common.Enum;
+using CompMs.MsdialCore.Parameter;
+using CompMs.MsdialCore.DataObj;
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Text;
+
+namespace CompMs.MsdialLcMsApi.Algorithm.Alignment;
+
+/// <summary>What the report says about the run beside its audit.</summary>
+public sealed class AutomaticRtCorrectionReportHeader {
+    public AutomaticRtCorrectionReportHeader(string resultName, string run, string anchorLibrary, string anchorLibrarySha256, string? failure = null) {
+        ResultName = resultName ?? string.Empty;
+        Run = run ?? string.Empty;
+        AnchorLibrary = anchorLibrary ?? string.Empty;
+        AnchorLibrarySha256 = anchorLibrarySha256 ?? string.Empty;
+        Failure = failure;
+    }
+
+    /// <summary>The alignment result the correction was made for; empty when the caller has no name for it.</summary>
+    public string ResultName { get; }
+    /// <summary>"Run" or "Preview", as in the summary.</summary>
+    public string Run { get; }
+    /// <summary>The anchor library's file name, never its path.</summary>
+    public string AnchorLibrary { get; }
+    public string AnchorLibrarySha256 { get; }
+    /// <summary>Why the correction failed; null when it did not.</summary>
+    public string? Failure { get; }
+}
+
+/// <summary>
+/// The audit of the automatic alignment RT correction as one page for a person who has not read the
+/// code: what to check first, the reference file and why it was chosen, how far each file was moved,
+/// the user anchors' chromatograms before and after, and, for every file and anchor, whether it was
+/// found, whether it was used, and why.
+/// </summary>
+/// <remarks>
+/// The page is one file without script or anything loaded from elsewhere, so it can be kept beside
+/// the result, sent, and opened offline. It names the anchor library by file name and checksum, not
+/// by its path. Its numbers are those of the tables <see cref="AutomaticAlignmentRetentionTimeCorrectionResult.WriteAudit"/>
+/// writes, rounded; the chromatograms are the only thing the tables do not hold.
+/// </remarks>
+public static class AutomaticRtCorrectionHtmlReport {
+    // Overlaid chromatograms past this many files are unreadable and make the page heavy.
+    private const int MaximumFilesPerChromatogram = 100;
+    private const int MaximumPointsPerChromatogram = 160;
+    private const int MaximumNamesInSentence = 8;
+    private const int FilesShownOpen = 40;
+
+    public static void Write(string path, AutomaticAlignmentRetentionTimeCorrectionResult result, AutomaticAlignmentRetentionTimeCorrectionParameter parameter, AutomaticRtCorrectionReportHeader header) {
+        File.WriteAllText(path, Render(result, parameter, header), new UTF8Encoding(false));
+    }
+
+    public static string Render(AutomaticAlignmentRetentionTimeCorrectionResult result, AutomaticAlignmentRetentionTimeCorrectionParameter parameter, AutomaticRtCorrectionReportHeader header) {
+        if (result is null) throw new ArgumentNullException(nameof(result));
+        if (parameter is null) throw new ArgumentNullException(nameof(parameter));
+        if (header is null) throw new ArgumentNullException(nameof(header));
+        return new Page(result, parameter, header).Render();
+    }
+
+    /// <summary>
+    /// Why an anchor was or was not used in a file, in a sentence: the audit's
+    /// <see cref="AutomaticRtCorrectionAnchorAudit.Status"/> in words.
+    /// </summary>
+    public static string Explain(AutomaticRtCorrectionAnchorAudit anchor) {
+        var sentence = anchor.Status switch {
+            "Reference" => "The reference file's own peak, which gives the anchor's target RT.",
+            "Used" when anchor.OutlierFlagged => Invariant($"Used because you named it, although its shift differs from what the other anchors suggest ({Signed(anchor.ExpectedOffset)} min). Check that the right peak was taken."),
+            "Used" => "Used.",
+            "Missing" => anchor.Source == AutomaticRtCorrectionAnchorSource.User ? "Not found in this file." : "This file has no peak within the m/z and RT tolerances.",
+            "Ambiguous" => "Not used: more than one peak fits, so it is not clear which is the anchor.",
+            "LocalOutlier" => Invariant($"Not used: its shift disagrees with the other compounds near it, which suggest {Signed(anchor.ExpectedOffset)} min."),
+            "MadOutlier" => Invariant($"Not used: its shift disagrees with the file's other anchors, which suggest {Signed(anchor.ExpectedOffset)} min."),
+            "NonMonotonic" => "Not used: with it, the anchors would no longer be in the RT order of the reference file.",
+            "SameOriginalRt" => "Not used: another anchor lies at the same RT in this file.",
+            "InsufficientAnchors" => "Found, but the file has too few usable anchors to correct it.",
+            "MissingInReference" => "Not used: it was not found in the reference file, so its target RT is unknown.",
+            "Duplicate" => "Not used: another anchor of the library has the same peak.",
+            "BlankAnchorTooLow" => "Not used: in this Blank its peak is lower than a tenth of the peak in the other files, so it is noise or carry-over.",
+            "BlankAutomaticNotUsed" => "Not used: a Blank is corrected only with anchors you named.",
+            "BlankInterpolateByOrder" => "Not used: this Blank takes the correction of its neighbours in the injection order.",
+            "BlankNotCorrected" => "Not used: this Blank keeps its measured RT.",
+            "Detected" => "Found.",
+            _ => anchor.Status + ".",
+        };
+        var detection = anchor.Status is "Reference" && string.IsNullOrEmpty(anchor.Detection) ? string.Empty : anchor.Detection;
+        return string.IsNullOrEmpty(detection) ? sentence : sentence + " " + detection;
+    }
+
+    private static string Invariant(FormattableString text) => FormattableString.Invariant(text);
+    private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
+    private static string Rt(double value) => value.ToString("0.000", CultureInfo.InvariantCulture);
+    private static string Coordinate(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);
+
+    private static string Signed(double? value) {
+        if (value is not { } number) {
+            return "?";
+        }
+        // A shift that rounds to nothing has no direction.
+        return Math.Abs(number) < 0.0005d ? "0.000" : number.ToString("+0.000;-0.000", CultureInfo.InvariantCulture);
+    }
+
+    private static string Encode(string? text) => WebUtility.HtmlEncode(text ?? string.Empty);
+    private static string Files(int count) => count == 1 ? "1 file" : Number(count) + " files";
+
+    private sealed class Page {
+        private readonly AutomaticAlignmentRetentionTimeCorrectionResult _result;
+        private readonly AutomaticAlignmentRetentionTimeCorrectionParameter _parameter;
+        private readonly AutomaticRtCorrectionReportHeader _header;
+        private readonly StringBuilder _html = new StringBuilder();
+        // As in the summary table: the injection order, batch by batch.
+        private readonly List<AutomaticRtCorrectionFileAudit> _files;
+        private readonly ILookup<int, AutomaticRtCorrectionAnchorAudit> _anchorsOfFile;
+        private readonly List<IGrouping<int, AutomaticRtCorrectionAnchorAudit>> _anchors;
+        private readonly AutomaticRtCorrectionFileAudit? _reference;
+        private readonly bool _readsLibrary;
+
+        public Page(AutomaticAlignmentRetentionTimeCorrectionResult result, AutomaticAlignmentRetentionTimeCorrectionParameter parameter, AutomaticRtCorrectionReportHeader header) {
+            _result = result;
+            _parameter = parameter;
+            _header = header;
+            _files = result.Files.OrderBy(file => file.AnalysisBatch).ThenBy(file => file.AnalyticalOrder).ThenBy(file => file.FileId).ToList();
+            _anchorsOfFile = result.Anchors.OrderBy(anchor => anchor.AnchorId).ToLookup(anchor => anchor.FileId);
+            _anchors = result.Anchors.GroupBy(anchor => anchor.AnchorId).OrderBy(group => group.Key).ToList();
+            _reference = result.Files.FirstOrDefault(file => file.FileId == result.Correction.ReferenceFileId);
+            _readsLibrary = result.AnchorMode != AutomaticRtCorrectionAnchorMode.Automatic;
+        }
+
+        public string Render() {
+            var title = "Automatic RT correction" + (_header.ResultName.Length == 0 ? string.Empty : ": " + _header.ResultName);
+            _html.Append("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n")
+                // Nothing is loaded and nothing runs, whatever a file or anchor name holds.
+                .Append("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\">\n")
+                .Append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>").Append(Encode(title)).Append("</title>\n<style>").Append(Style).Append("</style>\n</head>\n<body>\n<main>\n");
+            _html.Append("<h1>Automatic RT correction</h1>\n");
+            if (_header.ResultName.Length > 0) {
+                _html.Append("<p class=\"sub\">").Append(Encode(_header.ResultName)).Append("</p>\n");
+            }
+            Lead();
+            CheckFirst();
+            if (_header.Failure is null) {
+                ReferenceFile();
+            }
+            Anchors();
+            if (_header.Failure is null) {
+                Shifts();
+            }
+            Chromatograms();
+            Details();
+            Settings();
+            return _html.Append("</main>\n</body>\n</html>\n").ToString();
+        }
+
+        private void Lead() {
+            if (_header.Failure is not null) {
+                Paragraph("lead", "The correction could not be made, so the files were not aligned.");
+                return;
+            }
+            var moved = _files.Count(file => file.ModelSource is not (AutomaticRtCorrectionModelSource.Uncorrected or AutomaticRtCorrectionModelSource.Reference));
+            var others = _files.Count(file => file.ModelSource != AutomaticRtCorrectionModelSource.Reference);
+            var largest = _files.Where(file => file.ModelSource == AutomaticRtCorrectionModelSource.DetectedAnchors).Select(file => file.MaximumAbsoluteOffset).DefaultIfEmpty(0d).Max();
+            Paragraph("lead", Invariant($"{moved} of {others} files were moved onto the retention times of the reference file, {_reference?.FileName}. The largest shift at an anchor is {Rt(largest)} min."));
+            if (_header.Run == "Preview") {
+                Paragraph("", "This was a preview: the correction was worked out for you to check, and nothing was aligned.");
+            }
+            Paragraph("", "An anchor is a compound found in many files. How far its peak lies from its peak in the reference file shows how far a file's retention times have drifted there. Peak lists and annotations keep the measured RT; only the alignment uses the corrected one.");
+        }
+
+        private void CheckFirst() {
+            var items = new List<(bool Warning, string Text)>();
+            if (_header.Failure is not null) {
+                items.Add((true, _header.Failure));
+            }
+            else {
+                var uncorrected = _files.Where(file => file.FileType != AnalysisFileType.Blank && file.ModelSource == AutomaticRtCorrectionModelSource.Uncorrected).ToList();
+                if (uncorrected.Count > 0) {
+                    items.Add((true, $"{Files(uncorrected.Count)} (Blanks not counted) could not be corrected, because too few anchors were usable: {Names(uncorrected.Select(file => $"{file.FileName} ({Number(file.MatchedAnchorCount)} found)"))}. They are aligned with their measured RT, so their peaks may not line up with the other files'."));
+                }
+            }
+            foreach (var warning in _result.Warnings) {
+                items.Add((true, warning));
+            }
+            foreach (var group in _anchors.Where(group => group.First().Source == AutomaticRtCorrectionAnchorSource.User)) {
+                AddAnchorItems(items, group.ToList());
+            }
+            foreach (var exclusion in _result.Exclusions.Where(exclusion => exclusion.ExcludedCandidates == 0)) {
+                items.Add((false, Invariant($"The False row {exclusion.AnchorName} (m/z {exclusion.Mass:0.####}, RT {Rt(exclusion.Rt)} min) of the anchor library excluded nothing: the reference file has no automatic anchor candidate there.")));
+            }
+            foreach (var blank in _files.Where(file => file.FileType == AnalysisFileType.Blank && file.UserAnchorsDetected > 0 && file.ModelSource != AutomaticRtCorrectionModelSource.DetectedAnchors && _header.Failure is null)) {
+                items.Add((false, $"{blank.FileName}, a Blank, was not corrected with its own anchors. {blank.Note}"));
+            }
+
+            _html.Append("<section>\n<h2>Check these first</h2>\n");
+            if (items.Count == 0) {
+                _html.Append("<p class=\"ok\"><span class=\"badge good\" aria-hidden=\"true\">&#10003;</span>Nothing to check: ")
+                    .Append(_readsLibrary ? "every file was corrected and every anchor you named was found where it was needed." : "every file was corrected.")
+                    .Append("</p>\n</section>\n");
+                return;
+            }
+            _html.Append("<ul class=\"checks\">\n");
+            foreach (var (warning, text) in items.OrderByDescending(item => item.Warning)) {
+                _html.Append("<li><span class=\"badge ").Append(warning ? "warn\">Warning" : "note\">Note").Append("</span><span>").Append(Encode(text)).Append("</span></li>\n");
+            }
+            _html.Append("</ul>\n</section>\n");
+        }
+
+        private void AddAnchorItems(List<(bool Warning, string Text)> items, List<AutomaticRtCorrectionAnchorAudit> anchors) {
+            var name = anchors[0].AnchorName;
+            if (_reference is not null && anchors.FirstOrDefault(anchor => anchor.FileId == _reference.FileId) is { } inReference) {
+                if (inReference.Status == "MissingInReference") {
+                    items.Add((true, $"Your anchor {name} was not found in the reference file, so it is used in no file. {inReference.Detection}"));
+                    return;
+                }
+                if (inReference.Status == "Duplicate") {
+                    items.Add((true, $"Your anchor {name} is used in no file. {inReference.Detection}"));
+                    return;
+                }
+            }
+            var blanks = new HashSet<int>(_files.Where(file => file.FileType == AnalysisFileType.Blank).Select(file => file.FileId));
+            var missing = anchors.Where(anchor => anchor.Status == "Missing" && !blanks.Contains(anchor.FileId)).ToList();
+            if (missing.Count > 0) {
+                items.Add((true, $"Your anchor {name} was not found in {Number(missing.Count)} of {Files(anchors.Count(anchor => !blanks.Contains(anchor.FileId)))} (Blanks not counted): {Names(missing.Select(anchor => anchor.FileName))}."));
+            }
+            var flagged = anchors.Where(anchor => anchor.OutlierFlagged).ToList();
+            if (flagged.Count > 0) {
+                items.Add((true, $"Your anchor {name} was moved differently from the other anchors in {Files(flagged.Count)}: {Names(flagged.Select(anchor => anchor.FileName))}. It was used because you named it; check in its chromatogram that the right peak was taken."));
+            }
+        }
+
+        private void ReferenceFile() {
+            _html.Append("<section>\n<h2>Reference file</h2>\n");
+            if (_reference is null) {
+                _html.Append("</section>\n");
+                return;
+            }
+            _html.Append("<p><strong>").Append(Encode(_reference.FileName)).Append("</strong> (file ID ").Append(Number(_reference.FileId)).Append("). ").Append(Encode(WhyReference(_reference))).Append("</p>\n");
+            Paragraph("", "The alignment uses the same file as its reference, whichever file the alignment settings name.");
+            _html.Append("</section>\n");
+        }
+
+        private string WhyReference(AutomaticRtCorrectionFileAudit reference) {
+            var others = _files.Where(file => file.FileType != AnalysisFileType.Blank && file.FileId != reference.FileId).ToList();
+            switch (_result.ReferenceSelection) {
+                case AutomaticAlignmentRetentionTimeCorrectionResult.ReferenceSelectionRequested:
+                    return "It is the file named as the reference in the settings of the automatic RT correction.";
+                case AutomaticAlignmentRetentionTimeCorrectionResult.ReferenceSelectionByLibraryRt:
+                    var why = Invariant($"It was chosen automatically, among the files that are not Blanks, as the one with the most of your anchors found ({reference.UserAnchorsDetected})");
+                    var equals = others
+                        .Where(file => file.UserAnchorsDetected == reference.UserAnchorsDetected && file.LibraryRtDeviation is not null)
+                        .OrderBy(file => file.LibraryRtDeviation)
+                        .ToList();
+                    if (equals.Count == 0 || reference.LibraryRtDeviation is null) {
+                        return why + ".";
+                    }
+                    return why + Invariant($" and, of the {equals.Count + 1} files with that many, the one whose anchors lie closest to the RTs in your anchor library: {Percent(reference.LibraryRtDeviation)} of the RT tolerance away (median). Next closest: {equals[0].FileName}, {Percent(equals[0].LibraryRtDeviation)}.");
+                case AutomaticAlignmentRetentionTimeCorrectionResult.ReferenceSelectionAutomatic:
+                    var next = others.OrderByDescending(file => file.ReferenceScore).FirstOrDefault();
+                    return Invariant($"It was chosen automatically, among the files that are not Blanks, as the one whose good peaks cover the run best and whose RTs lie most in the middle of all files (score {reference.ReferenceScore:0.000} of 1")
+                        + (next is null ? ")." : Invariant($"; next best: {next.FileName}, {next.ReferenceScore:0.000})."));
+                default:
+                    return string.Empty;
+            }
+        }
+
+        private static string Percent(double? share) => share is { } value ? (value * 100d).ToString("0.0", CultureInfo.InvariantCulture) + "%" : "?";
+
+        private void Anchors() {
+            if (_anchors.Count == 0) {
+                return;
+            }
+            var blanks = new HashSet<int>(_files.Where(file => file.FileType == AnalysisFileType.Blank).Select(file => file.FileId));
+            var failed = _header.Failure is not null;
+            _html.Append("<section>\n<h2>Anchors</h2>\n");
+            Paragraph("", _result.AnchorMode switch {
+                AutomaticRtCorrectionAnchorMode.UserOnly => "Only the anchors you named in the anchor library were used.",
+                AutomaticRtCorrectionAnchorMode.Hybrid => "The anchors you named in the anchor library were used, and MS-DIAL added automatic ones, peaks found in most files, in the parts of the run your anchors leave empty.",
+                _ => "MS-DIAL chose the anchors itself: good peaks found in most files, spread over the run.",
+            });
+            _html.Append("<div class=\"scroll\"><table>\n<thead><tr><th>Anchor</th><th>Source</th><th class=\"n\">m/z</th>")
+                .Append(failed ? "<th class=\"n\">Library RT (min)</th>" : "<th class=\"n\">RT in the reference (min)</th>")
+                .Append("<th class=\"n\">Found in</th>").Append(blanks.Count > 0 ? "<th class=\"n\">Blanks found in</th>" : string.Empty)
+                .Append(failed ? string.Empty : "<th class=\"n\">Used in</th>")
+                .Append("<th class=\"n\">Measured RT, lowest to highest (min)</th></tr></thead>\n<tbody>\n");
+            foreach (var group in _anchors) {
+                var anchor = group.First();
+                var found = group.Where(item => item.OriginalRt is not null).ToList();
+                var nonBlankCount = _files.Count - blanks.Count;
+                _html.Append("<tr><td>").Append(Encode(Label(anchor))).Append("</td><td class=\"k\">").Append(anchor.Source == AutomaticRtCorrectionAnchorSource.User ? "Your library" : "Automatic")
+                    .Append("</td><td class=\"n\">").Append(anchor.Mass.ToString("0.0000", CultureInfo.InvariantCulture))
+                    .Append("</td><td class=\"n\">").Append(failed ? anchor.LibraryRt is { } library ? Rt(library) : string.Empty : double.IsNaN(anchor.ReferenceRt) ? "not found" : Rt(anchor.ReferenceRt))
+                    .Append("</td><td class=\"n\">").Append(Number(found.Count(item => !blanks.Contains(item.FileId)))).Append(" of ").Append(Number(nonBlankCount));
+                if (blanks.Count > 0) {
+                    _html.Append("</td><td class=\"n\">").Append(Number(found.Count(item => blanks.Contains(item.FileId)))).Append(" of ").Append(Number(blanks.Count));
+                }
+                if (!failed) {
+                    _html.Append("</td><td class=\"n\">").Append(Number(group.Count(item => item.Used))).Append(" of ").Append(Number(_files.Count));
+                }
+                _html.Append("</td><td class=\"n\">").Append(found.Count == 0 ? "" : Rt(found.Min(item => item.OriginalRt!.Value)) + " to " + Rt(found.Max(item => item.OriginalRt!.Value))).Append("</td></tr>\n");
+            }
+            _html.Append("</tbody></table></div>\n</section>\n");
+        }
+
+        // An automatic anchor has no name; its m/z and RT say which it is.
+        private static string Label(AutomaticRtCorrectionAnchorAudit anchor) => anchor.Source == AutomaticRtCorrectionAnchorSource.User
+            ? anchor.AnchorName
+            : Invariant($"m/z {anchor.Mass:0.000} at {anchor.ReferenceRt:0.00} min");
+
+        private void Shifts() {
+            var curves = _files.ToDictionary(file => file.FileId, Curve);
+            var runStart = Math.Min(0d, _files.Select(file => file.FirstScanRt ?? 0d).DefaultIfEmpty(0d).Min());
+            var lastAnchor = _result.Anchors.Where(anchor => anchor.OriginalRt is not null).Select(anchor => anchor.OriginalRt!.Value).DefaultIfEmpty(1d).Max();
+            var runEnd = Math.Max(lastAnchor * 1.02d, _files.Select(file => file.LastScanRt ?? 0d).DefaultIfEmpty(0d).Max());
+            var largest = curves.Values.SelectMany(curve => curve).Select(point => Math.Abs(point.Shift)).DefaultIfEmpty(0d).Max();
+            var x = Axis.Between(runStart, runEnd, 6);
+            var y = Axis.Around(Math.Max(largest * 1.15d, 0.005d));
+
+            _html.Append("<section>\n<h2>How far each file was moved</h2>\n");
+            var used = _result.Anchors.Where(anchor => anchor.Used).ToList();
+            var range = used.Count == 0 ? string.Empty : Invariant($" The anchors lie between {used.Min(anchor => anchor.ReferenceRt):0.0} and {used.Max(anchor => anchor.ReferenceRt):0.0} min; before the first and after the last, the shift stays as it is at that anchor, because nothing is known there.");
+            Paragraph("", "Each line is one file's correction: above 0, its peaks were moved to a later RT; below 0, to an earlier one. Point at a line to see which file it is." + range);
+            _html.Append("<div class=\"legend\"><span><i class=\"key s\"></i>Samples, QCs and standards</span>");
+            if (_files.Any(file => file.FileType == AnalysisFileType.Blank)) {
+                _html.Append("<span><i class=\"key b\"></i>Blanks</span>");
+            }
+            _html.Append("<span><i class=\"key r\"></i>Reference file (not moved)</span></div>\n");
+            var plot = new Plot(_html, 760, 260, 62, 40, x, y);
+            plot.Open("RT shift against RT, all files", "Measured RT (min)", "Shift (min)");
+            foreach (var file in _files.OrderBy(file => file.ModelSource == AutomaticRtCorrectionModelSource.Reference ? 2 : file.FileType == AnalysisFileType.Blank ? 1 : 0)) {
+                if (_result.Correction.TryGetModel(file.FileId, out _)) {
+                    plot.Line(ClassOf(file), Extended(curves[file.FileId], x), file.FileName);
+                }
+            }
+            plot.Close();
+
+            _html.Append("<details").Append(_files.Count <= FilesShownOpen ? " open" : string.Empty).Append("><summary>One plot per file</summary>\n");
+            _html.Append("<div class=\"legend\"><span><i class=\"dot user\"></i>Your anchor, used</span>")
+                .Append(_result.Anchors.Any(anchor => anchor.Source == AutomaticRtCorrectionAnchorSource.Automatic) ? "<span><i class=\"dot auto\"></i>Automatic anchor, used</span>" : string.Empty)
+                .Append("<span><i class=\"dot open\"></i>Found, not used</span></div>\n<div class=\"grid\">\n");
+            foreach (var file in _files) {
+                FilePlot(file, curves[file.FileId], x, y);
+            }
+            _html.Append("</div>\n</details>\n</section>\n");
+        }
+
+        private void FilePlot(AutomaticRtCorrectionFileAudit file, List<(double Rt, double Shift)> curve, Axis x, Axis y) {
+            _html.Append("<figure><figcaption><strong title=\"").Append(Encode(file.FileName)).Append("\">").Append(Encode(file.FileName)).Append("</strong><span>")
+                .Append(Encode(ShortOutcome(file))).Append("</span></figcaption>\n");
+            var plot = new Plot(_html, 236, 130, 44, 20, x.Thinned(3), y.Thinned(3));
+            plot.Open("RT shift against RT, " + file.FileName, "", "");
+            if (curve.Count > 0) {
+                plot.Line(ClassOf(file), Extended(curve, x), file.FileName);
+            }
+            foreach (var anchor in _anchorsOfFile[file.FileId].Where(anchor => anchor.OriginalRt is not null && !double.IsNaN(anchor.ReferenceRt)).OrderBy(anchor => anchor.Used)) {
+                var shift = anchor.ReferenceRt - anchor.OriginalRt!.Value;
+                plot.Marker(
+                    !anchor.Used ? "open" : anchor.Source == AutomaticRtCorrectionAnchorSource.User ? "user" : "auto",
+                    anchor.OriginalRt.Value, shift,
+                    Invariant($"{Label(anchor)}: {Signed(shift)} min. {Explain(anchor)}"));
+            }
+            plot.Close();
+            _html.Append("</figure>\n");
+        }
+
+        private string ShortOutcome(AutomaticRtCorrectionFileAudit file) => file.ModelSource switch {
+            AutomaticRtCorrectionModelSource.Reference => "Reference file",
+            AutomaticRtCorrectionModelSource.DetectedAnchors => Invariant($"{TypeOf(file)}, {file.UsedAnchorCount} anchors used"),
+            AutomaticRtCorrectionModelSource.InterpolatedBlank or AutomaticRtCorrectionModelSource.NearestBlank => "Blank, moved as its neighbours",
+            _ => TypeOf(file) + ", not corrected",
+        };
+
+        private static string TypeOf(AutomaticRtCorrectionFileAudit file) => file.FileType == AnalysisFileType.QC ? "QC" : file.FileType.ToString();
+        private static string ClassOf(AutomaticRtCorrectionFileAudit file) => file.ModelSource == AutomaticRtCorrectionModelSource.Reference ? "r" : file.FileType == AnalysisFileType.Blank ? "b" : "s";
+
+        // A map is linear between the anchors it was drawn through; a Blank's between two others' is
+        // linear between the anchors of both.
+        private List<(double Rt, double Shift)> Curve(AutomaticRtCorrectionFileAudit file) {
+            return _result.Correction.TryGetModel(file.FileId, out var model)
+                ? Knots(model).Distinct().OrderBy(rt => rt).Select(rt => (rt, model.Correct(rt) - rt)).ToList()
+                : new List<(double, double)>();
+        }
+
+        private static IEnumerable<double> Knots(IAlignmentRetentionTimeCorrectionModel model) => model is BlendedAlignmentRetentionTimeCorrectionModel blended
+            ? Knots(blended.Left).Concat(Knots(blended.Right))
+            : model.ControlPoints.Select(point => point.OriginalRt);
+
+        private static List<(double X, double Y)> Extended(List<(double Rt, double Shift)> curve, Axis x) {
+            var points = curve.Select(point => (X: point.Rt, Y: point.Shift)).ToList();
+            points.Insert(0, (Math.Min(x.Minimum, points[0].X), points[0].Y));
+            points.Add((Math.Max(x.Maximum, points[points.Count - 1].X), points[points.Count - 1].Y));
+            return points;
+        }
+
+        private void Chromatograms() {
+            var drawn = _anchors.Where(group => group.Any(anchor => anchor.Chromatogram is { Rts.Count: > 1 })).ToList();
+            if (drawn.Count == 0) {
+                return;
+            }
+            var failed = _header.Failure is not null;
+            _html.Append("<section>\n<h2>Chromatograms of your anchors</h2>\n");
+            Paragraph("", "The extracted ion chromatogram of each anchor you named, all files on top of one another. Each is drawn relative to the height of its own anchor peak, or, where the anchor was not found or is lower than a tenth of the anchor's median height, to that median, so that noise stays low."
+                + (failed ? string.Empty : " An anchor that was used always lines up after the correction, because the correction is drawn through it. That is no independent proof: to judge the correction, look at other known compounds in the alignment result."));
+            _html.Append("<div class=\"legend\"><span><i class=\"key s\"></i>Samples, QCs and standards</span>");
+            if (_files.Any(file => file.FileType == AnalysisFileType.Blank)) {
+                _html.Append("<span><i class=\"key b\"></i>Blanks</span>");
+            }
+            _html.Append(failed ? "</div>\n" : "<span><i class=\"key r\"></i>Reference file</span></div>\n");
+            foreach (var group in drawn) {
+                Chromatogram(group.ToList());
+            }
+            _html.Append("</section>\n");
+        }
+
+        private void Chromatogram(List<AutomaticRtCorrectionAnchorAudit> anchors) {
+            var anchor = anchors[0];
+            var fileOf = _files.ToDictionary(file => file.FileId);
+            var recorded = anchors.Where(item => item.Chromatogram is { Rts.Count: > 1 }).ToList();
+            // The reference and the files something was wrong with first, then the others in the injection order.
+            var order = _files.Select((file, index) => (file.FileId, index)).ToDictionary(pair => pair.FileId, pair => pair.index);
+            var shown = recorded
+                .OrderBy(item => item.FileId == _reference?.FileId ? 0 : !item.Used || item.OutlierFlagged ? 1 : 2)
+                .ThenBy(item => order[item.FileId])
+                .Take(MaximumFilesPerChromatogram)
+                .ToList();
+            var found = recorded.Where(item => item.OriginalRt is not null).ToList();
+            // The highest raw point of each file's anchor peak: the peak height of the audit is read
+            // on the smoothed chromatogram and lies below it.
+            var heights = found.ToDictionary(item => item.FileId, item => PeakOf(item).Height);
+            var medianHeight = MedianOf(heights.Values);
+            if (medianHeight <= 0d) {
+                medianHeight = Math.Max(1d, recorded.Max(item => item.Chromatogram!.Intensities.Max()));
+            }
+            double Corrected(AutomaticRtCorrectionAnchorAudit item, double rt) => _result.Correction.Correct(item.FileId, rt);
+
+            double low, high;
+            if (found.Count > 0) {
+                var tops = found.SelectMany(item => new[] { item.OriginalRt!.Value, Corrected(item, item.OriginalRt!.Value) }).ToList();
+                var margin = Math.Max(0.1d, 1.5d * MedianOf(found.Select(item => PeakOf(item).Width)));
+                low = tops.Min() - margin;
+                high = tops.Max() + margin;
+            }
+            else {
+                low = recorded.Min(item => item.Chromatogram!.Rts[0]);
+                high = recorded.Max(item => item.Chromatogram!.Rts[item.Chromatogram!.Rts.Count - 1]);
+            }
+            var x = Axis.Between(low, high, 4, snap: false);
+            // Room above the peaks for the reference line's label.
+            var y = new Axis(0d, 1.2d, new[] { 0d, 0.5d, 1d });
+
+            _html.Append("<h3>").Append(Encode(Label(anchor))).Append("</h3>\n<p class=\"sub\">m/z ").Append(anchor.Mass.ToString("0.0000", CultureInfo.InvariantCulture))
+                .Append(". Found in ").Append(Number(found.Count)).Append(" of ").Append(Number(anchors.Count)).Append(" files.");
+            if (found.Count > 0) {
+                _html.Append(" RT difference between the files: ").Append(Spread(found.Select(item => item.OriginalRt!.Value))).Append(" min measured");
+                _html.Append(_header.Failure is null ? ", " + Spread(found.Select(item => Corrected(item, item.OriginalRt!.Value))) + " min corrected." : ".");
+            }
+            else {
+                _html.Append(" The files are drawn relative to the highest point of them all.");
+            }
+            if (shown.Count < recorded.Count) {
+                _html.Append(" The plots show ").Append(Number(shown.Count)).Append(" of ").Append(Number(recorded.Count)).Append(" files: the reference, those where the anchor was not used, then the injection order.");
+            }
+            _html.Append("</p>\n<div class=\"pair\">\n");
+            foreach (var corrected in _header.Failure is null ? new[] { false, true } : new[] { false }) {
+                _html.Append("<figure><figcaption><strong>").Append(corrected ? "After the correction" : "As measured").Append("</strong></figcaption>\n");
+                var plot = new Plot(_html, 372, 210, 40, 40, x, y);
+                plot.Open((corrected ? "Corrected" : "Measured") + " chromatograms of " + Label(anchor), corrected ? "Corrected RT (min)" : "Measured RT (min)", "");
+                if (!double.IsNaN(anchor.ReferenceRt)) {
+                    plot.Guide(anchor.ReferenceRt, Invariant($"Reference {Rt(anchor.ReferenceRt)}"));
+                }
+                foreach (var item in shown.OrderBy(item => item.FileId == _reference?.FileId ? 2 : fileOf[item.FileId].FileType == AnalysisFileType.Blank ? 1 : 0).ThenBy(item => order[item.FileId])) {
+                    // A peak this much lower than the others' is noise or carry-over: drawn at its
+                    // own height it would look like the anchor.
+                    var scale = heights.TryGetValue(item.FileId, out var height) && height >= 0.1d * medianHeight ? height : medianHeight;
+                    plot.Line(ClassOf(fileOf[item.FileId]), Trace(item.Chromatogram!, rt => corrected ? Corrected(item, rt) : rt, scale, low, high),
+                        item.OriginalRt is { } rt
+                            ? Invariant($"{item.FileName}: {Rt(rt)} min measured{(_header.Failure is null ? $", {Rt(Corrected(item, rt))} min corrected" : string.Empty)}, height {item.PeakHeight:0}")
+                            : item.FileName + ": not found");
+                }
+                plot.Close();
+                _html.Append("</figure>\n");
+            }
+            _html.Append("</div>\n");
+        }
+
+        private static string Spread(IEnumerable<double> values) {
+            var list = values.ToList();
+            return Rt(list.Max() - list.Min());
+        }
+
+        // The points between low and high, and the one outside each end; the highest of each group of
+        // points when there are more than can be told apart.
+        private static List<(double X, double Y)> Trace(AutomaticRtCorrectionAnchorChromatogram chromatogram, Func<double, double> toX, double scale, double low, double high) {
+            var points = Enumerable.Range(0, chromatogram.Rts.Count)
+                .Select(index => (X: toX(chromatogram.Rts[index]), Y: chromatogram.Intensities[index] / scale))
+                .ToList();
+            var first = Math.Max(0, points.FindIndex(point => point.X >= low) - 1);
+            var last = points.FindLastIndex(point => point.X <= high);
+            last = last < 0 ? points.Count - 1 : Math.Min(points.Count - 1, last + 1);
+            points = first <= last ? points.GetRange(first, last - first + 1) : points;
+            var step = (points.Count + MaximumPointsPerChromatogram - 1) / MaximumPointsPerChromatogram;
+            return step <= 1 ? points : points
+                .Select((point, index) => (point, index))
+                .GroupBy(pair => pair.index / step)
+                .Select(group => group.OrderByDescending(pair => pair.point.Y).First().point)
+                .ToList();
+        }
+
+        // The width of the anchor's peak at a tenth of its height, and its highest raw point.
+        private static (double Width, double Height) PeakOf(AutomaticRtCorrectionAnchorAudit anchor) {
+            var rts = anchor.Chromatogram!.Rts;
+            var intensities = anchor.Chromatogram.Intensities;
+            var top = 0;
+            for (var index = 1; index < rts.Count; index++) {
+                if (Math.Abs(rts[index] - anchor.OriginalRt!.Value) < Math.Abs(rts[top] - anchor.OriginalRt.Value)) {
+                    top = index;
+                }
+            }
+            var limit = intensities[top] * 0.1f;
+            int left = top, right = top;
+            while (left > 0 && intensities[left] > limit) left--;
+            while (right < rts.Count - 1 && intensities[right] > limit) right++;
+            return (rts[right] - rts[left], Enumerable.Range(left, right - left + 1).Max(index => intensities[index]));
+        }
+
+        private static double MedianOf(IEnumerable<double> values) {
+            var ordered = values.OrderBy(value => value).ToList();
+            return ordered.Count == 0 ? 0d : (ordered[(ordered.Count - 1) / 2] + ordered[ordered.Count / 2]) / 2d;
+        }
+
+        private void Details() {
+            _html.Append("<section>\n<h2>Every file and anchor</h2>\n");
+            Paragraph("", "In the injection order. Open a file to see each anchor, whether it was found and used, and why.");
+            foreach (var file in _files) {
+                var anchors = _anchorsOfFile[file.FileId].ToList();
+                // After a failure no file is corrected, and none stands out.
+                var problem = _header.Failure is null && (file.ModelSource == AutomaticRtCorrectionModelSource.Uncorrected || anchors.Any(anchor => anchor.OutlierFlagged));
+                _html.Append("<details").Append(_files.Count <= FilesShownOpen && problem ? " open" : string.Empty).Append("><summary><strong>").Append(Encode(file.FileName)).Append("</strong> <span class=\"sub\">")
+                    .Append(Encode(Invariant($"file ID {file.FileId}, batch {file.AnalysisBatch}, order {file.AnalyticalOrder}. {(_header.Failure is null ? ShortOutcome(file) : TypeOf(file))}"))).Append("</span></summary>\n");
+                Paragraph("", LongOutcome(file));
+                if (anchors.Count > 0) {
+                    _html.Append("<div class=\"scroll\"><table>\n<thead><tr><th>Anchor</th><th>Found</th><th class=\"n\">Measured RT (min)</th><th class=\"n\">Peak height</th><th class=\"n\">Shift (min)</th><th>Used</th><th>Why</th></tr></thead>\n<tbody>\n");
+                    foreach (var anchor in anchors) {
+                        var shift = anchor.OriginalRt is { } rt && !double.IsNaN(anchor.ReferenceRt) ? Signed(anchor.ReferenceRt - rt) : string.Empty;
+                        _html.Append("<tr><td>").Append(Encode(Label(anchor))).Append("</td><td>").Append(anchor.OriginalRt is null ? "No" : "Yes")
+                            .Append("</td><td class=\"n\">").Append(anchor.OriginalRt is { } original ? Rt(original) : string.Empty)
+                            .Append("</td><td class=\"n\">").Append(anchor.PeakHeight is { } height ? height.ToString("#,0", CultureInfo.InvariantCulture) : string.Empty)
+                            .Append("</td><td class=\"n\">").Append(shift)
+                            .Append("</td><td>").Append(anchor.Used ? "Yes" : "No").Append("</td><td>").Append(Encode(Explain(anchor))).Append("</td></tr>\n");
+                    }
+                    _html.Append("</tbody></table></div>\n");
+                }
+                _html.Append("</details>\n");
+            }
+            _html.Append("</section>\n");
+        }
+
+        private static string LongOutcome(AutomaticRtCorrectionFileAudit file) => file.ModelSource switch {
+            AutomaticRtCorrectionModelSource.Reference => "The reference file. Its RTs are not changed.",
+            AutomaticRtCorrectionModelSource.DetectedAnchors => Invariant($"Corrected with {file.UsedAnchorCount} of its own anchors. Shift at the anchors: median {Rt(file.MedianAbsoluteOffset)}, largest {Rt(file.MaximumAbsoluteOffset)} min. {file.Note}").TrimEnd(),
+            AutomaticRtCorrectionModelSource.Uncorrected when file.Note.StartsWith("Not corrected", StringComparison.Ordinal) => file.Note,
+            AutomaticRtCorrectionModelSource.Uncorrected => "Not corrected. " + file.Note,
+            _ => "Moved as its neighbours in the injection order. " + file.Note,
+        };
+
+        private void Settings() {
+            _html.Append("<section>\n<h2>Settings and files</h2>\n<div class=\"scroll\"><table>\n<tbody>\n");
+            void Row(string name, string value) => _html.Append("<tr><th scope=\"row\">").Append(Encode(name)).Append("</th><td>").Append(Encode(value)).Append("</td></tr>\n");
+            Row("Anchor mode", _result.AnchorMode switch {
+                AutomaticRtCorrectionAnchorMode.UserOnly => "User only",
+                AutomaticRtCorrectionAnchorMode.Hybrid => "Hybrid (yours and automatic)",
+                _ => "Automatic",
+            });
+            if (_readsLibrary) {
+                Row("Anchor library", _header.AnchorLibrary);
+                Row("Anchor library SHA-256", _header.AnchorLibrarySha256);
+                Row("Peak taken when an anchor's window holds several", _parameter.AnchorPeakSelectionMode switch {
+                    RetentionTimeCorrectionPeakSelectionMode.ClosestToReferenceRt => "The one closest to the library RT",
+                    RetentionTimeCorrectionPeakSelectionMode.Weighted => Invariant($"The best of height and RT together (RT weight {_parameter.AnchorPeakSelectionRtWeight})"),
+                    _ => "The highest",
+                });
+            }
+            Row("Reference file", _parameter.ReferenceFileId >= 0 ? "Named in the settings" : "Chosen automatically");
+            Row("Anchors the reference file needs", Number(_parameter.MinimumAnchorCount));
+            Row("Anchors at most", Number(_parameter.MaximumAnchorCount));
+            Row("Outlier test", _parameter.OutlierMadThreshold > 0f
+                ? Invariant($"On (threshold {_parameter.OutlierMadThreshold}, compared within {_parameter.LocalSupportRtWindow} min)")
+                : "Off");
+            Row("Blanks without usable anchors of their own", _parameter.InterpolateBlankByAnalyticalOrder ? "Moved as their neighbours in the injection order" : "Not corrected");
+            Row("The same numbers as tables", $"{AutomaticAlignmentRetentionTimeCorrectionResult.SummaryFileName}, {AutomaticAlignmentRetentionTimeCorrectionResult.AnchorsFileName}"
+                + (_result.Exclusions.Count > 0 ? $", {AutomaticAlignmentRetentionTimeCorrectionResult.ExclusionsFileName}" : string.Empty));
+            _html.Append("</tbody></table></div>\n</section>\n");
+        }
+
+        private void Paragraph(string cssClass, string text) {
+            _html.Append(cssClass.Length == 0 ? "<p>" : $"<p class=\"{cssClass}\">").Append(Encode(text)).Append("</p>\n");
+        }
+
+        private static string Names(IEnumerable<string> names) {
+            var all = names.ToList();
+            return string.Join(", ", all.Take(MaximumNamesInSentence)) + (all.Count > MaximumNamesInSentence ? $" and {Number(all.Count - MaximumNamesInSentence)} more" : string.Empty);
+        }
+    }
+
+    private sealed class Axis {
+        public Axis(double minimum, double maximum, IReadOnlyList<double> ticks) {
+            Minimum = minimum;
+            Maximum = maximum;
+            Ticks = ticks;
+        }
+
+        public double Minimum { get; }
+        public double Maximum { get; }
+        public IReadOnlyList<double> Ticks { get; }
+
+        /// <summary>Round ticks, about <paramref name="count"/> of them; the axis ends at them when <paramref name="snap"/> is true.</summary>
+        public static Axis Between(double minimum, double maximum, int count, bool snap = true) {
+            if (!(maximum > minimum)) {
+                maximum = minimum + 1d;
+            }
+            var step = NiceStep((maximum - minimum) / count);
+            var first = (long)Math.Ceiling(minimum / step - 1e-9);
+            var last = (long)Math.Floor(maximum / step + 1e-9);
+            if (snap) {
+                first = (long)Math.Floor(minimum / step + 1e-9);
+            }
+            var ticks = new List<double>();
+            for (var index = first; index <= last; index++) {
+                ticks.Add(index * step);
+            }
+            return new Axis(snap ? first * step : minimum, maximum, ticks);
+        }
+
+        /// <summary>From -<paramref name="extent"/> to <paramref name="extent"/>, with a tick at 0.</summary>
+        public static Axis Around(double extent) {
+            var step = NiceStep(extent / 2d);
+            var count = (int)Math.Floor(extent / step + 1e-9);
+            return new Axis(-extent, extent, Enumerable.Range(-count, 2 * count + 1).Select(index => index * step).ToList());
+        }
+
+        public Axis Thinned(int count) {
+            if (Ticks.Count <= count) {
+                return this;
+            }
+            // Keeps 0 on an axis around it: the middle tick and those an equal number of steps away.
+            if (Minimum == -Maximum) {
+                return new Axis(Minimum, Maximum, new[] { Ticks[0], 0d, Ticks[Ticks.Count - 1] });
+            }
+            var every = (Ticks.Count + count - 3) / (count - 1);
+            return new Axis(Minimum, Maximum, Ticks.Where((_, index) => index % every == 0).ToList());
+        }
+
+        public string Label(double tick) {
+            var step = Ticks.Count > 1 ? Ticks[1] - Ticks[0] : Math.Abs(tick);
+            var decimals = step <= 0d ? 0 : Math.Max(0, (int)Math.Ceiling(-Math.Log10(step) - 1e-9));
+            return (Math.Abs(tick) < step * 1e-6 ? 0d : tick).ToString("F" + Math.Min(6, decimals).ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+        }
+
+        private static double NiceStep(double raw) {
+            var power = Math.Pow(10d, Math.Floor(Math.Log10(raw)));
+            var fraction = raw / power;
+            return (fraction <= 1d ? 1d : fraction <= 2d ? 2d : fraction <= 5d ? 5d : 10d) * power;
+        }
+    }
+
+    private sealed class Plot {
+        private const int Top = 10;
+        private const int Right = 10;
+        private readonly StringBuilder _html;
+        private readonly int _width;
+        private readonly int _height;
+        private readonly int _left;
+        private readonly int _bottom;
+        private readonly Axis _x;
+        private readonly Axis _y;
+
+        public Plot(StringBuilder html, int width, int height, int left, int bottom, Axis x, Axis y) {
+            _html = html;
+            _width = width;
+            _height = height;
+            _left = left;
+            _bottom = bottom;
+            _x = x;
+            _y = y;
+        }
+
+        private double PlotRight => _width - Right;
+        private double PlotBottom => _height - _bottom;
+        private double X(double value) => _left + (value - _x.Minimum) / (_x.Maximum - _x.Minimum) * (PlotRight - _left);
+        private double Y(double value) => PlotBottom - (value - _y.Minimum) / (_y.Maximum - _y.Minimum) * (PlotBottom - Top);
+
+        public void Open(string description, string xTitle, string yTitle) {
+            _html.Append(Invariant($"<svg width=\"{_width}\" height=\"{_height}\" viewBox=\"0 0 {_width} {_height}\" role=\"img\" aria-label=\"{Encode(description)}\">\n"));
+            foreach (var tick in _y.Ticks) {
+                var y = Coordinate(Y(tick));
+                _html.Append($"<line class=\"{(tick == 0d ? "axis" : "tick")}\" x1=\"{_left}\" x2=\"{Coordinate(PlotRight)}\" y1=\"{y}\" y2=\"{y}\"/>")
+                    .Append($"<text class=\"y\" x=\"{_left - 6}\" y=\"{Coordinate(Y(tick) + 4)}\">{_y.Label(tick)}</text>\n");
+            }
+            foreach (var tick in _x.Ticks) {
+                _html.Append($"<text class=\"x\" x=\"{Coordinate(X(tick))}\" y=\"{Coordinate(PlotBottom + 15)}\">{_x.Label(tick)}</text>\n");
+            }
+            if (xTitle.Length > 0) {
+                _html.Append($"<text class=\"x\" x=\"{Coordinate((_left + PlotRight) / 2)}\" y=\"{_height - 6}\">{Encode(xTitle)}</text>\n");
+            }
+            if (yTitle.Length > 0) {
+                _html.Append($"<text class=\"x\" transform=\"translate(12 {Coordinate((Top + PlotBottom) / 2)}) rotate(-90)\">{Encode(yTitle)}</text>\n");
+            }
+            // An inner drawing area of its own cuts off what lies outside the axes.
+            _html.Append($"<svg x=\"{_left}\" y=\"{Top}\" width=\"{Coordinate(PlotRight - _left)}\" height=\"{Coordinate(PlotBottom - Top)}\" viewBox=\"{_left} {Top} {Coordinate(PlotRight - _left)} {Coordinate(PlotBottom - Top)}\">\n");
+        }
+
+        public void Line(string cssClass, IReadOnlyList<(double X, double Y)> points, string title) {
+            _html.Append($"<polyline class=\"{cssClass}\" points=\"");
+            for (var index = 0; index < points.Count; index++) {
+                _html.Append(index == 0 ? string.Empty : " ").Append(Coordinate(X(points[index].X))).Append(',').Append(Coordinate(Y(points[index].Y)));
+            }
+            _html.Append("\"><title>").Append(Encode(title)).Append("</title></polyline>\n");
+        }
+
+        public void Guide(double x, string label) {
+            var position = X(x);
+            var atRight = position > (_left + PlotRight) / 2;
+            _html.Append($"<line class=\"guide\" x1=\"{Coordinate(position)}\" x2=\"{Coordinate(position)}\" y1=\"{Top}\" y2=\"{Coordinate(PlotBottom)}\"/>")
+                .Append($"<text class=\"{(atRight ? "y" : "g")}\" x=\"{Coordinate(position + (atRight ? -5 : 5))}\" y=\"{Top + 10}\">{Encode(label)}</text>\n");
+        }
+
+        // An anchor whose shift lies beyond the axis is drawn at its edge; the title says the number.
+        public void Marker(string cssClass, double x, double y, string title) {
+            var cx = Coordinate(X(x));
+            var cy = Coordinate(Math.Max(Top + 5d, Math.Min(PlotBottom - 5d, Y(y))));
+            _html.Append($"<g class=\"dot {cssClass}\"><title>").Append(Encode(title)).Append($"</title><circle class=\"hit\" cx=\"{cx}\" cy=\"{cy}\" r=\"12\"/><circle cx=\"{cx}\" cy=\"{cy}\" r=\"4\"/></g>\n");
+        }
+
+        public void Close() => _html.Append("</svg>\n</svg>\n");
+    }
+
+    // The reference palette of the lab's report pages: blue and orange are told apart by readers with
+    // colour vision deficiency, in the light and in the dark scheme.
+    private const string Style = @"
+:root{color-scheme:light dark;--page:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--axis:#c2c2c2;--border:rgba(11,11,11,.1);--one:#257de0;--two:#f47230;--good:#0aac23;--warn:#fbb315}
+@media (prefers-color-scheme:dark){:root{--page:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--border:rgba(255,255,255,.1);--one:#338ced;--two:#e76624}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:14px/1.5 system-ui,-apple-system,""Segoe UI"",sans-serif}
+main{max-width:860px;margin:0 auto;padding:28px 20px 60px}
+h1{font-size:24px;margin:0;line-height:1.25}
+h2{font-size:17px;margin:0 0 8px}
+h3{font-size:15px;margin:20px 0 0}
+p{margin:0 0 10px;max-width:100ch;overflow-wrap:anywhere}
+.lead{font-size:17px;margin:14px 0 10px}
+.sub{color:var(--ink2);overflow-wrap:anywhere}
+section{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:16px 18px;margin:16px 0}
+.checks{list-style:none;margin:0;padding:0}
+.checks li{display:flex;gap:10px;align-items:baseline;padding:8px 0;border-top:1px solid var(--grid)}
+.checks li:first-child{border-top:0;padding-top:0}
+.checks li>span:last-child{overflow-wrap:anywhere;min-width:0}
+.badge{flex:none;font-size:12px;font-weight:600;border-radius:4px;padding:1px 7px;color:var(--ink);border:1px solid var(--axis)}
+.badge.warn{background:var(--warn);color:#0b0b0b;border-color:transparent}
+.badge.good{background:var(--good);color:#fff;border-color:transparent;margin-right:8px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:left;vertical-align:top;padding:5px 10px 5px 0;border-bottom:1px solid var(--grid);overflow-wrap:break-word}
+th{color:var(--ink2);font-weight:600}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+td.n,td.k{white-space:nowrap}
+td:first-child{min-width:130px;max-width:220px}
+td:last-child:not(.n){min-width:240px}
+details{border-top:1px solid var(--grid);padding:8px 0}
+summary{cursor:pointer;overflow-wrap:anywhere}
+details[open]>summary{margin-bottom:8px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 18px;color:var(--ink2);font-size:13px;margin:0 0 8px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.key{width:18px;height:0;border-top:2px solid var(--one)}
+.key.b{border-color:var(--two)}
+.key.r{border-color:var(--ink)}
+i.dot{width:9px;height:9px;border-radius:50%;background:var(--one)}
+i.dot.auto{background:var(--two)}
+i.dot.open{background:none;border:2px solid var(--ink2)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(236px,1fr));gap:14px 18px}
+.pair{display:flex;flex-wrap:wrap;gap:8px 24px}
+figure{margin:0;min-width:0}
+figcaption{display:flex;flex-direction:column;font-size:13px;line-height:1.35}
+figcaption strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:236px}
+figcaption span{color:var(--ink2)}
+svg{display:block;max-width:100%}
+svg text{fill:var(--ink2);font-size:11px;font-variant-numeric:tabular-nums}
+text.x{text-anchor:middle}
+text.y{text-anchor:end}
+line.tick{stroke:var(--grid)}
+line.axis{stroke:var(--axis)}
+line.guide{stroke:var(--ink2);stroke-width:1.5;stroke-dasharray:6 4}
+polyline{fill:none;stroke:var(--one);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;opacity:.7}
+polyline.b{stroke:var(--two)}
+polyline.r{stroke:var(--ink);opacity:1}
+polyline:hover{stroke-width:4;opacity:1}
+g.dot circle{fill:var(--one);stroke:var(--surface);stroke-width:2;paint-order:stroke}
+g.dot.auto circle{fill:var(--two)}
+g.dot.open circle{fill:var(--surface);stroke:var(--ink2)}
+g.dot circle.hit{fill:transparent;stroke:none}
+";
+}
