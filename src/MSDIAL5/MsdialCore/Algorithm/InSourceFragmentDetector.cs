@@ -23,13 +23,16 @@ public sealed class InSourceFragmentCriteria
     public double ProductIonTolerance { get; set; } = 0.005;
     /// <summary>The smallest Pearson correlation of two chromatographic peaks that are taken as coeluting.</summary>
     public double MinimumPeakShapeCorrelation { get; set; } = 0.8;
-    /// <summary>The loss (Da) from which <see cref="MinimumPeakShapeCorrelationOfLargeLoss"/> applies.</summary>
-    public double LargeLoss { get; set; } = 80d;
     /// <summary>
-    /// The smallest correlation of an ion and its parent for a large loss. Nearly every large mass difference has a
-    /// formula, so that it says little about the relation of the two ions, and the peak shape has to say more.
+    /// The smallest correlation of an ion and its parent for a loss that is not a common one. Nearly every mass difference
+    /// above 60 Da has a formula, so that it says little about the relation of the two ions, and the peaks have to say more.
     /// </summary>
-    public double MinimumPeakShapeCorrelationOfLargeLoss { get; set; } = 0.85;
+    public double MinimumPeakShapeCorrelationOfUncommonLoss { get; set; } = 0.9;
+    /// <summary>
+    /// The largest mean height of the two peak edges, relative to the top, for a loss that is not a common one. Ripples of
+    /// a background, which rise and fall together, have higher edges.
+    /// </summary>
+    public double MaximumEdgeHeightRatioOfUncommonLoss { get; set; } = 0.6;
     /// <summary>How many times as high as its parent the ion may be. The parent of a higher ion is a cluster or another compound.</summary>
     public double MaximumHeightRatio { get; set; } = 10d;
     /// <summary>
@@ -37,6 +40,12 @@ public sealed class InSourceFragmentCriteria
     /// the precursor in the MS/MS spectrum. A more intense ion has another origin than the parent.
     /// </summary>
     public double MaximumIntensityExcess { get; set; } = 10d;
+    /// <summary>The same for a loss that is not a common one.</summary>
+    public double MaximumIntensityExcessOfUncommonLoss { get; set; } = 2d;
+    /// <summary>The same for an ion that is higher than its parent, if the correlation is below <see cref="MinimumPeakShapeCorrelationOfExcess"/>.</summary>
+    public double MaximumIntensityExcessOfHigherIon { get; set; } = 3d;
+    /// <summary>The correlation from which an ion that is higher than its parent may be as intense as a lower one.</summary>
+    public double MinimumPeakShapeCorrelationOfExcess { get; set; } = 0.95;
     /// <summary>
     /// The smallest height relative to the heavier ion from which an ion is taken as the molecular ion of an ammonium
     /// adduct or a multimer. A lower ion is what is left of a covalent molecule: the loss of NH3, half an oligosaccharide.
@@ -47,6 +56,17 @@ public sealed class InSourceFragmentCriteria
     /// the heavier one is taken as their mixed cluster. Two halves of a covalent molecule are rarely both that high.
     /// </summary>
     public double MinimumMixedClusterHeightRatio { get; set; } = 5d;
+    /// <summary>
+    /// The smallest height of an ion, relative to a heavier one, from which the heavier one can be its cluster with water,
+    /// methanol or 2-propanol. A lower ion is taken as the loss of these molecules, for example from a methyl ester.
+    /// </summary>
+    public double MinimumSolvatedIonHeightRatio { get; set; } = 0.5;
+    /// <summary>The largest intensity of the precursor, relative to the base peak, in the MS/MS spectrum of a cluster with methanol or 2-propanol.</summary>
+    public double MaximumPrecursorOfSolventCluster { get; set; } = 0.1;
+    /// <summary>The same if the ion has a cluster with water and one with methanol. Water is held more strongly, and is a common loss.</summary>
+    public double MaximumPrecursorOfExchangedCluster { get; set; } = 0.5;
+    /// <summary>The smallest height of the other cluster (water or methanol), relative to the lower one of the ion and the parent.</summary>
+    public double MinimumExchangedClusterHeightRatio { get; set; } = 0.2;
 }
 
 /// <summary>
@@ -64,6 +84,7 @@ public sealed class InSourceFragmentDetector
     private const double PROTON = 1.00727646;
     private const double ISOTOPE_SPACING = 1.00335484;
     private const double AMMONIA = 17.0265491, ACETONITRILE = 41.0265491;
+    private const double WATER = 18.0105647, METHANOL = 32.0262148, PROPANOL = 60.0575149, METHYLENE = METHANOL - WATER;
     private const double HYDROGEN_CHLORIDE = 35.9766777, FORMIC_ACID = 46.0054793, ACETIC_ACID = 60.0211294, METHYL_ACETATE = 74.0367794;
 
     // Mass of the ion minus the mass of k M.
@@ -82,6 +103,9 @@ public sealed class InSourceFragmentDetector
     private static readonly double[] _negativeClusters = _saltClusters.Concat(new[] {
         79.9261604 /* HBr */, 62.9956429 /* HNO3 */, 97.9673797 /* H2SO4 */, 113.9928640 /* CF3COOH */, POTASSIUM - PROTON,
     }).ToArray();
+
+    // Solvents that attach to an ion and are common losses too.
+    private static readonly double[] _solvents = { WATER, METHANOL, 2 * METHANOL, METHANOL + WATER, PROPANOL };
 
     private readonly bool _isPositive;
     private readonly IMatchResultEvaluator<MsScanMatchResult> _evaluator;
@@ -105,7 +129,8 @@ public sealed class InSourceFragmentDetector
         Judge(peaks,
             peak => GetSpectrum(peak, msdecResults),
             (a, b) => Math.Abs(a.ChromXs.GetChromByType(axis).Value - b.ChromXs.GetChromByType(axis).Value) <= margin,
-            (a, b) => CorrelatePeakShapes(rawSpectra, a, b, mzTolerance, axis, unit));
+            (a, b) => CorrelatePeakShapes(rawSpectra, a, b, mzTolerance, axis, unit),
+            (peak, mz) => CompareChromatograms(rawSpectra, peak, mz, mzTolerance, axis, unit));
     }
 
     /// <summary>
@@ -129,13 +154,16 @@ public sealed class InSourceFragmentDetector
     /// <param name="areCoeluting">Whether two peaks are at the same position of the separation.</param>
     /// <param name="correlatePeakShapes">The correlation of the chromatograms of two peaks within the first peak, or null
     /// where there is no chromatogram (direct infusion); the criterion is then left out.</param>
+    /// <param name="compareChromatograms">The same for the chromatogram of an m/z where no peak needs to be detected, with
+    /// its height within the first peak. Null where there is no chromatogram.</param>
     internal void Judge(
         IReadOnlyList<ChromatogramPeakFeature> peaks,
         Func<ChromatogramPeakFeature, IReadOnlyList<SpectrumPeak>?> getSpectrum,
         Func<ChromatogramPeakFeature, ChromatogramPeakFeature, bool> areCoeluting,
-        Func<ChromatogramPeakFeature, ChromatogramPeakFeature, double?> correlatePeakShapes) {
+        Func<ChromatogramPeakFeature, ChromatogramPeakFeature, double?> correlatePeakShapes,
+        Func<ChromatogramPeakFeature, double, (double Correlation, double Height)>? compareChromatograms = null) {
 
-        var file = new FileContext(this, peaks, getSpectrum, areCoeluting, correlatePeakShapes);
+        var file = new FileContext(this, peaks, getSpectrum, areCoeluting, correlatePeakShapes, compareChromatograms);
         foreach (var peak in peaks) {
             foreach (var link in peak.PeakCharacter.PeakLinks ?? Enumerable.Empty<LinkedPeakFeature>()) {
                 if (link.Character != PeakLinkFeatureEnum.FoundInUpperMsMs) continue;
@@ -197,13 +225,15 @@ public sealed class InSourceFragmentDetector
         private readonly Func<ChromatogramPeakFeature, IReadOnlyList<SpectrumPeak>?> _getSpectrum;
         private readonly Func<ChromatogramPeakFeature, ChromatogramPeakFeature, bool> _areCoeluting;
         private readonly Func<ChromatogramPeakFeature, ChromatogramPeakFeature, double?> _correlate;
+        private readonly Func<ChromatogramPeakFeature, double, (double Correlation, double Height)>? _compareChromatograms;
 
         public FileContext(
             InSourceFragmentDetector parent,
             IReadOnlyList<ChromatogramPeakFeature> peaks,
             Func<ChromatogramPeakFeature, IReadOnlyList<SpectrumPeak>?> getSpectrum,
             Func<ChromatogramPeakFeature, ChromatogramPeakFeature, bool> areCoeluting,
-            Func<ChromatogramPeakFeature, ChromatogramPeakFeature, double?> correlate) {
+            Func<ChromatogramPeakFeature, ChromatogramPeakFeature, double?> correlate,
+            Func<ChromatogramPeakFeature, double, (double Correlation, double Height)>? compareChromatograms) {
             _parent = parent;
             _criteria = parent._criteria;
             _peaks = peaks.ToDictionary(peak => peak.PeakID);
@@ -214,6 +244,7 @@ public sealed class InSourceFragmentDetector
             _getSpectrum = getSpectrum;
             _areCoeluting = areCoeluting;
             _correlate = correlate;
+            _compareChromatograms = compareChromatograms;
         }
 
         public bool TryGetPeak(int id, out ChromatogramPeakFeature peak) => _peaks.TryGetValue(id, out peak);
@@ -236,36 +267,51 @@ public sealed class InSourceFragmentDetector
             // 2. A fragment does not have more charges than its parent.
             if (charge > Math.Max(parentCharge, 1)) return InSourceFragmentEvidence.Unlikely;
 
+            var precursorIntensity = spectrum.Where(p => IsClose(p.Mass, parentMz, 2 * _parent.ProductTolerance(parentMz))).Select(p => p.Intensity).DefaultIfEmpty(0d).Max();
+
             // 3. The ion is not a molecular ion, and this parent is not an adduct or a cluster of it.
             if (IsMolecularIon(fragment) || HasOwnLibraryRetentionTime(fragment, parent)) return InSourceFragmentEvidence.MolecularIon;
-            if (IsAdductOrLoss(fragment, parent) || IsLowerThanIonWithDimer(parent, fragment) || IsMixedCluster(parent, fragment)) {
+            if (IsAdductOrLoss(fragment, parent) || IsLowerThanIonWithDimer(parent, fragment) || IsMixedCluster(parent, fragment)
+                || IsSolventCluster(parent, fragment, spectrum, product, precursorIntensity / basePeak)) {
                 return InSourceFragmentEvidence.Unlikely;
             }
 
             // 4. The difference is the mass of a neutral loss.
-            double loss;
+            double loss, tolerance;
             if (parentCharge <= 1 || charge == 0 || charge == parentCharge) {
                 var z = Math.Max(1, parentCharge);
                 loss = (parentMz - mz) * z;
-                if (!NeutralLossFeasibility.IsFeasible(loss, _parent.LossTolerance(parentMz) * z)) return InSourceFragmentEvidence.Unlikely;
+                tolerance = _parent.LossTolerance(parentMz) * z;
+                if (!NeutralLossFeasibility.IsFeasible(loss, tolerance)) return InSourceFragmentEvidence.Unlikely;
             }
             else {
                 loss = parentMz * parentCharge - mz * charge;
+                tolerance = _parent.LossTolerance(parentMz) * parentCharge;
                 if (loss < NeutralLossFeasibility.MinimumMass) return InSourceFragmentEvidence.Unlikely;
             }
 
-            // 5. The two ions have the same chromatographic peak.
-            var minimumCorrelation = loss < _criteria.LargeLoss ? _criteria.MinimumPeakShapeCorrelation : _criteria.MinimumPeakShapeCorrelationOfLargeLoss;
-            if (!IsCorrelated(fragment, parent, minimumCorrelation)) return InSourceFragmentEvidence.Unlikely;
+            // 5. The two ions have the same chromatographic peak. An uncommon loss says less, and the peaks have to say more.
+            // So does any loss between metal ions, which exchange their ligands.
+            var isCommonLoss = NeutralLossFeasibility.IsCommon(loss, tolerance) && !AreMetalIons(mz, parentMz);
+            var correlation = _correlate(fragment, parent);
+            if (correlation < (isCommonLoss ? _criteria.MinimumPeakShapeCorrelation : _criteria.MinimumPeakShapeCorrelationOfUncommonLoss)
+                || correlation != null && !isCommonLoss && GetEdgeHeightRatio(fragment) >= _criteria.MaximumEdgeHeightRatioOfUncommonLoss) {
+                return InSourceFragmentEvidence.Unlikely;
+            }
 
             // 6. The intensity is what the parent can give.
-            var precursorIntensity = spectrum.Where(p => IsClose(p.Mass, parentMz, 2 * _parent.ProductTolerance(parentMz))).Select(p => p.Intensity).DefaultIfEmpty(0d).Max();
             var height = fragment.PeakFeature.PeakHeightTop;
             var parentHeight = parent.PeakFeature.PeakHeightTop;
+            var maximumExcess = !isCommonLoss ? _criteria.MaximumIntensityExcessOfUncommonLoss
+                : height > parentHeight && correlation < _criteria.MinimumPeakShapeCorrelationOfExcess ? _criteria.MaximumIntensityExcessOfHigherIon
+                : _criteria.MaximumIntensityExcess;
             return height <= _criteria.MaximumHeightRatio * parentHeight
-                && height * precursorIntensity <= _criteria.MaximumIntensityExcess * product.Intensity * parentHeight
+                && height * precursorIntensity <= maximumExcess * product.Intensity * parentHeight
                 ? InSourceFragmentEvidence.Likely : InSourceFragmentEvidence.Unlikely;
         }
+
+        private static double GetEdgeHeightRatio(ChromatogramPeakFeature peak) =>
+            (peak.PeakFeature.PeakHeightLeft + peak.PeakFeature.PeakHeightRight) / 2d / peak.PeakFeature.PeakHeightTop;
 
         /// <summary>
         /// Whether the heavier ion can only be another ion of the lighter one: a cation exchange, a cluster with salt or
@@ -328,6 +374,62 @@ public sealed class InSourceFragmentDetector
             return (_parent._isPositive ? _positiveIons : _negativeIons)
                 .Any(other => FindPartners(ion, loss + other).Any(partner => partner.PeakFeature.PeakHeightTop >= height));
         }
+
+        /// <summary>
+        /// Whether the parent is the ion with water, methanol or 2-propanol of the solvent attached. The mass difference is
+        /// that of a common loss, so that other evidence is needed:
+        /// - The cluster falls apart easily: its MS/MS spectrum has hardly any precursor, and the bare ion is high in MS1.
+        /// - The spectrum has no product heavier than the ion that a cluster cannot give.
+        /// - Water and methanol replace each other. If the ion has both clusters, they need not fall apart so easily.
+        /// A metal ion that has one of the two clusters exchanges other ligands too, for example formic acid and acetonitrile,
+        /// so that all heavier metal ions are taken as its clusters, whatever the difference and the heights.
+        /// This parent only is ruled out, because a fragment takes up solvent as well.
+        /// </summary>
+        private bool IsSolventCluster(ChromatogramPeakFeature parent, ChromatogramPeakFeature ion, IReadOnlyList<SpectrumPeak> spectrum, SpectrumPeak product, double precursor) {
+            if (_charges[ion.PeakID] > 1 || _charges[parent.PeakID] > 1 || IsMatchedAsMolecularIon(parent)) return false;
+            double mz = ion.PeakFeature.Mass, parentMz = parent.PeakFeature.Mass, difference = parentMz - mz, tolerance = _parent.RelationTolerance(parentMz);
+            if (AreMetalIons(mz, parentMz) && (HasCluster(WATER) || HasCluster(METHANOL))) return true;
+            if (!_solvents.Any(solvent => IsClose(difference, solvent, tolerance))
+                || ion.PeakFeature.PeakHeightTop < _criteria.MinimumSolvatedIonHeightRatio * parent.PeakFeature.PeakHeightTop
+                || precursor >= _criteria.MaximumPrecursorOfExchangedCluster
+                || IsMolecularIon(parent)
+                || spectrum.Any(IsProductOfMolecule)) {
+                return false;
+            }
+            return !IsClose(difference, WATER, tolerance) && precursor < _criteria.MaximumPrecursorOfSolventCluster
+                || HasCluster(WATER) && HasCluster(METHANOL);
+
+            // Methanol that is replaced by water in the collision cell is no evidence of a molecule.
+            bool IsProductOfMolecule(SpectrumPeak peak) {
+                var loss = parentMz - peak.Mass;
+                return peak.Intensity >= 0.5 * product.Intensity
+                    && loss > 2.5 && peak.Mass > mz + 2.5
+                    && !IsClose(loss, METHYLENE, tolerance) && !IsClose(loss, 2 * METHYLENE, tolerance)
+                    && !IsClose(peak.Mass, mz + WATER, tolerance)
+                    && NeutralLossFeasibility.IsFeasible(loss, _parent.LossTolerance(parentMz));
+            }
+
+            // The clusters need no peak of their own: on a background they are ripples as the ion is.
+            bool HasCluster(double solvent) {
+                if (IsClose(difference, solvent, tolerance)) return true;
+                if (_compareChromatograms is null) return false;
+                var (correlation, height) = _compareChromatograms(ion, mz + solvent);
+                return correlation >= _criteria.MinimumPeakShapeCorrelation
+                    && height >= _criteria.MinimumExchangedClusterHeightRatio * Math.Min(ion.PeakFeature.PeakHeightTop, parent.PeakFeature.PeakHeightTop);
+            }
+        }
+
+        /// <summary>
+        /// Whether two cations have a mass below a whole number, as metal ions with small ligands do. Organic cations of this
+        /// size have a higher mass unless they are rich in S, P or halogens.
+        /// </summary>
+        private bool AreMetalIons(double mz, double parentMz) {
+            return _parent._isPositive && IsBelowNominalMass(mz) && IsBelowNominalMass(parentMz);
+
+            static bool IsBelowNominalMass(double value) => value < 500d && value - Math.Floor(value) >= 0.85;
+        }
+
+        private bool IsMatchedAsMolecularIon(ChromatogramPeakFeature peak) => IsMatchedAs(peak, _parent._isPositive ? PROTON : -PROTON) == true;
 
         /// <summary>An adduct with NH3, HCl, HCOOH or CH3COOH has the mass difference of a common loss.</summary>
         private bool IsAmbiguous(double difference, double tolerance) => _parent._isPositive
@@ -466,14 +568,18 @@ public sealed class InSourceFragmentDetector
     /// The Pearson correlation of the MS1 chromatograms of two peaks between the edges of the first one, after a light
     /// smoothing (1-2-1). 0 if there are too few points to compare.
     /// </summary>
-    internal static double CorrelatePeakShapes(RawSpectra rawSpectra, ChromatogramPeakFeature peak, ChromatogramPeakFeature other, double mzTolerance, ChromXType axis, ChromXUnit unit) {
-        var range = new ChromatogramRange(peak.PeakFeature, axis, unit);
-        var x = GetSmoothedIntensities(peak);
-        var y = GetSmoothedIntensities(other);
-        return x.Length == y.Length && x.Length >= 4 ? PearsonCorrelation(x, y) : 0d;
+    internal static double CorrelatePeakShapes(RawSpectra rawSpectra, ChromatogramPeakFeature peak, ChromatogramPeakFeature other, double mzTolerance, ChromXType axis, ChromXUnit unit) =>
+        CompareChromatograms(rawSpectra, peak, other.PeakFeature.Mass, mzTolerance, axis, unit).Correlation;
 
-        double[] GetSmoothedIntensities(ChromatogramPeakFeature feature) {
-            using var chromatogram = rawSpectra.GetMS1ExtractedChromatogram(new MzRange(feature.PeakFeature.Mass, mzTolerance), range);
+    /// <summary>The correlation of the chromatogram of a peak and that of another m/z between the edges of the peak, and the height of the latter.</summary>
+    internal static (double Correlation, double Height) CompareChromatograms(RawSpectra rawSpectra, ChromatogramPeakFeature peak, double otherMz, double mzTolerance, ChromXType axis, ChromXUnit unit) {
+        var range = new ChromatogramRange(peak.PeakFeature, axis, unit);
+        var x = GetSmoothedIntensities(peak.PeakFeature.Mass);
+        var y = GetSmoothedIntensities(otherMz);
+        return (x.Length == y.Length && x.Length >= 4 ? PearsonCorrelation(x, y) : 0d, y.DefaultIfEmpty(0d).Max());
+
+        double[] GetSmoothedIntensities(double mz) {
+            using var chromatogram = rawSpectra.GetMS1ExtractedChromatogram(new MzRange(mz, mzTolerance), range);
             var raw = chromatogram.AsPeakArray().Select(p => p.Intensity).ToArray();
             return raw.Select((v, i) => (raw[Math.Max(i - 1, 0)] + 2 * v + raw[Math.Min(i + 1, raw.Length - 1)]) / 4).ToArray();
         }
