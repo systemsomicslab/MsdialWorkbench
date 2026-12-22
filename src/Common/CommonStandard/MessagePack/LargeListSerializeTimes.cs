@@ -15,6 +15,7 @@ public sealed class LargeListSerializeTimes {
     private long _serializeTicks;
     private long _compressTicks;
     private long _writeTicks;
+    private long _waitTicks;
     private int _chunks;
     private long _uncompressedBytes;
     private long _compressedBytes;
@@ -28,6 +29,9 @@ public sealed class LargeListSerializeTimes {
     /// <summary>Writing the compressed chunks to the stream.</summary>
     public long WriteTicks => Interlocked.Read(ref _writeTicks);
 
+    /// <summary>The writing thread's wait for the pipeline's chunks.</summary>
+    public long WaitTicks => Interlocked.Read(ref _waitTicks);
+
     /// <summary>The chunks written.</summary>
     public int Chunks => Volatile.Read(ref _chunks);
 
@@ -39,6 +43,14 @@ public sealed class LargeListSerializeTimes {
 
     internal void AddSerialize(long ticks) {
         Interlocked.Add(ref _serializeTicks, ticks);
+    }
+
+    internal void AddWait(long ticks) {
+        Interlocked.Add(ref _waitTicks, ticks);
+    }
+
+    internal void AddWrite(long ticks) {
+        Interlocked.Add(ref _writeTicks, ticks);
     }
 
     internal void AddChunk(long compressTicks, long writeTicks, long uncompressedBytes, long compressedBytes) {

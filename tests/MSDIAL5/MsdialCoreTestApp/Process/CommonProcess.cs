@@ -478,13 +478,24 @@ namespace CompMs.App.MsdialConsole.Process
         /// folder, made the end of every save a copy of the library file (gigabytes with large libraries) from that
         /// folder's volume to the project's, and left the temporary files behind when a save failed. The bytes written
         /// are the same.
+        /// <para>
+        /// The libraries (.dbs) are serialized ahead on a background thread while the entries are written and deflated,
+        /// in their order, on the saving thread (<see cref="DataBaseSaveOptions.Pipelined(long)"/>), when the memory for
+        /// it is available (<see cref="DataBaseSavePipelineGuard"/>); otherwise one after another as before. The bytes
+        /// written are the same either way.
+        /// </para>
         /// </remarks>
         /// <returns>False when a dataset could not be saved; the error output names it.</returns>
-        public static async Task<bool> SaveProjectAsync(ProjectDataStorage project) {
+        public static Task<bool> SaveProjectAsync(ProjectDataStorage project) {
+            return SaveProjectAsync(project, DataBaseSavePipelineGuard.Choose());
+        }
+
+        /// <param name="dataBaseSaveOptions">How each dataset writes its libraries.</param>
+        internal static async Task<bool> SaveProjectAsync(ProjectDataStorage project, DataBaseSaveOptions dataBaseSaveOptions) {
             using var stream = File.Open(project.ProjectParameter.FilePath, FileMode.Create);
             using IStreamManager streamManager = new ZipStreamManager(stream, ZipArchiveMode.Create);
             var saved = true;
-            await project.Save(streamManager, new MsdialIntegrateSerializer(), file => new DirectoryTreeStreamManager(file, TemporaryFilePlacement.BesideTarget), parameter => {
+            await project.Save(streamManager, new MsdialIntegrateSerializer(dataBaseSaveOptions), file => new DirectoryTreeStreamManager(file, TemporaryFilePlacement.BesideTarget), parameter => {
                 Console.Error.WriteLine($"Save {parameter.ProjectFileName} failed");
                 saved = false;
             }).ConfigureAwait(false);
