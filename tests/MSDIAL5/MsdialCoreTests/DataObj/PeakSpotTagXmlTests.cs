@@ -219,7 +219,10 @@ namespace CompMs.MsdialCore.DataObj.Tests
             Assert.AreEqual(Agent, standaloneSpot.TagCollection.GetSuppressionSource(unused.Tag));
 
             var projectPeak = analysis.LoadChromatogramPeakFeatureCollectionAsync().GetAwaiter().GetResult().Items.Single();
-            var projectSpot = AlignmentResultContainer.LoadLazy(alignment).AlignmentSpotProperties.Single();
+            var projectResult = AlignmentResultContainer.LoadLazy(alignment);
+            // The peak properties file stays open until the background read ends, and the test saves over it below.
+            projectResult.LoadAlginedPeakPropertiesTask.Wait();
+            var projectSpot = projectResult.AlignmentSpotProperties.Single();
             Assert.AreEqual("Standard requested", projectPeak.TagCollection.Selected.Single().Label);
             Assert.AreEqual("Standard requested", projectSpot.TagCollection.Selected.Single().Label);
             Assert.IsTrue(projectPeak.TagCollection.IsSelected(tag.Tag));
