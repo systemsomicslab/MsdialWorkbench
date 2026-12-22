@@ -113,7 +113,7 @@ internal sealed class ImagingDimsMethodModel : MethodModelBase, IMethodModel
         return Task.CompletedTask;
     }
 
-    public override Task SaveAsync()
+    protected override Task SaveCoreAsync()
     {
         if (Image is null || Image.ImageResult is null)
         {

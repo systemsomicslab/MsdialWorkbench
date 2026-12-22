@@ -312,6 +312,7 @@ namespace CompMs.App.Msdial.Model.Lcms
         public AlignmentEicModel AlignmentEicModel { get; }
         public LcmsAlignmentSpotTableModel AlignmentSpotTableModel { get; }
         public NormalizationSetModel NormalizationSetModel { get; }
+        protected override IObservable<System.Reactive.Unit> Normalized => NormalizationSetModel.Normalized;
         public MultivariateAnalysisSettingModel MultivariateAnalysisSettingModel { get; }
         public FindTargetCompoundsSpotModel FindTargetCompoundSpotModel { get; }
         public ReadOnlyReactivePropertySlim<bool> CanSearchCompound { get; }

@@ -82,6 +82,9 @@ namespace CompMs.App.Msdial.View.PeakCuration
                 DataGrid_RawData.Items.Refresh();
                 _sampleTableViewerInAlignmentVM?.UpdateCentralRetentionInformation();
                 _sampleTableViewerInAlignmentVM?.RaisePropertyChanged();
+                // The peaks were written onto the samples' aligned peaks, behind the spot: tell the spot, which also
+                // marks the alignment result as changed and not saved.
+                selectedData.AlignmentProperty.RaisePropertyChanged();
             }
             if (window.LastShown is SampleTableRow lastShown) {
                 DataGrid_RawData.SelectedItem = lastShown;

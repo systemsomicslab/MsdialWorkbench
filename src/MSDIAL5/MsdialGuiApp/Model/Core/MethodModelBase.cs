@@ -3,6 +3,7 @@ using CompMs.App.Msdial.Model.Service;
 using CompMs.Common.Enum;
 using CompMs.CommonMVVM;
 using CompMs.MsdialCore.Parameter;
+using Reactive.Bindings.Extensions;
 using Reactive.Bindings.Notifiers;
 using System;
 using System.Collections.Generic;
@@ -33,6 +34,24 @@ namespace CompMs.App.Msdial.Model.Core
             AnalysisFileModelCollection = analysisFileBeanModelCollection ?? throw new ArgumentNullException(nameof(analysisFileBeanModelCollection));
             AlignmentFiles = alignmentFiles ?? throw new ArgumentNullException(nameof(alignmentFiles));
             _broker = broker ?? throw new ArgumentNullException(nameof(broker));
+            _analysisChangeSubscription = new SerialDisposable().AddTo(Disposables);
+            _alignmentChangeSubscription = new SerialDisposable().AddTo(Disposables);
+        }
+
+        private readonly SerialDisposable _analysisChangeSubscription, _alignmentChangeSubscription;
+        private volatile bool _analysisChanged, _alignmentChanged;
+
+        /// <summary>
+        /// True when the sample or the alignment result on screen was edited since it was opened or last saved. A result
+        /// that is closed by opening another one is saved then, so only the ones on screen can hold unsaved edits.
+        /// </summary>
+        public bool HasUnsavedChanges => _analysisChanged || _alignmentChanged;
+
+        private IDisposable WatchChanges(object? model, Action onChanged) {
+            if (model is IDataChangeSource source) {
+                return source.DataChanged.Subscribe(_ => onChanged());
+            }
+            return Disposable.Empty;
         }
 
         /// <summary>
@@ -90,9 +109,13 @@ namespace CompMs.App.Msdial.Model.Core
         }
 
         private void TryOpen(AnalysisFileBeanModel file) {
+            // The sample on screen was saved before this, so its edits are no longer unsaved.
+            _analysisChangeSubscription.Disposable = null;
+            _analysisChanged = false;
             try {
                 AnalysisFileModel = file;
                 AnalysisModelBase = LoadAnalysisFileCore(file);
+                _analysisChangeSubscription.Disposable = WatchChanges(AnalysisModelBase, () => _analysisChanged = true);
             }
             catch (Exception ex) {
                 // Never leave the selection on a sample whose model failed: the project stays open with no sample shown,
@@ -137,10 +160,13 @@ namespace CompMs.App.Msdial.Model.Core
                 return Task.CompletedTask;
             }
             var task = AlignmentModelBase?.SaveAsync() ?? Task.CompletedTask;
+            _alignmentChangeSubscription.Disposable = null;
+            _alignmentChanged = false;
 
             try {
                 AlignmentFile = alignmentFileModel;
                 AlignmentModelBase = LoadAlignmentFileCore(AlignmentFile);
+                _alignmentChangeSubscription.Disposable = WatchChanges(AlignmentModelBase, () => _alignmentChanged = true);
             }
             catch (Exception ex) {
                 // As for a sample: the project stays open with no alignment result shown, instead of the crash dialog.
@@ -168,7 +194,23 @@ namespace CompMs.App.Msdial.Model.Core
             return Task.CompletedTask;
         }
 
-        public virtual Task SaveAsync() {
+        public async Task SaveAsync() {
+            // Cleared before writing: an edit made while the results are written may miss the files, and marks them again.
+            var analysisChanged = _analysisChanged;
+            var alignmentChanged = _alignmentChanged;
+            _analysisChanged = false;
+            _alignmentChanged = false;
+            try {
+                await SaveCoreAsync().ConfigureAwait(false);
+            }
+            catch {
+                _analysisChanged |= analysisChanged;
+                _alignmentChanged |= alignmentChanged;
+                throw;
+            }
+        }
+
+        protected virtual Task SaveCoreAsync() {
             return Task.WhenAll(new List<Task>
             {
                 AnalysisModelBase?.SaveAsync(default) ?? Task.CompletedTask,

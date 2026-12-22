@@ -198,6 +198,8 @@ namespace CompMs.App.Msdial.ViewModel.PeakCuration
             }
             _spot.TimesCenter = _spot.AlignedPeakPropertiesModelProperty.Value?.DefaultIfEmpty().Average(p => p?.ChromXsTop.GetRepresentativeXAxis().Value) ?? 0d;
             _spot.IsManuallyModifiedForQuant = true;
+            // The aligned peaks were changed behind the spot; this also marks the alignment result as not saved.
+            _spot.RaisePropertyChanged();
         }
 
         public void ClearRtAlignment() {

@@ -19,7 +19,7 @@ using System.Windows;
 
 namespace CompMs.App.Msdial.Model.Core
 {
-    public abstract class AlignmentModelBase : BindableBase, IAlignmentModel, IDisposable
+    public abstract class AlignmentModelBase : BindableBase, IAlignmentModel, IDataChangeSource, IDisposable
     {
         protected readonly AlignmentFileBeanModel _alignmentFileModel;
         private readonly PeakSpotFiltering<AlignmentSpotPropertyModel>.PeakSpotFilter _filter;
@@ -51,6 +51,11 @@ namespace CompMs.App.Msdial.Model.Core
         public virtual Task SaveAsync() {
             return _alignmentFileModel.SaveAlignmentResultAsync(Container);
         }
+
+        public IObservable<System.Reactive.Unit> DataChanged => System.Reactive.Linq.Observable.Merge(DataChangeObservable.OfElements(AlignmentSpotSource.Spots.Items), Normalized);
+
+        /// <summary>Ticks when the values of the spots were normalized, which their property notifications do not say.</summary>
+        protected virtual IObservable<System.Reactive.Unit> Normalized => System.Reactive.Linq.Observable.Never<System.Reactive.Unit>();
 
         public abstract void SearchFragment();
         public abstract void InvokeMsfinder();

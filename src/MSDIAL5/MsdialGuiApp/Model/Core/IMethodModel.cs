@@ -22,6 +22,10 @@ namespace CompMs.App.Msdial.Model.Core
 
         Task LoadAsync(CancellationToken token);
         Task SaveAsync();
+
+        /// <summary>True when a result on screen was edited since it was opened or last saved.</summary>
+        bool HasUnsavedChanges { get; }
+
         Task RunAsync(ProcessOption option, CancellationToken token);
         void InvokeMsfinder(IResultModel model);
     }

@@ -1,0 +1,18 @@
+<Window x:Class="CompMs.App.Msdial.View.Core.ProjectSavedDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Saved"
+        SizeToContent="WidthAndHeight"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner">
+    <StackPanel Margin="12">
+        <TextBlock Text="The project was saved. MS-DIAL will now close."
+                   Margin="0,0,0,12"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button x:Name="Button_Ok" Content="OK" IsDefault="True" IsCancel="True"
+                    AutomationProperties.AutomationId="Button_SavedOk"
+                    MinWidth="70" Height="28" Click="Button_Ok_Click"/>
+        </StackPanel>
+    </StackPanel>
+</Window>

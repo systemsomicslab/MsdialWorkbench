@@ -11,6 +11,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reactive;
+using System.Reactive.Subjects;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -169,6 +171,57 @@ namespace CompMs.App.Msdial.Model.Core.Tests
             Assert.AreEqual("Alignment result could not be opened", _messages.Single().Caption);
         }
 
+        [TestMethod()]
+        public async Task AnEditToTheSampleOnScreenIsUnsavedUntilSaved() {
+            var files = new[] { Sample("a"), };
+            using var method = CreateMethod(BrowsingWithoutRawData.Supported, files);
+            await method.LoadAsync(default);
+            var sample = (FakeAnalysisModel)method.AnalysisModelBase!;
+            Assert.IsFalse(method.HasUnsavedChanges, "Opening a sample changes nothing.");
+
+            sample.Edit();
+            Assert.IsTrue(method.HasUnsavedChanges);
+
+            await method.SaveAsync();
+            Assert.IsFalse(method.HasUnsavedChanges);
+            Assert.AreEqual(1, sample.Saves);
+
+            sample.Edit();
+            Assert.IsTrue(method.HasUnsavedChanges, "An edit after saving is unsaved again.");
+        }
+
+        [TestMethod()]
+        public async Task OpeningAnotherSampleSavesTheEditedOneAndForgetsIt() {
+            var files = new[] { Sample("a"), Sample("b"), };
+            using var method = CreateMethod(BrowsingWithoutRawData.Supported, files);
+            await method.LoadAsync(default);
+            var first = (FakeAnalysisModel)method.AnalysisModelBase!;
+            first.Edit();
+
+            await method.LoadAnalysisFileAsync(files[1], default);
+
+            Assert.AreEqual(1, first.Saves);
+            Assert.IsFalse(method.HasUnsavedChanges);
+            first.Edit();
+            Assert.IsFalse(method.HasUnsavedChanges, "A sample no longer on screen is not watched.");
+            ((FakeAnalysisModel)method.AnalysisModelBase!).Edit();
+            Assert.IsTrue(method.HasUnsavedChanges);
+        }
+
+        [TestMethod()]
+        public async Task ASaveThatFailsLeavesTheEditUnsaved() {
+            var files = new[] { Sample("a"), };
+            using var method = CreateMethod(BrowsingWithoutRawData.Supported, files);
+            await method.LoadAsync(default);
+            var sample = (FakeAnalysisModel)method.AnalysisModelBase!;
+            sample.Edit();
+            sample.FailToSave = true;
+
+            await Assert.ThrowsExceptionAsync<IOException>(() => method.SaveAsync());
+
+            Assert.IsTrue(method.HasUnsavedChanges);
+        }
+
         private AnalysisFileBeanModel Sample(string name, bool raw = true, bool peakList = true) {
             var file = AnalysisFileBeanModelTestHelper.Create();
             file.AnalysisFileName = name;
@@ -225,14 +278,21 @@ namespace CompMs.App.Msdial.Model.Core.Tests
             public override Task RunAsync(ProcessOption option, CancellationToken token) => Task.CompletedTask;
         }
 
-        sealed class FakeAnalysisModel : BindableBase, IAnalysisModel
+        sealed class FakeAnalysisModel : BindableBase, IAnalysisModel, IDataChangeSource
         {
+            private readonly Subject<Unit> _changed = new Subject<Unit>();
+
             public int Saves { get; private set; }
+            public bool FailToSave { get; set; }
 
             public Task SaveAsync(CancellationToken token) {
                 Saves++;
-                return Task.CompletedTask;
+                return FailToSave ? Task.FromException(new IOException("disk full")) : Task.CompletedTask;
             }
+
+            public IObservable<Unit> DataChanged => _changed;
+
+            public void Edit() => _changed.OnNext(Unit.Default);
 
             public void SearchFragment() => throw new NotImplementedException();
             public void InvokeMsfinder() => throw new NotImplementedException();

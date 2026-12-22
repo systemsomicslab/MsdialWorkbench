@@ -38,6 +38,7 @@ using System;
 using System.ComponentModel;
 using System.Linq;
 using System.Reactive.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Ribbon;
@@ -61,6 +62,13 @@ namespace CompMs.App.Msdial.View.Core
                 .Subscribe(ShowProgressBarWindow);
             broker.ToObservable<ShortMessageRequest>()
                 .Subscribe(ShowShortMessageDialog);
+            broker.ToObservable<ProjectSavedNotice>()
+                .Subscribe(notice => Dispatcher.InvokeAsync(() => {
+                    // Not for the save made on the way out through the unsaved-changes question: its own window says it.
+                    if (!_savingToClose && !_closeConfirmed) {
+                        SavedNoticeWindow.Show(this, $"Saved: {notice.ProjectName}");
+                    }
+                }));
             broker.ToObservable<ProcessMessageRequest>()
                 .Subscribe(ShowProcessMessageDialog);
             broker.ToObservable<FileClassSetViewModel>()
@@ -482,10 +490,19 @@ namespace CompMs.App.Msdial.View.Core
             Mouse.OverrideCursor = null;
         }
 
+        /// <summary>Set once the person has answered for the unsaved changes, so the window closes without asking again.</summary>
+        private bool _closeConfirmed;
+
+        /// <summary>Set while the project is saved because the person chose "Save" when closing.</summary>
+        private bool _savingToClose;
+
         protected override void OnClosing(CancelEventArgs e) {
             base.OnClosing(e);
+            if (_closeConfirmed || e.Cancel || DataContext is not MainWindowVM vm) {
+                return;
+            }
 
-            if (DataContext is MainWindowVM vm && vm.TaskProgressCollection.Any()) {
+            if (vm.TaskProgressCollection.Any()) {
                 var result = MessageBox.Show(
                     "A process is running in the background.\n" +
                     "If the application is terminated, the project may be corrupted.\n" +
@@ -495,7 +512,44 @@ namespace CompMs.App.Msdial.View.Core
                 if (result != MessageBoxResult.OK) {
                     e.Cancel = true;
                 }
+                // Nothing can be saved while the process runs, so the unsaved changes are not asked about.
+                return;
             }
+
+            if (!vm.Model.HasUnsavedChanges) {
+                return;
+            }
+            switch (UnsavedProjectDialog.Ask(this)) {
+                case UnsavedProjectChoice.DontSave:
+                    return;
+                case UnsavedProjectChoice.Save:
+                    e.Cancel = true;
+                    _ = SaveThenCloseAsync(vm);
+                    return;
+                default:
+                    e.Cancel = true;
+                    return;
+            }
+        }
+
+        private async Task SaveThenCloseAsync(MainWindowVM vm) {
+            if (!vm.SaveProjectCommand.CanExecute()) {
+                MessageBox.Show(this, "The project cannot be saved now because it is being saved or processed. Please try again when it has finished.", "MS-DIAL", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            _savingToClose = true;
+            try {
+                await vm.SaveProjectCommand.ExecuteAsync();
+            }
+            catch (Exception ex) {
+                _savingToClose = false;
+                MessageBox.Show(this, $"The project could not be saved, so MS-DIAL stays open.\n{ex.GetBaseException().Message}", "MS-DIAL", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+            // The window is about to go away, so the person is told, before it does, that the save went through.
+            ProjectSavedDialog.Show(this);
+            _closeConfirmed = true;
+            Close();
         }
 
         private void Hyperlink_RequestNavigate(object sender, System.Windows.Navigation.RequestNavigateEventArgs e) {
