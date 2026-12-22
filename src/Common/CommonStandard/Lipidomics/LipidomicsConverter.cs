@@ -2608,23 +2608,63 @@ namespace CompMs.Common.Lipidomics
             if (lipidname == null) return;
             lipidname = LipidClassName.GetDetailName(lipidname, out var species);
             ontology = LipidClassName.NormalizeClassName(ontology);
-            var chainStrings = acylChainStringSeparatorVS2(lipidname, ontology);
-            if (chainStrings == null) return;
-            switch (chainStrings.Count())
+            var lipidClass = ConvertMsdialClassDefinitionToLbmClassEnumVS2(ontology);
+            var chains = SplitAcylChains(lipidname, lipidClass, out var esterIndex);
+            if (chains == null || chains.Count > 4) return;
+
+            // Parse everything before publishing any chain. A malformed token must not become 0:0.
+            var parsed = new (string Text, int Carbon, int DoubleBond, int Oxygen)[4];
+            int carbon = 0, doubleBond = 0, oxygen = 0;
+            for (int i = 0; i < chains.Count; i++)
             {
-                case 1: setMonoAcylChainProperty(molecule, lipidname, ontology, chainStrings); break;
-                case 2: setDiAcylChainProperty(molecule, lipidname, ontology, chainStrings); break;
-                case 3: setTriAcylChainProperty(molecule, lipidname, ontology, chainStrings); break;
-                case 4: setTetraAcylChainProperty(molecule, lipidname, ontology, chainStrings); break;
+                var chain = chains[i].Trim();
+                if (!TryParseChain(chain, i == esterIndex - 1, out var c, out var db, out var ox)) return;
+                parsed[i] = (chain, c, db, ox);
+                carbon += c;
+                doubleBond += db;
+                oxygen += ox;
+            }
+            if (carbon == 0) return;
+
+            var first = parsed[0].Text;
+            var total = first;
+            var sublevel = lipidname;
+            if (chains.Count > 1)
+            {
+                // (O-16:0) on a sugar denotes an attached acyl group, not an ether lipid.
+                var prefix = first.StartsWith("P-", StringComparison.Ordinal) ? "P-"
+                    : first.StartsWith("O-", StringComparison.Ordinal) && !lipidname.Contains("(O-") ? "O-" : string.Empty;
+                total = getTotalChainString(carbon, doubleBond, oxygen, lipidClass, prefix, chains.Count, esterIndex >= 0);
+                sublevel = GetLipidHeaderString(lipidname) + " " + total;
+            }
+            else if ((lipidClass == LbmClass.OxFA || lipidClass == LbmClass.DMEDOxFA) && first.Contains("OH"))
+            {
+                total = getTotalChainString(carbon, doubleBond, oxygen, lipidClass, string.Empty, 1);
+                sublevel = GetLipidHeaderString(lipidname) + " " + total;
             }
 
-            // SPLASH labels are separate from the class. They disappear when summing the chains.
-            if (species != null && molecule.SublevelLipidName != null && Regex.IsMatch(species, @"\(d\d+\)$"))
+            // A reference carries a composition, not evidence for any unreported chain or position.
+            var speciesOnly = chains.Count == 1 && IsSpeciesTotal(lipidClass);
+            var positionKnown = chains.Count > 1 && lipidname.Contains("/") && lipidname.IndexOf('_', lipidname.IndexOf(' ') + 1) < 0;
+            molecule.AnnotationLevel = speciesOnly ? 1 : positionKnown ? 3 : 2;
+            molecule.LipidName = lipidname;
+            molecule.SublevelLipidName = LipidClassName.ToDisplayName(lipidClass, sublevel);
+            if (species != null && Regex.IsMatch(species, @"\(d\d+\)$"))
             {
                 molecule.SublevelLipidName = species;
             }
+            // The numeric sums are for fragment calculations. The displayed total can include
+            // an ester carbonyl, or exclude the vinyl bond already denoted by P-.
+            molecule.TotalChainString = total;
+            molecule.TotalCarbonCount = carbon;
+            molecule.TotalDoubleBondCount = doubleBond;
+            molecule.TotalOxidizedCount = oxygen;
+            if (speciesOnly) parsed[0] = default;
+            (molecule.Sn1AcylChainString, molecule.Sn1CarbonCount, molecule.Sn1DoubleBondCount, molecule.Sn1Oxidizedount) = parsed[0];
+            (molecule.Sn2AcylChainString, molecule.Sn2CarbonCount, molecule.Sn2DoubleBondCount, molecule.Sn2Oxidizedount) = parsed[1];
+            (molecule.Sn3AcylChainString, molecule.Sn3CarbonCount, molecule.Sn3DoubleBondCount, molecule.Sn3Oxidizedount) = parsed[2];
+            (molecule.Sn4AcylChainString, molecule.Sn4CarbonCount, molecule.Sn4DoubleBondCount, molecule.Sn4Oxidizedount) = parsed[3];
         }
-
 
         public static void SetBasicMoleculerProperties(LipidMolecule molecule, MoleculeMsReference query)
         {
@@ -2639,31 +2679,6 @@ namespace CompMs.Common.Lipidomics
             molecule.Adduct = query.AdductType;
             molecule.IonMode = query.IonMode;
             // molecule.LipidClass = lipidclass;
-        }
-
-        private static void setMonoAcylChainProperty(LipidMolecule molecule,
-            string lipidname, string ontology, List<string> chainStrings)
-        {
-            if (chainStrings.Count != 1) return;
-            var lipidclass = ConvertMsdialClassDefinitionToLbmClassEnumVS2(ontology);
-            int sn1CarbonCount, sn1DoubleBond, sn1OxidizedCount;
-            if (!setChainPropertiesVS2(chainStrings[0], out sn1CarbonCount, out sn1DoubleBond, out sn1OxidizedCount)) return;
-            var totalCarbonCount = sn1CarbonCount;
-            var totalDoubleBond = sn1DoubleBond;
-            var totalOxidizedCount = sn1OxidizedCount;
-            //var totalChain = getTotalChainString(totalCarbonCount, totalDoubleBond, totalOxidizedCount, lipidclass);
-            var totalChain = chainStrings[0];
-
-            molecule.LipidName = lipidname;
-            molecule.SublevelLipidName = lipidname;
-            molecule.TotalChainString = totalChain;
-            molecule.TotalCarbonCount = totalCarbonCount;
-            molecule.TotalDoubleBondCount = totalDoubleBond;
-            molecule.TotalOxidizedCount = totalOxidizedCount;
-            molecule.Sn1AcylChainString = chainStrings[0];
-            molecule.Sn1CarbonCount = sn1CarbonCount;
-            molecule.Sn1DoubleBondCount = sn1DoubleBond;
-            molecule.Sn1Oxidizedount = sn1OxidizedCount;
         }
 
         //public static LipidMolecule GetLipidMoleculeNameProperties(string lipidname) {
@@ -2777,46 +2792,6 @@ namespace CompMs.Common.Lipidomics
         //    molecule.Sn2DoubleBondCount = sn2DoubleBond;
         //    molecule.Sn2Oxidizedount = sn2OxidizedCount;
         //}
-
-        private static void setDiAcylChainProperty(LipidMolecule molecule,
-            string lipidname, string ontology, List<string> chainStrings)
-        {// e.g. SM 18:1;2O/30:1, PE 16:0_18:0;O, MGDG 2:0_2:0, ST 28:2;O;Hex;PA 12:0_12:0
-
-            if (chainStrings.Count != 2) return;
-            var lipidclass = ConvertMsdialClassDefinitionToLbmClassEnumVS2(ontology);
-            var lipidHeader = GetLipidHeaderString(lipidname);
-
-            var sn1AcylChainString = chainStrings[0];
-            var sn2AcylChainString = chainStrings[1];
-
-            int sn1CarbonCount, sn1DoubleBond, sn1OxidizedCount;
-            int sn2CarbonCount, sn2DoubleBond, sn2OxidizedCount;
-            if (!setChainPropertiesVS2(sn1AcylChainString, out sn1CarbonCount, out sn1DoubleBond, out sn1OxidizedCount) ||
-                !setChainPropertiesVS2(sn2AcylChainString, out sn2CarbonCount, out sn2DoubleBond, out sn2OxidizedCount)) return;
-
-            var totalCarbonCount = sn1CarbonCount + sn2CarbonCount;
-            var totalDoubleBond = sn1DoubleBond + sn2DoubleBond;
-            var totalOxidizedCount = sn1OxidizedCount + sn2OxidizedCount;
-            var chainPrefix = sn1AcylChainString.StartsWith("O-") ? "O-" : sn1AcylChainString.StartsWith("P-") ? "P-" : string.Empty;
-            var totalChain = getTotalChainString(totalCarbonCount, totalDoubleBond, totalOxidizedCount, lipidclass, chainPrefix, 2,
-                hasExplicitEster: lipidname.Contains("(FA "));
-            var sublevelLipidName = lipidHeader + " " + totalChain;
-
-            molecule.SublevelLipidName = sublevelLipidName;
-            molecule.LipidName = lipidname;
-            molecule.TotalChainString = totalChain;
-            molecule.TotalCarbonCount = totalCarbonCount;
-            molecule.TotalDoubleBondCount = totalDoubleBond;
-            molecule.TotalOxidizedCount = totalOxidizedCount;
-            molecule.Sn1AcylChainString = sn1AcylChainString;
-            molecule.Sn1CarbonCount = sn1CarbonCount;
-            molecule.Sn1DoubleBondCount = sn1DoubleBond;
-            molecule.Sn1Oxidizedount = sn1OxidizedCount;
-            molecule.Sn2AcylChainString = sn2AcylChainString;
-            molecule.Sn2CarbonCount = sn2CarbonCount;
-            molecule.Sn2DoubleBondCount = sn2DoubleBond;
-            molecule.Sn2Oxidizedount = sn2OxidizedCount;
-        }
 
         private static string getTotalChainString(int carbon, int rdb, int oxidized, LbmClass lipidclass, string chainPrefix, int acylChainCount, bool hasExplicitEster = false)
         {
@@ -2976,115 +2951,6 @@ namespace CompMs.Common.Lipidomics
         //    molecule.Sn3DoubleBondCount = sn3DoubleBond;
         //    molecule.Sn3Oxidizedount = sn3OxidizedCount;
         //}
-
-        private static void setTriAcylChainProperty(LipidMolecule molecule,
-           string lipidname, string ontology, List<string> chainStrings)
-        {
-
-            if (chainStrings.Count != 3) return;
-
-            var lipidclass = ConvertMsdialClassDefinitionToLbmClassEnumVS2(ontology);
-            var lipidHeader = GetLipidHeaderString(lipidname);
-
-            var sn1AcylChainString = chainStrings[0];
-            var sn2AcylChainString = chainStrings[1];
-            var sn3AcylChainString = chainStrings[2];
-
-            int sn1CarbonCount, sn1DoubleBond, sn1OxidizedCount;
-            int sn2CarbonCount, sn2DoubleBond, sn2OxidizedCount;
-            int sn3CarbonCount, sn3DoubleBond, sn3OxidizedCount;
-
-            if (!setChainPropertiesVS2(sn1AcylChainString, out sn1CarbonCount, out sn1DoubleBond, out sn1OxidizedCount) ||
-                !setChainPropertiesVS2(sn2AcylChainString, out sn2CarbonCount, out sn2DoubleBond, out sn2OxidizedCount) ||
-                !setChainPropertiesVS2(sn3AcylChainString, out sn3CarbonCount, out sn3DoubleBond, out sn3OxidizedCount)) return;
-
-            var totalCarbonCount = sn1CarbonCount + sn2CarbonCount + sn3CarbonCount;
-            var totalDoubleBond = sn1DoubleBond + sn2DoubleBond + sn3DoubleBond;
-            var totalOxidizedCount = sn1OxidizedCount + sn2OxidizedCount + sn3OxidizedCount;
-            var chainPrefix = string.Empty;
-            if (lipidclass.ToString().Contains("Ether"))
-            {
-                chainPrefix = sn1AcylChainString.StartsWith("O-") ? "O-" : sn1AcylChainString.StartsWith("P-") ? "P-" : string.Empty;
-            }
-            var totalChain = getTotalChainString(totalCarbonCount, totalDoubleBond, totalOxidizedCount, lipidclass, chainPrefix, 3,
-                hasExplicitEster: lipidname.Contains("(FA "));
-
-            var sublevelLipidName = lipidHeader + " " + totalChain;
-
-            molecule.SublevelLipidName = sublevelLipidName;
-            molecule.LipidName = lipidname;
-            molecule.TotalChainString = totalChain;
-            molecule.TotalCarbonCount = totalCarbonCount;
-            molecule.TotalDoubleBondCount = totalDoubleBond;
-            molecule.TotalOxidizedCount = totalOxidizedCount;
-            molecule.Sn1AcylChainString = sn1AcylChainString;
-            molecule.Sn1CarbonCount = sn1CarbonCount;
-            molecule.Sn1DoubleBondCount = sn1DoubleBond;
-            molecule.Sn1Oxidizedount = sn1OxidizedCount;
-            molecule.Sn2AcylChainString = sn2AcylChainString;
-            molecule.Sn2CarbonCount = sn2CarbonCount;
-            molecule.Sn2DoubleBondCount = sn2DoubleBond;
-            molecule.Sn2Oxidizedount = sn2OxidizedCount;
-            molecule.Sn3AcylChainString = sn3AcylChainString;
-            molecule.Sn3CarbonCount = sn3CarbonCount;
-            molecule.Sn3DoubleBondCount = sn3DoubleBond;
-            molecule.Sn3Oxidizedount = sn3OxidizedCount;
-        }
-
-        private static void setTetraAcylChainProperty(LipidMolecule molecule,
-           string lipidname, string ontology, List<string> chainStrings)
-        {
-
-            if (chainStrings.Count != 4) return;
-
-            var lipidclass = ConvertMsdialClassDefinitionToLbmClassEnumVS2(ontology);
-            var lipidHeader = GetLipidHeaderString(lipidname);
-
-            var sn1AcylChainString = chainStrings[0];
-            var sn2AcylChainString = chainStrings[1];
-            var sn3AcylChainString = chainStrings[2];
-            var sn4AcylChainString = chainStrings[3];
-
-            int sn1CarbonCount, sn1DoubleBond, sn1OxidizedCount;
-            int sn2CarbonCount, sn2DoubleBond, sn2OxidizedCount;
-            int sn3CarbonCount, sn3DoubleBond, sn3OxidizedCount;
-            int sn4CarbonCount, sn4DoubleBond, sn4OxidizedCount;
-
-            if (!setChainPropertiesVS2(sn1AcylChainString, out sn1CarbonCount, out sn1DoubleBond, out sn1OxidizedCount) ||
-                !setChainPropertiesVS2(sn2AcylChainString, out sn2CarbonCount, out sn2DoubleBond, out sn2OxidizedCount) ||
-                !setChainPropertiesVS2(sn3AcylChainString, out sn3CarbonCount, out sn3DoubleBond, out sn3OxidizedCount) ||
-                !setChainPropertiesVS2(sn4AcylChainString, out sn4CarbonCount, out sn4DoubleBond, out sn4OxidizedCount)) return;
-
-            var totalCarbonCount = sn1CarbonCount + sn2CarbonCount + sn3CarbonCount + sn4CarbonCount;
-            var totalDoubleBond = sn1DoubleBond + sn2DoubleBond + sn3DoubleBond + sn4DoubleBond;
-            var totalOxidizedCount = sn1OxidizedCount + sn2OxidizedCount + sn3OxidizedCount + sn4OxidizedCount;
-            var chainPrefix = sn1AcylChainString.StartsWith("O-") ? "O-" : sn1AcylChainString.StartsWith("P-") ? "P-" : string.Empty;
-            var totalChain = getTotalChainString(totalCarbonCount, totalDoubleBond, totalOxidizedCount, lipidclass, chainPrefix, 4);
-            var sublevelLipidName = lipidHeader + " " + totalChain;
-
-            molecule.SublevelLipidName = sublevelLipidName;
-            molecule.LipidName = lipidname;
-            molecule.TotalChainString = totalChain;
-            molecule.TotalCarbonCount = totalCarbonCount;
-            molecule.TotalDoubleBondCount = totalDoubleBond;
-            molecule.TotalOxidizedCount = totalOxidizedCount;
-            molecule.Sn1AcylChainString = sn1AcylChainString;
-            molecule.Sn1CarbonCount = sn1CarbonCount;
-            molecule.Sn1DoubleBondCount = sn1DoubleBond;
-            molecule.Sn1Oxidizedount = sn1OxidizedCount;
-            molecule.Sn2AcylChainString = sn2AcylChainString;
-            molecule.Sn2CarbonCount = sn2CarbonCount;
-            molecule.Sn2DoubleBondCount = sn2DoubleBond;
-            molecule.Sn2Oxidizedount = sn2OxidizedCount;
-            molecule.Sn3AcylChainString = sn3AcylChainString;
-            molecule.Sn3CarbonCount = sn3CarbonCount;
-            molecule.Sn3DoubleBondCount = sn3DoubleBond;
-            molecule.Sn3Oxidizedount = sn3OxidizedCount;
-            molecule.Sn4AcylChainString = sn4AcylChainString;
-            molecule.Sn4CarbonCount = sn4CarbonCount;
-            molecule.Sn4DoubleBondCount = sn4DoubleBond;
-            molecule.Sn4Oxidizedount = sn4OxidizedCount;
-        }
 
         public static string GetLipidHeaderString(string lipidname)
         {
@@ -3299,104 +3165,43 @@ namespace CompMs.Common.Lipidomics
         //    molecule.Sn4Oxidizedount = sn4OxidizedCount;
         //}
 
-        private static bool setChainPropertiesVS2(string chainString, out int carbonCount, out int doubleBondCount, out int oxidizedCount)
+        private static bool IsSpeciesTotal(LbmClass lipidClass)
         {
+            // The model counts backbone slots. Lyso glycolipids and labelled CE have one FA;
+            // the ester-linked second FA of FAHFA is not included in that slot count.
+            if (lipidClass is LbmClass.MGMG or LbmClass.DGMG or LbmClass.CE_d7) return false;
+            if (lipidClass is LbmClass.FAHFA or LbmClass.DMEDFAHFA) return true;
+            return LipidClassDictionary.Default.LbmItems.TryGetValue(lipidClass, out var property) && property.TotalChain > 1;
+        }
 
-            carbonCount = 0;
-            doubleBondCount = 0;
-            oxidizedCount = 0;
+        // Keep chain text intact (including positions and labels). Only numeric groups enter the sums.
+        private static readonly Regex ChainPattern = new Regex(
+            @"\A(?<prefix>O-|P-|N-|n-|[mdt])?(?<carbon>\d{1,4}):(?<db>\d{1,4})[ep]?" +
+            @"(?:\(\d+[EZ]?(?:,\d+[EZ]?)*\))?(?:-SN[12])?" +
+            @"(?:;?(?:\((?<oh>\d+OH(?:,\d+OH)*)\)|(?<oh>\d+OH(?:,\d+OH)*))" +
+            @"|[;+](?:O(?<oxygen>\d{0,3})|(?<oxygen>\d{1,3})O)|\(methyl\))?" +
+            @"(?:\[D[79]\]|\([dD]\d+\))?\z", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
-            //pattern: 18:1, 18:1e, 18:1p d18:1, t20:0, n-18:0, N-19:0, 20:3+3O, 18:2-SN1, O-18:1, P-18:1, N-18:1, 16:0;O, 18:2;2O, 18:2;(2OH)
-            //try convertion
-            var isPlasmenyl = chainString.Contains("P-") ? true : false;
-            chainString = chainString.Replace("O-", "").Replace("P-", "").Replace("N-", "").Replace("e", "").Replace("p", "").Replace("m", "").Replace("n-", "").Replace("d", "").Replace("t", "");
-
-            //remove double bond position  add 2023/06/02
-            chainString = Regex.Replace(chainString, @"\([\d+?(E|Z)*,*]+\)", string.Empty);
-
-            // for oxidized moiety parser
-            if (chainString.Contains(";"))
-            { // e.g. 18:2;2O, 18:2;(2OH)
-                var chain = chainString.Split(';')[0];
-                ////Fixed by MT 2024/2/15
-                var oxidizedmoiety = chainString.Split(';')[1].Replace("(", string.Empty).Replace(")", string.Empty); //2O, O2
-                if (oxidizedmoiety.Contains("OH"))
-                {
-                    oxidizedCount = oxidizedmoiety.Split(',').Length;
-                }
-                else if(oxidizedmoiety.Contains("O"))
-                {
-                    int.TryParse(oxidizedmoiety.Replace("O", string.Empty), out oxidizedCount);
-                    if (oxidizedCount == 0) {  oxidizedCount = 1; }
-                }
-
-                ////modified by MT 2020/12/11 & 2021/01/12
-                //var expectedOxCount = oxidizedmoiety.Replace("O", string.Empty).Replace("H", string.Empty).Replace("(", string.Empty).Replace(")", string.Empty);
-                //if (expectedOxCount == string.Empty || expectedOxCount == "")
-                //{
-                //    expectedOxCount = "1";
-                //}
-                //else if (oxidizedmoiety.Contains("(2OH)") || oxidizedmoiety.Contains("(3OH)"))
-                //{
-                //    expectedOxCount = "1";
-                //}
-                //int.TryParse(expectedOxCount, out oxidizedCount);
-                chainString = chain;
-            }
-            else if (chainString.Contains("+"))
-            { //20:3+3O
-                var chain = chainString.Split('+')[0]; // 20:3
-                var expectedOxCount = chainString.Split('+')[1].Replace("O", ""); //3
-                if (expectedOxCount == string.Empty || expectedOxCount == "")
-                {
-                    expectedOxCount = "1";
-                }
-                int.TryParse(expectedOxCount, out oxidizedCount);
-                chainString = chain;
-            }
-            else if (chainString.Contains("("))
-            { // e.g. 18:1(1OH,3OH), 18:2(2OH)
-                var chain = chainString.Split('(')[0];
-                var oxidizedmoiety = chainString.Split('(')[1].Replace(")", string.Empty); //2OH 
-                ////modified by MT 2020/12/11 & 2021/01/12
-                //var expectedOxCount = oxidizedmoiety.Replace("O", string.Empty).Replace("H", string.Empty).Replace("(", string.Empty).Replace(")", string.Empty);
-                //if (expectedOxCount == string.Empty || expectedOxCount == "")
-                //{
-                //    expectedOxCount = "1";
-                //}
-                //else if (oxidizedmoiety.Contains("2OH)") || oxidizedmoiety.Contains("3OH)"))
-                //{
-                //    expectedOxCount = "1";
-                //}
-                //int.TryParse(expectedOxCount, out oxidizedCount);
-                oxidizedCount = oxidizedmoiety.Split(',').Length;
-
-                chainString = chain;
-            }
-
-
-            // for SN1/SN2 string parser 
-            if (chainString.Contains("-SN"))
+        private static bool TryParseChain(string chain, bool carriesEster, out int carbon, out int doubleBond, out int oxygen)
+        {
+            carbon = doubleBond = oxygen = 0;
+            var match = ChainPattern.Match(chain);
+            if (!match.Success) return false;
+            var groups = match.Groups;
+            if (!int.TryParse(groups["carbon"].Value, out carbon) || !int.TryParse(groups["db"].Value, out doubleBond)) return false;
+            if (carbon == 0 && chain != "0:0") return false;
+            if (groups["prefix"].Value == "P-") doubleBond++;
+            if (groups["oh"].Success)
             {
-                if (chainString.Contains("-SN1"))
-                {
-                    chainString = chainString.Replace("-SN1", "");
-                }
-                else if (chainString.Contains("-SN2"))
-                {
-                    chainString = chainString.Replace("-SN2", "");
-                }
+                oxygen = groups["oh"].Value.Split(',').Length;
             }
-
-            // here all string expected as (carbon):(double)
-            // a token without ':' (e.g. "Cholesterol d7", "PC 34") is not a chain; the caller leaves the molecule unvalidated
-            var chainParts = chainString.Split(':');
-            if (chainParts.Length < 2) return false;
-            var carbon = chainParts[0];
-            var doublebond = chainParts[1];
-            int.TryParse(carbon, out carbonCount);
-            int.TryParse(doublebond, out doubleBondCount);
-            if (isPlasmenyl) doubleBondCount++;
+            else if (groups["oxygen"].Success)
+            {
+                var number = groups["oxygen"].Value;
+                // ;3O(FA 18:1) is one ester oxygen at C3. ;3O alone is a legacy oxygen count.
+                if (number.Length == 0 || (carriesEster && chain.EndsWith("O", StringComparison.Ordinal))) oxygen = 1;
+                else if (!int.TryParse(number, out oxygen) || oxygen == 0) return false;
+            }
             return true;
         }
 
@@ -3551,129 +3356,59 @@ namespace CompMs.Common.Lipidomics
         //    return chains;
         //}
 
-        private static List<string> acylChainStringSeparatorVS2(string moleculeString, string ontology)
+        private static List<string> SplitAcylChains(string name, LbmClass lipidClass, out int esterIndex)
         {
-            if (ontology == "Cer_NS_d7")
+            esterIndex = -1;
+            if (lipidClass == LbmClass.ASM) name = LipidClassName.NormalizeAsm(name);
+            name = LipidClassName.NormalizeNAcylName(name);
+            int space = name.IndexOf(' ');
+            if (space <= 0) return null;
+            var header = name.Substring(0, space);
+            string body;
+            if (header is "SE" or "ST" or "SG" or "BA" or "ASG")
             {
-                moleculeString = LipidClassName.NormalizeCeramideD7(moleculeString);
-            }
-            else if (ontology == "ASM")
-            {
-                moleculeString = LipidClassName.NormalizeAsm(moleculeString);
-            }
-            if (moleculeString.EndsWith("[D9]", StringComparison.Ordinal))
-            {
-                var lipidClass = ConvertMsdialClassDefinitionToLbmClassEnumVS2(ontology);
-                if (lipidClass == LbmClass.Cer_AH_d9 || lipidClass == LbmClass.Cer_NH_d9)
+                RetrieveSterolHeaderChainStrings(name, out _, out body);
+                if (lipidClass is LbmClass.SPE or LbmClass.SPEHex or LbmClass.SPGHex)
                 {
-                    moleculeString = LipidClassName.NormalizeCeramideD9(moleculeString);
-                }
-            }
-            moleculeString = LipidClassName.NormalizeNAcylName(moleculeString);
-            // A species-level (FA) marker contains no second chain.
-            if (moleculeString.StartsWith("LPE-N (FA)", StringComparison.Ordinal)
-                || moleculeString.StartsWith("LPS-N (FA)", StringComparison.Ordinal))
-            {
-                moleculeString = moleculeString.Replace(" (FA)", " ");
-            }
-            if (moleculeString.Split(' ').Length == 1) return null;
-
-            // pattern [1] ADGGA 12:0_12:0_12:0
-            // pattern [2] AHexCer (O-14:0)16:1;2O/14:0;O , ADGGA (O-24:0)17:2_22:6  
-            // pattern [2_1] AHexCer (O-14:0)42:2;3O , ASHexCer (O-14:0)42:2;3O  
-            // pattern [3] SM 30:1;2O(FA 14:0)
-            // pattern [4] Cer 14:0;2O/12:0;(3OH)(FA 12:0) -> [0]14:0;2O, [1]12:0;(3OH), [3]12:0
-            // pattern [5] Cer 14:1;2O/12:0;(2OH)
-            // pattern [6] DGDG O-8:0_2:0
-            // pattern [7] LNAPS 2:0/N-2:0 
-            // pattern [8] SM 30:1;2O(FA 14:0)
-            // pattern [9] ST 28:2;O;Hex;PA 12:0_12:0
-            // pattern [10] SE 28:2/8:0
-            // pattern [11] TG 16:0_16:1_18:0;O(FA 16:0)
-            // pattern [12]  LPE-N (FA 16:0)18:1  (LNAPE,LNAPS)
-            var headerString = moleculeString.Split(' ')[0].Trim();
-            string chainString = string.Empty;
-            if (headerString == "SE" || headerString == "ST" || headerString == "SG" || headerString == "BA" || headerString == "ASG")
-            {
-                RetrieveSterolHeaderChainStrings(moleculeString, out headerString, out chainString);
-            }
-            else
-            {
-                chainString = moleculeString.Substring(headerString.Length + 1);
-            }
-            List<string> chains = null;
-            string[] acylArray = null;
-
-            // d-substituted compound support 20220920
-            if (chainString.Contains('|')) return null;
-            Regex reg = new Regex(@"\(d([0-9]*)\)");
-            chainString = reg.Replace(chainString, "");
-
-            var pattern2 = @"(\()(?<chain1>.+?)(\))(?<chain2>.+?)([/_])(?<chain3>.+?$)";
-            var pattern2_1 = @"(\()(?<chain1>.+?)(\))(?<chain2>.+?$)";
-            var pattern3 = @"(?<chain1>.+?)(\(FA )(?<chain2>.+?)(\))";
-            var pattern4 = @"(?<chain1>.+?)(/)(?<chain2>.+?)(\(FA )(?<chain3>.+?)(\))";
-            var pattern12 = @"(\(FA )(?<chain2>.+?)(\))(?<chain1>.+?$)";
-
-            if (chainString.Contains("/") && chainString.Contains("(FA"))
-            { // pattern 4
-                chainString = LipidClassName.NormalizeEsterPosition(chainString);
-                var regexes = Regex.Match(chainString, pattern4).Groups;
-                chains = new List<string>() { regexes["chain1"].Value, regexes["chain2"].Value, regexes["chain3"].Value };
-            }
-            else if (chainString.Contains("(FA"))
-            {  // pattern 3
-                var regexes = Regex.Match(chainString, pattern3).Groups;
-                var chain1strings = regexes["chain1"].Value;
-                if (chain1strings.Contains("_"))
-                {
-                    chains = new List<string>();
-                    foreach (var chainstring in chain1strings.Split('_').ToArray()) chains.Add(chainstring);
-                    chains.Add(regexes["chain2"].Value);
-                }
-                else if (chain1strings == "") // pattern 12
-                {
-                    regexes = Regex.Match(chainString, pattern12).Groups;
-                    chains = new List<string>() { regexes["chain1"].Value, regexes["chain2"].Value };
-                    //Console.WriteLine();
-                }
-                else
-                {
-                    chains = new List<string>() { regexes["chain1"].Value, regexes["chain2"].Value };
-                }
-                //Console.WriteLine();
-            }
-            else if (chainString.Contains("(O-"))
-            { // pattern 2
-                if(Regex.IsMatch(chainString, "[/_]"))
-                {
-                    // pattern 2
-                    var regexes = Regex.Match(chainString, pattern2).Groups;
-                    chains = new List<string>() { regexes["chain1"].Value, regexes["chain2"].Value, regexes["chain3"].Value };
-                    //Console.WriteLine();
-                }
-                else
-                {
-                    // pattern 2_1
-                    var regexes = Regex.Match(chainString, pattern2_1).Groups;
-                    chains = new List<string>() { regexes["chain1"].Value, regexes["chain2"].Value };
-                    //Console.WriteLine();
+                    // ST 27:1;O;PE and SG 27:1;O;Hex;PG have no additional acyl chain.
+                    body = Regex.Replace(body, @";(?:Hex;)?P[EG]$", string.Empty);
                 }
             }
             else
             {
-                chainString = chainString.Replace('/', '_');
-                acylArray = chainString.Split('_');
-                chains = new List<string>();
-                for (int i = 0; i < acylArray.Length; i++)
-                {
-                    if (i == 0 && acylArray[i] != string.Empty) chains.Add(acylArray[i]);
-                    if (i == 1 && acylArray[i] != string.Empty) chains.Add(acylArray[i]);
-                    if (i == 2 && acylArray[i] != string.Empty) chains.Add(acylArray[i]);
-                    if (i == 3 && acylArray[i] != string.Empty) chains.Add(acylArray[i]);
-                }
+                body = name.Substring(space + 1).Trim();
             }
 
+            // LPE-N[FA 18:1] 16:0 and LPE-N (FA 18:1)16:0 both store the main chain first.
+            if (body.StartsWith("(FA", StringComparison.Ordinal))
+            {
+                int end = body.IndexOf(')');
+                if (end < 0) return null;
+                var main = body.Substring(end + 1).Trim();
+                if (end == 3) return new List<string> { main };
+                if (body[3] != ' ') return null;
+                return new List<string> { main, body.Substring(4, end - 4) };
+            }
+
+            var chains = new List<string>(4);
+            if (body.StartsWith("(O-", StringComparison.Ordinal))
+            {
+                int end = body.IndexOf(')');
+                if (end < 0) return null;
+                chains.Add(body.Substring(1, end - 1));
+                body = body.Substring(end + 1);
+            }
+
+            // ASM has already been normalized to the same suffix as Cer-EOS and TG_EST.
+            int ester = body.IndexOf("(FA ", StringComparison.Ordinal);
+            var core = ester < 0 ? body : body.Substring(0, ester);
+            chains.AddRange(core.Split('/', '_'));
+            if (ester >= 0)
+            {
+                if (!body.EndsWith(")", StringComparison.Ordinal)) return null;
+                esterIndex = chains.Count;
+                chains.Add(body.Substring(ester + 4, body.Length - ester - 5));
+            }
             return chains;
         }
 

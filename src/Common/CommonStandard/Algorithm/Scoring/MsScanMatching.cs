@@ -1825,6 +1825,35 @@ namespace CompMs.Common.Algorithm.Scoring
         }
 
 
+        // The oxidized PL rules use different fragment tests for the two chains. For an
+        // unordered pair, pass the unmodified chain first without changing the reference.
+        private static (int Carbon, int DoubleBond, int Oxygen1, int Oxygen2) GetFirstChainForScoring(LipidMolecule molecule)
+        {
+            if (molecule.LipidClass is LbmClass.OxPC or LbmClass.OxPE or LbmClass.OxPG or LbmClass.OxPI or LbmClass.OxPS
+                && molecule.Sn1Oxidizedount > 0 && molecule.Sn2Oxidizedount == 0 && molecule.Sn2CarbonCount > 0
+                && !molecule.LipidName.Contains("/"))
+            {
+                return (molecule.Sn2CarbonCount, molecule.Sn2DoubleBondCount, 0, molecule.Sn1Oxidizedount);
+            }
+            return (molecule.Sn1CarbonCount, molecule.Sn1DoubleBondCount, molecule.Sn1Oxidizedount, molecule.Sn2Oxidizedount);
+        }
+
+        private static LipidMolecule GetOxTGAnnotationResult(IMSScanProperty scan, LipidMolecule molecule, double tolerance)
+        {
+            // JudgeIfOxTriacylglycerol derives the oxygenated chain by subtraction.
+            var first = (Carbon: molecule.Sn1CarbonCount, Db: molecule.Sn1DoubleBondCount);
+            var second = (Carbon: molecule.Sn2CarbonCount, Db: molecule.Sn2DoubleBondCount);
+            if (molecule.Sn3CarbonCount > 0 && molecule.Sn3Oxidizedount == 0)
+            {
+                var third = (molecule.Sn3CarbonCount, molecule.Sn3DoubleBondCount);
+                if (molecule.Sn1Oxidizedount > 0) first = third;
+                else if (molecule.Sn2Oxidizedount > 0) second = third;
+            }
+            return LipidMsmsCharacterization.JudgeIfOxTriacylglycerol(scan, tolerance, molecule.Mz,
+                molecule.TotalCarbonCount, molecule.TotalDoubleBondCount, first.Carbon, first.Carbon, first.Db, first.Db,
+                second.Carbon, second.Carbon, second.Db, second.Db, molecule.TotalOxidizedCount, molecule.Adduct);
+        }
+
         private static (int CeramideCarbon, int CeramideDouble, int ExternalAcylCarbon, int ExternalAcylDouble) GetAsmChainComposition(LipidMolecule molecule)
         {
             // Detailed ASM names store the sphingoid, amide, and external acyl chains in order.
@@ -1868,10 +1897,7 @@ namespace CompMs.Common.Algorithm.Scoring
             var totalDbBond = molecule.TotalDoubleBondCount;
             var totalOxidized = molecule.TotalOxidizedCount;
 
-            var sn1Carbon = molecule.Sn1CarbonCount;
-            var sn1DbBond = molecule.Sn1DoubleBondCount;
-            var sn1Oxidized = molecule.Sn1Oxidizedount;
-            var sn2Oxidized = molecule.Sn2Oxidizedount;
+            var (sn1Carbon, sn1DbBond, sn1Oxidized, sn2Oxidized) = GetFirstChainForScoring(molecule);
 
             // Console.WriteLine(molecule.LipidName);
             var lipidheader = LipidomicsConverter.GetLipidHeaderString(molecule.LipidName);
@@ -2499,11 +2525,7 @@ namespace CompMs.Common.Algorithm.Scoring
                          totalCarbon, totalDbBond, adduct);
                 //add 20200812
                 case LbmClass.OxTG:
-                    sn2Carbon = molecule.Sn2CarbonCount;
-                    sn2DbBond = molecule.Sn2DoubleBondCount;
-                    return LipidMsmsCharacterization.JudgeIfOxTriacylglycerol(msScanProp, ms2tol, refMz,
-                        totalCarbon, totalDbBond, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond,
-                        sn2Carbon, sn2Carbon, sn2DbBond, sn2DbBond, totalOxidized, adduct);
+                    return GetOxTGAnnotationResult(msScanProp, molecule, ms2tol);
                 case LbmClass.TG_EST:
                     sn2Carbon = molecule.Sn2CarbonCount;
                     sn2DbBond = molecule.Sn2DoubleBondCount;
@@ -2788,10 +2810,7 @@ namespace CompMs.Common.Algorithm.Scoring
             var totalDbBond = molecule.TotalDoubleBondCount;
             var totalOxidized = molecule.TotalOxidizedCount;
 
-            var sn1Carbon = molecule.Sn1CarbonCount;
-            var sn1DbBond = molecule.Sn1DoubleBondCount;
-            var sn1Oxidized = molecule.Sn1Oxidizedount;
-            var sn2Oxidized = molecule.Sn2Oxidizedount;
+            var (sn1Carbon, sn1DbBond, sn1Oxidized, sn2Oxidized) = GetFirstChainForScoring(molecule);
 
             // Console.WriteLine(molecule.LipidName);
             var lipidheader = LipidomicsConverter.GetLipidHeaderString(molecule.LipidName);
@@ -3366,11 +3385,7 @@ namespace CompMs.Common.Algorithm.Scoring
                          totalCarbon, totalDbBond, adduct);
 
                 case LbmClass.OxTG:
-                    sn2Carbon = molecule.Sn2CarbonCount;
-                    sn2DbBond = molecule.Sn2DoubleBondCount;
-                    return LipidMsmsCharacterization.JudgeIfOxTriacylglycerol(msScanProp, ms2tol, refMz,
-                        totalCarbon, totalDbBond, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond,
-                        sn2Carbon, sn2Carbon, sn2DbBond, sn2DbBond, totalOxidized, adduct);
+                    return GetOxTGAnnotationResult(msScanProp, molecule, ms2tol);
                 case LbmClass.TG_EST:
                     sn2Carbon = molecule.Sn2CarbonCount;
                     sn2DbBond = molecule.Sn2DoubleBondCount;
@@ -3567,10 +3582,7 @@ namespace CompMs.Common.Algorithm.Scoring
             var totalDbBond = molecule.TotalDoubleBondCount;
             var totalOxidized = molecule.TotalOxidizedCount;
 
-            var sn1Carbon = molecule.Sn1CarbonCount;
-            var sn1DbBond = molecule.Sn1DoubleBondCount;
-            var sn1Oxidized = molecule.Sn1Oxidizedount;
-            var sn2Oxidized = molecule.Sn2Oxidizedount;
+            var (sn1Carbon, sn1DbBond, sn1Oxidized, sn2Oxidized) = GetFirstChainForScoring(molecule);
 
             // Console.WriteLine(molecule.LipidName);
             var lipidheader = LipidomicsConverter.GetLipidHeaderString(molecule.LipidName);
@@ -4198,11 +4210,7 @@ namespace CompMs.Common.Algorithm.Scoring
                          totalCarbon, totalDbBond, adduct);
                 //add 20200812
                 case LbmClass.OxTG:
-                    sn2Carbon = molecule.Sn2CarbonCount;
-                    sn2DbBond = molecule.Sn2DoubleBondCount;
-                    return LipidMsmsCharacterization.JudgeIfOxTriacylglycerol(msScanProp, ms2tol, refMz,
-                        totalCarbon, totalDbBond, sn1Carbon, sn1Carbon, sn1DbBond, sn1DbBond,
-                        sn2Carbon, sn2Carbon, sn2DbBond, sn2DbBond, totalOxidized, adduct);
+                    return GetOxTGAnnotationResult(msScanProp, molecule, ms2tol);
                 case LbmClass.TG_EST:
                     sn2Carbon = molecule.Sn2CarbonCount;
                     sn2DbBond = molecule.Sn2DoubleBondCount;
