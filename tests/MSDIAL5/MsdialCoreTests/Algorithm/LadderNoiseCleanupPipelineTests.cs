@@ -31,7 +31,7 @@ public class LadderNoiseCleanupPipelineTests
 
         Assert.AreEqual(all.Count, cleaned.Count + removed.Count);
         Assert.IsTrue(removed.All(p => p.Kind == PeakCleanupKind.LadderRipple && Math.Abs(p.Mz - BackgroundMz) < .01));
-        Assert.IsTrue(removed.All(p => p.ProminencePercent < 40 && p.RippleRatio < 2 && p.Ripples >= 5));
+        Assert.IsTrue(removed.All(p => p.ProminencePercent < 30 && p.RippleRatio < 2.5 && p.Ripples >= 5));
         var left = cleaned.Where(p => Math.Abs(p.PeakFeature.Mass - BackgroundMz) < .01).ToArray();
         Assert.IsTrue(left.Length <= 5, $"{left.Length} of {ladder.Length} left");
         Assert.IsTrue(left.Any(p => Math.Abs(p.PeakFeature.ChromXsTop.Value - 14d) < .05), "The compound that shares the background ion's m/z stays.");
