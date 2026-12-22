@@ -163,7 +163,7 @@
                             <CheckBox Content="Remove ladder noise (many small peaks at one m/z)"
                                       Margin="0,8,0,0"
                                       IsChecked="{Binding RemoveLadderNoise.Value}"
-                                      ToolTip="A persistent ion gives many small peaks at one m/z, which are fluctuations of its signal. A detected peak is removed when several other fluctuations around it on the same chromatogram are about as large. The remaining peaks keep their heights, areas and edges. A weak compound on a fluctuating background can be removed as well."
+                                      ToolTip="A persistent ion gives many small peaks at one m/z, which are fluctuations of its signal. A detected peak is removed when several other fluctuations around it on the same chromatogram are about as large. The remaining peaks keep their heights, areas and edges. A weak compound on a fluctuating background, and the shallowest of many isomers that are not resolved from each other, can be removed as well. The removed peaks of each file are listed in [file].mdremovedpeaks.tsv in the project folder."
                                       AutomationProperties.AutomationId="CheckBox_RemoveLadderNoise"/>
                             <StackPanel IsEnabled="{Binding RemoveLadderNoise.Value}" Margin="16,0,0,0">
                                 <ui:LabeledContent PrependLabel="Keep when larger than the ripples by:"
@@ -180,7 +180,7 @@
                                 </ui:LabeledContent>
                                 <ui:LabeledContent PrependLabel="Ripple window (on each side):"
                                                    AppendLabel="MS1 scans"
-                                                   ToolTip="The ripples are looked for within this many MS1 scans before and after the peak. Default: 120, range: 30 to 1000"
+                                                   ToolTip="The ripples are looked for within this many MS1 scans before and after the peak. A wider window has more ripples to compare with, so it usually removes more. Default: 120, range: 30 to 1000"
                                                    Style="{StaticResource AlignedContent}">
                                     <TextBox Text="{Binding LadderNoiseRippleWindow.Value}" AutomationProperties.AutomationId="TextBox_LadderNoiseRippleWindow"/>
                                 </ui:LabeledContent>
@@ -192,7 +192,7 @@
                                 </ui:LabeledContent>
                                 <CheckBox Content="Also remove regular ladders (equally spaced peaks)"
                                           IsChecked="{Binding RemoveRegularLadders.Value}"
-                                          ToolTip="A pulsation of the pump or the spray gives a long run of equally spaced peaks, which can be deeper than the ripples. A peak that falls to the baseline on both sides is kept."
+                                          ToolTip="A pulsation of the pump or the spray gives a long run of equally spaced peaks, which can be deeper than the ripples. A peak that falls to the baseline on both sides is kept. A dense series of isomers that happen to be evenly spaced can be removed as well."
                                           AutomationProperties.AutomationId="CheckBox_RemoveRegularLadders"/>
                                 <StackPanel IsEnabled="{Binding RemoveRegularLadders.Value}" Margin="16,0,0,0">
                                     <ui:LabeledContent PrependLabel="Minimum number of peaks in the run:"

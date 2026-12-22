@@ -3,11 +3,14 @@ using CompMs.App.Msdial.Model.Setting;
 using CompMs.App.Msdial.Utility.Tests;
 using CompMs.App.Msdial.ViewModel.Setting;
 using CompMs.Common.Enum;
+using CompMs.Graphics.UI;
+using CompMs.MsdialCore.DataObj;
 using CompMs.MsdialCore.Parameter;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reactive.Linq;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -47,6 +50,16 @@ public class LadderNoiseCleanupViewTests
                     Assert.IsFalse(box.IsEnabled);
                 }
                 var ladder = Find<CheckBox>("CheckBox_RemoveLadderNoise");
+                // Every number of both cleanups says what it does to the result, its default and its range.
+                var group = Descendants(view).OfType<GroupBox>().Single(box => Equals(box.Header, "Peak cleanup"));
+                var tips = Descendants(group).OfType<LabeledContent>().Where(item => item.Content is TextBox).Select(item => (string)item.ToolTip).ToArray();
+                Assert.AreEqual(12, tips.Length);
+                foreach (var tip in tips) {
+                    StringAssert.Matches(tip, new Regex(@"removes (more|less)\. Default: [\d.]+, range: [\d.]+ to [\d.]+$"));
+                }
+                foreach (var toggle in new[] { ladder, Find<CheckBox>("CheckBox_RemoveTailingPeakArtifacts") }) {
+                    StringAssert.Contains((string)toggle.ToolTip, RemovedPeakWriter.FileSuffix);
+                }
                 var regular = Find<CheckBox>("CheckBox_RemoveRegularLadders");
                 ladder.IsChecked = true;
                 Update();
