@@ -453,6 +453,9 @@ namespace CompMs.App.Msdial.Model.Lcms
                     {
                         Progress = new Progress<int>(v => vm.CurrentValue = v),
                         AlignmentRtCorrection = rtCorrection,
+                        // None at the default 2 threads; with more, at most one file ahead unless three times the
+                        // first file's decoded size is free (AlignmentSpectraPrefetch, OrderedPrefetcher).
+                        SpectraPrefetch = MsdialCore.Algorithm.Alignment.AlignmentSpectraPrefetch.ForHost(storage.Parameter.ProcessBaseParam, interactiveHost: true),
                     };
 
                     var aligner = factory.CreatePeakAligner();
