@@ -16,7 +16,7 @@ public class AlignmentLadderNoiseMethodTests
     [TestMethod]
     public void TheTemplateOffersItOffWithTheDefaults() {
         var template = MethodFileTemplate.Create(MethodFileMode.Lcms);
-        foreach (var line in new[] { Keys[0] + ": False", Keys[1] + ": 40", Keys[2] + ": 2", Keys[3] + ": 10" }) {
+        foreach (var line in new[] { Keys[0] + ": False", Keys[1] + ": 40", Keys[2] + ": 1", Keys[3] + ": 10" }) {
             StringAssert.Contains(template, "\n" + line + "\n");
         }
     }
@@ -26,7 +26,7 @@ public class AlignmentLadderNoiseMethodTests
         var parameter = new MsdialLcmsParameter();
         parameter.AlignmentBaseParam.RemoveLadderNoise = true;
         parameter.AlignmentBaseParam.LadderNoiseMaxRisePercent = 32.5;
-        parameter.AlignmentBaseParam.LadderNoiseMaxFiles = 3;
+        parameter.AlignmentBaseParam.LadderNoiseMaxFiles = 2;
         parameter.AlignmentBaseParam.LadderNoiseMinRows = 15;
         var lines = Report(parameter);
         Assert.AreEqual(Keys.Length, lines.Length);

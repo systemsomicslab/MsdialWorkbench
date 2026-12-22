@@ -42,7 +42,7 @@ public class AlignmentLadderNoiseViewTests
             }
             Update();
             T Find<T>(string id) where T : FrameworkElement => Descendants(view).OfType<T>().Distinct().Single(item => AutomationProperties.GetAutomationId(item) == id);
-            var numbers = new[] { ("TextBox_AlignmentLadderNoiseMaxRise", "40"), ("TextBox_AlignmentLadderNoiseMaxFiles", "2"), ("TextBox_AlignmentLadderNoiseMinRows", "10"), };
+            var numbers = new[] { ("TextBox_AlignmentLadderNoiseMaxRise", "40"), ("TextBox_AlignmentLadderNoiseMaxFiles", "1"), ("TextBox_AlignmentLadderNoiseMinRows", "10"), };
             foreach (var (id, text) in numbers) {
                 Assert.AreEqual(text, Find<TextBox>(id).Text);
                 Assert.IsFalse(Find<TextBox>(id).IsEnabled);

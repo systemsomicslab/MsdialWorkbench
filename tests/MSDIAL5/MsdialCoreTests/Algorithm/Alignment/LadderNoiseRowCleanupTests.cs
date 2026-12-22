@@ -20,9 +20,9 @@ public class LadderNoiseRowCleanupTests
 
     [TestMethod]
     public void TheRowsOfALadderAreRemovedAndTheCompoundsAmongThemStay() {
-        var ladder = Enumerable.Range(0, 12).Select(i => new LadderNoiseRow(200.1 + 0.0003 * i, 1 + i % 2, 10 + i)).ToArray();
+        var ladder = Enumerable.Range(0, 12).Select(i => new LadderNoiseRow(200.1 + 0.0003 * i, 1, 10 + i)).ToArray();
         var others = new[] {
-            new LadderNoiseRow(200.101, 3, 15),     // a shallow peak that three files show: a partly resolved isomer
+            new LadderNoiseRow(200.101, 2, 15),     // a shallow peak that two files show: a partly resolved isomer
             new LadderNoiseRow(200.101, 1, 40),     // a peak that one file only shows, and clearly
             new LadderNoiseRow(200.101, 0, 100),    // no peak detected
             new LadderNoiseRow(200.12, 1, 10),      // the same noise at another m/z, where it is alone
@@ -40,7 +40,7 @@ public class LadderNoiseRowCleanupTests
     [DataRow(8, 12, DisplayName = "Two files of eight")]
     public void ARowFoundInMoreThanAQuarterOfTheFilesStays(int fileCount, int expected) {
         var rows = Enumerable.Range(0, 12).Select(i => new LadderNoiseRow(200.1, 1 + i % 2, 10)).ToArray();
-        Assert.AreEqual(expected, LadderNoiseRowCleanup.Select(rows, fileCount, Tolerance, LadderNoiseRowCleanupOptions.Default).Count(count => count.HasValue));
+        Assert.AreEqual(expected, LadderNoiseRowCleanup.Select(rows, fileCount, Tolerance, new LadderNoiseRowCleanupOptions(maxFiles: 2)).Count(count => count.HasValue));
     }
 
     [DataTestMethod]

@@ -24,7 +24,7 @@ public class AlignmentLadderNoiseParameterTests
         var restored = MessagePackDefaultHandler.LoadFromStream<AlignmentBaseParameter>(stream);
         Assert.IsFalse(restored.RemoveLadderNoise);
         var options = restored.GetLadderNoiseRowCleanupOptions();
-        Assert.AreEqual((40d, 2, 10), (options.MaxRisePercent, options.MaxFiles, options.MinRows));
+        Assert.AreEqual((40d, 1, 10), (options.MaxRisePercent, options.MaxFiles, options.MinRows));
     }
 
     [TestMethod]
@@ -32,9 +32,9 @@ public class AlignmentLadderNoiseParameterTests
         var parameter = new ParameterBase();
         CollectionAssert.Contains(parameter.ParametersAsText(), "Remove ladder noise at alignment: False");
         var alignment = parameter.AlignmentBaseParam;
-        (alignment.RemoveLadderNoise, alignment.LadderNoiseMaxRisePercent, alignment.LadderNoiseMaxFiles, alignment.LadderNoiseMinRows) = (true, 32.5, 3, 15);
+        (alignment.RemoveLadderNoise, alignment.LadderNoiseMaxRisePercent, alignment.LadderNoiseMaxFiles, alignment.LadderNoiseMinRows) = (true, 32.5, 2, 15);
         foreach (var line in new[] {
-            "Remove ladder noise at alignment: True", "Alignment ladder noise maximum rise: 32.5", "Alignment ladder noise maximum files: 3", "Alignment ladder noise minimum rows: 15",
+            "Remove ladder noise at alignment: True", "Alignment ladder noise maximum rise: 32.5", "Alignment ladder noise maximum files: 2", "Alignment ladder noise minimum rows: 15",
         }) {
             CollectionAssert.Contains(parameter.ParametersAsText(), line);
         }
@@ -45,6 +45,6 @@ public class AlignmentLadderNoiseParameterTests
         var restored = MessagePackDefaultHandler.LoadFromStream<AlignmentBaseParameter>(stream);
         Assert.IsTrue(restored.RemoveLadderNoise);
         var options = restored.GetLadderNoiseRowCleanupOptions();
-        Assert.AreEqual((32.5, 3, 15), (options.MaxRisePercent, options.MaxFiles, options.MinRows));
+        Assert.AreEqual((32.5, 2, 15), (options.MaxRisePercent, options.MaxFiles, options.MinRows), "A project keeps the numbers it was saved with.");
     }
 }

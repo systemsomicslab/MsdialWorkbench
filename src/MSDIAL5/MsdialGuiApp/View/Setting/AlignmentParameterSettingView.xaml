@@ -450,7 +450,7 @@
                     <StackPanel IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}">
                         <CheckBox Content="Remove shallow rows that only a few files show (many at one m/z)"
                                   IsChecked="{Binding RemoveLadderNoise.Value}"
-                                  ToolTip="The fluctuations of a persistent ion, or of the long tail of an intense one, give many rows at one m/z. They do not come back at the same retention time in the other files, as a compound does. A row that meets all of the limits below is removed. A weak compound that only one or two samples have can be removed as well. A row identified in a library with its retention time is kept. Needs four files or more. The removed rows are listed in [alignment].mdremovedrows.tsv in the project folder. Default: off"
+                                  ToolTip="The fluctuations of a persistent ion, or of the long tail of an intense one, give many rows at one m/z. They do not come back at the same retention time in the other files, as a compound does. A row that meets all of the limits below is removed. A weak compound that only one injection shows can be removed as well. A row identified in a library with its retention time is kept. Needs four files or more. The removed rows are listed in [alignment].mdremovedrows.tsv in the project folder. Default: off"
                                   AutomationProperties.AutomationId="CheckBox_AlignmentRemoveLadderNoise"/>
                         <StackPanel IsEnabled="{Binding RemoveLadderNoise.Value}" Margin="16,0,0,0">
                             <ui:LabeledContent PrependLabel="Maximum rise (of the peak's height):"
@@ -460,7 +460,7 @@
                             </ui:LabeledContent>
                             <ui:LabeledContent PrependLabel="Maximum number of files with the peak:"
                                                AppendLabel="files"
-                                               ToolTip="A row whose peak was detected in more files is kept, and so is one found in more than a quarter of the files, whatever the number here. Gap-filled files do not count. Higher removes more. Choose 1 when every sample was injected twice, so that a compound of a single sample is kept. Default: 2, range: 1 to 100">
+                                               ToolTip="A row whose peak was detected in more files is kept, and so is one found in more than a quarter of the files, whatever the number here. Gap-filled files do not count. Higher removes more. Choose 2 only when every sample was injected three times or more: with two injections a weak compound that a single sample has would be removed. It takes effect with eight files or more. Default: 1, range: 1 to 100">
                                 <TextBox Text="{Binding LadderNoiseMaxFiles.Value}" AutomationProperties.AutomationId="TextBox_AlignmentLadderNoiseMaxFiles"/>
                             </ui:LabeledContent>
                             <ui:LabeledContent PrependLabel="Minimum number of shallow rows at the m/z:"

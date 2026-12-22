@@ -131,7 +131,7 @@ method file:
 | --- | --- | ---: | --- |
 | `Remove ladder noise at alignment` | True or False | False | |
 | `Alignment ladder noise maximum rise` | % of the peak's height | 40 | 5-80 |
-| `Alignment ladder noise maximum files` | files | 2 | 1-100 |
+| `Alignment ladder noise maximum files` | files | 1 | 1-100 |
 | `Alignment ladder noise minimum rows` | rows | 10 | 3-1000 |
 
 A higher rise or more files remove more, more rows remove less.
@@ -140,20 +140,29 @@ The defaults were judged on one private set and on four public ones of 20 to 43
 files, from Orbitrap and quadrupole time-of-flight instruments. One replicate
 injection took part in the selection, and the others told which of its peaks are
 real. Two estimates were made, one with the real peaks taken from the cleaned peak
-lists and one from the lists without any cleanup. With the defaults the sets lost
-0 to 0.04 % of their real peaks by the first and 0.01 to 0.16 % by the second. A
-maximum rise of 50 % loses up to 0.2 % and a minimum of five rows up to 0.4 %. With
-one file instead of two the loss is 0.03 % at most by either estimate, and a sixth
-to a quarter fewer rows are removed. **Choose one
-file when every sample was injected twice**: a compound that only one sample has
-is then found in two files. On a set of this kind the default of two removed
-about 12 of some 1500 such rows.
+lists and one from the lists without any cleanup. With the defaults four of the sets
+lost at most 0.01 % of their real peaks by the first and 0.03 % by the second; for
+the fifth, of fruit juices, see below. A maximum
+rise of 50 % removes a sixth to a half more rows and loses no more by either
+estimate, but one of 60 % loses 0.1 % on one set. A minimum of five rows loses up
+to 0.3 %.
+
+**The maximum number of files.** With one file, the default, a row stays as soon as
+a second file shows the peak. A compound that only one sample has is then kept when
+the sample was injected twice and both injections show it. Two files remove a fifth
+to a third more rows and lose up to 0.16 % of the real peaks. On a set where every
+sample was injected twice, about 12 of some 1500 rows of a single sample went.
+Choose two only when every sample, or every group of samples that are alike, has
+three injections or more, so that a compound shows in three files, and when noise
+that two files share by chance is still in the way. Two files take effect with
+eight files or more, because of the quarter. A project or method file that has the
+number keeps it.
 
 The removed rows are listed in `<alignment>.mdremovedrows.tsv`, in the project
 folder in the application and in the output folder in the Console, with their
 name, the number of files with the peak, its rise and the number of shallow rows
 at the m/z. Read this table before you rely on the option: **a weak compound that
-only one or two samples have, at an m/z crowded with noise, is removed too.** How
+only one injection shows, at an m/z crowded with noise, is removed too.** How
 often this happens depends on how crowded the m/z are and on how much the samples
 have in common. Of six different fruit juices 0.02 % of the real peaks were lost.
 In the least favourable case, one blood sample aligned with blanks only, it was

@@ -20,7 +20,7 @@ namespace CompMs.MsdialCore.Algorithm.Alignment;
 public sealed class LadderNoiseRowCleanupOptions
 {
     public const double DefaultMaxRisePercent = 40d, MaxRisePercentLowerBound = 5d, MaxRisePercentUpperBound = 80d;
-    public const int DefaultMaxFiles = 2, MaxFilesLowerBound = 1, MaxFilesUpperBound = 100;
+    public const int DefaultMaxFiles = 1, MaxFilesLowerBound = 1, MaxFilesUpperBound = 100;
     public const int DefaultMinRows = 10, MinRowsLowerBound = 3, MinRowsUpperBound = 1000;
 
     public static LadderNoiseRowCleanupOptions Default { get; } = new LadderNoiseRowCleanupOptions();
@@ -60,7 +60,7 @@ public readonly struct LadderNoiseRow
 }
 
 /// <summary>
-/// Finds the alignment rows of a "ladder": many shallow rows at one m/z, each with a peak in one or two files only.
+/// Finds the alignment rows of a "ladder": many shallow rows at one m/z, each with a peak in one file only, or in a few.
 /// </summary>
 /// <remarks>
 /// In one file a fluctuation of a persistent ion can look like a small compound. It does not come back at the same
