@@ -1190,6 +1190,18 @@ namespace CompMs.MsdialCore.Parameter
         [Key(1)]
         public int NumThreads { get; set; } = 2;
 
+        /// <summary>
+        /// The threads each file's peak spotting, MS/MS deconvolution and annotation may use, or 0 to size them from
+        /// <see cref="NumThreads"/> and the number of files processed at once. LC-MS reads it; the other modes do not.
+        /// </summary>
+        /// <remarks>
+        /// 0, the default, is what a project or method file without the setting gets. A positive value also sets how
+        /// many files are processed at once, NumThreads divided by it. "Number of threads: 1" keeps every stage on one
+        /// thread whatever this says. Each stage writes its results by index, so the value never changes a result.
+        /// </remarks>
+        [Key(2)]
+        public int ThreadsPerFile { get; set; } = 0;
+
         [IgnoreMember]
         public int UsableNumThreads => Math.Max(1, Math.Min(Environment.ProcessorCount, NumThreads));
     }

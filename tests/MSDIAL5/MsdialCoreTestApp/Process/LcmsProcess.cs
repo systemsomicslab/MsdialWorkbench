@@ -997,18 +997,22 @@ public sealed class LcmsProcess
             && automaticRtCorrection.AnchorMode == AutomaticRtCorrectionAnchorMode.Automatic
             ? new AutomaticRtCorrectionMs1ScanTimes()
             : null;
-        var process = new FileProcess(providerFactory, storage, annotationProcess, evaluator, recalibrationProcess) {
-            Ms1ScanTimes = ms1ScanTimes,
-        };
-        // Math.Max(1, ...) as the GUI does (LcmsMethodModel.cs and its four siblings all use
-        // Math.Max(1, UsableNumThreads / 2)). Without it "number of threads: 1" -- a value
-        // ConfigParser accepts -- gives 1/2 = 0 workers, ProcessRunner builds an empty Task array,
+        // LcmsThreadBudget.FileWorkers is at least 1, as the GUI's worker count is (LcmsMethodModel.cs uses the same
+        // budget; its four siblings use Math.Max(1, UsableNumThreads / 2)). Without the floor "number of threads: 1" --
+        // a value ConfigParser accepts -- gives 1/2 = 0 workers, ProcessRunner builds an empty Task array,
         // and RunAllAsync returns having peak-picked nothing. The export stage then either crashes
         // on a missing .pai or, when the raw data already carries .pai files from an earlier run,
         // SILENTLY EXPORTS THE PREVIOUS RUN'S PEAKS AND PEAK IDS under this run's parameters,
         // library list and version string. That is the join-breaking case: the artifacts describe a
         // run that never happened.
-        var runner = new ProcessRunner(process, Math.Max(1, storage.Parameter.NumThreads / 2));
+        var processBase = storage.Parameter.ProcessBaseParam;
+        var fileWorkers = LcmsThreadBudget.FileWorkers(processBase);
+        var threadsPerFile = LcmsThreadBudget.ThreadsPerFile(processBase, fileWorkers, files.Count);
+        Console.WriteLine($"File processing: {Math.Min(fileWorkers, Math.Max(1, files.Count))} of {files.Count} files at once, {threadsPerFile} threads each ({(processBase.NumThreads > 1 && processBase.ThreadsPerFile > 0 ? "Threads per file" : "automatic")}).");
+        var process = new FileProcess(providerFactory, storage, annotationProcess, evaluator, threadsPerFile, recalibrationProcess) {
+            Ms1ScanTimes = ms1ScanTimes,
+        };
+        var runner = new ProcessRunner(process, fileWorkers);
         await runner.RunAllAsync(files, ProcessOption.All, Enumerable.Repeat(default(IProgress<int>?), files.Count), null, default).ConfigureAwait(false);
         if (recalibrationProcess is not null) {
             WriteRecalibrationAudit(outputFolder, files, recalibrationProcess);

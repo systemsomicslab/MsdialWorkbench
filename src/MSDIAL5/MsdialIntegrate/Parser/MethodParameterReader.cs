@@ -683,6 +683,13 @@ namespace CompMs.MsdialIntegrate.Parser
                     return MassRecalibrationSearchWindowLine(key, value, v => lcms.MassRecalibrationParam.SearchPpm = v);
                 case MethodParameterKeys.MassRecalibrationMinimumCorrectionPpm:
                     return MassRecalibrationMinimumCorrectionLine(key, value, v => lcms.MassRecalibrationParam.MinimumCorrectionPpm = v);
+                // LC-MS file processing alone sizes its per-file threads from this, so the other modes do not read it.
+                // 0 is the automatic budget, as a file without the key gets; a negative count is refused.
+                case MethodParameterKeys.ThreadsPerFile:
+                    return Count(value, v => {
+                        if (v < 0) throw new FormatException($"Threads per file must be 0 (automatic) or positive, not {v}.");
+                        lcms.ProcessBaseParam.ThreadsPerFile = v;
+                    });
                 default:
                     return MethodKeyOutcome.UnknownKey;
             }
