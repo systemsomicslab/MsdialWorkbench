@@ -220,6 +220,7 @@
                                     <ui:LabeledContent PrependLabel="Interpolate Blanks by analytical order:">
                                         <CheckBox IsChecked="{Binding InterpolateBlankByAnalyticalOrder.Value}"
                                                   IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
+                                                  ToolTip="A Blank in which two or more of the library's anchors are found is corrected with them, whether this is on or off. Every other Blank is moved as the files next to it in the analytical order of the file settings when this is on, and keeps its measured RT when it is off."
                                                   VerticalContentAlignment="Center"/>
                                     </ui:LabeledContent>
                                 </StackPanel>

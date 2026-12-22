@@ -24,8 +24,8 @@ public class AutomaticRtCorrectionBlankOwnAnchorTests {
     };
 
     // S1 is the reference: the files' anchors lie at the library's RTs plus the file's shift.
-    private static readonly AnalysisFileBean[] Files = {
-        File(0, "B1", AnalysisFileType.Blank, 1),
+    private static AnalysisFileBean[] Files(int blankOrder) => new[] {
+        File(0, "B1", AnalysisFileType.Blank, blankOrder),
         File(1, "S1", AnalysisFileType.Sample, 2),
         File(2, "S2", AnalysisFileType.Sample, 3),
     };
@@ -97,6 +97,31 @@ public class AutomaticRtCorrectionBlankOwnAnchorTests {
         Assert.AreEqual("BlankNotCorrected", result.Anchors.Single(anchor => anchor.FileId == 0 && anchor.AnchorName == "Std 1").Status);
     }
 
+    // An order of 0 places the Blank between no two injections, so it takes nobody's map.
+    [TestMethod]
+    [DataRow(AutomaticRtCorrectionAnchorMode.UserOnly)]
+    [DataRow(AutomaticRtCorrectionAnchorMode.Automatic)]
+    public void ABlankThatCannotBePlaced_KeepsItsOriginalRt_AndItsAnchorsSaySo(AutomaticRtCorrectionAnchorMode mode) {
+        var result = Build(new (double, double)?[] { (6.1d, SampleHeight), null }, mode, blankOrder: 0);
+
+        var audit = result.Files.Single(file => file.FileId == 0);
+        Assert.AreEqual(AutomaticRtCorrectionModelSource.Uncorrected, audit.ModelSource);
+        Assert.IsFalse(result.Correction.Models.ContainsKey(0));
+        StringAssert.Contains(result.Warnings.Single(), "Blank B1 (file ID 0) is not interpolated");
+        var detected = result.Anchors.Where(anchor => anchor.FileId == 0 && anchor.OriginalRt is not null).ToList();
+        Assert.AreNotEqual(0, detected.Count);
+        Assert.IsTrue(detected.All(anchor => anchor.Status == "BlankNotCorrected" && !anchor.Used));
+    }
+
+    [TestMethod]
+    public void ABlankThatCannotBePlaced_IsStillCorrectedWithItsOwnAnchors() {
+        var result = Build(new (double, double)?[] { (6.1d, SampleHeight), (15.05d, SampleHeight) }, AutomaticRtCorrectionAnchorMode.UserOnly, blankOrder: 0);
+
+        Assert.AreEqual(AutomaticRtCorrectionModelSource.DetectedAnchors, result.Files.Single(file => file.FileId == 0).ModelSource);
+        Assert.AreEqual(6d, result.Correction.Correct(0, 6.1d), 1e-9);
+        Assert.AreEqual(0, result.Warnings.Count);
+    }
+
     [TestMethod]
     public void AutomaticAnchorsInABlank_AreNotUsed() {
         var blank = new (double Rt, double Height)?[] { (6.1d, SampleHeight), (15.05d, SampleHeight) };
@@ -131,7 +156,7 @@ public class AutomaticRtCorrectionBlankOwnAnchorTests {
         Assert.IsTrue(tooLow.Lines.Any(line => line.Line.StartsWith("Blank B1: Used nearest non-Blank model from file ID 1", StringComparison.Ordinal)));
     }
 
-    private static AutomaticAlignmentRetentionTimeCorrectionResult Build((double Rt, double Height)?[] blank, AutomaticRtCorrectionAnchorMode mode, bool interpolate = true) {
+    private static AutomaticAlignmentRetentionTimeCorrectionResult Build((double Rt, double Height)?[] blank, AutomaticRtCorrectionAnchorMode mode, bool interpolate = true, int blankOrder = 1) {
         var parameter = new AutomaticAlignmentRetentionTimeCorrectionParameter {
             Execute = true,
             AnchorMode = mode,
@@ -144,7 +169,7 @@ public class AutomaticRtCorrectionBlankOwnAnchorTests {
             InterpolateBlankByAnalyticalOrder = interpolate,
         };
         return AutomaticAlignmentRetentionTimeCorrection.Build(
-            Files,
+            Files(blankOrder),
             parameter,
             0.01d,
             file => new List<ChromatogramPeakFeature> { Peak(500d, 2d), Peak(600d, 20d + 0.3d * file.AnalysisFileId) },
