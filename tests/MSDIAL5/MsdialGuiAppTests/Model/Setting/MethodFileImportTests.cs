@@ -170,6 +170,30 @@ public class MethodFileImportTests
     }
 
     [TestMethod]
+    public void TextImportAppliesTheLadderCleanupKeysItHasOnly() {
+        var broker = new MessageBroker();
+        var model = CreateModel(broker);
+        var peak = ((PeakDetectionSettingModel)model.PeakDetectionSettingModel!).PeakPickSettingModel;
+        using var subscription = broker.Subscribe<MessageRequest>(request => Assert.Fail(request.Content + request.Details));
+        peak.LadderNoiseRippleWindow = 60;
+
+        WithTextFile(new[] {
+            "Remove ladder noise: True", "Ladder noise minimum ratio to ripples: 1.5", "Ladder noise maximum prominence: 30",
+            "Ladder noise minimum ripples: 8", "Remove regular ladders: False", "Regular ladder minimum peaks: 12",
+            "Regular ladder maximum spacing variation: 7.5",
+        }, model.LoadParameterFile);
+
+        Assert.IsTrue(peak.RemoveLadderNoise);
+        Assert.AreEqual(1.5, peak.LadderNoiseMinRippleRatio);
+        Assert.AreEqual(30d, peak.LadderNoiseMaxProminencePercent);
+        Assert.AreEqual(60, peak.LadderNoiseRippleWindow, "Not in the file.");
+        Assert.AreEqual(8, peak.LadderNoiseMinRipples);
+        Assert.AreEqual(false, peak.RemoveRegularLadders);
+        Assert.AreEqual(12, peak.RegularLadderMinPeaks);
+        Assert.AreEqual(7.5, peak.RegularLadderMaxSpacingVariationPercent);
+    }
+
+    [TestMethod]
     public void TextImportUpdatesOnlyUsableExplicitSettingsAndReportsTheRest() {
         var broker = new MessageBroker();
         var model = CreateModel(broker);

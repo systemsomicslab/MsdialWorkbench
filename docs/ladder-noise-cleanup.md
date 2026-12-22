@@ -40,6 +40,9 @@ ripple window; where it does not, it is a background and not a peak.
 
 ## Settings
 
+The switch and its numbers are in the **Peak cleanup** group in the Advanced
+panel of the Peak detection page, shown for LC-MS, and in the method file:
+
 | Method-file key | Unit | Default | Range |
 | --- | --- | ---: | --- |
 | `Remove ladder noise` | True or False | False | |
