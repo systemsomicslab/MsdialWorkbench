@@ -50,6 +50,8 @@ public static class AutomaticRtCorrectionHtmlReport {
     private const int MaximumPointsPerChromatogram = 160;
     private const int MaximumNamesInSentence = 8;
     private const int FilesShownOpen = 40;
+    // A Blank's shift this many MS1 cycles or fewer beyond the other files' is not worth a warning.
+    private const double MinimumCyclesFarOutside = 5d;
 
     public static void Write(string path, AutomaticAlignmentRetentionTimeCorrectionResult result, AutomaticAlignmentRetentionTimeCorrectionParameter parameter, AutomaticRtCorrectionReportHeader header) {
         File.WriteAllText(path, Render(result, parameter, header), new UTF8Encoding(false));
@@ -82,7 +84,7 @@ public static class AutomaticRtCorrectionHtmlReport {
             "Duplicate" => "Not used: another anchor of the library has the same peak.",
             "BlankAnchorTooLow" => "Not used: in this Blank its peak is lower than a tenth of the peak in the other files, so it is noise or carry-over.",
             "BlankAutomaticNotUsed" => "Not used: a Blank is corrected only with anchors you named.",
-            "BlankInterpolateByOrder" => "Not used: this Blank takes the correction of its neighbours in the injection order.",
+            "BlankInterpolateByOrder" => "Not used: this Blank takes the correction of the files next to it in the analytical order.",
             "BlankNotCorrected" => "Not used: this Blank keeps its measured RT.",
             "Detected" => "Found.",
             _ => anchor.Status + ".",
@@ -106,18 +108,22 @@ public static class AutomaticRtCorrectionHtmlReport {
 
     private static string Encode(string? text) => WebUtility.HtmlEncode(text ?? string.Empty);
     private static string Files(int count) => count == 1 ? "1 file" : Number(count) + " files";
+    private static string Blanks(int count) => count == 1 ? "1 Blank was" : Number(count) + " Blanks were";
 
     private sealed class Page {
         private readonly AutomaticAlignmentRetentionTimeCorrectionResult _result;
         private readonly AutomaticAlignmentRetentionTimeCorrectionParameter _parameter;
         private readonly AutomaticRtCorrectionReportHeader _header;
         private readonly StringBuilder _html = new StringBuilder();
-        // As in the summary table: the injection order, batch by batch.
+        // As in the summary table: the analytical order, batch by batch.
         private readonly List<AutomaticRtCorrectionFileAudit> _files;
         private readonly ILookup<int, AutomaticRtCorrectionAnchorAudit> _anchorsOfFile;
         private readonly List<IGrouping<int, AutomaticRtCorrectionAnchorAudit>> _anchors;
         private readonly AutomaticRtCorrectionFileAudit? _reference;
         private readonly bool _readsLibrary;
+        private readonly HashSet<int> _blanks;
+        // The user anchors a Blank was corrected with although no other file is moved nearly so.
+        private readonly HashSet<AutomaticRtCorrectionAnchorAudit> _farOutside;
 
         public Page(AutomaticAlignmentRetentionTimeCorrectionResult result, AutomaticAlignmentRetentionTimeCorrectionParameter parameter, AutomaticRtCorrectionReportHeader header) {
             _result = result;
@@ -128,6 +134,10 @@ public static class AutomaticRtCorrectionHtmlReport {
             _anchors = result.Anchors.GroupBy(anchor => anchor.AnchorId).OrderBy(group => group.Key).ToList();
             _reference = result.Files.FirstOrDefault(file => file.FileId == result.Correction.ReferenceFileId);
             _readsLibrary = result.AnchorMode != AutomaticRtCorrectionAnchorMode.Automatic;
+            _blanks = new HashSet<int>(_files.Where(file => file.FileType == AnalysisFileType.Blank).Select(file => file.FileId));
+            _farOutside = new HashSet<AutomaticRtCorrectionAnchorAudit>(_anchors
+                .Where(group => group.First().Source == AutomaticRtCorrectionAnchorSource.User)
+                .SelectMany(FarOutside));
         }
 
         public string Render() {
@@ -190,8 +200,18 @@ public static class AutomaticRtCorrectionHtmlReport {
             foreach (var exclusion in _result.Exclusions.Where(exclusion => exclusion.ExcludedCandidates == 0)) {
                 items.Add((false, Invariant($"The False row {exclusion.AnchorName} (m/z {exclusion.Mass:0.####}, RT {Rt(exclusion.Rt)} min) of the anchor library excluded nothing: the reference file has no automatic anchor candidate there.")));
             }
-            foreach (var blank in _files.Where(file => file.FileType == AnalysisFileType.Blank && file.UserAnchorsDetected > 0 && file.ModelSource != AutomaticRtCorrectionModelSource.DetectedAnchors && _header.Failure is null)) {
-                items.Add((false, $"{blank.FileName}, a Blank, was not corrected with its own anchors. {blank.Note}"));
+            if (_header.Failure is null) {
+                var notWithTheirOwn = _files.Where(file => _blanks.Contains(file.FileId) && file.ModelSource != AutomaticRtCorrectionModelSource.DetectedAnchors).ToList();
+                foreach (var blank in notWithTheirOwn.Where(file => file.UserAnchorsDetected > 0)) {
+                    items.Add((false, $"{blank.FileName}, a Blank, was not corrected with its own anchors. {blank.Note}"));
+                }
+                // One whose analytical order could not place it is in the warnings above.
+                var leftAsMeasured = notWithTheirOwn
+                    .Where(file => !(file.UserAnchorsDetected > 0) && file.ModelSource == AutomaticRtCorrectionModelSource.Uncorrected && !file.Note.StartsWith("Not interpolated", StringComparison.Ordinal))
+                    .ToList();
+                if (leftAsMeasured.Count > 0) {
+                    items.Add((false, $"{Blanks(leftAsMeasured.Count)} left at the measured RT, because {(_readsLibrary ? "none of your anchors was found there and " : string.Empty)}\"Interpolate Blanks by analytical order\" is off: {Names(leftAsMeasured.Select(file => file.FileName))}."));
+                }
             }
 
             _html.Append("<section>\n<h2>Check these first</h2>\n");
@@ -220,14 +240,44 @@ public static class AutomaticRtCorrectionHtmlReport {
                     return;
                 }
             }
-            var blanks = new HashSet<int>(_files.Where(file => file.FileType == AnalysisFileType.Blank).Select(file => file.FileId));
-            var missing = anchors.Where(anchor => anchor.Status == "Missing" && !blanks.Contains(anchor.FileId)).ToList();
+            var missing = anchors.Where(anchor => anchor.Status == "Missing" && !_blanks.Contains(anchor.FileId)).ToList();
             if (missing.Count > 0) {
-                items.Add((true, $"Your anchor {name} was not found in {Number(missing.Count)} of {Files(anchors.Count(anchor => !blanks.Contains(anchor.FileId)))} (Blanks not counted): {Names(missing.Select(anchor => anchor.FileName))}."));
+                items.Add((true, $"Your anchor {name} was not found in {Number(missing.Count)} of {Files(anchors.Count(anchor => !_blanks.Contains(anchor.FileId)))} (Blanks not counted): {Names(missing.Select(anchor => anchor.FileName))}."));
             }
             var flagged = anchors.Where(anchor => anchor.OutlierFlagged).ToList();
             if (flagged.Count > 0) {
                 items.Add((true, $"Your anchor {name} was moved differently from the other anchors in {Files(flagged.Count)}: {Names(flagged.Select(anchor => anchor.FileName))}. It was used because you named it; check in its chromatogram that the right peak was taken."));
+            }
+            var farOutside = anchors.Where(_farOutside.Contains).ToList();
+            if (farOutside.Count > 0) {
+                var others = ShiftsInOtherFiles(anchors);
+                items.Add((true, $"Your anchor {name} was moved much farther in {Number(farOutside.Count)} Blank{(farOutside.Count == 1 ? string.Empty : "s")} than in any other file ({Signed(others.Min())} to {Signed(others.Max())} min): {Names(farOutside.Select(anchor => $"{anchor.FileName} ({Signed(Shift(anchor))} min)"))}. Check in its chromatogram that the right peak was taken, and not carry-over or another compound."));
+            }
+        }
+
+        private static double Shift(AutomaticRtCorrectionAnchorAudit anchor) => anchor.ReferenceRt - anchor.OriginalRt!.Value;
+
+        private List<double> ShiftsInOtherFiles(IEnumerable<AutomaticRtCorrectionAnchorAudit> anchors) => anchors
+            .Where(anchor => !_blanks.Contains(anchor.FileId) && anchor.OriginalRt is not null && !double.IsNaN(anchor.ReferenceRt))
+            .Select(Shift)
+            .ToList();
+
+        // With the two or three anchors a person usually names, the correction's outlier test has too
+        // little to judge a Blank's peak by. The other files' shifts at the same anchor say more: a
+        // Blank beyond them by more than they differ among themselves may hold another peak. The
+        // correction uses the peak all the same; this only asks the person to look.
+        private IEnumerable<AutomaticRtCorrectionAnchorAudit> FarOutside(IEnumerable<AutomaticRtCorrectionAnchorAudit> group) {
+            var anchors = group.ToList();
+            var others = ShiftsInOtherFiles(anchors);
+            if (others.Count < 2) {
+                yield break;
+            }
+            double low = others.Min(), high = others.Max();
+            foreach (var anchor in anchors.Where(anchor => _blanks.Contains(anchor.FileId) && anchor.Used && !anchor.OutlierFlagged && anchor.OriginalRt is not null)) {
+                var beyond = Math.Max(low - Shift(anchor), Shift(anchor) - high);
+                if (beyond > Math.Max(high - low, MinimumCyclesFarOutside * (anchor.Ms1CycleTime ?? 0d))) {
+                    yield return anchor;
+                }
             }
         }
 
@@ -272,7 +322,7 @@ public static class AutomaticRtCorrectionHtmlReport {
             if (_anchors.Count == 0) {
                 return;
             }
-            var blanks = new HashSet<int>(_files.Where(file => file.FileType == AnalysisFileType.Blank).Select(file => file.FileId));
+            var blanks = _blanks;
             var failed = _header.Failure is not null;
             _html.Append("<section>\n<h2>Anchors</h2>\n");
             Paragraph("", _result.AnchorMode switch {
@@ -418,10 +468,10 @@ public static class AutomaticRtCorrectionHtmlReport {
             var anchor = anchors[0];
             var fileOf = _files.ToDictionary(file => file.FileId);
             var recorded = anchors.Where(item => item.Chromatogram is { Rts.Count: > 1 }).ToList();
-            // The reference and the files something was wrong with first, then the others in the injection order.
+            // The reference and the files something was wrong with first, then the others in the analytical order.
             var order = _files.Select((file, index) => (file.FileId, index)).ToDictionary(pair => pair.FileId, pair => pair.index);
             var shown = recorded
-                .OrderBy(item => item.FileId == _reference?.FileId ? 0 : !item.Used || item.OutlierFlagged ? 1 : 2)
+                .OrderBy(item => item.FileId == _reference?.FileId ? 0 : !item.Used || item.OutlierFlagged || _farOutside.Contains(item) ? 1 : 2)
                 .ThenBy(item => order[item.FileId])
                 .Take(MaximumFilesPerChromatogram)
                 .ToList();
@@ -460,7 +510,7 @@ public static class AutomaticRtCorrectionHtmlReport {
                 _html.Append(" The files are drawn relative to the highest point of them all.");
             }
             if (shown.Count < recorded.Count) {
-                _html.Append(" The plots show ").Append(Number(shown.Count)).Append(" of ").Append(Number(recorded.Count)).Append(" files: the reference, those where the anchor was not used, then the injection order.");
+                _html.Append(" The plots show ").Append(Number(shown.Count)).Append(" of ").Append(Number(recorded.Count)).Append(" files: the reference, those where the anchor was not used, then the analytical order.");
             }
             _html.Append("</p>\n<div class=\"pair\">\n");
             foreach (var corrected in _header.Failure is null ? new[] { false, true } : new[] { false }) {
@@ -532,11 +582,11 @@ public static class AutomaticRtCorrectionHtmlReport {
 
         private void Details() {
             _html.Append("<section>\n<h2>Every file and anchor</h2>\n");
-            Paragraph("", "In the injection order. Open a file to see each anchor, whether it was found and used, and why.");
+            Paragraph("", "In the analytical order given for the files. Open a file to see each anchor, whether it was found and used, and why.");
             foreach (var file in _files) {
                 var anchors = _anchorsOfFile[file.FileId].ToList();
                 // After a failure no file is corrected, and none stands out.
-                var problem = _header.Failure is null && (file.ModelSource == AutomaticRtCorrectionModelSource.Uncorrected || anchors.Any(anchor => anchor.OutlierFlagged));
+                var problem = _header.Failure is null && (file.ModelSource == AutomaticRtCorrectionModelSource.Uncorrected || anchors.Any(anchor => anchor.OutlierFlagged || _farOutside.Contains(anchor)));
                 _html.Append("<details").Append(_files.Count <= FilesShownOpen && problem ? " open" : string.Empty).Append("><summary><strong>").Append(Encode(file.FileName)).Append("</strong> <span class=\"sub\">")
                     .Append(Encode(Invariant($"file ID {file.FileId}, batch {file.AnalysisBatch}, order {file.AnalyticalOrder}. {(_header.Failure is null ? ShortOutcome(file) : TypeOf(file))}"))).Append("</span></summary>\n");
                 Paragraph("", LongOutcome(file));
@@ -548,7 +598,8 @@ public static class AutomaticRtCorrectionHtmlReport {
                             .Append("</td><td class=\"n\">").Append(anchor.OriginalRt is { } original ? Rt(original) : string.Empty)
                             .Append("</td><td class=\"n\">").Append(anchor.PeakHeight is { } height ? height.ToString("#,0", CultureInfo.InvariantCulture) : string.Empty)
                             .Append("</td><td class=\"n\">").Append(shift)
-                            .Append("</td><td>").Append(anchor.Used ? "Yes" : "No").Append("</td><td>").Append(Encode(Explain(anchor))).Append("</td></tr>\n");
+                            .Append("</td><td>").Append(anchor.Used ? "Yes" : "No").Append("</td><td>").Append(Encode(Explain(anchor)))
+                            .Append(_farOutside.Contains(anchor) ? " Its shift lies far outside those of the other files." : string.Empty).Append("</td></tr>\n");
                     }
                     _html.Append("</tbody></table></div>\n");
                 }
@@ -562,7 +613,7 @@ public static class AutomaticRtCorrectionHtmlReport {
             AutomaticRtCorrectionModelSource.DetectedAnchors => Invariant($"Corrected with {file.UsedAnchorCount} of its own anchors. Shift at the anchors: median {Rt(file.MedianAbsoluteOffset)}, largest {Rt(file.MaximumAbsoluteOffset)} min. {file.Note}").TrimEnd(),
             AutomaticRtCorrectionModelSource.Uncorrected when file.Note.StartsWith("Not corrected", StringComparison.Ordinal) => file.Note,
             AutomaticRtCorrectionModelSource.Uncorrected => "Not corrected. " + file.Note,
-            _ => "Moved as its neighbours in the injection order. " + file.Note,
+            _ => $"Moved as the files next to it in the analytical order. {file.Note} That order is the one given for the files, not one read from the raw data: if the files were injected in another order, correct it in the file properties and align again.",
         };
 
         private void Settings() {
@@ -588,7 +639,7 @@ public static class AutomaticRtCorrectionHtmlReport {
             Row("Outlier test", _parameter.OutlierMadThreshold > 0f
                 ? Invariant($"On (threshold {_parameter.OutlierMadThreshold}, compared within {_parameter.LocalSupportRtWindow} min)")
                 : "Off");
-            Row("Blanks without usable anchors of their own", _parameter.InterpolateBlankByAnalyticalOrder ? "Moved as their neighbours in the injection order" : "Not corrected");
+            Row("Blanks without usable anchors of their own", _parameter.InterpolateBlankByAnalyticalOrder ? "Moved as the files next to them in the analytical order given for the files" : "Not corrected");
             Row("The same numbers as tables", $"{AutomaticAlignmentRetentionTimeCorrectionResult.SummaryFileName}, {AutomaticAlignmentRetentionTimeCorrectionResult.AnchorsFileName}"
                 + (_result.Exclusions.Count > 0 ? $", {AutomaticAlignmentRetentionTimeCorrectionResult.ExclusionsFileName}" : string.Empty));
             _html.Append("</tbody></table></div>\n</section>\n");

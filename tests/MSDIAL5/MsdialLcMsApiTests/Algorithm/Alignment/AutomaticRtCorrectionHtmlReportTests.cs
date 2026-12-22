@@ -83,6 +83,67 @@ public class AutomaticRtCorrectionHtmlReportTests {
     }
 
     [TestMethod]
+    [DataRow(AutomaticRtCorrectionAnchorMode.UserOnly, "1 Blank was left at the measured RT, because none of your anchors was found there and \"Interpolate Blanks by analytical order\" is off: B1.")]
+    [DataRow(AutomaticRtCorrectionAnchorMode.Hybrid, "1 Blank was left at the measured RT, because none of your anchors was found there and \"Interpolate Blanks by analytical order\" is off: B1.")]
+    [DataRow(AutomaticRtCorrectionAnchorMode.Automatic, "1 Blank was left at the measured RT, because \"Interpolate Blanks by analytical order\" is off: B1.")]
+    public void ABlankLeftAtItsMeasuredRtIsNamed_AndThereIsNoAllClear(AutomaticRtCorrectionAnchorMode mode, string note) {
+        var parameter = Hybrid(mode);
+        parameter.InterpolateBlankByAnalyticalOrder = false;
+
+        var result = Build(library: Library.Take(2).ToArray(), blankHeight: 0d, parameter: parameter);
+        var html = Render(result, parameter);
+
+        Assert.AreEqual(AutomaticRtCorrectionModelSource.Uncorrected, result.Files.Single(file => file.FileId == 0).ModelSource);
+        StringAssert.Contains(html, "3 of 4 files were moved");
+        StringAssert.Contains(Between(html, "Check these first", "</section>"), System.Net.WebUtility.HtmlEncode(note));
+        Assert.IsFalse(html.Contains("Nothing to check"));
+    }
+
+    [TestMethod]
+    [DataRow(AutomaticRtCorrectionAnchorMode.UserOnly)]
+    [DataRow(AutomaticRtCorrectionAnchorMode.Automatic)]
+    public void ABlankTheOrderCannotPlace_IsNotSaidToBeMovedAsItsNeighbours(AutomaticRtCorrectionAnchorMode mode) {
+        var html = Render(Build(mode, blankOrder: 0), Hybrid(mode));
+
+        var first = Between(html, "Check these first", "</section>");
+        StringAssert.Contains(first, "Blank B1 (file ID 0) is not interpolated: its analytical order 0 is not an injection position");
+        Assert.IsFalse(first.Contains("left at the measured RT"), "said once");
+        var details = Between(html, "Every file and anchor</h2>", "</section>");
+        StringAssert.Contains(details, "Blank, not corrected");
+        Assert.IsFalse(details.Contains("the files next to it"));
+        if (mode == AutomaticRtCorrectionAnchorMode.Automatic) {
+            StringAssert.Contains(details, "Not used: this Blank keeps its measured RT.");
+        }
+    }
+
+    // The order MS-DIAL knows is the one given for the files; nothing says it is that of injection.
+    [TestMethod]
+    public void ABlankMovedAsItsNeighbours_SaysWhichOrderThatIs() {
+        var html = Render(Build(mode: AutomaticRtCorrectionAnchorMode.Automatic), Hybrid());
+
+        StringAssert.Contains(html, "Moved as the files next to it in the analytical order. Used nearest non-Blank model from file ID 1 (analysis batch 1). That order is the one given for the files, not one read from the raw data");
+        StringAssert.Contains(html, "Not used: this Blank takes the correction of the files next to it in the analytical order.");
+        Assert.IsFalse(html.Contains("injection order"));
+    }
+
+    // The samples' shifts lie between -0.06 and 0 min.
+    [TestMethod]
+    [DataRow(0.3d, "B1 (-0.300 min)")]
+    [DataRow(-0.2d, "B1 (+0.200 min)")]
+    [DataRow(0.1d, null)]
+    [DataRow(-0.04d, null)]
+    public void ABlankMovedMuchFartherThanTheOtherFilesIsPointedOut(double blankShift, string? named) {
+        var html = Render(Build(library: Library.Take(2).ToArray(), blankHeight: Height, blankShift: blankShift), Hybrid());
+
+        if (named is null) {
+            StringAssert.Contains(html, "Nothing to check: every file was corrected");
+            return;
+        }
+        StringAssert.Contains(Between(html, "Check these first", "</section>"), $"Your anchor Std A was moved much farther in 1 Blank than in any other file (-0.060 to 0.000 min): {named}. Check in its chromatogram");
+        Assert.AreEqual(2, Regex.Matches(html, "Used. The only peak here. Its shift lies far outside those of the other files.").Count, "both anchors of the Blank");
+    }
+
+    [TestMethod]
     public void TheReferenceFileAndWhyItWasChosenAreSaid() {
         var chosen = Render(Build(), Hybrid());
         var requested = Render(Build(referenceFileId: 3), Hybrid());
@@ -234,8 +295,8 @@ public class AutomaticRtCorrectionHtmlReportTests {
         };
     }
 
-    // B1 is a Blank with noise where the anchors are, S1 to S4 samples, each 0.02 min later than
-    // the one before; S3 lacks Std C, and no file has Absent.
+    // B1 is a Blank with noise where the anchors are, or nothing at a height of 0; S1 to S4 are
+    // samples, each 0.02 min later than the one before; S3 lacks Std C, and no file has Absent.
     private static AutomaticAlignmentRetentionTimeCorrectionResult Build(
         AutomaticRtCorrectionAnchorMode mode = AutomaticRtCorrectionAnchorMode.Hybrid,
         MoleculeMsReference[]? library = null,
@@ -243,6 +304,8 @@ public class AutomaticRtCorrectionHtmlReportTests {
         int referenceFileId = -1,
         int onlyFirstAnchorIn = -1,
         int samples = 4,
+        int blankOrder = 1,
+        double blankShift = 0d,
         AutomaticAlignmentRetentionTimeCorrectionParameter? parameter = null) {
         parameter ??= Hybrid(mode);
         parameter.ReferenceFileId = referenceFileId;
@@ -251,11 +314,12 @@ public class AutomaticRtCorrectionHtmlReportTests {
             AnalysisFileName = id == 0 ? "B1" : "S" + id.ToString(CultureInfo.InvariantCulture),
             AnalysisFileType = id == 0 ? AnalysisFileType.Blank : AnalysisFileType.Sample,
             AnalysisBatch = 1,
-            AnalysisFileAnalyticalOrder = id + 1,
+            AnalysisFileAnalyticalOrder = id == 0 ? blankOrder : id + 1,
         }).ToList();
-        double Shift(AnalysisFileBean file) => file.AnalysisFileId == 0 ? 0d : 0.02d * (file.AnalysisFileId - 1);
+        double Shift(AnalysisFileBean file) => file.AnalysisFileId == 0 ? blankShift : 0.02d * (file.AnalysisFileId - 1);
         double HeightIn(AnalysisFileBean file) => file.AnalysisFileId == 0 ? blankHeight : Height;
         bool Has(AnalysisFileBean file, MoleculeMsReference anchor) => anchor.ScanID != 3
+            && HeightIn(file) > 0d
             && !(file.AnalysisFileId == 3 && anchor.ScanID == 2)
             && !(file.AnalysisFileId == onlyFirstAnchorIn && anchor.ScanID != 0);
         return AutomaticAlignmentRetentionTimeCorrection.Build(
