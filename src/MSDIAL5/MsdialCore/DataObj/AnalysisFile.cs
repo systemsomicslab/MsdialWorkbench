@@ -21,6 +21,9 @@ namespace CompMs.MsdialCore.DataObj {
 
         }
 
+        [IgnoreMember]
+        public PeakSpotTagRegistry? CurationTags { get; set; }
+
         [Key(0)]
         public string AnalysisFilePath { get; set; } = string.Empty;
         [Key(1)]
@@ -86,11 +89,11 @@ namespace CompMs.MsdialCore.DataObj {
         public bool IsDoMs2ChromDeconvolution => AcquisitionType != AcquisitionType.DDA;
 
         public void SaveChromatogramPeakFeatures(List<ChromatogramPeakFeature> chromPeakFeatures) {
-            MsdialPeakSerializer.SaveChromatogramPeakFeatures(PeakAreaBeanInformationFilePath, chromPeakFeatures);
+            MsdialPeakSerializer.SaveChromatogramPeakFeatures(PeakAreaBeanInformationFilePath, chromPeakFeatures, CurationTags);
         }
 
         public Task<ChromatogramPeakFeatureCollection> LoadChromatogramPeakFeatureCollectionAsync(CancellationToken token = default) {
-            return ChromatogramPeakFeatureCollection.LoadAsync(PeakAreaBeanInformationFilePath, token);
+            return ChromatogramPeakFeatureCollection.LoadAsync(PeakAreaBeanInformationFilePath, token, CurationTags);
         }
 
         private string SpectrumFeatureFilePath {
@@ -105,7 +108,7 @@ namespace CompMs.MsdialCore.DataObj {
             var tagfile = Path.Combine(Path.GetDirectoryName(file), Path.GetFileNameWithoutExtension(file) + "_tags.xml");
             using (var stream = new TemporaryFileStream(file))
             using (var tagStream = new TemporaryFileStream(tagfile)) {
-                spectrumFeatures.Save(stream, tagStream);
+                spectrumFeatures.Save(stream, tagStream, CurationTags);
                 stream.Move();
                 tagStream.Move();
             }
@@ -117,7 +120,7 @@ namespace CompMs.MsdialCore.DataObj {
             using (var stream = File.Open(file, FileMode.Open)) {
                 if (File.Exists(tagfile)) {
                     using (var tagStream = File.Open(tagfile, FileMode.Open)) {
-                        return SpectrumFeatureCollection.Load(stream, tagStream);
+                        return SpectrumFeatureCollection.Load(stream, tagStream, CurationTags);
                     }
                 }
                 return SpectrumFeatureCollection.Load(stream);

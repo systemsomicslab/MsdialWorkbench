@@ -34,11 +34,19 @@ namespace CompMs.MsdialLcmsApi.Parameter {
             };
         }
 
+        /// <summary>The method-file and parameter-text name of <see cref="ProcessBaseParameter.ThreadsPerFile"/>.</summary>
+        public const string ThreadsPerFileKey = "Threads per file";
+
         public override List<string> ParametersAsText() {
             var pStrings = base.ParametersAsText();
             // The MS/MS entropy cleanup and the lipid RT check run in LC-MS processing only; MsdialLcImMsParameter derives
             // from this class and runs neither, so these sections are written for LC-MS projects only.
             if (MachineCategory == Common.Enum.MachineCategory.LCMS) {
+                // LC-MS file processing alone reads it, so it is written beside the thread count of LC-MS projects only.
+                var threads = pStrings.FindIndex(line => line.StartsWith("Number of threads: ", System.StringComparison.Ordinal));
+                pStrings.Insert(threads < 0 ? pStrings.Count : threads + 1,
+                    ThreadsPerFileKey + ": " + ProcessBaseParam.ThreadsPerFile.ToString(CultureInfo.InvariantCulture));
+
                 pStrings.Add("\r\n");
                 pStrings.Add("# MS/MS entropy cleanup");
                 pStrings.AddRange(MsmsEntropyCleanupAsText());

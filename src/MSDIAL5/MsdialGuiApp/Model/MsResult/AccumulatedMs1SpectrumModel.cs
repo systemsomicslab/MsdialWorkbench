@@ -28,13 +28,15 @@ namespace CompMs.App.Msdial.Model.MsResult;
 
 internal sealed class AccumulatedMs1SpectrumModel : DisposableModelBase
 {
+    public bool? IsNominalMass { get; }
     private readonly AccumulateSpectraUsecase _accumulateSpectra;
     private readonly MsScanCompoundSearchUsecase _compoundSearch;
     private readonly LoadChromatogramsUsecase _loadingChromatograms;
     private readonly IMessageBroker _broker;
     private readonly BehaviorSubject<MsSpectrum?> _subject;
 
-    public AccumulatedMs1SpectrumModel(AccumulateSpectraUsecase accumulateSpectra, MsScanCompoundSearchUsecase compoundSearch, LoadChromatogramsUsecase loadingChromatograms, AnalysisFileBeanModel fileModel, IMessageBroker broker) {
+    public AccumulatedMs1SpectrumModel(AccumulateSpectraUsecase accumulateSpectra, MsScanCompoundSearchUsecase compoundSearch, LoadChromatogramsUsecase loadingChromatograms, AnalysisFileBeanModel fileModel, IMessageBroker broker, bool? isNominalMass = null) {
+        IsNominalMass = isNominalMass;
         _subject = new BehaviorSubject<MsSpectrum?>(null).AddTo(Disposables);
         _plotDisposable = new SerialDisposable().AddTo(Disposables);
         _accumulateSpectra = accumulateSpectra;

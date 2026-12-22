@@ -57,8 +57,8 @@ namespace CompMs.App.Msdial.Model.Lcms.Tests
             Assert.AreEqual(LipidRtOutcome.NotEvaluable, tg521.Verdict.Outcome);
             Assert.AreEqual(LipidRtReason.Ineligible, tg521.Verdict.Reason);
             StringAssert.Contains(tg521.Verdict.Evidence, "in silico");
-            Assert.IsFalse(tg521.Confirmed);
-            Assert.IsTrue(tg521.NeighbourConfirmed, "the LBM-named neighbour is still confirmed: the run evaluated the result");
+            Assert.IsFalse(tg521.RtPass);
+            Assert.IsTrue(tg521.NeighbourRtPass, "the LBM-named neighbour still passes the check");
         }
 
         [TestMethod]
@@ -67,14 +67,14 @@ namespace CompMs.App.Msdial.Model.Lcms.Tests
             var tg521 = await RunFromTheMethod(DataBaseStorage.CreateEmpty());
 
             Assert.AreEqual(LipidRtOutcome.Confirmed, tg521.Verdict.Outcome);
-            Assert.IsTrue(tg521.Confirmed);
+            Assert.IsTrue(tg521.RtPass);
         }
 
         private sealed class Observed
         {
             public LipidRtVerdict Verdict = null!;
-            public bool Confirmed;
-            public bool NeighbourConfirmed;
+            public bool RtPass;
+            public bool NeighbourRtPass;
         }
 
         /// <summary>
@@ -108,7 +108,9 @@ namespace CompMs.App.Msdial.Model.Lcms.Tests
                 });
                 Assert.IsNotNull(setting, "an alignment result is loaded: " + string.Join("; ", failures.Select(f => f.Content)));
 
-                var run = await setting!.RunAsync();
+                // The window's Run button starts the run on the UI thread, and the run refreshes the spots' views, which belong to
+                // that thread. Awaited from the test's own thread, it would refresh them on a thread-pool thread.
+                var run = await Application.Current.Dispatcher.InvokeAsync(() => setting!.RunAsync()).Task.Unwrap();
                 Assert.IsNotNull(run);
                 Assert.IsTrue(run!.Ran, run.Describe());
 
@@ -117,8 +119,8 @@ namespace CompMs.App.Msdial.Model.Lcms.Tests
                 return new Observed
                 {
                     Verdict = tg521.LipidRtVerdict,
-                    Confirmed = tg521.TagCollection.IsSelected(PeakSpotTag.CONFIRMED),
-                    NeighbourConfirmed = LipidRtTestSpots.Find(loaded, 52, 2).TagCollection.IsSelected(PeakSpotTag.CONFIRMED),
+                    RtPass = tg521.TagCollection.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED),
+                    NeighbourRtPass = LipidRtTestSpots.Find(loaded, 52, 2).TagCollection.IsSelected(PeakSpotTag.LIPID_RT_CHECK_PASSED),
                 };
             }
             finally {

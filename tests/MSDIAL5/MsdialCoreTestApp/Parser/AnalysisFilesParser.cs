@@ -45,10 +45,19 @@ namespace CompMs.App.MsdialConsole.Parser
         /// replaced (see <see cref="ReadCsvContents(string, List{string})"/>).
         /// </summary>
         public static List<AnalysisFileBean>? ReadInput(string input, List<string>? orderProblems) {
-            return ReadInput(input, Console.In, Console.Out, Console.IsInputRedirected, Console.IsOutputRedirected, orderProblems);
+            return ReadInput(input, orderProblems, null);
         }
 
-        internal static List<AnalysisFileBean>? ReadInput(string input, TextReader answers, TextWriter output, bool inputRedirected, bool outputRedirected, List<string>? orderProblems) {
+        /// <summary>
+        /// As <see cref="ReadInput(string, List{string})"/>, and adds to
+        /// <paramref name="acquisitionProblems"/> each analysis CSV row whose acquisition_type is
+        /// missing or is not DDA, SWATH or AIF (see <see cref="ReadCsvContents(string, List{string}, List{string})"/>).
+        /// </summary>
+        public static List<AnalysisFileBean>? ReadInput(string input, List<string>? orderProblems, List<string>? acquisitionProblems) {
+            return ReadInput(input, Console.In, Console.Out, Console.IsInputRedirected, Console.IsOutputRedirected, orderProblems, acquisitionProblems);
+        }
+
+        internal static List<AnalysisFileBean>? ReadInput(string input, TextReader answers, TextWriter output, bool inputRedirected, bool outputRedirected, List<string>? orderProblems, List<string>? acquisitionProblems = null) {
 
             var analysisFiles = new List<AnalysisFileBean>();
 
@@ -60,7 +69,7 @@ namespace CompMs.App.MsdialConsole.Parser
             else if (isCsv(input))
             {
                 Debug.WriteLine(String.Format("{0} is CSV", input));
-                analysisFiles = AnalysisFilesParser.ReadCsvContents(input, orderProblems);
+                analysisFiles = AnalysisFilesParser.ReadCsvContents(input, orderProblems, acquisitionProblems);
             }
             else {
                 Debug.WriteLine(String.Format("{0} is file", input));
@@ -157,9 +166,26 @@ namespace CompMs.App.MsdialConsole.Parser
         /// <paramref name="orderProblems"/>, so that LcmsProcess can refuse a run that would
         /// interpolate Blanks on it. A whole number written as a real number ("3.0") is read.
         /// </remarks>
-        public static List<AnalysisFileBean> ReadCsvContents(string filepath, List<string>? orderProblems)
+        public static List<AnalysisFileBean> ReadCsvContents(string filepath, List<string>? orderProblems) {
+            return ReadCsvContents(filepath, orderProblems, null);
+        }
+
+        /// <summary>
+        /// As <see cref="ReadCsvContents(string, List{string})"/>, and reads each row's
+        /// acquisition_type strictly.
+        /// </summary>
+        /// <remarks>
+        /// Only DDA, SWATH and AIF, in any letter case, are read. A row without one, a missing
+        /// column, or any other value (DIA, a number, a misspelling) used to become DDA without a
+        /// word, so DIA data could be processed as DDA. Such a row now gets AcquisitionType.None and
+        /// is added to <paramref name="acquisitionProblems"/>; a missing column is added once.
+        /// CommonProcess.SetProjectProperty refuses the run when any is listed, except in GC-MS,
+        /// which does not read the column and reads every file as DDA.
+        /// </remarks>
+        public static List<AnalysisFileBean> ReadCsvContents(string filepath, List<string>? orderProblems, List<string>? acquisitionProblems)
         {
             var csvData = new List<(int LineNumber, string?[] Fields)>();
+            var hasAcquisitionColumn = false;
             // read csv file
             using (var sr = new StreamReader(filepath, System.Text.Encoding.ASCII))
             {
@@ -195,6 +221,10 @@ namespace CompMs.App.MsdialConsole.Parser
 
                     if (headerOrder[0] < 0) {
                         throw new InvalidDataException($"Analysis CSV '{filepath}', line {lineNumber}: missing required 'file_path' column.");
+                    }
+                    hasAcquisitionColumn = headerOrder[4] >= 0;
+                    if (!hasAcquisitionColumn) {
+                        acquisitionProblems?.Add("the analysis CSV has no acquisition_type column");
                     }
                     break;
                 }
@@ -249,10 +279,12 @@ namespace CompMs.App.MsdialConsole.Parser
 
                 var afClassId = line[3] ?? counter.ToString();
 
-                AcquisitionType afAcqType;
-                var afAcqTypeRes = Enum.TryParse(line[4], true, out afAcqType);
-                if (!afAcqTypeRes)
-                    afAcqType = AcquisitionType.DDA;
+                // Without the column, the problem was added once, at the header.
+                if (!TryReadAcquisitionType(line[4], out var afAcqType) && hasAcquisitionColumn) {
+                    acquisitionProblems?.Add(line[4] is not string written || string.IsNullOrWhiteSpace(written)
+                        ? $"line {lineNumber}: {afFilename} has no acquisition_type"
+                        : $"line {lineNumber}: acquisition_type '{written.Trim()}' of {afFilename} is not DDA, SWATH or AIF");
+                }
 
                 int afBatch;
                 if (line[5] is not string batchOrder) {
@@ -304,6 +336,23 @@ namespace CompMs.App.MsdialConsole.Parser
             void Replaced(string problem) {
                 Console.WriteLine($"Warning: {problem}.");
                 orderProblems?.Add(problem);
+            }
+        }
+
+        /// <summary>
+        /// Reads DDA, SWATH or AIF, in any letter case and with surrounding spaces; anything else,
+        /// None and numbers included, is not read and gives AcquisitionType.None.
+        /// </summary>
+        /// <remarks>
+        /// Enum.TryParse, used before, also read "None" and any number ("1" was SWATH, "7" an
+        /// undefined value), so it is not used here.
+        /// </remarks>
+        public static bool TryReadAcquisitionType(string? text, out AcquisitionType type) {
+            switch (text?.Trim().ToUpperInvariant()) {
+                case "DDA": type = AcquisitionType.DDA; return true;
+                case "SWATH": type = AcquisitionType.SWATH; return true;
+                case "AIF": type = AcquisitionType.AIF; return true;
+                default: type = AcquisitionType.None; return false;
             }
         }
 

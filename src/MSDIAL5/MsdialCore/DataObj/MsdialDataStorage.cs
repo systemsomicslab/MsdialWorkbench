@@ -5,6 +5,7 @@ using CompMs.Common.MessagePack;
 using CompMs.MsdialCore.Enum;
 using CompMs.MsdialCore.Parameter;
 using CompMs.MsdialCore.Parser;
+using CompMs.MsdialCore.Utility;
 using MessagePack;
 using System;
 using System.Collections.Generic;
@@ -52,14 +53,30 @@ namespace CompMs.MsdialCore.DataObj
         [Key(8)]
         public DataBaseStorage DataBases { get; set; }
 
-        public async Task SaveAsync(IStreamManager streamManager, string projectTitle, string prefix = "") {
+        public Task SaveAsync(IStreamManager streamManager, string projectTitle, string prefix = "") {
+            return SaveAsync(streamManager, projectTitle, prefix, DataBaseSaveOptions.Serial);
+        }
+
+        /// <summary>
+        /// Saves the dataset as <see cref="SaveAsync(IStreamManager, string, string)"/> does, writing its libraries
+        /// (.dbs) as <paramref name="dataBaseSaveOptions"/> says. The files written are the same.
+        /// </summary>
+        public async Task SaveAsync(IStreamManager streamManager, string projectTitle, string prefix, DataBaseSaveOptions dataBaseSaveOptions) {
+            if (dataBaseSaveOptions is null) {
+                throw new ArgumentNullException(nameof(dataBaseSaveOptions));
+            }
+            // Stage rows of the save (MSDIAL_STAGE_TIMING): the legacy library list (.msp2), the libraries (.dbs) and
+            // the dataset itself (.mddata), each with its file's creation and closing.
+            using (StageTiming.Measure(null, "project msp2 write"))
             using (var stream = await streamManager.Create(MsdialSerializer.Combine(prefix, MsdialSerializer.GetNewMspFileName(projectTitle))).ConfigureAwait(false)) {
                 SaveMspDB(stream);
             }
+            using (StageTiming.Measure(null, "project dbs write"))
             using (var stream = await streamManager.Create(MsdialSerializer.Combine(prefix, MsdialSerializer.GetDataBasesFileName(projectTitle))).ConfigureAwait(false)) {
-                await Task.Run(() => SaveDataBases(stream)).ConfigureAwait(false);
+                await Task.Run(() => SaveDataBases(stream, dataBaseSaveOptions)).ConfigureAwait(false);
             }
 
+            using (StageTiming.Measure(null, "project mddata write"))
             using (var stream = await streamManager.Create(MsdialSerializer.Combine(prefix, projectTitle)).ConfigureAwait(false)) {
                 var mspList = MspDB;
                 MspDB = [];
@@ -88,8 +105,8 @@ namespace CompMs.MsdialCore.DataObj
             LargeListMessagePack.Serialize(stream, MspDB, CompactLibraryResolver.Instance);
         }
 
-        protected virtual void SaveDataBases(Stream stream) {
-            DataBases?.Save(stream);
+        protected virtual void SaveDataBases(Stream stream, DataBaseSaveOptions options) {
+            DataBases?.Save(stream, options);
         }
 
         protected virtual void SaveMsdialDataStorageCore(Stream stream) {

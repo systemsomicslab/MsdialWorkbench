@@ -38,12 +38,27 @@ file** (a plain-text `Key: value` file):
 ```
 
 On Windows use `.\MSDIALCUI.exe` instead of `./MSDIALCUI`. Edit `method.txt` for the
-data: ion mode, acquisition type, target omics, peak detection and library paths.
+data: ion mode, target omics, peak detection and library paths.
 The template contains built-in defaults, not settings optimized for every dataset.
 Library paths can be absolute or relative to the method file's folder.
 
+Development versions can check the edited file without reading raw data or
+annotation libraries (this command is not in release 5.5.261105):
+
 ```sh
-./MSDIALCUI lcms -i ./raw -o ./output -m ./method.txt -p
+./MSDIALCUI validate lcms -m ./method.txt
+```
+
+It reads the file with the reader the `lcms` command uses, summarises what happened
+to each key, and applies the run's refusals that the method file and the existence
+of the files it names decide. It writes nothing beside the method file; add
+`-o ./method.validate.keys.json` to write the key record a run writes. Exit code 0:
+the run would start. 1: it would start, but a key has no effect, a file the method
+names is missing, or the key record could not be written to `-o`. 2: the run would
+be refused.
+
+```sh
+./MSDIALCUI lcms -i ./raw -o ./output -m ./method.txt -p --acquisitiontype DDA
 ```
 
 `-i` accepts a raw-data folder or an analysis-files CSV containing paths and sample
@@ -51,6 +66,13 @@ metadata. `-o` receives text exports; `-p` additionally saves an MS-DIAL project
 Use `MSDIALCUI --help` and `MSDIALCUI <command> --help` for options. See the
 [Console tutorial](https://systemsomicslab.github.io/msdial5tutorial/consoleapp.html)
 for the CSV format and mode-specific settings.
+
+The acquisition type (DDA, SWATH or AIF) is given with the files, not in the method
+file. An analysis-files CSV needs an `acquisition_type` column with one of the three
+on every row; a raw-data folder needs `--acquisitiontype`, which applies to every file
+in it. A blank or other value (such as `DIA`) refuses the run instead of processing
+the data as DDA. GC-MS does not read the column and reads every file as DDA. An
+`Acquisition type` line left in a method file has no effect and is reported as such.
 
 ### What Is Written Where?
 

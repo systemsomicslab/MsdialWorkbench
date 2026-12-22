@@ -21,13 +21,13 @@ public class AlignmentSpotPropertyModelTests
     }
 
     /// <summary>
-    /// A person turning off a Confirmed the lipid RT check set suppresses it (the check must not set it again), and
+    /// A person turning off a sourced Confirmed suppresses it (the tool must not set it again), and
     /// turning it on again makes it the person's (addendum B1).
     /// </summary>
     [TestMethod]
     public void APersonsToggleOfAToolsTagIsRecordedAsThePersons() {
         var spot = new MsdialCore.DataObj.AlignmentSpotProperty();
-        spot.TagCollection.Select(MsdialCore.DataObj.PeakSpotTag.CONFIRMED, "MsdialLipidRtCheck/1.0");
+        spot.TagCollection.Select(MsdialCore.DataObj.PeakSpotTag.CONFIRMED, "Agent/curator/2");
         var model = new AlignmentSpotPropertyModel(spot);
 
         model.SwitchPeakSpotTag(MsdialCore.DataObj.PeakSpotTag.CONFIRMED);

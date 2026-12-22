@@ -1,8 +1,10 @@
 ﻿using CompMs.Common.DataObj.Property;
 using CompMs.Common.Enum;
+using CompMs.Common.Components;
 #if NETSTANDARD || NETFRAMEWORK
 using CompMs.Common.Extension;
 #endif
+using CompMs.Common.FormulaGenerator.DataObj;
 using CompMs.Common.Parser;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
@@ -195,6 +197,50 @@ namespace CompMs.Common.Lipidomics.Tests
     [TestClass()]
     public class CerNSpectrumGeneratorTests
     {
+        [DataTestMethod]
+        [DataRow(false, "[M+H]+")]
+        [DataRow(false, "[M+H-H2O]+")]
+        [DataRow(false, "[M+Na]+")]
+        [DataRow(true, "[M+H]+")]
+        [DataRow(true, "[M-H]-")]
+        [DataRow(true, "[M+CH3COO]-")]
+        public void GenerateCerD7AppliesLabelMassOnce(bool useOad, string adductName)
+        {
+            var parser = FacadeLipidParser.Default;
+            var unlabeled = parser.Parse("Cer 18:1;O2/15:0");
+            var labeled = parser.Parse("Cer_d7 18:1;O2/15:0");
+            var labelShift = 7 * (MassDiffDictionary.Hydrogen2Mass - MassDiffDictionary.HydrogenMass);
+            var expectedMass = unlabeled.Mass + labelShift;
+            Assert.AreEqual(expectedMass, labeled.Mass, 1e-6);
+
+            var generator = useOad ? FacadeLipidSpectrumGenerator.OadLipidGenerator : FacadeLipidSpectrumGenerator.Default;
+            var adduct = AdductIon.GetAdductIon(adductName);
+            var reference = labeled.GenerateSpectrum(generator, adduct);
+            Assert.IsNotNull(reference);
+
+            var expectedMz = adduct.ConvertToMz(expectedMass);
+            Assert.AreEqual(expectedMz, reference.PrecursorMz, 1e-6);
+            var precursor = reference.Spectrum.Single(peak => (peak.SpectrumComment & SpectrumComment.precursor) != 0);
+            Assert.AreEqual(expectedMz, precursor.Mass, 1e-6);
+        }
+
+        [DataTestMethod]
+        [DataRow(false, "18:1(4)(1OH,3OH) C3", 295.25058072)]
+        [DataRow(false, "15:1(9) C9", 427.42754349)]
+        [DataRow(false, "[sph+H]+ -2H2O", 271.31251375)]
+        [DataRow(true, "15:1(9) C9 +O OAD02", 457.43810817)]
+        [DataRow(true, "Precursor-H2O", 511.52144387)]
+        public void GenerateCerD7PreservesDiagnosticFragmentMasses(bool useOad, string comment, double expectedMz)
+        {
+            var labeled = FacadeLipidParser.Default.Parse("Cer_d7 18:1;O2/15:1(9)");
+            var generator = useOad ? FacadeLipidSpectrumGenerator.OadLipidGenerator : FacadeLipidSpectrumGenerator.Default;
+            var reference = labeled.GenerateSpectrum(generator, AdductIon.GetAdductIon("[M+H]+"));
+            Assert.IsNotNull(reference);
+
+            var fragment = reference.Spectrum.Single(peak => peak.Comment == comment);
+            Assert.AreEqual(expectedMz, fragment.Mass, 1e-6, comment);
+        }
+
         [TestMethod()]
         public void GenerateCerNS_H()
         {

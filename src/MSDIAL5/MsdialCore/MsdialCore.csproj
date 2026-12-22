@@ -38,6 +38,9 @@
 
   <ItemGroup>
 	  <InternalsVisibleTo Include="MsdialCoreTests" />
+	  <!-- StageTiming.CaptureForTesting, for the stage-row tests of the Console and of the LC-MS deconvolution. -->
+	  <InternalsVisibleTo Include="MsdialCoreTestAppTests" />
+	  <InternalsVisibleTo Include="MsdialLcMsApiTests" />
   </ItemGroup>
 
   <ItemGroup>

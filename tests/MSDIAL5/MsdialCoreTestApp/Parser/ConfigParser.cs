@@ -33,7 +33,27 @@ namespace CompMs.App.MsdialConsole.Parser
     {
         private ConfigParser() { }
 
-        public static MethodKeyOutcome ReadCommonParameter(ParameterBase param, string method, string value) => MethodParameterReader.ReadCommonParameter(param, method, value);
+        public static MethodKeyOutcome ReadCommonParameter(ParameterBase param, string method, string value)
+            => IsAcquisitionTypeKey(method) ? MethodKeyOutcome.NotApplicable : MethodParameterReader.ReadCommonParameter(param, method, value);
+
+        /// <summary>The method-file key that used to set the acquisition type of every raw file.</summary>
+        public const string AcquisitionTypeKey = "Acquisition type";
+
+        /// <summary>
+        /// Whether <paramref name="key"/>, in any letter case, is "Acquisition type", which a method
+        /// file no longer sets.
+        /// </summary>
+        /// <remarks>
+        /// The acquisition type belongs to each raw file, not to the method. An analysis-files CSV
+        /// gives it in its acquisition_type column, and a raw-data folder or file takes it from
+        /// --acquisitiontype (CommonProcess.SetProjectProperty). A method file used to set it as
+        /// well, and with a CSV input that line was ignored without a word, so a method saying SWATH
+        /// processed the data as DDA whenever the column was blank. The line is therefore reported as
+        /// having no effect (not_applicable in the key record) instead of being applied.
+        /// </remarks>
+        public static bool IsAcquisitionTypeKey(string? key) {
+            return key is not null && string.Equals(key.Trim(), AcquisitionTypeKey, StringComparison.OrdinalIgnoreCase);
+        }
 
         public static MethodKeyOutcome ReadGcmsSpecificParameter(MsdialGcmsParameter param, string method, string value) => ReadModeParameter(param, method, value);
 
@@ -281,7 +301,8 @@ namespace CompMs.App.MsdialConsole.Parser
             public IReadOnlyList<string> UnusableValues => _unusable;
 
             /// <summary>
-            /// Write what happened to every key beside the method file that was read.
+            /// What happened to every key, as the record a caller writes beside the method file that
+            /// was read (<see cref="MethodFileKeyRecord.Write"/>).
             /// </summary>
             /// <remarks>
             /// The Console said all of this on stdout and nowhere else. Stdout reaches a log the
@@ -296,35 +317,25 @@ namespace CompMs.App.MsdialConsole.Parser
             /// check comparing the two cannot be satisfied by a record left over from a different
             /// method file.
             ///
-            /// A failure to write it is reported and never stops the run: this describes the run,
-            /// it does not perform it.
+            /// Reading writes nothing: the caller writes the record once the run is accepted, or,
+            /// for the validate command, to the file it was asked to write.
             /// </remarks>
-            private void WriteRecord(string filepath) {
-                try {
-                    var record = new Dictionary<string, object> {
-                        ["schema"] = "msdial-method-file-keys.v1",
-                        ["method_file"] = Path.GetFileName(filepath),
-                        ["method_file_sha256"] = FileDigest(filepath),
-                        ["read_at"] = DateTime.Now.ToString("o", CultureInfo.InvariantCulture),
-                        ["applied"] = _applied,
-                        ["unrecognised"] = _unrecognised,
-                        ["unusable"] = _unusable,
-                        ["blank"] = _blank,
-                        ["repeated"] = Repeated.ToList(),
-                        // Added after the lists above; a reader that addresses them by name is unaffected.
-                        ["not_applicable"] = _notApplicable.Select(entry => entry.Key).ToList(),
-                        ["overridden"] = _overridden,
-                    };
-                    var directory = Path.GetDirectoryName(Path.GetFullPath(filepath));
-                    if (string.IsNullOrEmpty(directory)) {
-                        return;
-                    }
-                    var target = Path.Combine(directory, Path.GetFileNameWithoutExtension(filepath) + ".keys.json");
-                    File.WriteAllText(target, JsonConvert.SerializeObject(record, Formatting.Indented), new UTF8Encoding(false));
-                }
-                catch (Exception error) {
-                    Console.WriteLine($"Method file key record could not be written: {error.Message}");
-                }
+            private string RecordContent(string filepath) {
+                var record = new Dictionary<string, object> {
+                    ["schema"] = "msdial-method-file-keys.v1",
+                    ["method_file"] = Path.GetFileName(filepath),
+                    ["method_file_sha256"] = FileDigest(filepath),
+                    ["read_at"] = DateTime.Now.ToString("o", CultureInfo.InvariantCulture),
+                    ["applied"] = _applied,
+                    ["unrecognised"] = _unrecognised,
+                    ["unusable"] = _unusable,
+                    ["blank"] = _blank,
+                    ["repeated"] = Repeated.ToList(),
+                    // Added after the lists above; a reader that addresses them by name is unaffected.
+                    ["not_applicable"] = _notApplicable.Select(entry => entry.Key).ToList(),
+                    ["overridden"] = _overridden,
+                };
+                return JsonConvert.SerializeObject(record, Formatting.Indented);
             }
 
             private static string FileDigest(string filepath) {
@@ -344,11 +355,35 @@ namespace CompMs.App.MsdialConsole.Parser
                 }
             }
 
-            public void Report(string filepath) {
-                WriteRecord(filepath);
+            /// <summary>
+            /// Fill the key record, say on the console what it holds, and refuse the run when the
+            /// file's lines contradict each other. Nothing is written here.
+            /// </summary>
+            /// <remarks>
+            /// <paramref name="record"/> is filled before anything is refused, so the caller can
+            /// write it, and validate can summarise a file the run would refuse. A processing command
+            /// passes <see cref="MethodFileKeyRecord.ForRun"/> and writes it beside the method file
+            /// once the run is accepted; the validate command writes it only to the file it was
+            /// asked for, if any. Null reads without a record.
+            /// </remarks>
+            public void Report(string filepath, MethodFileKeyRecord? record = null) {
+                record?.Fill(
+                    filepath,
+                    RecordContent(filepath),
+                    _applied.ToList(),
+                    _unrecognised.ToList(),
+                    _unusable.ToList(),
+                    _blank.ToList(),
+                    _notApplicable.Select(entry => entry.Key).ToList(),
+                    _occurrenceOrder.Where(occurrences => occurrences.Count > 1).Select(occurrences => occurrences.Key).ToList(),
+                    _overridden.Select(overridden => $"{overridden["key"]}: {overridden["reason"]}").ToList());
                 var name = Path.GetFileName(filepath);
+                // Where the names are listed: the record, or, when validate writes none, its summary.
+                var recordName = record is null || record.IsRunRecord ? $"'{Path.GetFileNameWithoutExtension(filepath)}.keys.json'"
+                    : record.Path is { } requested ? $"'{Path.GetFileName(requested)}'"
+                    : "the summary below";
                 if (_unrecognised.Count > 5) {
-                    Console.WriteLine($"Method file '{name}': {_unrecognised.Count} parameter(s) had NO EFFECT in this mode. See '{Path.GetFileNameWithoutExtension(filepath)}.keys.json' for every key and check whether the Console controls that setting elsewhere.");
+                    Console.WriteLine($"Method file '{name}': {_unrecognised.Count} parameter(s) had NO EFFECT in this mode. See {recordName} for every key and check whether the Console controls that setting elsewhere.");
                 }
                 else if (_unrecognised.Count > 0) {
                     foreach (var key in _unrecognised) {
@@ -363,7 +398,7 @@ namespace CompMs.App.MsdialConsole.Parser
                     Console.WriteLine($"Method file '{name}': {_unusable.Count} parameter(s) named a value this reader cannot parse. The run did NOT use them.");
                 }
                 if (_blank.Count > 5) {
-                    Console.WriteLine($"Method file '{name}': {_blank.Count} parameter(s) were left blank; their defaults apply. See '{Path.GetFileNameWithoutExtension(filepath)}.keys.json' for the names.");
+                    Console.WriteLine($"Method file '{name}': {_blank.Count} parameter(s) were left blank; their defaults apply. See {recordName} for the names.");
                 }
                 else if (_blank.Count > 0) {
                     Console.WriteLine($"Method file '{name}': left blank, so the default applies: {string.Join(", ", _blank)}");
@@ -377,12 +412,14 @@ namespace CompMs.App.MsdialConsole.Parser
                     Console.WriteLine($"Method file '{name}': the parameter '{repeated.Key}' is written on {repeated.Count} lines; {used}.");
                 }
                 foreach (var (key, _) in _notApplicable) {
-                    Console.WriteLine($"Method file '{name}': '{key}' belongs to the automatic alignment RT correction, which only LC-MS runs have; it had NO EFFECT in this mode.");
+                    Console.WriteLine(IsAcquisitionTypeKey(key)
+                        ? $"Method file '{name}': '{key}' had NO EFFECT. A method file does not set the acquisition type: give it for each file in the analysis-files CSV (acquisition_type: DDA, SWATH or AIF), or with --acquisitiontype for a raw-data folder."
+                        : $"Method file '{name}': '{key}' belongs to the automatic alignment RT correction, which only LC-MS runs have; it had NO EFFECT in this mode.");
                 }
                 foreach (var overridden in _overridden) {
                     Console.WriteLine($"Method file '{name}': '{overridden["key"]}: {overridden["value"]}' is not used: {overridden["reason"]}.");
                 }
-                // Last, so the record and every other finding above are already out when this refuses the run.
+                // Last, so the record is filled and every other finding above is already out when this refuses the run.
                 var blankFilteringConflict = BlankFilteringConflict(Used);
                 if (blankFilteringConflict != null) {
                     throw new FormatException($"Method file '{name}': {blankFilteringConflict}");
@@ -412,9 +449,16 @@ namespace CompMs.App.MsdialConsole.Parser
         private const string RefMatchedPeaksOnlyAlignmentNotRead = "only LC-MS and GC-MS alignment reads it; this alignment joins every peak";
 
         public static MsdialGcmsParameter ReadForGcms(string filepath) =>
-            ReadAnalysisParameter(filepath, ReadGcmsMethodFile, out _);
+            ReadAnalysisParameter(filepath, path => ReadGcmsMethodFile(path, null), out _);
 
-        private static MsdialGcmsParameter ReadGcmsMethodFile(string filepath) {
+        /// <summary>
+        /// As <see cref="ReadForGcms(string)"/>, with the key record filled and summarised as
+        /// <paramref name="record"/> asks (see <see cref="MethodFileKeyRecord"/>).
+        /// </summary>
+        internal static MsdialGcmsParameter ReadForGcms(string filepath, MethodFileKeyRecord? record) =>
+            ReadAnalysisParameter(filepath, path => ReadGcmsMethodFile(path, record), out _);
+
+        private static MsdialGcmsParameter ReadGcmsMethodFile(string filepath, MethodFileKeyRecord? record) {
 
             var param = new MsdialGcmsParameter { IsExportedAsMzTabM = true };
             var keys = new MethodFileKeys();
@@ -458,7 +502,7 @@ namespace CompMs.App.MsdialConsole.Parser
             }
             keys.Override(GcmsMs1AlignmentFactorKey,
                 NotUsedReason(GcmsMs1AlignmentFactorKey, alignment.SpectrumSimilarityAlignmentFactor));
-            keys.Report(filepath);
+            keys.Report(filepath, record);
             if (param.AccuracyType == AccuracyType.IsNominal) {
                 param.MassSliceWidth = 0.5F;
                 param.CentroidMs1Tolerance = 0.5F;
@@ -481,14 +525,14 @@ namespace CompMs.App.MsdialConsole.Parser
         public static MsdialLcmsParameter ReadForLcmsParameter(string filepath, out IReadOnlyList<string> unusableKeys) =>
             ReadForLcmsParameter(filepath, out unusableKeys, out _);
 
-        internal static MsdialLcmsParameter ReadForLcmsParameter(string filepath, out IReadOnlyList<string> unusableKeys, out string? textMethodFile) {
+        internal static MsdialLcmsParameter ReadForLcmsParameter(string filepath, out IReadOnlyList<string> unusableKeys, out string? textMethodFile, MethodFileKeyRecord? record = null) {
             IReadOnlyList<string> invalid = Array.Empty<string>();
-            var parameter = ReadAnalysisParameter(filepath, path => ReadLcmsMethodFile(path, out invalid), out textMethodFile);
+            var parameter = ReadAnalysisParameter(filepath, path => ReadLcmsMethodFile(path, out invalid, record), out textMethodFile);
             unusableKeys = invalid;
             return parameter;
         }
 
-        private static MsdialLcmsParameter ReadLcmsMethodFile(string filepath, out IReadOnlyList<string> unusableKeys) {
+        private static MsdialLcmsParameter ReadLcmsMethodFile(string filepath, out IReadOnlyList<string> unusableKeys, MethodFileKeyRecord? record) {
 
             var param = new MsdialLcmsParameter { IsExportedAsMzTabM = true };
             var keys = new MethodFileKeys();
@@ -510,7 +554,7 @@ namespace CompMs.App.MsdialConsole.Parser
                 keys.Override(AlignmentReferenceFileIdKey, "the alignment uses the automatic RT correction's reference file, whose RT axis the corrected RTs are on");
             }
             unusableKeys = keys.UnusableKeys;
-            keys.Report(filepath);
+            keys.Report(filepath, record);
             ResolveFilePaths(param, filepath);
             return param;
         }
@@ -563,7 +607,7 @@ namespace CompMs.App.MsdialConsole.Parser
         /// </summary>
         /// <remarks>
         /// LcmsProcess reads seven settings with readers of their own, and calls them after
-        /// ReadForLcmsParameter has already written the key record. The record knew only
+        /// ReadForLcmsParameter has already filled the key record. The record knew only
         /// ReadCommonParameter, so it listed those keys as unrecognised with NO EFFECT while they
         /// governed the run. A repository run's record put "MSP annotator settings file path",
         /// "LBM annotator priority" and "Alignment light mode" among its twenty-nine keys with no
@@ -728,27 +772,45 @@ namespace CompMs.App.MsdialConsole.Parser
         }
 
         public static List<MspAnnotatorSetting> ReadMspAnnotatorSettings(string? filepath, ParameterBase param) {
-            var settingsFilePath = ReadMspAnnotatorSettingsFilePath(filepath);
-            if (settingsFilePath.IsEmptyOrNull()) {
+            var settingsFilePath = MspAnnotatorSettingsFile(filepath);
+            if (settingsFilePath is null) {
                 return new List<MspAnnotatorSetting>();
-            }
-            if (!Path.IsPathRooted(settingsFilePath)) {
-                var baseDirectory = Path.GetDirectoryName(filepath) ?? string.Empty;
-                settingsFilePath = Path.Combine(baseDirectory, settingsFilePath);
             }
             return ReadMspAnnotatorSettingsTable(settingsFilePath, param);
         }
 
         public static List<TextAnnotatorSetting> ReadTextAnnotatorSettings(string? filepath, ParameterBase param) {
-            var settingsFilePath = ReadTextAnnotatorSettingsFilePath(filepath);
-            if (settingsFilePath.IsEmptyOrNull()) {
+            var settingsFilePath = TextAnnotatorSettingsFile(filepath);
+            if (settingsFilePath is null) {
                 return new List<TextAnnotatorSetting>();
+            }
+            return ReadTextAnnotatorSettingsTable(settingsFilePath, param);
+        }
+
+        /// <summary>
+        /// The MSP annotator settings table the method file names, relative paths taken from the
+        /// method file's folder; null when it names none.
+        /// </summary>
+        internal static string? MspAnnotatorSettingsFile(string? filepath) {
+            return AnnotatorSettingsFile(filepath, ReadMspAnnotatorSettingsFilePath(filepath));
+        }
+
+        /// <summary>
+        /// The text annotator settings table the method file names, as <see cref="MspAnnotatorSettingsFile"/>.
+        /// </summary>
+        internal static string? TextAnnotatorSettingsFile(string? filepath) {
+            return AnnotatorSettingsFile(filepath, ReadTextAnnotatorSettingsFilePath(filepath));
+        }
+
+        private static string? AnnotatorSettingsFile(string? filepath, string settingsFilePath) {
+            if (settingsFilePath.IsEmptyOrNull()) {
+                return null;
             }
             if (!Path.IsPathRooted(settingsFilePath)) {
                 var baseDirectory = Path.GetDirectoryName(filepath) ?? string.Empty;
                 settingsFilePath = Path.Combine(baseDirectory, settingsFilePath);
             }
-            return ReadTextAnnotatorSettingsTable(settingsFilePath, param);
+            return settingsFilePath;
         }
 
         public static bool ReadAlignmentLightMode(string? filepath) {
@@ -1481,12 +1543,12 @@ namespace CompMs.App.MsdialConsole.Parser
         }
 
         public static MsdialDimsParameter ReadForDimsParameter(string filepath) =>
-            ReadAnalysisParameter(filepath, ReadDimsMethodFile, out _);
+            ReadAnalysisParameter(filepath, path => ReadDimsMethodFile(path, null), out _);
 
-        internal static MsdialDimsParameter ReadForDimsParameter(string filepath, out string? textMethodFile) =>
-            ReadAnalysisParameter(filepath, ReadDimsMethodFile, out textMethodFile);
+        internal static MsdialDimsParameter ReadForDimsParameter(string filepath, out string? textMethodFile, MethodFileKeyRecord? record = null) =>
+            ReadAnalysisParameter(filepath, path => ReadDimsMethodFile(path, record), out textMethodFile);
 
-        private static MsdialDimsParameter ReadDimsMethodFile(string filepath) {
+        private static MsdialDimsParameter ReadDimsMethodFile(string filepath, MethodFileKeyRecord? record) {
 
             var param = new MsdialDimsParameter { IsExportedAsMzTabM = true };
             var keys = new MethodFileKeys();
@@ -1504,15 +1566,18 @@ namespace CompMs.App.MsdialConsole.Parser
             }
             ApplyGeneratedLipidLbmDefaults(param, keys);
             keys.Override(RefMatchedPeaksOnlyAlignmentKey, RefMatchedPeaksOnlyAlignmentNotRead);
-            keys.Report(filepath);
+            keys.Report(filepath, record);
             ResolveFilePaths(param, filepath);
             return param;
         }
 
         public static MsdialLcImMsParameter ReadForLcImMsParameter(string filepath) =>
-            ReadAnalysisParameter(filepath, ReadLcImMsMethodFile, out _);
+            ReadAnalysisParameter(filepath, path => ReadLcImMsMethodFile(path, null), out _);
 
-        private static MsdialLcImMsParameter ReadLcImMsMethodFile(string filepath) {
+        internal static MsdialLcImMsParameter ReadForLcImMsParameter(string filepath, MethodFileKeyRecord? record) =>
+            ReadAnalysisParameter(filepath, path => ReadLcImMsMethodFile(path, record), out _);
+
+        private static MsdialLcImMsParameter ReadLcImMsMethodFile(string filepath, MethodFileKeyRecord? record) {
 
             var param = new MsdialLcImMsParameter { IsExportedAsMzTabM = true };
             var keys = new MethodFileKeys();
@@ -1527,15 +1592,18 @@ namespace CompMs.App.MsdialConsole.Parser
                 }
             }
             keys.Override(RefMatchedPeaksOnlyAlignmentKey, RefMatchedPeaksOnlyAlignmentNotRead);
-            keys.Report(filepath);
+            keys.Report(filepath, record);
             ResolveFilePaths(param, filepath);
             return param;
         }
 
         public static MsdialImmsParameter ReadForImmsParameter(string filepath) =>
-            ReadAnalysisParameter(filepath, ReadImmsMethodFile, out _);
+            ReadAnalysisParameter(filepath, path => ReadImmsMethodFile(path, null), out _);
 
-        private static MsdialImmsParameter ReadImmsMethodFile(string filepath) {
+        internal static MsdialImmsParameter ReadForImmsParameter(string filepath, MethodFileKeyRecord? record) =>
+            ReadAnalysisParameter(filepath, path => ReadImmsMethodFile(path, record), out _);
+
+        private static MsdialImmsParameter ReadImmsMethodFile(string filepath, MethodFileKeyRecord? record) {
 
             var param = new MsdialImmsParameter { IsExportedAsMzTabM = true };
             var keys = new MethodFileKeys();
@@ -1550,7 +1618,7 @@ namespace CompMs.App.MsdialConsole.Parser
                 }
             }
             keys.Override(RefMatchedPeaksOnlyAlignmentKey, RefMatchedPeaksOnlyAlignmentNotRead);
-            keys.Report(filepath);
+            keys.Report(filepath, record);
             ResolveFilePaths(param, filepath);
             return param;
         }
@@ -1572,14 +1640,34 @@ namespace CompMs.App.MsdialConsole.Parser
         /// is used and the run names both, because that job now reads a different library.
         /// </remarks>
         private static void ResolveFilePaths(ParameterBase param, string methodFilePath) {
-            param.MspFilePath = ResolvePathFromMethodFile(param.MspFilePath, methodFilePath, "MSP file path");
-            param.LbmFilePath = ResolvePathFromMethodFile(param.LbmFilePath, methodFilePath, "LBM file path");
-            param.TextDBFilePath = ResolvePathFromMethodFile(param.TextDBFilePath, methodFilePath, "Text DB file path");
-            param.IsotopeTextDBFilePath = ResolvePathFromMethodFile(param.IsotopeTextDBFilePath, methodFilePath, "Isotope text DB file path");
-            param.CompoundListInTargetModePath = ResolvePathFromMethodFile(param.CompoundListInTargetModePath, methodFilePath, "Compounds library file path for target detection");
-            param.CompoundListForRtCorrectionPath = ResolvePathFromMethodFile(param.CompoundListForRtCorrectionPath, methodFilePath, "Compounds library file path for RT correction");
-            param.ReferenceFileParam.RtCorrectionPeakSelectionFilePath = ResolvePathFromMethodFile(param.ReferenceFileParam.RtCorrectionPeakSelectionFilePath, methodFilePath, "RT correction peak selection file path");
-            param.AlignmentBaseParam.AutomaticRtCorrection.AnchorLibraryFilePath = ResolvePathFromMethodFile(param.AlignmentBaseParam.AutomaticRtCorrection.AnchorLibraryFilePath, methodFilePath, "Automatic RT correction anchor library file path");
+            foreach (var (key, get, set) in FilePathKeys) {
+                set(param, ResolvePathFromMethodFile(get(param), methodFilePath, key));
+            }
+        }
+
+        /// <summary>
+        /// The file paths every mode's method file may name, with the key that names each, in the
+        /// order <see cref="ResolveFilePaths"/> resolves them.
+        /// </summary>
+        private static readonly (string Key, Func<ParameterBase, string> Get, Action<ParameterBase, string> Set)[] FilePathKeys = {
+            ("MSP file path", p => p.MspFilePath, (p, v) => p.MspFilePath = v),
+            ("LBM file path", p => p.LbmFilePath, (p, v) => p.LbmFilePath = v),
+            ("Text DB file path", p => p.TextDBFilePath, (p, v) => p.TextDBFilePath = v),
+            ("Isotope text DB file path", p => p.IsotopeTextDBFilePath, (p, v) => p.IsotopeTextDBFilePath = v),
+            ("Compounds library file path for target detection", p => p.CompoundListInTargetModePath, (p, v) => p.CompoundListInTargetModePath = v),
+            ("Compounds library file path for RT correction", p => p.CompoundListForRtCorrectionPath, (p, v) => p.CompoundListForRtCorrectionPath = v),
+            ("RT correction peak selection file path", p => p.ReferenceFileParam.RtCorrectionPeakSelectionFilePath, (p, v) => p.ReferenceFileParam.RtCorrectionPeakSelectionFilePath = v),
+            ("Automatic RT correction anchor library file path", p => p.AlignmentBaseParam.AutomaticRtCorrection.AnchorLibraryFilePath, (p, v) => p.AlignmentBaseParam.AutomaticRtCorrection.AnchorLibraryFilePath = v),
+        };
+
+        /// <summary>
+        /// Each file path a method file named, as resolved, with the key that named it. Empty paths
+        /// are left out. The GC-MS RI dictionary map is not among them.
+        /// </summary>
+        internal static IEnumerable<(string Key, string Path)> FilePaths(ParameterBase param) {
+            return FilePathKeys
+                .Select(entry => (entry.Key, Path: entry.Get(param)))
+                .Where(entry => !entry.Path.IsEmptyOrNull());
         }
 
         private static void ResolveGcmsFilePaths(MsdialGcmsParameter param, string methodFilePath) {

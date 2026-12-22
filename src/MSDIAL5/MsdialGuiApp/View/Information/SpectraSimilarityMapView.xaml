@@ -148,7 +148,6 @@
                                          LabelPropertyName="Mass"
                                          OrderingPropertyName="Intensity"
                                          Brush="Black"
-                                         MinimumRelativeOrder="0.01"
                                          LabelPlacement="{StaticResource SpectrumLabelPlacement}"
                                          Format="F4"
                                          ClipToBounds="True"/>
@@ -180,7 +179,6 @@
                                          OrderingPropertyName="Intensity"
                                          ContentAlignment="BottomCenter"
                                          Brush="Black"
-                                         MinimumRelativeOrder="0.01"
                                          LabelPlacement="{StaticResource SpectrumLabelPlacement}"
                                          Format="F4"
                                          ClipToBounds="True"/>

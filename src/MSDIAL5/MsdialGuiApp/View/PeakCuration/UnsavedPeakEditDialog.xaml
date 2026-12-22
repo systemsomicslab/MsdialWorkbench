@@ -1,0 +1,21 @@
+<Window x:Class="CompMs.App.Msdial.View.PeakCuration.UnsavedPeakEditDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Unsaved peak edit"
+        SizeToContent="WidthAndHeight"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner">
+    <StackPanel Margin="12">
+        <TextBlock Text="The peak of this sample was changed but not updated."
+                   Margin="0,0,0,12"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button x:Name="Button_UpdateAndMove" Content="Update and move" IsDefault="True"
+                    MinWidth="110" Height="28" Margin="0,0,6,0" Click="Button_UpdateAndMove_Click"/>
+            <Button Content="Discard and move"
+                    MinWidth="110" Height="28" Margin="0,0,6,0" Click="Button_DiscardAndMove_Click"/>
+            <Button Content="Stay" IsCancel="True"
+                    MinWidth="70" Height="28"/>
+        </StackPanel>
+    </StackPanel>
+</Window>

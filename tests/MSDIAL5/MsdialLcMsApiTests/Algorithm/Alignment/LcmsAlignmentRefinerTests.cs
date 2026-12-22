@@ -17,6 +17,39 @@ namespace CompMs.MsdialLcMsApi.Algorithm.Alignment.Tests
     [TestClass()]
     public class LcmsAlignmentRefinerTests
     {
+        [TestMethod]
+        public void RefineRemapsProductLinksWithoutMutatingFileEvidence() {
+            var refiner = Create(new MsdialLcmsParameter {
+                FileID_AnalysisFileType = new Dictionary<int, AnalysisFileType> { { 0, AnalysisFileType.Sample } },
+                FileID_ClassName = new Dictionary<int, string> { { 0, "A" } },
+            }, new IupacDatabase());
+            var low = BuildUnannotatedSpot(8, 120, 47, 0, 47, 300);
+            var high = BuildUnannotatedSpot(3, 270, 21, 0, 21, 500);
+            var lowerFile = low.AlignedPeakProperties[0].PeakCharacter;
+            var upperFile = high.AlignedPeakProperties[0].PeakCharacter;
+            lowerFile.PeakLinks.Add(new LinkedPeakFeature { LinkedPeakID = 21, Character = PeakLinkFeatureEnum.FoundInUpperMsMs });
+            upperFile.PeakLinks.Add(new LinkedPeakFeature { LinkedPeakID = 47, Character = PeakLinkFeatureEnum.FoundInUpperMsMs });
+            low.PeakCharacter = lowerFile;
+            high.PeakCharacter.PeakLinks = upperFile.PeakLinks;
+
+            var (spots, _) = refiner.Refine(new List<AlignmentSpotProperty> { high, low });
+            var tag = PeakSpotTag.SUSPECTED_IN_SOURCE_FRAGMENT;
+            Assert.AreEqual(2, spots.Count);
+            Assert.AreEqual(0, low.AlignmentID);
+            Assert.AreEqual(1, high.AlignmentID);
+            Assert.AreEqual(21, lowerFile.PeakLinks.Single().LinkedPeakID);
+            Assert.AreEqual(47, upperFile.PeakLinks.Single().LinkedPeakID);
+            Assert.IsTrue(low.PeakCharacter.PeakLinks.Any(l => l.LinkedPeakID == high.AlignmentID && l.Character == PeakLinkFeatureEnum.FoundInUpperMsMs));
+            Assert.IsTrue(low.TagCollection.IsSelected(tag));
+            Assert.IsFalse(high.TagCollection.IsSelected(tag));
+
+            lowerFile.PeakLinks.Clear();
+            upperFile.PeakLinks.Clear();
+            refiner.Refine(spots);
+            Assert.IsFalse(low.TagCollection.IsSelected(tag));
+            Assert.IsFalse(low.PeakCharacter.PeakLinks.Any(l => l.Character == PeakLinkFeatureEnum.FoundInUpperMsMs));
+        }
+
         [TestMethod()]
         public void RefineBaseTest() {
             var param = new MsdialLcmsParameter

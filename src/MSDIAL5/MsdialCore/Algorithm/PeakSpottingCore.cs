@@ -19,9 +19,14 @@ using System.Threading.Tasks;
 namespace CompMs.MsdialCore.Algorithm {
     public sealed class PeakSpottingCore {
         private readonly ParameterBase _parameter;
+        private readonly bool _applyTailingCleanup;
 
-        public PeakSpottingCore(ParameterBase parameter) {
+        public PeakSpottingCore(ParameterBase parameter) : this(parameter, applyTailingCleanup: true) {
+        }
+
+        public PeakSpottingCore(ParameterBase parameter, bool applyTailingCleanup) {
             _parameter = parameter;
+            _applyTailingCleanup = applyTailingCleanup;
         }
 
         // feature detection for rt (or ion mobility), m/z, and intensity (3D) data 
@@ -59,6 +64,9 @@ namespace CompMs.MsdialCore.Algorithm {
             // test
             cmbinedFeatures = cmbinedFeatures.OrderBy(n => n.PeakFeature.Mass).ThenBy(n => n.PeakFeature.ChromXsTop.Value).ToList();
             cmbinedFeatures = GetFurtherCleanupedChromPeakFeatures(cmbinedFeatures);
+            if (_applyTailingCleanup && _parameter.RemoveTailingPeakArtifacts && _parameter.MachineCategory == MachineCategory.LCMS) {
+                cmbinedFeatures = FinalTailingPeakCleanup.Filter(cmbinedFeatures, provider, type, _parameter);
+            }
             cmbinedFeatures = GetOtherChromPeakFeatureProperties(cmbinedFeatures);
 
             return cmbinedFeatures;
@@ -310,7 +318,8 @@ namespace CompMs.MsdialCore.Algorithm {
 
         #region peak detection utilities
         public List<ChromatogramPeakFeature> GetChromatogramPeakFeatures(Chromatogram chromatogram) {
-            var smoothedPeaklist = chromatogram.ChromatogramSmoothing(_parameter.SmoothingMethod, _parameter.SmoothingLevel).AsPeakArray();
+            using var smoothed = chromatogram.ChromatogramSmoothing(_parameter.SmoothingMethod, _parameter.SmoothingLevel);
+            var smoothedPeaklist = smoothed.AsPeakArray();
             //var detectedPeaks = PeakDetection.GetDetectedPeakInformationCollectionFromDifferentialBasedPeakDetectionAlgorithm(analysisParametersBean.MinimumDatapoints, analysisParametersBean.MinimumAmplitude, analysisParametersBean.AmplitudeNoiseFactor, analysisParametersBean.SlopeNoiseFactor, analysisParametersBean.PeaktopNoiseFactor, smoothedPeaklist);
             var minDatapoints = _parameter.MinimumDatapoints;
             var minAmps = _parameter.MinimumAmplitude;

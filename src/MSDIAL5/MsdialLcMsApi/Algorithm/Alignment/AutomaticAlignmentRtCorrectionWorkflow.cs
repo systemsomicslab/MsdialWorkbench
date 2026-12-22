@@ -178,6 +178,18 @@ public static class AutomaticAlignmentRtCorrectionWorkflow {
     }
 
     /// <summary>
+    /// What <see cref="ReadRawFile"/> reads from a file when it is given no anchor, made from the
+    /// file's MS1 scan times (<see cref="Ms1CycleProfile.ScanTimes"/>) kept from an earlier
+    /// reading of the same raw data: with no anchor to detect, the scan times are all it takes.
+    /// </summary>
+    public static AutomaticRtCorrectionRawFileReading ReadingWithoutAnchors(IEnumerable<double> ms1ScanTimes) {
+        return new AutomaticRtCorrectionRawFileReading(
+            new Ms1CycleProfile(ms1ScanTimes),
+            Array.Empty<AutomaticRtCorrectionUserAnchorObservation?>(),
+            Array.Empty<string>());
+    }
+
+    /// <summary>
     /// Learns the automatic alignment RT correction and writes its audit to
     /// <paramref name="auditFolder"/>; null, with the reason given to <paramref name="reporter"/>,
     /// when it fails.

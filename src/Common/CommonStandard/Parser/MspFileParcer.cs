@@ -35,10 +35,20 @@ namespace CompMs.Common.Parser
             => MspFileReader(filepath, compactSpectra: false);
 
         public static List<MoleculeMsReference> MspFileReader(string filepath, bool compactSpectra)
+            => MspFileReader(filepath, compactSpectra, compactTicks: null);
+
+        /// <summary>
+        /// As <see cref="MspFileReader(string, bool)"/>, and tells <paramref name="compactTicks"/>, when it is not
+        /// null, how long the compaction at the end of each record took, in <see cref="System.Diagnostics.Stopwatch"/>
+        /// ticks. A spectrum the parser stored compact while reading it is not compacted again, so its time is part of
+        /// the parse. For speed measurements only: the records read are the same either way.
+        /// </summary>
+        public static List<MoleculeMsReference> MspFileReader(string filepath, bool compactSpectra, Action<long> compactTicks)
         {
             var mspFields = new List<MoleculeMsReference>();
             var counter = 0;
-            
+            var context = new MspReadContext(compactSpectra);
+
             using (StreamReader sr = new StreamReader(filepath, Encoding.ASCII))
             {
                 while (sr.Peek() > -1)
@@ -51,17 +61,26 @@ namespace CompMs.Common.Parser
                         var mspField = new MoleculeMsReference() { ScanID = counter };
 
                         ReadMspField(wkstr, out string titleName, out string titleValue); // read Name field
-                        SetMspField(mspField, titleName, titleValue, sr);
+                        SetMspField(mspField, titleName, titleValue, sr, false, context);
 
                         while (sr.Peek() > -1) {
                             wkstr = sr.ReadLine();
                             if (wkstr.StartsWith("#")) continue;
                             if (wkstr == string.Empty) continue;
                             ReadMspField(wkstr, out string fieldName, out string fieldValue);
-                            var isSpecRetrieved = SetMspField(mspField, fieldName, fieldValue, sr);
+                            var isSpecRetrieved = SetMspField(mspField, fieldName, fieldValue, sr, false, context);
                             if (isSpecRetrieved) break;
                         }
-                        if (compactSpectra) { mspField.TryCompactSpectrum(); }
+                        if (compactSpectra) {
+                            if (compactTicks is null) {
+                                mspField.TryCompactSpectrum();
+                            }
+                            else {
+                                var compactStart = System.Diagnostics.Stopwatch.GetTimestamp();
+                                mspField.TryCompactSpectrum();
+                                compactTicks(System.Diagnostics.Stopwatch.GetTimestamp() - compactStart);
+                            }
+                        }
                         mspFields.Add(mspField);
                         counter++;
                     }
@@ -281,11 +300,18 @@ namespace CompMs.Common.Parser
 
 
         public static void ReadMspField(string wkstr, out string fieldName, out string fieldValue) {
-            fieldName = wkstr.Split(':')[0];
+            // The text before the first ':' (all of it when there is none), as wkstr.Split(':')[0] gave, without
+            // splitting the rest of the line. A line without ':' still throws ArgumentOutOfRangeException below.
+            var colon = wkstr.IndexOf(':');
+            fieldName = colon < 0 ? wkstr : wkstr.Substring(0, colon);
             fieldValue = wkstr.Substring(fieldName.Length + 1).Trim();
          }
 
         public static bool SetMspField(MoleculeMsReference mspObj, string fieldName, string fieldValue, StreamReader sr, bool isFiehnDB = false) {
+            return SetMspField(mspObj, fieldName, fieldValue, sr, isFiehnDB, context: null);
+        }
+
+        private static bool SetMspField(MoleculeMsReference mspObj, string fieldName, string fieldValue, StreamReader sr, bool isFiehnDB, MspReadContext context) {
             // if (fieldValue.IsEmptyOrNull()) return false; // this code has some bug ?
             switch (fieldName.ToLowerInvariant()) {
                 // string
@@ -298,14 +324,7 @@ namespace CompMs.Common.Parser
                     return false;
 
                 case "formula": 
-                    mspObj.Formula = FormulaStringParcer.OrganicElementsReader(fieldValue); 
-                    if (mspObj.Formula != null && mspObj.Formula.IsCorrectlyImported) {
-                        mspObj.Formula.M1IsotopicAbundance = SevenGoldenRulesCheck.GetM1IsotopicAbundance(mspObj.Formula);
-                        mspObj.Formula.M2IsotopicAbundance = SevenGoldenRulesCheck.GetM2IsotopicAbundance(mspObj.Formula);
-
-                        var isotopeProp = IsotopeCalculator.GetAccurateIsotopeProperty(mspObj.Formula.FormulaString, 2, IupacDatabase);
-                        mspObj.IsotopicPeaks = isotopeProp?.IsotopeProfile ?? new List<IsotopicPeak>(0);
-                    }
+                    SetFormula(mspObj, fieldValue, context?.Formulas);
                     return false;
                 case "smiles": mspObj.SMILES = fieldValue;  return false;
                 case "ontology": mspObj.Ontology = fieldValue; return false;
@@ -392,7 +411,13 @@ namespace CompMs.Common.Parser
                 case "num peaks":
                 case "numpeaks":
                 case "num_peaks":
-                    mspObj.Spectrum = ReadSpectrum(sr, fieldValue);
+                    if (context is null) {
+                        mspObj.Spectrum = ReadSpectrum(sr, fieldValue);
+                    }
+                    else {
+                        ReadSpectrum(sr, fieldValue, context.Peaks);
+                        context.Peaks.StoreIn(mspObj, context.CompactSpectra);
+                    }
                     return true;
                 case "carboncount":
                     if (mspObj.Comment == string.Empty) mspObj.Comment = "carboncount=" + fieldValue;
@@ -445,97 +470,232 @@ namespace CompMs.Common.Parser
         }
 
       
-        public static List<SpectrumPeak> ReadSpectrum(StreamReader sr, string numPeakField) {
-            var mspPeaks = new List<SpectrumPeak>();
-
-            if (int.TryParse(numPeakField.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int peaknum)) {
-                if (peaknum == 0) { return mspPeaks; }
-
-                var pairCount = 0;
-                var mspPeak = new SpectrumPeak();
-
-                while (pairCount < peaknum) {
-                    var wkstr = sr.ReadLine();
-                    if (wkstr == null) break;
-                    if (wkstr == string.Empty) break;
-                    var numChar = string.Empty;
-                    var mzFill = false;
-
-                    for (int i = 0; i < wkstr.Length; i++) {
-                        if (char.IsNumber(wkstr[i]) || wkstr[i] == '.') {
-                            numChar += wkstr[i];
-
-                            if (i == wkstr.Length - 1 && wkstr[i] != '"') {
-                                if (mzFill == false) {
-                                    if (numChar != string.Empty) {
-                                        mspPeak.Mass = float.Parse(numChar, CultureInfo.InvariantCulture);
-                                        mzFill = true;
-                                        numChar = string.Empty;
-                                    }
-                                }
-                                else if (mzFill == true) {
-                                    if (numChar != string.Empty) {
-                                        mspPeak.Intensity = float.Parse(numChar, CultureInfo.InvariantCulture);
-                                        mzFill = false;
-                                        numChar = string.Empty;
-
-                                        if (mspPeak.Comment == null) {
-
-                                        }
-                                        mspPeaks.Add(mspPeak);
-                                        mspPeak = new SpectrumPeak();
-                                        pairCount++;
-                                    }
-                                }
-                            }
-                        }
-                        else if (wkstr[i] == '"') {
-                            i++;
-                            var letterChar = string.Empty;
-
-                            while (wkstr[i] != '"') {
-                                letterChar += wkstr[i];
-                                i++;
-                            }
-                            if (!letterChar.Contains("_f_"))
-                                mspPeaks[mspPeaks.Count - 1].Comment = letterChar;
-                            else {
-                                mspPeaks[mspPeaks.Count - 1].Comment = letterChar.Split(new string[] { "_f_" }, StringSplitOptions.None)[0];
-                                //mspPeaks[mspPeaks.Count - 1].Frag = letterChar.Split(new string[] { "_f_" }, StringSplitOptions.None)[1];
-                            }
-
-                        }
-                        else {
-                            if (mzFill == false) {
-                                if (numChar != string.Empty) {
-                                    mspPeak.Mass = float.Parse(numChar, CultureInfo.InvariantCulture);
-                                    mzFill = true;
-                                    numChar = string.Empty;
-                                }
-                            }
-                            else if (mzFill == true) {
-                                if (numChar != string.Empty) {
-                                    mspPeak.Intensity = float.Parse(numChar, CultureInfo.InvariantCulture);
-                                    mzFill = false;
-                                    numChar = string.Empty;
-
-                                    if (mspPeak.Comment == null) {
-
-                                    }
-
-                                    mspPeaks.Add(mspPeak);
-                                    mspPeak = new SpectrumPeak();
-                                    pairCount++;
-                                }
-                            }
-                        }
-                    }
-                }
-
-                mspPeaks = mspPeaks.OrderBy(n => n.Mass).ToList();
+        // The formula field. Without a memo, or for a text the memo does not hold, this is the reading it has always
+        // been; a text whose formula imported and whose isotope profile was computed is then kept in the memo, and
+        // the next record with that text gets copies of the kept objects instead of parsing it again.
+        internal static void SetFormula(MoleculeMsReference mspObj, string fieldValue, MspFormulaMemo memo) {
+            if (memo != null && memo.TryApply(mspObj, fieldValue)) {
+                return;
             }
 
-            return mspPeaks;
+            mspObj.Formula = FormulaStringParcer.OrganicElementsReader(fieldValue); 
+            if (mspObj.Formula != null && mspObj.Formula.IsCorrectlyImported) {
+                mspObj.Formula.M1IsotopicAbundance = SevenGoldenRulesCheck.GetM1IsotopicAbundance(mspObj.Formula);
+                mspObj.Formula.M2IsotopicAbundance = SevenGoldenRulesCheck.GetM2IsotopicAbundance(mspObj.Formula);
+
+                var isotopeProp = IsotopeCalculator.GetAccurateIsotopeProperty(mspObj.Formula.FormulaString, 2, IupacDatabase);
+                mspObj.IsotopicPeaks = isotopeProp?.IsotopeProfile ?? new List<IsotopicPeak>(0);
+                if (memo != null && isotopeProp?.IsotopeProfile != null) {
+                    memo.Add(fieldValue, mspObj.Formula, mspObj.IsotopicPeaks);
+                }
+            }
+        }
+
+        public static List<SpectrumPeak> ReadSpectrum(StreamReader sr, string numPeakField) {
+            var peaks = new PeakLineBuffer();
+            ReadSpectrum(sr, numPeakField, peaks);
+            return peaks.ToSortedList();
+        }
+
+        // Reads the peak lines of one spectrum into peaks, in file order. It reads the same lines as the original
+        // per-character reader (the tests keep a copy of it, MspFileParserBaseline) and tokenises them the same way, without
+        // building a string per character or an object per peak:
+        // - a run of characters for which char.IsNumber is true, or '.', is a token, parsed by the same
+        //   float.Parse(string, CultureInfo.InvariantCulture) call on the same string;
+        // - '"' opens a comment that runs to the next '"' on the line and belongs to the last peak read; it does
+        //   not end a pending token, whose characters on both sides of the comment form one token;
+        // - any other character ends the pending token; the end of the line ends it only when the line's last
+        //   character belongs to it, and the tokens of a line alternate m/z and intensity.
+        private static void ReadSpectrum(StreamReader sr, string numPeakField, PeakLineBuffer peaks) {
+            peaks.Clear();
+            if (!int.TryParse(numPeakField.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int peaknum)) {
+                return;
+            }
+
+            var pairCount = 0;
+            while (pairCount < peaknum) {
+                var wkstr = sr.ReadLine();
+                if (wkstr == null) break;
+                if (wkstr == string.Empty) break;
+                pairCount += ReadPeakLine(wkstr, peaks);
+            }
+        }
+
+        private static int ReadPeakLine(string line, PeakLineBuffer peaks) {
+            var pairs = 0;
+            var mzFill = false;
+            var mass = 0f;
+            var runStart = -1; // first character of the pending token's current run of number characters
+            string carried = null; // the pending token's characters before a comment interrupted it
+
+            for (var i = 0; i < line.Length; i++) {
+                var c = line[i];
+                if (char.IsNumber(c) || c == '.') {
+                    if (runStart < 0) { runStart = i; }
+                    if (i == line.Length - 1) { EndToken(i + 1); }
+                }
+                else if (c == '"') {
+                    if (runStart >= 0) {
+                        carried += line.Substring(runStart, i - runStart);
+                        runStart = -1;
+                    }
+                    i++;
+                    var start = i;
+                    while (line[i] != '"') { i++; } // no closing quote: IndexOutOfRangeException, as before
+                    peaks.SetLastComment(CommentOf(line.Substring(start, i - start)));
+                }
+                else {
+                    EndToken(i);
+                }
+            }
+            return pairs;
+
+            void EndToken(int end) {
+                string token;
+                if (runStart >= 0) {
+                    token = carried + line.Substring(runStart, end - runStart);
+                }
+                else if (carried != null) {
+                    token = carried;
+                }
+                else {
+                    return;
+                }
+                runStart = -1;
+                carried = null;
+
+                var value = float.Parse(token, CultureInfo.InvariantCulture);
+                if (!mzFill) {
+                    mass = value;
+                    mzFill = true;
+                }
+                else {
+                    mzFill = false;
+                    peaks.Add(mass, value);
+                    pairs++;
+                }
+            }
+        }
+
+        // The comment text up to its first "_f_", as letterChar.Split(new[] { "_f_" }, StringSplitOptions.None)[0] gave.
+        private static string CommentOf(string quoted) {
+            var fragment = quoted.IndexOf("_f_", StringComparison.Ordinal);
+            return fragment < 0 ? quoted : quoted.Substring(0, fragment);
+        }
+
+        /// <summary>
+        /// What the records of one <see cref="MspFileReader(string, bool)"/> call share: whether spectra are stored
+        /// compact, the peak buffer reused from record to record, and the formula memo. Made per call, never shared
+        /// between calls, so concurrent reads of different files share nothing and the GUI keeps nothing.
+        /// </summary>
+        private sealed class MspReadContext
+        {
+            public MspReadContext(bool compactSpectra) {
+                CompactSpectra = compactSpectra;
+            }
+
+            public bool CompactSpectra { get; }
+
+            public PeakLineBuffer Peaks { get; } = new PeakLineBuffer();
+
+            public MspFormulaMemo Formulas { get; } = new MspFormulaMemo();
+        }
+
+        /// <summary>
+        /// The peaks of one spectrum as they are read, in file order.
+        /// </summary>
+        private sealed class PeakLineBuffer : IComparer<int>
+        {
+            private float[] _masses = new float[64];
+            private float[] _intensities = new float[64];
+            private string[] _comments = new string[64];
+            private int[] _order = new int[64];
+            private int _count;
+            private bool _hasComment;
+
+            public void Clear() {
+                if (_hasComment) {
+                    Array.Clear(_comments, 0, _count);
+                    _hasComment = false;
+                }
+                _count = 0;
+            }
+
+            public void Add(float mass, float intensity) {
+                if (_count == _masses.Length) {
+                    var size = _masses.Length * 2;
+                    Array.Resize(ref _masses, size);
+                    Array.Resize(ref _intensities, size);
+                    Array.Resize(ref _comments, size);
+                    _order = new int[size];
+                }
+                _masses[_count] = mass;
+                _intensities[_count] = intensity;
+                _count++;
+            }
+
+            public void SetLastComment(string comment) {
+                if (_count == 0) {
+                    // The original reader wrote mspPeaks[mspPeaks.Count - 1].Comment; index an empty list the same
+                    // way so that the exception is the List indexer's own.
+                    _ = new List<SpectrumPeak>(0)[_count - 1];
+                }
+                _comments[_count - 1] = comment;
+                _hasComment = true;
+            }
+
+            /// <summary>
+            /// Stores the peaks in the record, sorted as Enumerable.OrderBy(p =&gt; p.Mass) sorted them. With
+            /// <paramref name="compact"/>, plain peaks (no comment) are stored in the compact form that
+            /// <see cref="MoleculeMsReference.TryCompactSpectrum"/> would make of them, without making them first.
+            /// </summary>
+            public void StoreIn(MoleculeMsReference record, bool compact) {
+                if (compact && _count > 0 && !_hasComment) {
+                    var order = SortedOrder();
+                    var values = new SpectrumPeakValue[_count];
+                    for (var k = 0; k < values.Length; k++) {
+                        var i = order[k];
+                        values[k] = new SpectrumPeakValue(_masses[i], _intensities[i]);
+                    }
+                    record.SetCompactSpectrum(values);
+                }
+                else {
+                    record.Spectrum = ToSortedList();
+                }
+            }
+
+            public List<SpectrumPeak> ToSortedList() {
+                var peaks = new List<SpectrumPeak>(_count);
+                if (_count == 0) {
+                    return peaks;
+                }
+                var order = SortedOrder();
+                for (var k = 0; k < _count; k++) {
+                    var i = order[k];
+                    peaks.Add(new SpectrumPeak { Mass = _masses[i], Intensity = _intensities[i], Comment = _comments[i] });
+                }
+                return peaks;
+            }
+
+            // Peak indexes in the order of Enumerable.OrderBy(p => p.Mass): ascending by the double mass with the
+            // default comparer, equal masses in file order (OrderBy is a stable sort).
+            private int[] SortedOrder() {
+                for (var i = 0; i < _count; i++) {
+                    _order[i] = i;
+                }
+                for (var i = 1; i < _count; i++) {
+                    if (((double)_masses[i - 1]).CompareTo((double)_masses[i]) > 0) {
+                        Array.Sort(_order, 0, _count, this);
+                        break;
+                    }
+                }
+                return _order;
+            }
+
+            int IComparer<int>.Compare(int x, int y) {
+                var byMass = ((double)_masses[x]).CompareTo((double)_masses[y]);
+                return byMass != 0 ? byMass : x.CompareTo(y);
+            }
         }
 
         public static void WriteAsMsp(string filePath, IEnumerable<MoleculeMsReference> mspRecords) {

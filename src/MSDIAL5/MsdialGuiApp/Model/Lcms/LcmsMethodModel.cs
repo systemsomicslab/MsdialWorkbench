@@ -21,6 +21,7 @@ using CompMs.MsdialCore.Parser;
 using CompMs.MsdialLcmsApi.Parameter;
 using CompMs.MsdialLcMsApi.Algorithm.Alignment;
 using CompMs.MsdialLcMsApi.Export;
+using CompMs.MsdialLcMsApi.Process;
 using Reactive.Bindings;
 using Reactive.Bindings.Extensions;
 using Reactive.Bindings.Notifiers;
@@ -43,6 +44,13 @@ namespace CompMs.App.Msdial.Model.Lcms
         static LcmsMethodModel() {
             CHROMATOGRAM_SPOT_SERIALIZER = ChromatogramSerializerFactory.CreateSpotSerializer("CSS1", ChromXType.RT);
         }
+
+        /// <summary>
+        /// The most threads the automatic budget gives one file here. Each MS/MS deconvolution thread holds one
+        /// feature's chromatograms, which on dense all-ion data is large, so raising "Number of threads" on a laptop
+        /// with one file must not multiply that without limit. "Threads per file", when set, is not limited by it.
+        /// </summary>
+        private const int AutomaticThreadsPerFileCeiling = 4;
 
         private readonly IDataProviderFactory<AnalysisFileBean> _providerFactory;
         private readonly BrowsingDataProviderFactory _browsingProviderFactory;
@@ -297,8 +305,11 @@ namespace CompMs.App.Msdial.Model.Lcms
                         return;
                     }
                 }
-                var processor = new MsdialLcMsApi.Process.FileProcess(_providerFactory, _storage, annotationProcess, _matchResultEvaluator, recalibration);
-                var runner = new ProcessRunner(processor, Math.Max(1, _storage.Parameter.ProcessBaseParam.UsableNumThreads / 2));
+                // At the default of 2 threads: one file at a time, on 2 threads, as before the budget.
+                var fileWorkers = LcmsThreadBudget.FileWorkers(_storage.Parameter.ProcessBaseParam);
+                var threadsPerFile = LcmsThreadBudget.ThreadsPerFile(_storage.Parameter.ProcessBaseParam, fileWorkers, _storage.AnalysisFiles.Count, AutomaticThreadsPerFileCeiling);
+                var processor = new MsdialLcMsApi.Process.FileProcess(_providerFactory, _storage, annotationProcess, _matchResultEvaluator, threadsPerFile, recalibration);
+                var runner = new ProcessRunner(processor, fileWorkers);
                 if (!ProcessFiles(_storage.AnalysisFiles, runner, processOption)) {
                     return;
                 }
@@ -453,6 +464,9 @@ namespace CompMs.App.Msdial.Model.Lcms
                     {
                         Progress = new Progress<int>(v => vm.CurrentValue = v),
                         AlignmentRtCorrection = rtCorrection,
+                        // None at the default 2 threads; with more, at most one file ahead unless three times the
+                        // first file's decoded size is free (AlignmentSpectraPrefetch, OrderedPrefetcher).
+                        SpectraPrefetch = MsdialCore.Algorithm.Alignment.AlignmentSpectraPrefetch.ForHost(storage.Parameter.ProcessBaseParam, interactiveHost: true),
                     };
 
                     var aligner = factory.CreatePeakAligner();
@@ -623,7 +637,7 @@ namespace CompMs.App.Msdial.Model.Lcms
             if (alignmentModel is null) {
                 return null;
             }
-            return new LipidRtCheckSettingModel(_storage.Parameter, alignmentModel.Ms1Spots, _storage.DataBases, alignmentModel.SaveAsync, alignmentModel.UndoManager);
+            return new LipidRtCheckSettingModel(_storage.Parameter, alignmentModel.Ms1Spots, _storage.DataBases, alignmentModel.SaveAsync, alignmentModel.UndoManager, alignmentModel.PeakSpotNavigatorModel.RefreshCollectionViews);
         }
     }
 }

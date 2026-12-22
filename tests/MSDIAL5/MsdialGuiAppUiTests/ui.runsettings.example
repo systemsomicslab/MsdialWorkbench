@@ -4,6 +4,9 @@
   <TestRunParameters>
     <!-- The MSDIAL.exe under test. -->
     <Parameter name="MsdialExe" value="C:\path\to\MSDIAL.exe" />
+    <!-- Uncomment for CurationTagTests and set the net8 console path.
+    <Parameter name="MsdialConsoleDll" value="C:\path\to\MSDIALCUI.dll" />
+    -->
     <!-- The demo data the console checks use. Only scenario tests need it. -->
     <Parameter name="DemoDataDir" value="D:\msdial_demofiles" />
     <!-- The datasets the scenario tests run, in the format of lcms-datasets.example.json. Keep it outside the repository. -->

@@ -58,6 +58,8 @@ namespace CompMs.MsdialIntegrate.Parser
         public const string MassSliceWidth = "mass slice width";
         public const string MaxChargeNumber = "max charge number";
         public const string MinimumPeakHeight = "minimum peak height";
+        public const string RemoveTailingPeakArtifacts = "remove tailing peak artifacts";
+        public const string TailingPeakCleanupStrength = "tailing peak cleanup strength";
         public const string MinimumPeakWidth = "minimum peak width";
         public const string MsMsEntropyCleanup = "ms/ms entropy cleanup";
         public const string MsMsEntropyCleanupProtectedPercentOfBasePeak = "ms/ms entropy cleanup protected percent of base peak";
@@ -87,6 +89,7 @@ namespace CompMs.MsdialIntegrate.Parser
         public const string SpectrumSimilarityFactorForAlignment = "spectrum similarity factor for alignment";
         public const string SpectrumSimilarityToleranceForAlignment = "spectrum similarity tolerance for alignment";
         public const string SplitSpotJoinWindow = "split spot join window";
+        public const string ThreadsPerFile = "threads per file";
         public const string TogetherWithAlignment = "together with alignment";
     }
 }

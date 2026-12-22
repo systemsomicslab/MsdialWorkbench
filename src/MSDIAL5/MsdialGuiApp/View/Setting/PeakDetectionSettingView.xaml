@@ -1,13 +1,14 @@
 ﻿<UserControl x:Class="CompMs.App.Msdial.View.Setting.PeakDetectionSettingView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:table="clr-namespace:CompMs.App.Msdial.View.Table"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
              xmlns:enum="clr-namespace:CompMs.Common.Enum;assembly=Common"
+             xmlns:peakpick="clr-namespace:CompMs.Common.Algorithm.PeakPick;assembly=Common"
              xmlns:ui="clr-namespace:CompMs.Graphics.UI;assembly=ChartDrawing"
              xmlns:vm="clr-namespace:CompMs.App.Msdial.ViewModel.Setting"
              mc:Ignorable="d" 
-             xmlns:behavior="clr-namespace:CompMs.Graphics.Behavior;assembly=ChartDrawing"
              d:Background="White"
              d:DataContext="{d:DesignInstance Type={x:Type vm:PeakDetectionSettingViewModel}}"
              d:DesignHeight="450" d:DesignWidth="800">
@@ -93,6 +94,23 @@
                         <TextBox Text="{Binding MinimumDatapoints.Value}"
                                  IsReadOnly="{Binding IsReadOnly, Mode=OneTime}"/>
                     </ui:LabeledContent>
+                    <CheckBox Content="Remove small spike peaks on unresolved tails (experimental)"
+                              IsChecked="{Binding RemoveTailingPeakArtifacts.Value}"
+                              IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
+                              ToolTip="LC-MS only. Removes tail protrusions after quantification, without rewriting retained areas or boundaries. May remove weak coeluting peaks; off preserves historical results. Does not prohibit gap filling of surviving alignment rows."
+                              AutomationProperties.AutomationId="CheckBox_RemoveTailingPeakArtifacts"/>
+                    <ui:LabeledContent PrependLabel="Tail cleanup strength:"
+                                       Style="{StaticResource AlignedContent}">
+                        <ComboBox SelectedValue="{Binding TailingPeakCleanupStrength.Value}"
+                                  SelectedValuePath="DataContext"
+                                  IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
+                                  AutomationProperties.AutomationId="ComboBox_TailingPeakCleanupStrength"
+                                  ToolTip="Ignored while cleanup is off. The three strengths progressively relax geometry thresholds; all protect clear local raw-signal support. Strong does not guarantee a removed peak is noise.">
+                            <ComboBoxItem Content="Conservative" DataContext="{x:Static peakpick:TailingPeakCleanupStrength.Conservative}"/>
+                            <ComboBoxItem Content="Balanced" DataContext="{x:Static peakpick:TailingPeakCleanupStrength.Balanced}"/>
+                            <ComboBoxItem Content="Strong" DataContext="{x:Static peakpick:TailingPeakCleanupStrength.Strong}"/>
+                        </ComboBox>
+                    </ui:LabeledContent>
                 </StackPanel>
 
                 <DockPanel Grid.Row="1">
@@ -121,11 +139,11 @@
                               ItemsSource="{Binding Path=ExcludedMassList}" 
                               SelectedItem="{Binding SelectedQuery}"
                               CanUserAddRows="False" CanUserDeleteRows="False" CanUserReorderColumns="False"
-                              CanUserSortColumns="False" SelectionUnit="Cell" IsReadOnly="False"
+                              CanUserSortColumns="False" SelectionUnit="Cell" IsReadOnly="{Binding IsReadOnly, Mode=OneTime}"
                               HeadersVisibility="All" AutoGenerateColumns="False"
                               VerticalAlignment="Stretch"
                               VerticalContentAlignment="Stretch"
-                              behavior:DataGridPasteBehavior.Enable="True">
+                              table:SpreadsheetDataGrid.IsEnabled="True">
                         <DataGrid.ColumnHeaderStyle>
                             <Style TargetType="DataGridColumnHeader" >
                                 <Setter Property="HorizontalContentAlignment" Value="Center"/>
@@ -133,11 +151,12 @@
                         </DataGrid.ColumnHeaderStyle>
 
                         <DataGrid.Columns>
-                            <DataGridTemplateColumn Width="*" Header="Accurate mass [Da]" IsReadOnly="False">
+                            <DataGridTemplateColumn Width="*" Header="Accurate mass [Da]" IsReadOnly="False" ClipboardContentBinding="{Binding Mass, TargetNullValue=''}">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <TextBox Name="TextBox_ExcludedMass" 
-                                                 Text="{Binding Mass, TargetNullValue=''}"/>
+                                        <Grid Background="Transparent" ToolTip="{Binding Path=(Validation.Errors)/ErrorContent, ElementName=TextBox_ExcludedMass}">
+                                            <TextBox Name="TextBox_ExcludedMass" Style="{StaticResource CellValueTextBox}" Text="{Binding Mass, TargetNullValue='', Mode=OneWay}"/>
+                                        </Grid>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
 
@@ -150,12 +169,12 @@
                                 </DataGridTemplateColumn.CellEditingTemplate>
                             </DataGridTemplateColumn>
 
-                            <DataGridTemplateColumn Width="*" Header="Mass tolerance [Da]" IsReadOnly="False">
+                            <DataGridTemplateColumn Width="*" Header="Mass tolerance [Da]" IsReadOnly="False" ClipboardContentBinding="{Binding MassTolerance, TargetNullValue=''}">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <TextBox Name="TextBox_MassTolerance"
-                                                 Text="{Binding MassTolerance, TargetNullValue=''}"
-                                                 IsReadOnly="{Binding IsReadOnly, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                                        <Grid Background="Transparent" ToolTip="{Binding Path=(Validation.Errors)/ErrorContent, ElementName=TextBox_MassTolerance}">
+                                            <TextBox Name="TextBox_MassTolerance" Style="{StaticResource CellValueTextBox}" Text="{Binding MassTolerance, TargetNullValue='', Mode=OneWay}"/>
+                                        </Grid>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
 

@@ -683,6 +683,13 @@ namespace CompMs.MsdialIntegrate.Parser
                     return MassRecalibrationSearchWindowLine(key, value, v => lcms.MassRecalibrationParam.SearchPpm = v);
                 case MethodParameterKeys.MassRecalibrationMinimumCorrectionPpm:
                     return MassRecalibrationMinimumCorrectionLine(key, value, v => lcms.MassRecalibrationParam.MinimumCorrectionPpm = v);
+                // LC-MS file processing alone sizes its per-file threads from this, so the other modes do not read it.
+                // 0 is the automatic budget, as a file without the key gets; a negative count is refused.
+                case MethodParameterKeys.ThreadsPerFile:
+                    return Count(value, v => {
+                        if (v < 0) throw new FormatException($"Threads per file must be 0 (automatic) or positive, not {v}.");
+                        lcms.ProcessBaseParam.ThreadsPerFile = v;
+                    });
                 default:
                     return MethodKeyOutcome.UnknownKey;
             }
@@ -847,6 +854,9 @@ namespace CompMs.MsdialIntegrate.Parser
                 case "average peak width": return Count(valueLower, v => param.AveragePeakWidth = v);
                 case MethodParameterKeys.MinimumPeakWidth: return Count(valueLower, v => param.MinimumDatapoints = v);
                 case MethodParameterKeys.MinimumPeakHeight: return Count(valueLower, v => param.MinimumAmplitude = v);
+                case MethodParameterKeys.RemoveTailingPeakArtifacts: return TrueOrFalse(valueLower, v => param.RemoveTailingPeakArtifacts = v);
+                case MethodParameterKeys.TailingPeakCleanupStrength:
+                    return Named<CompMs.Common.Algorithm.PeakPick.TailingPeakCleanupStrength>(value, v => param.TailingPeakCleanupStrength = v);
                 case MethodParameterKeys.MassSliceWidth: return Number(valueLower, v => param.MassSliceWidth = (float)v);
                 case MethodParameterKeys.MaxChargeNumber: return Count(valueLower, v => param.MaxChargeNumber = v);
                 case MethodParameterKeys.SearchedAdductIons: return SearchedAdductIons(value, adducts => param.SearchedAdductIons = adducts);

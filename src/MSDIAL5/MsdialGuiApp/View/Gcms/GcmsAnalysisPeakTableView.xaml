@@ -1,5 +1,6 @@
 ﻿<UserControl x:Class="CompMs.App.Msdial.View.Gcms.GcmsAnalysisPeakTableView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:curation="clr-namespace:CompMs.App.Msdial.View.Table"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
@@ -40,6 +41,7 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" MinHeight="50"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition />
         </Grid.RowDefinitions>
 
@@ -149,18 +151,6 @@
 
             <StackPanel Orientation="Horizontal"
                         Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3">
-                <ContentControl Content="{Binding PeakSpotNavigatorViewModel.TagSearchBuilderViewModel}"
-                                ContentTemplate="{StaticResource FilteringPeakSpotTag}"/>
-                <Button Content="Mark all as confirmed"
-                        Command="{Binding MarkAllAsConfirmedCommand, Mode=OneTime, FallbackValue={x:Static commonmvvm:NeverCommand.Instance}}"
-                        Margin="8,0"
-                        VerticalAlignment="Center" HorizontalAlignment="Left"
-                        Width="128"/>
-                <Button Content="Mark all as unconfirmed"
-                        Command="{Binding MarkAllAsUnconfirmedCommand, Mode=OneTime, FallbackValue={x:Static commonmvvm:NeverCommand.Instance}}"
-                        Margin="8,0"
-                        VerticalAlignment="Center" HorizontalAlignment="Left"
-                        Width="128"/>
                 <Button Content="Reset filter"
                         Command="{Binding PeakSpotNavigatorViewModel.ResetFiltersCommand, Mode=OneTime, FallbackValue={x:Static commonmvvm:NeverCommand.Instance}}"
                         VerticalAlignment="Center"
@@ -168,6 +158,8 @@
                         Width="64"/>
             </StackPanel>
         </Grid>
+
+        <curation:PeakSpotTagFilterView Grid.Row="1" Margin="5,0,5,5"/>
 
         <DataGrid x:Name="PeakSpotView"
                   ItemsSource="{Binding PeakSpotsView, Mode=OneWay}"
@@ -181,7 +173,7 @@
                   VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
                   behavior:DataGridCommitBehavior.Enable="True"
                   behavior:DataGridScrollToSelectionBehavior.Enable="True"
-                  Grid.Row="1">
+                  Grid.Row="2">
             <DataGrid.ColumnHeaderStyle>
                 <Style TargetType="DataGridColumnHeader">
                     <Setter Property="HorizontalContentAlignment" Value="Center"/>
@@ -226,7 +218,7 @@
                                     Binding="{Binding Path=Comment}"
                                     IsReadOnly="False"
                                     Width="2*" />
-                <DataGridTemplateColumn Header="Tag"
+                <DataGridTemplateColumn Header="Tag" IsReadOnly="True"
                                         Width="Auto"
                                         CellTemplate="{StaticResource EditPeakSpotTag}"/>
                 <DataGridTextColumn Header="Height"

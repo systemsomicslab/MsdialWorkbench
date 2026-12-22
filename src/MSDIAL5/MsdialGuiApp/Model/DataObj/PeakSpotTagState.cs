@@ -8,10 +8,8 @@ namespace CompMs.App.Msdial.Model.DataObj
     /// suppressed it. An undo puts the tag back from this exactly, its provenance included (addendum B1).
     /// </summary>
     /// <remarks>
-    /// Undoing through a person's toggle would not: turning a tool's Confirmed back on that way makes it the person's, and
-    /// turning a tag on lifts its suppression. "Mark all as unconfirmed" followed by Undo would then hand every Confirmed
-    /// the lipid RT check had set to the person, out of the check's reach, and "Mark all as confirmed" followed by Undo
-    /// would forget what a person had removed before.
+    /// Turning a sourced tag back on through a manual toggle clears its source and suppression. Restoring the captured
+    /// state keeps both, including automatic RT pass provenance when undoing an annotation edit.
     /// </remarks>
     public sealed class PeakSpotTagState
     {

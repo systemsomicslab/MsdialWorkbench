@@ -1,3 +1,4 @@
+using CompMs.Common.Enum;
 using CompMs.App.MsdialConsole.Process;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
@@ -52,7 +53,6 @@ public sealed class Ms2MassAccuracyPreviewTests
         var methodFile = directory.File(
             "method.txt",
             """
-            Acquisition type: SWATH
             MS2 mass accuracy preview only: True
             Number of threads: 2
             """);
@@ -107,7 +107,7 @@ public sealed class Ms2MassAccuracyPreviewTests
         using var directory = new ScratchDirectory();
         var input = directory.Folder("raw");
         var output = directory.Folder("output");
-        var methodFile = directory.File("method.txt", "Acquisition type: SWATH\n" + lines);
+        var methodFile = directory.File("method.txt", lines);
 
         var (result, stdout, stderr) = RunLcms(input, output, methodFile);
 
@@ -126,7 +126,7 @@ public sealed class Ms2MassAccuracyPreviewTests
         try {
             Console.SetOut(stdout);
             Console.SetError(stderr);
-            var result = new LcmsProcess().Run(input, output, methodFile, isProjectSaved: false, targetMz: -1f);
+            var result = new LcmsProcess().Run(input, output, methodFile, isProjectSaved: false, targetMz: -1f, acquisitionType: AcquisitionType.SWATH);
             return (result, stdout.ToString(), stderr.ToString());
         }
         finally {

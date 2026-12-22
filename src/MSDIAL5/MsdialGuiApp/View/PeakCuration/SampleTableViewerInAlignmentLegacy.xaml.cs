@@ -67,20 +67,25 @@ namespace CompMs.App.Msdial.View.PeakCuration
                 return;
             }
 
-            var window = new ChromatogramManualPeakPickViewerLegacy(selectedData, parameter)
+            // The editor walks the rows in the order shown here, sorted or not, as they are now.
+            var rows = DataGrid_RawData.Items.OfType<SampleTableRow>().ToList();
+            var window = new ChromatogramManualPeakPickViewerLegacy(rows, selectedData, parameter)
             {
                 Owner = this,
                 WindowStartupLocation = WindowStartupLocation.CenterScreen
             };
+            window.ShowDialog();
 
-            if (window.ShowDialog() == true) {
+            if (window.AnyWritten) {
                 DataGrid_RawData.CommitEdit();
                 DataGrid_RawData.CommitEdit();
                 DataGrid_RawData.Items.Refresh();
-                selectedData.UpdateBackgroundColor();
                 _sampleTableViewerInAlignmentVM?.UpdateCentralRetentionInformation();
                 _sampleTableViewerInAlignmentVM?.RaisePropertyChanged();
-                DataGrid_RawData.ScrollIntoView(selectedData);
+            }
+            if (window.LastShown is SampleTableRow lastShown) {
+                DataGrid_RawData.SelectedItem = lastShown;
+                DataGrid_RawData.ScrollIntoView(lastShown);
             }
         }
 
@@ -170,6 +175,7 @@ namespace CompMs.App.Msdial.View.PeakCuration
             Parameter = parameter;
             switch (parameter) {
                 case MsdialGcMsApi.Parameter.MsdialGcmsParameter gcparameter:
+                    IsNominalMass = gcparameter.AccuracyType == CompMs.Common.Enum.AccuracyType.IsNominal;
                     if (gcparameter.AlignmentIndexType == CompMs.Common.Enum.AlignmentIndexType.RI) {
                         ViewType = SampleChromatogramType.RI;
                     }
@@ -185,6 +191,7 @@ namespace CompMs.App.Msdial.View.PeakCuration
 
         public ReadOnlyReactivePropertySlim<SampleTableRows?> Source { get; }
         public ParameterBase Parameter { get; }
+        public bool? IsNominalMass { get; }
         public SampleChromatogramType ViewType { get; } 
 
         public void UpdateCentralRetentionInformation() {
@@ -279,6 +286,7 @@ namespace CompMs.App.Msdial.View.PeakCuration
 
         #region member variables and properties
         public ParameterBase Parameter => _model.Parameter;
+        public bool? IsNominalMass => _model.IsNominalMass;
 
         public SampleTableRow? SelectedData {
             get => _selectedData;
@@ -355,8 +363,16 @@ namespace CompMs.App.Msdial.View.PeakCuration
             set => SetProperty(ref _drawing, value);
         }
         private Drawing? _drawing;
-        public SolidColorBrush? BackgroundColInt { set; get; }
-        public SolidColorBrush? BackgroundColArea { set; get; }
+        public SolidColorBrush? BackgroundColInt {
+            get => _backgroundColInt;
+            set => SetProperty(ref _backgroundColInt, value);
+        }
+        private SolidColorBrush? _backgroundColInt;
+        public SolidColorBrush? BackgroundColArea {
+            get => _backgroundColArea;
+            set => SetProperty(ref _backgroundColArea, value);
+        }
+        private SolidColorBrush? _backgroundColArea;
 
         /// <summary>
         /// How the aligned peak moves between its file's measured RT axis, the chromatogram's, and the

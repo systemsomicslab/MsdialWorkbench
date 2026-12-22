@@ -170,6 +170,9 @@ public static class MethodFileTemplate
         RetentionRange(w, p);
         MassRanges(w, p);
         Threads(w, p);
+        w.Comment("0 shares Number of threads among the files processed at once, at least 2 per file. A positive value gives");
+        w.Comment("each file that many threads and processes Number of threads / Threads per file files at once. Results do not change.");
+        w.Value(MsdialLcmsParameter.ThreadsPerFileKey, I(p.ProcessBaseParam.ThreadsPerFile));
         w.Section("Peak detection");
         PeakDetection(w, p);
         ExcludedMasses(w, gcms: false);
@@ -284,9 +287,9 @@ public static class MethodFileTemplate
 
     private static void TargetAndAcquisition(Writer w, ParameterBase p, bool collisionType = false) {
         w.Choice("Target omics", p.TargetOmics.ToString(), "Metabolomics", "Lipidomics");
-        // The parameter starts at None and CommonProcess turns None into DDA before anything reads
-        // it, so DDA is the default a run actually uses, and writing it back changes nothing.
-        w.Choice("Acquisition type", "DDA", "DDA", "SWATH", "AIF");
+        // Not a method setting: each raw file's acquisition type is given where the files are
+        // listed (ConfigParser.IsAcquisitionTypeKey), so the template no longer writes the key.
+        w.Comment("Acquisition type is not set here: give DDA, SWATH or AIF in the acquisition_type column of the analysis-files CSV, or with --acquisitiontype for a raw-data folder.");
         if (collisionType) {
             // Only the modes that build the generated lipid library write it: elsewhere the key is
             // read but changes nothing a run does. EAD is the reader's name for EIEIO.
@@ -320,6 +323,12 @@ public static class MethodFileTemplate
         w.Value("Smoothing level", I(p.SmoothingLevel));
         w.Value("Minimum peak width", D(p.MinimumDatapoints));
         w.Value("Minimum peak height", D(p.MinimumAmplitude));
+        if (p is not MsdialDimsParameter) {
+            w.Comment("Experimental post-detection tail-spike cleanup; off preserves historical peak lists. May remove weak coeluting peaks.");
+            w.Value("Remove tailing peak artifacts", B(p.RemoveTailingPeakArtifacts));
+            w.Comment("LC-MS final-feature cleanup strength: Conservative, Balanced, Strong. Strong can reject more weak coeluting peaks. Ignored when cleanup is off.");
+            w.Value("Tailing peak cleanup strength", p.TailingPeakCleanupStrength.ToString());
+        }
         w.Value("Average peak width", F(p.AveragePeakWidth));
         w.Value("Mass slice width", F(p.MassSliceWidth));
     }
@@ -603,6 +612,8 @@ public static class MethodFileTemplate
             Comment("A key left blank, or deleted, keeps its built-in default.");
             Comment("Relative file paths are resolved against the folder of this method file.");
             Comment($"When the run starts, what happened to each key is written beside this file as <name>.keys.json.");
+            Comment($"To check this file without processing anything: MSDIALCUI validate {CommandName(mode)} -m <this file>");
+            Comment("Its exit code is 0 when the run would start; 1 when it would start, but a key has no effect, a named file is missing, or the key record could not be written to --output; and 2 when it would be refused.");
         }
 
         public void Section(string title) {

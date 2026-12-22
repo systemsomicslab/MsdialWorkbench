@@ -27,17 +27,17 @@ namespace CompMs.MsdialCore.DataObj
             }
         }
 
-        public void Save(Stream stream, Stream tagStream) {
+        public void Save(Stream stream, Stream tagStream, PeakSpotTagRegistry? projectTags = null) {
             LargeListMessagePack.Serialize(stream, _spectrumFeatures);
-            CreateTagDocument().Save(tagStream);
+            CreateTagDocument(projectTags).Save(tagStream);
         }
 
-        private XElement CreateTagDocument() {
-            return PeakSpotTagXml.Create(_spectrumFeatures, feature => feature.AnnotatedMSDecResult.MSDecResult.ScanID, feature => feature.TagCollection);
+        private XElement CreateTagDocument(PeakSpotTagRegistry? projectTags = null) {
+            return PeakSpotTagXml.Create(_spectrumFeatures, feature => feature.AnnotatedMSDecResult.MSDecResult.ScanID, feature => feature.TagCollection, projectTags);
         }
 
-        private static void ApplyTagDocument(XElement doc, SpectrumFeatureCollection features) {
-            PeakSpotTagXml.Apply(doc, features._spectrumFeatures, feature => feature.AnnotatedMSDecResult.MSDecResult.ScanID, feature => feature.TagCollection);
+        private static void ApplyTagDocument(XElement doc, SpectrumFeatureCollection features, PeakSpotTagRegistry? projectTags = null) {
+            PeakSpotTagXml.Apply(doc, features._spectrumFeatures, feature => feature.AnnotatedMSDecResult.MSDecResult.ScanID, feature => feature.TagCollection, projectTags);
         }
 
         public static SpectrumFeatureCollection Load(Stream stream) {
@@ -52,10 +52,10 @@ namespace CompMs.MsdialCore.DataObj
             return features;
         }
 
-        public static SpectrumFeatureCollection Load(Stream stream, Stream tagStream) {
+        public static SpectrumFeatureCollection Load(Stream stream, Stream tagStream, PeakSpotTagRegistry? projectTags = null) {
             var features = new SpectrumFeatureCollection(LargeListMessagePack.Deserialize<SpectrumFeature>(stream));
             if (!(tagStream is null)) {
-                ApplyTagDocument(XElement.Load(tagStream), features);
+                ApplyTagDocument(XElement.Load(tagStream), features, projectTags);
             }
             return features;
         }

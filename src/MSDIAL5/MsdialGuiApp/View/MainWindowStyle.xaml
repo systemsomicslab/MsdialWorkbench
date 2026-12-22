@@ -1,5 +1,6 @@
 ﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:mass="clr-namespace:CompMs.App.Msdial.View.Converter"
                     xmlns:converter="clr-namespace:CompMs.CommonMVVM.Converter;assembly=CommonMVVM"
                     xmlns:ui="clr-namespace:CompMs.Graphics.UI;assembly=ChartDrawing"
                     xmlns:do="clr-namespace:CompMs.MsdialCore.DataObj;assembly=MsdialCore"
@@ -30,6 +31,17 @@
                 <Setter Property="BorderBrush" Value="Pink" />
             </Trigger>
         </Style.Triggers>
+    </Style>
+
+    <!--
+        Shows the value of a DataGrid cell in the look of the text box it is edited in, without taking the mouse or the focus,
+        so a click selects the cell and a drag selects a range (see SpreadsheetDataGrid). Typing, F2 or a double click starts the edit.
+        The text box takes no mouse input, so put it in an element that shows its tool tips (e.g. a Grid with a Transparent background).
+    -->
+    <Style x:Key="CellValueTextBox" TargetType="{x:Type TextBox}" BasedOn="{StaticResource ToolTipErrorStyle}">
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="IsHitTestVisible" Value="False"/>
     </Style>
 
     <ControlTemplate x:Key="BasicErrorTemplate">
@@ -297,7 +309,7 @@
                                Content="{Binding Path=(if:IIonProperty.AdductType), Mode=OneWay}"
                                Style="{StaticResource CopyableDetailContent}"/>
             <ui:LabeledContent PrependLabel="Accurate mass:">
-                <TextBox Text="{Binding Path=(if:IMSProperty.PrecursorMz), StringFormat=N5, Mode=OneWay}" Style="{StaticResource ReadOnlyTextBox}"/>
+                <TextBox Text="{mass:MassBinding (if:IMSProperty.PrecursorMz), Format=N5}" Style="{StaticResource ReadOnlyTextBox}"/>
             </ui:LabeledContent>
             <ui:LabeledContent PrependLabel="Retention time:"
                                Content="{Binding Path=(if:IMSProperty.ChromXs).RT.Value, Mode=OneWay}"
@@ -354,7 +366,7 @@
                        HorizontalAlignment="Left"/>
             <Separator/>
             <ui:LabeledContent PrependLabel="Quant mass:">
-                <TextBox Text="{Binding Path=QuantifiedChromatogramPeak.PeakFeature.Mass, StringFormat=F5, Mode=OneWay}" Style="{StaticResource ReadOnlyTextBox}"/>
+                <TextBox Text="{mass:MassBinding QuantifiedChromatogramPeak.PeakFeature.Mass, Format=F5}" Style="{StaticResource ReadOnlyTextBox}"/>
             </ui:LabeledContent>
             <ui:LabeledContent PrependLabel="Retention time:"
                                Content="{Binding Path=QuantifiedChromatogramPeak.PeakFeature.ChromXsTop.RT.Value, Mode=OneWay}"
@@ -528,41 +540,9 @@
         </Setter>
     </Style>
 
-    <DataTemplate x:Key="EditPeakSpotTag">
-        <StackPanel Orientation="Horizontal">
-            <ToolTipService.ToolTip>
-                <TextBlock TextAlignment="Left">
-                    Check: Confirmed (Ctrl+1)<LineBreak/>
-                    L: Low quality spectrum (Ctrl+2)<LineBreak/>
-                    M: Misannotation (Ctrl+3)<LineBreak/>
-                    C: Coelution(mixed spectra) (Ctrl+4)<LineBreak/>
-                    O: Overannotation (Ctrl+5)
-                </TextBlock>
-            </ToolTipService.ToolTip>
-            <!-- Who set the Confirmed tag (a person, the lipid RT check or another tool) and the check's verdict; null leaves the legend above. -->
-            <CheckBox IsChecked="{Binding Confirmed, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Content="&#xE73E;" FontFamily="Segoe MDL2 Assets" Foreground="White" Background="Green" Style="{StaticResource IconCheckBox}"
-                      ToolTip="{Binding ConfirmedDetail, Mode=OneWay}" ToolTipService.ShowDuration="60000"/>
-            <CheckBox IsChecked="{Binding LowQualitySpectrum, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Content="L" Foreground="White" Background="Red" Style="{StaticResource IconCheckBox}"/>
-            <CheckBox IsChecked="{Binding Misannotation, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Content="M" Foreground="White" Background="Red" Style="{StaticResource IconCheckBox}"/>
-            <CheckBox IsChecked="{Binding Coelution, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Content="C" Foreground="White" Background="Red" Style="{StaticResource IconCheckBox}"/>
-            <CheckBox IsChecked="{Binding Overannotation, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Content="O" Foreground="White" Background="Red" Style="{StaticResource IconCheckBox}"/>
-        </StackPanel>
+    <DataTemplate x:Key="EditPeakSpotTag" xmlns:curation="clr-namespace:CompMs.App.Msdial.View.Table">
+        <curation:CurationTagCellView Layout="{Binding DataContext.CurationTagLayout, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
     </DataTemplate>
-
-    <DataTemplate x:Key="FilteringPeakSpotTag" DataType="{x:Type searchVM:PeakSpotTagSearchQueryBuilderViewModel}"
-                  xmlns:searchVM="clr-namespace:CompMs.App.Msdial.ViewModel.Search">
-        <StackPanel Orientation="Horizontal">
-            <TextBlock Text="Tag filter:" FontSize="12" Margin="0,0,8,0"/>
-            <CheckBox IsChecked="{Binding Confirmed.Value, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Content="&#xE73E;" FontFamily="Segoe MDL2 Assets" Foreground="White" Background="Green" Style="{StaticResource IconCheckBox}"/>
-            <CheckBox IsChecked="{Binding LowQualitySpectrum.Value, Mode=TwoWay}" Content="L" Foreground="White" Background="Red" Style="{StaticResource IconCheckBox}"/>
-            <CheckBox IsChecked="{Binding Misannotation.Value, Mode=TwoWay}" Content="M" Foreground="White" Background="Red" Style="{StaticResource IconCheckBox}"/>
-            <CheckBox IsChecked="{Binding Coelution.Value, Mode=TwoWay}" Content="C" Foreground="White" Background="Red" Style="{StaticResource IconCheckBox}"/>
-            <CheckBox IsChecked="{Binding Overannotation.Value, Mode=TwoWay}" Content="O" Foreground="White" Background="Red" Style="{StaticResource IconCheckBox}"/>
-
-            <CheckBox Content="Exclude tagged peaks" IsChecked="{Binding Excludes.Value, Mode=TwoWay}" Margin="8,0" VerticalAlignment="Center" FontSize="12"/>
-        </StackPanel>
-    </DataTemplate>
-
     <Style TargetType="RadioButton" x:Key="IconRadioButton">
         <Setter Property="Height" Value="32"/>
         <Setter Property="Width" Value="32"/>

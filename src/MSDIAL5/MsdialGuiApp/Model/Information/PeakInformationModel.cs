@@ -49,7 +49,7 @@ namespace CompMs.App.Msdial.Model.Information
                     (m?.ObserveProperty(m_ => m_.InChIKey) ?? Observable.Return(string.Empty)).Subscribe(m_ => InChIKey = m_),
                     (m?.ObserveProperty(m_ => m_.Comment) ?? Observable.Return(string.Empty)).Subscribe(m_ => Comment = m_),
                     (m?.ObserveProperty(m_ => m_.LipidRtVerdict) ?? Observable.Return<LipidRtVerdict?>(null)).Subscribe(v => LipidRtCheck = LipidRtCheckDescription.Line(v)),
-                    (m?.ObserveProperty(m_ => m_.ConfirmedDetail) ?? Observable.Return<string?>(null)).Subscribe(d => LipidRtCheckDetail = d),
+                    (m?.ObserveProperty(m_ => m_.LipidRtCheckDetail) ?? Observable.Return<string?>(null)).Subscribe(d => LipidRtCheckDetail = d),
                 };
             }).DisposePreviousValue()
             .Subscribe()
@@ -172,7 +172,7 @@ namespace CompMs.App.Msdial.Model.Information
                     m.ObserveProperty(m_ => m_.InChIKey).Subscribe(m_ => InChIKey = m_),
                     m.ObserveProperty(m_ => m_.Comment).Subscribe(m_ => Comment = m_),
                     m.ObserveProperty(m_ => m_.LipidRtVerdict).Subscribe(v => LipidRtCheck = LipidRtCheckDescription.Line(v)),
-                    m.ObserveProperty(m_ => m_.ConfirmedDetail).Subscribe(d => LipidRtCheckDetail = d),
+                    m.ObserveProperty(m_ => m_.LipidRtCheckDetail).Subscribe(d => LipidRtCheckDetail = d),
                 };
             }).DisposePreviousValue()
             .Subscribe()
@@ -430,12 +430,14 @@ namespace CompMs.App.Msdial.Model.Information
     {
         private const string QUANTMASS_LABEL = "Quant mass";
 
-        public QuantMassPoint(double mz, double? reference = null) {
+        public QuantMassPoint(double mz, double? reference = null, bool? nominal = null) {
+            const string format = "F2";
             if (reference is null) {
-                Point = mz.ToString("F2");
+                Point = Utility.MassDisplayFormat.Format(mz, nominal, format);
             }
             else {
-                Point = $"{mz:F2}|ref={reference:F2}";
+                Point = Utility.MassDisplayFormat.Format(mz, nominal, format) + "|ref="
+                    + Utility.MassDisplayFormat.Format(reference.Value, nominal, format);
             }
         }
 

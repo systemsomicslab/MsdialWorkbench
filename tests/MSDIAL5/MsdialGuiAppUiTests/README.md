@@ -6,7 +6,7 @@ pre-release check.
 
 ## Running
 
-The build under test and the data are always passed explicitly. Copy `ui.runsettings.example`,
+Pass the build under test and any external data explicitly. Copy `ui.runsettings.example`,
 edit the paths and pass the copy:
 
 ```
@@ -22,6 +22,7 @@ dotnet test tests/MSDIAL5/MsdialGuiAppUiTests --filter "TestCategory=UI" -- "Tes
 | Parameter     | Meaning                                                    |
 |---------------|------------------------------------------------------------|
 | `MsdialExe`   | The `MSDIAL.exe` under test.                               |
+| `MsdialConsoleDll` | Absolute path to the .NET 8 `MSDIALCUI.dll` for `CurationTagTests`. |
 | `DemoDataDir` | The demo data the console checks use (`LcmsScenarioTests`). |
 | `DatasetsFile` | The JSON file listing the `LcmsScenarioTests` datasets. Keep it outside the repository. |
 | `HandsOnDataDir` | The unpacked hands-on data (`ProjectMetadataTests`, `HandsOnPart1Tests`, `HandsOnPart2Tests`). |
@@ -36,6 +37,22 @@ no test runs.
 
 The tests take over the mouse and keyboard while they run. Leave the machine alone, or run them in
 a VM.
+
+## Curation tag regression tests
+
+On an unlocked Windows desktop, set `MsdialExe` and `MsdialConsoleDll` in a local copy of
+`ui.runsettings.example`. Use matching builds of the GUI and the net8 target of
+`tests/MSDIAL5/MsdialCoreTestApp`. The console runs through `dotnet` on PATH.
+Leave the mouse and keyboard idle during the run.
+
+```
+dotnet test tests/MSDIAL5/MsdialGuiAppUiTests --filter "TestCategory=UI&FullyQualifiedName~CurationTagTests" --settings path/to/ui.runsettings
+```
+
+Each case generates two synthetic mzML files and processes them into seven peaks per sample
+and seven aligned spots. It seeds the tag XML to exercise legacy RT migration, manual
+confirmation and overflow. The synthetic data does not exercise the RT algorithm.
+The test output records the temporary project path under `%TEMP%\MsdialUiTests`.
 
 ## What counts as a crash
 
@@ -102,9 +119,37 @@ still while it runs.
 
 ## Writing tests
 
+- The tests drive the `MSDIAL.exe` they are given and never build it. After changing the app,
+  build `src/MSDIAL5/MsdialGuiApp` before running them, or they drive the previous build.
+- Take a screenshot of one window with `Capture.Element(window)`. `Capture.Screen()` takes every
+  monitor at once, which is large and hard to read.
+
 - Find controls by `AutomationId`. A control with an `x:Name` already has one; otherwise add
   `AutomationProperties.AutomationId` in the XAML, named the same way (`Button_NewProject`).
 - Type into text boxes with `Controls.Enter`, not by setting `Text`: the value reaches the view
   model only when the box loses focus.
 - Wait with `MsdialSession.WaitFor`/`WaitForDialog`/`Settle`, never `Thread.Sleep`, so a crash in
   the meantime is noticed and blamed on the right step.
+- Reuse the steps in `Workflow` rather than writing them again. To reach the alignment's peak
+  curation windows from a project that already exists, for a test or a one-off check of a change:
+
+  ```csharp
+  using var session = MsdialSession.Launch(TestContext, RunParameters.RequireMsdialExe(TestContext));
+  Workflow.OpenProject(session, projectFile);   // a copy of the project, never the original folder
+  Workflow.OpenAlignment(session);              // the first alignment in the navigator
+  Workflow.FocusSpot(session, 10);              // "Region focus by ID"
+  var table = Workflow.OpenSampleTable(session);                     // EIC of aligned spot > Peak curation (Sample table)
+  session.SaveCapture(table, "sample-table");
+  var editor = Workflow.OpenManualPeakEditor(session, table, row: 0); // double-clicks a row
+  session.SaveCapture(editor, "manual-peak-editor");
+  ```
+
+  `MsdialSession.FindWindow`/`WaitForWindow` find a window by the start of its title. A window the
+  test opened stays open until it is closed, and every wait meanwhile counts it as an unexpected
+  dialog unless the step allows it, for example
+  `session.Settle("...", title => title.StartsWith(Workflow.SampleTableTitle))`.
+- `SaveCapture` attaches a picture to the test result. A passing run deletes its deployment folder,
+  so to keep the pictures add `--logger trx` and, after `--`,
+  `MSTest.DeleteDeploymentDirectoryAfterTestRunIsComplete=false`; they land under the results
+  directory's `In` folder.
+- Do not commit a test that needs data only you have.

@@ -39,7 +39,7 @@ namespace CompMs.App.Msdial.Model.Core {
             AnalysisFileModel = analysisFileModel;
             _molecularSpectrumNetworkingParameter = molecularSpectrumNetworkingParameter;
             _broker = broker;
-            var peaks = MsdialPeakSerializer.LoadChromatogramPeakFeatures(analysisFileModel.PeakAreaBeanInformationFilePath);
+            var peaks = MsdialPeakSerializer.LoadChromatogramPeakFeatures(analysisFileModel.PeakAreaBeanInformationFilePath, analysisFileModel.File.CurationTags);
             _peakCollection = new ChromatogramPeakFeatureCollection(peaks);
             Ms1Peaks = new ObservableCollection<ChromatogramPeakFeatureModel>(
                 peaks.Select(peak => new ChromatogramPeakFeatureModel(peak).AddTo(Disposables))

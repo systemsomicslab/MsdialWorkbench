@@ -1,3 +1,4 @@
+using CompMs.Common.Enum;
 using CompMs.App.MsdialConsole.Process;
 using CompMs.Common.DataObj.Property;
 using CompMs.Common.FormulaGenerator.Parser;
@@ -90,7 +91,6 @@ public sealed class AnnotationMassAccuracyPreviewTests
         var methodFile = directory.File(
             "method.txt",
             """
-            Acquisition type: SWATH
             Ion mode: Positive
             MSP annotator settings file path: msp_annotators.tsv
             Annotation mass accuracy preview only: True
@@ -229,7 +229,7 @@ public sealed class AnnotationMassAccuracyPreviewTests
         try {
             Console.SetOut(stdout);
             Console.SetError(stderr);
-            var result = new LcmsProcess().Run(input, output, methodFile, isProjectSaved: false, targetMz: -1f);
+            var result = new LcmsProcess().Run(input, output, methodFile, isProjectSaved: false, targetMz: -1f, acquisitionType: AcquisitionType.SWATH);
             return (result, stdout.ToString(), stderr.ToString());
         }
         finally {

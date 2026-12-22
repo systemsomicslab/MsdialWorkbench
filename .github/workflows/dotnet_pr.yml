@@ -33,6 +33,13 @@ jobs:
         with:
           # The merge commit and its first parent (the base), so the style check can list the files this pull request adds.
           fetch-depth: 2
+      - name: Check ADR locations
+        shell: pwsh
+        run: |
+          $misplaced = git ls-files | Where-Object { $_ -match '^src/(?:.*/)?docs/adr/' }
+          if ($misplaced) {
+            throw "Move ADRs to docs/adr/ at the repository root: $($misplaced -join ', ')"
+          }
       - uses: actions/setup-dotnet@v6
         with:
             dotnet-version: 8.0.x

@@ -19,9 +19,11 @@ MTD	assay[2]-custom[1]	[MS,MS:4000088,batch label,1]
 MTD	assay[2]-custom[2]	[MS,MS:4000089,injection sequence label,2]
 MTD	study_variable[1]	E
 MTD	study_variable[1]-assay_refs	assay[1]
+MTD	study_variable[1]-average_function	[MS, MS:1002962, mean, ]
 MTD	study_variable[1]-description	E
 MTD	study_variable[2]	F
 MTD	study_variable[2]-assay_refs	assay[2]
+MTD	study_variable[2]-average_function	[MS, MS:1002962, mean, ]
 MTD	study_variable[2]-description	F
 MTD	cv[1]-label	MS
 MTD	cv[1]-full_name	PSI-MS controlled vocabulary
@@ -32,8 +34,8 @@ MTD	database[1]-prefix	small_test_msp
 MTD	database[1]-version	small_test_msp.msp
 MTD	database[1]-uri	file://D:/msdial_test/Msdial/out/wine/small_test_msp.msp
 MTD	custom[1]	[,, MS-DIAL library statistics database[1], 3 records; 3 compounds; sha256:91144a524bc07672]
-MTD	small_molecule-quantification_unit	[,,precursor intensity (peak height), ]
-MTD	small_molecule_feature-quantification_unit	[,,precursor intensity (peak height), ]
+MTD	small_molecule-quantification_unit	[MS, MS:1001843, MS1 feature maximum intensity, ]
+MTD	small_molecule_feature-quantification_unit	[MS, MS:1001843, MS1 feature maximum intensity, ]
 MTD	small_molecule-identification_reliability	[MS, MS:1003032, compound identification confidence code in MS-DIAL, ]
 MTD	id_confidence_measure[1]	[,, MS-DIAL algorithm matching score, ]
 MTD	id_confidence_measure[2]	[,, Retention time similarity, ]
@@ -43,7 +45,7 @@ MTD	id_confidence_measure[5]	[,, Weighted dot product, ]
 MTD	id_confidence_measure[6]	[,, Reverse dot product, ]
 MTD	id_confidence_measure[7]	[,, Matched peaks count, ]
 MTD	id_confidence_measure[8]	[,, Matched peaks percentage, ]
-MTD	quantification_method	[MS, MS:1002019, Label-free raw feature quantitation, ]
+MTD	quantification_method	[MS, MS:1002019, label-free raw feature quantitation, ]
 
 SMH	SML_ID	SMF_ID_REFS	database_identifier	chemical_formula	smiles	inchi	chemical_name	uri	theoretical_neutral_mass	adduct_ions	reliability	best_id_confidence_measure	best_id_confidence_value	abundance_assay[1]	abundance_assay[2]	abundance_study_variable[1]	abundance_study_variable[2]	abundance_variation_study_variable[1]	abundance_variation_study_variable[2]	opt_global_ms2_presence	opt_global_spectrum_matched	opt_global_evidence_source	opt_global_measured_terms	opt_global_Ontology
 SML	0	0	null	null	null	null	null	null	null	[M+H]1+	999	null	0	1017	1737	1017.125	1736.875	0	0	False	False	null	null	null

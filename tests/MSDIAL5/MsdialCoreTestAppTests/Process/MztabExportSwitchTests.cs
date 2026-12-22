@@ -1,3 +1,4 @@
+using CompMs.Common.Enum;
 using CompMs.App.MsdialConsole.Process;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
@@ -23,7 +24,7 @@ public sealed class MztabExportSwitchTests
             var method = Path.Combine(root, "method.txt");
             File.WriteAllText(method, "Together with alignment: True\nNumber of threads: 1\nRetention time end: 1.5\n"
                 + (value.Length == 0 ? "" : "Export as mztabM format: " + value + "\n"));
-            Assert.AreEqual(0, new LcmsProcess().Run(input, output, method, isProjectSaved: false, targetMz: -1));
+            Assert.AreEqual(0, new LcmsProcess().Run(input, output, method, isProjectSaved: false, targetMz: -1, acquisitionType: AcquisitionType.DDA));
             Assert.AreEqual(expected ? 1 : 0, Directory.GetFiles(output, "*.mzTab").Length);
             Assert.AreEqual(1, Directory.GetFiles(output, "*.mdalign").Length, "Other exports remain enabled.");
         }

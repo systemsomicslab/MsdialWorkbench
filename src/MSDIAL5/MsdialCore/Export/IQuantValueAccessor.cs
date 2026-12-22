@@ -22,7 +22,22 @@ namespace CompMs.MsdialCore.Export
         Dictionary<string, string> GetStatsValues(AlignmentSpotProperty spot, StatsValue stat);
     }
 
-    public class LegacyQuantValueAccessor : IQuantValueAccessor
+    /// <summary>
+    /// An accessor that can say which quantity its values are.
+    /// </summary>
+    /// <remarks>
+    /// The export type is the vocabulary <see cref="DataAccess.GetSpotValueAsString"/> reads: "Height", "Area",
+    /// "Normalized height", "Normalized area", and the columns that are not abundances. A writer that has to
+    /// describe the numbers it wrote, as mzTab-M's quantification unit does, asks the accessor that produced them.
+    /// The project's export flags cannot answer that: several can be on at once, and the Console exports heights
+    /// whatever they say.
+    /// </remarks>
+    public interface IQuantValueExportType
+    {
+        string ExportType { get; }
+    }
+
+    public class LegacyQuantValueAccessor : IQuantValueAccessor, IQuantValueExportType
     {
         public LegacyQuantValueAccessor(string exportType, ParameterBase parameter) {
             this.exportType = exportType;
@@ -31,6 +46,9 @@ namespace CompMs.MsdialCore.Export
 
         private readonly string exportType;
         private readonly ParameterBase parameter;
+
+        /// <inheritdoc/>
+        public string ExportType => exportType;
 
         /// <summary>
         /// Whether this accessor reads the normalized height or area rather than a raw value.

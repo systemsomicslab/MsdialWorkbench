@@ -22,6 +22,7 @@ namespace CompMs.App.Msdial.Model.Chart
 {
     internal sealed class AlignmentMs2SpectrumModel : DisposableModelBase
     {
+        private readonly bool? _isNominalMass;
         private readonly TargetSpectraManager _spectraManager;
         private readonly SingleSpectrumModel _upperSpectrumModel;
         private readonly SingleSpectrumModel _upperDifferenceModel;
@@ -42,7 +43,9 @@ namespace CompMs.App.Msdial.Model.Chart
             IObservable<ISpectraExporter> upperSpectraExporter,
             IObservable<ISpectraExporter> lowerSpectraExporter,
             ReadOnlyReactivePropertySlim<bool>? spectrumLoaded,
-            AlignmentSpotSpectraLoader loader) {
+            AlignmentSpotSpectraLoader loader,
+            bool? isNominalMass = null) {
+            _isNominalMass = isNominalMass;
             _target = target;
             _matchResult = matchResult.ToReadOnlyReactivePropertySlim().AddTo(Disposables);
             _loader = loader;
@@ -163,11 +166,13 @@ namespace CompMs.App.Msdial.Model.Chart
                 DescribeSpot,
                 _loader.LoadMs2SpectrumListAsync,
                 _spectraManager.ReferenceSpectrum,
-                UpperVerticalAxisSelector.GetAxisItemAsObservable().Select(item => (string?)item?.Label));
+                UpperVerticalAxisSelector.GetAxisItemAsObservable().Select(item => (string?)item?.Label),
+                _isNominalMass);
         }
 
-        private static string DescribeSpot(AlignmentSpotPropertyModel spot) {
-            var header = string.Format(System.Globalization.CultureInfo.InvariantCulture, "Alignment spot ID {0}, m/z {1:F4}", spot.MasterAlignmentID, spot.Mass);
+        private string DescribeSpot(AlignmentSpotPropertyModel spot) {
+            var mass = MassDisplayFormat.Format(spot.Mass, _isNominalMass, "F4", System.Globalization.CultureInfo.InvariantCulture);
+            var header = string.Format(System.Globalization.CultureInfo.InvariantCulture, "Alignment spot ID {0}, m/z {1}", spot.MasterAlignmentID, mass);
             return string.IsNullOrWhiteSpace(spot.Name) ? header : $"{header}, {spot.Name}";
         }
 

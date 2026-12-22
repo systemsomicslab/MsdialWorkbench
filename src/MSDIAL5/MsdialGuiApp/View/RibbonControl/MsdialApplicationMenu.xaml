@@ -27,4 +27,8 @@
         <RibbonApplicationMenuItem Header="Save parameter as..."
                                    Command="{Binding DatasetViewModel.Value.SaveParameterAsCommand}"/>
     </RibbonApplicationSplitMenuItem>
+    <RibbonApplicationMenuItem Header="Personal curation tag defaults..."
+                               Command="{Binding EditCurationTagDefaultsCommand}"
+                               AutomationProperties.AutomationId="Menu_EditCurationTagDefaults"
+                               KeyTip="T"/>
 </RibbonApplicationMenu>

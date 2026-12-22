@@ -1,5 +1,6 @@
 ﻿using CompMs.App.Msdial.Model.DataObj;
 using CompMs.CommonMVVM;
+using CompMs.App.Msdial.Utility;
 using CompMs.Graphics.AxisManager.Generic;
 using CompMs.Graphics.Core.Base;
 using Reactive.Bindings;
@@ -14,7 +15,7 @@ namespace CompMs.App.Msdial.Model.Chart
 {
     internal sealed class SpectrumFeaturePlotModel : DisposableModelBase
     {
-        public SpectrumFeaturePlotModel(Ms1BasedSpectrumFeatureCollection spectra, ObservableCollection<ChromatogramPeakFeatureModel> peaks, BrushMapDataSelector<ChromatogramPeakFeatureModel> brushMapDataSelector, ReadOnlyReactivePropertySlim<string?> label) {
+        public SpectrumFeaturePlotModel(Ms1BasedSpectrumFeatureCollection spectra, ObservableCollection<ChromatogramPeakFeatureModel> peaks, BrushMapDataSelector<ChromatogramPeakFeatureModel> brushMapDataSelector, ReadOnlyReactivePropertySlim<string?> label, bool? isNominalMass = null) {
             Spectra = spectra.Items;
             SelectedSpectrum = spectra.SelectedSpectrum;
 
@@ -31,9 +32,9 @@ namespace CompMs.App.Msdial.Model.Chart
             Title = new[]
             {
                 spectra.SelectedSpectrum.Where(s => s is not null)
-                    .Select(s => $"Scan: {s!.Scan.ScanID} RT: {s.Scan.ChromXs.RT.Value} min Quant mass: m/z {s.QuantifiedChromatogramPeak.PeakFeature.Mass}"),
+                    .Select(s => $"Scan: {s!.Scan.ScanID} RT: {s.Scan.ChromXs.RT.Value} min Quant mass: m/z {MassDisplayFormat.Format(s.QuantifiedChromatogramPeak.PeakFeature.Mass, isNominalMass, "G")}"),
                 SelectedChromatogramPeak.Where(p => p is not null)
-                    .Select(p => $"ID: {p.MasterPeakID} Scan: {p.MS1RawSpectrumIdTop} RT: {p.RT.Value} min Mass: m/z {p.Mass}"),
+                    .Select(p => $"ID: {p.MasterPeakID} Scan: {p.MS1RawSpectrumIdTop} RT: {p.RT.Value} min Mass: m/z {MassDisplayFormat.Format(p.Mass, isNominalMass, "G")}"),
             }.Merge()
             .ToReadOnlyReactivePropertySlim(string.Empty)
             .AddTo(Disposables);

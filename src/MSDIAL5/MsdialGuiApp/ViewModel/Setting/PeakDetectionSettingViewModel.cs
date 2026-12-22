@@ -1,6 +1,7 @@
 ﻿using CompMs.App.Msdial.Model.Setting;
 using CompMs.App.Msdial.Utility;
 using CompMs.Common.Enum;
+using CompMs.Common.Algorithm.PeakPick;
 using CompMs.CommonMVVM;
 using Reactive.Bindings;
 using Reactive.Bindings.Extensions;
@@ -36,6 +37,10 @@ namespace CompMs.App.Msdial.ViewModel.Setting
 
             SmoothingMethod = Model.PeakPickSettingModel
                 .ToReactivePropertySlimAsSynchronized(m => m.SmoothingMethod).AddTo(Disposables);
+            RemoveTailingPeakArtifacts = Model.PeakPickSettingModel
+                .ToReactivePropertySlimAsSynchronized(m => m.RemoveTailingPeakArtifacts).AddTo(Disposables);
+            TailingPeakCleanupStrength = Model.PeakPickSettingModel
+                .ToReactivePropertySlimAsSynchronized(m => m.TailingPeakCleanupStrength).AddTo(Disposables);
 
             SmoothingLevel = Model.PeakPickSettingModel.ToReactivePropertyAsSynchronized(
                 m => m.SmoothingLevel,
@@ -98,6 +103,8 @@ namespace CompMs.App.Msdial.ViewModel.Setting
                 SmoothingMethod.ToUnit(),
                 SmoothingLevel.ToUnit(),
                 MinimumDatapoints.ToUnit(),
+                RemoveTailingPeakArtifacts.ToUnit(),
+                TailingPeakCleanupStrength.ToUnit(),
                 ExcludedMassList.ObserveElementPropertyChanged().ToUnit(),
             }.Merge();
 
@@ -138,6 +145,9 @@ namespace CompMs.App.Msdial.ViewModel.Setting
         [RegularExpression(@"\d+", ErrorMessage = "Data points should be a positive whole number.")]
         [Range(1d, int.MaxValue, ErrorMessage = "Data points should be between 1 and 2147483647.")]
         public ReactiveProperty<string> MinimumDatapoints { get; }
+
+        public ReactivePropertySlim<bool> RemoveTailingPeakArtifacts { get; }
+        public ReactivePropertySlim<TailingPeakCleanupStrength> TailingPeakCleanupStrength { get; }
 
         public ReadOnlyReactiveCollection<MzSearchQueryViewModel> ExcludedMassList { get; }
 

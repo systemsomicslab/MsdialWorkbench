@@ -50,7 +50,7 @@ namespace CompMs.App.Msdial.ViewModel.Gcms
 
             SetUnknownCommand = model.CanSetUnknown.ToReactiveCommand().WithSubscribe(model.SetUnknown).AddTo(Disposables);
 
-            AlignmentSpotTableViewModel = new GcmsAlignmentSpotTableViewModel(model.AlignmentSpotTableModel, PeakSpotNavigatorViewModel, SetUnknownCommand, UndoManagerViewModel, broker).AddTo(Disposables);
+            AlignmentSpotTableViewModel = new GcmsAlignmentSpotTableViewModel(model.AlignmentSpotTableModel, PeakSpotNavigatorViewModel, SetUnknownCommand, UndoManagerViewModel, broker, model.IsNominalMass).AddTo(Disposables);
 
             ShowIonTableCommand = new ReactiveCommand().WithSubscribe(() => broker.Publish<AlignmentSpotTableViewModelBase>(AlignmentSpotTableViewModel)).AddTo(Disposables);
 
@@ -70,7 +70,7 @@ namespace CompMs.App.Msdial.ViewModel.Gcms
 
             FocusNavigatorViewModel = new FocusNavigatorViewModel(model.FocusNavigatorModel).AddTo(Disposables);
 
-            var internalStandardSetViewModel = new InternalStandardSetViewModel(model.InternalStandardSetModel).AddTo(Disposables);
+            var internalStandardSetViewModel = new InternalStandardSetViewModel(model.InternalStandardSetModel, model.IsNominalMass).AddTo(Disposables);
             InternalStandardSetCommand = new ReactiveCommand().WithSubscribe(() => broker.Publish(internalStandardSetViewModel)).AddTo(Disposables);
 
             QuantmassBrowserViewModel = new QuantmassBrowserViewModel(model.QuantmassBrowserModel, broker).AddTo(Disposables);
@@ -154,7 +154,7 @@ namespace CompMs.App.Msdial.ViewModel.Gcms
             if (csm is null) {
                 return;
             }
-            using var vm = new GcmsAlignmentCompoundSearchViewModel(csm);
+            using var vm = new GcmsAlignmentCompoundSearchViewModel(csm, _model.IsNominalMass);
             _broker?.Publish((ICompoundSearchViewModel)vm);
         }
 
