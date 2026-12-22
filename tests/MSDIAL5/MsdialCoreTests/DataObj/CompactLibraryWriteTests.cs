@@ -204,15 +204,17 @@ public sealed class CompactLibraryWriteTests
         }
     }
 
-    private sealed class CopyResolver : IFormatterResolver, IMessagePackFormatter<MoleculeMsReference>
+#pragma warning disable MsgPack010
+    private sealed class CopyResolver : IFormatterResolver, IMessagePackFormatter<MoleculeMsReference?>
     {
         public static readonly CopyResolver Instance = new();
-        private readonly IMessagePackFormatter<MoleculeMsReference> _standard = StandardResolver.Instance.GetFormatter<MoleculeMsReference>();
+        private readonly IMessagePackFormatter<MoleculeMsReference?> _standard = StandardResolver.Instance.GetFormatterWithVerify<MoleculeMsReference?>();
         public IMessagePackFormatter<T> GetFormatter<T>() => typeof(T) == typeof(MoleculeMsReference)
             ? (IMessagePackFormatter<T>)(object)this : StandardResolver.Instance.GetFormatter<T>();
-        public void Serialize(ref MessagePackWriter writer, MoleculeMsReference value, MessagePackSerializerOptions options)
+        public void Serialize(ref MessagePackWriter writer, MoleculeMsReference? value, MessagePackSerializerOptions options)
             => _standard.Serialize(ref writer, value?.CreateSerializationCopy(), options);
-        public MoleculeMsReference Deserialize(ref MessagePackReader reader, MessagePackSerializerOptions options)
+        public MoleculeMsReference? Deserialize(ref MessagePackReader reader, MessagePackSerializerOptions options)
             => _standard.Deserialize(ref reader, options);
     }
+#pragma warning restore MsgPack010
 }
