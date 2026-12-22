@@ -138,23 +138,38 @@ For the same reason a jump of the shift at an anchor below two fifths is not nam
 the peaks near the anchor confirm; where fewer than five lie within 0.5 min, those within 1 min can
 confirm it, but not contradict it.
 
+Between two used anchors the shift is drawn as a straight line; before the first one and after the
+last it stays as it is at that anchor. The page says which of these holds in the stretch, and names the
+files whose stretch reaches beyond the outermost anchor when others share the warning.
+
 What the page says can help depends on the file's anchors between the two used ones around the
 stretch. An anchor in the stretch itself counts before one that lies between it and a used anchor,
 which is said to lie before or after the stretch.
 
 | There | What the page says | Advice |
 | --- | --- | --- |
-| found, but refused as an outlier among the file's anchors or out of RT order | its shift differs from that at the file's other anchors | name a compound there: it is used even when its shift differs |
-| found, but refused because the compounds around it do not have its shift | it may be another peak; where the clear peaks near it do have its shift, as above | name a compound there |
-| not found | so, and that a compound farther away than the match RT tolerance is not found either, so a large drift there is possible | name a compound there that the file has |
+| found, but refused as an outlier among the file's anchors | its shift differs from that at the file's other anchors | name a compound there: it is used even when its shift differs |
+| found, but refused as out of RT order | so | as above |
+| found, but refused because the compounds around it do not have its shift | so, and that it may be another peak | name a compound there |
+| the same, but the clear peaks closest to it do have its shift | both | as in the first row |
+| not found | so | name a compound there that the file has |
 | more than one peak fits | so | name a compound there that the file has |
 | none, and as many anchors in use as "Maximum anchors" allows | | raise it, or name a compound there |
 | none, and fewer in use; or before the first or after the last used anchor | | name a compound there |
 
-Files can share a warning. An anchor that was missing or refused in only some of them is named with
-those files.
+The reason is the one the page's table of the file's anchors gives; only the clear peaks closest to a
+refused anchor are not in that table. The name of an automatic anchor holds its RT in the reference
+file, while a stretch is in the RT of the file itself, so the page adds the RT at which the anchor was
+measured where that is another. Files can share a warning. An anchor that was missing or refused in
+only some of them, or that lies in the stretch of one and before or after that of another, is named
+with those files.
 
-More automatic anchors rarely help in the other cases. Of the stretches found on ten sets with six
+One note below the warnings says once what holds for all of them: which RT an anchor's name holds; that
+a compound farther away than the match RT tolerance (for a named one, the tolerance of its library row)
+is not found either, so that a large drift is possible where an anchor was not found; and that more
+automatic anchors rarely help where one was not found or not used.
+
+More automatic anchors rarely help in those cases. Of the stretches found on ten sets with six
 anchors, these stay with twelve: 19 of 26 with a refused anchor, 32 of 38 with one that is missing
 or not clear, 49 of 52 with none beyond the outermost anchor, but only 13 of 41 with none between
 two anchors. (Counted under lower limits than the present ones, to have enough of them.) In the mode
