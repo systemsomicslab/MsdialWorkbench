@@ -95,7 +95,9 @@ public class PeakAligner {
             // result is saved and exported, so its verdicts and tags describe the annotations that are saved. Isotope
             // tracking replaces the spot collection, so it is read from the container here. LC-MS only in this version.
             if (Param.MachineCategory == MachineCategory.LCMS) {
-                LipidRtRun = LipidRtCheckHooks.RunOnSpots(container.AlignmentSpotProperties, Param, PredictedLibraryAnnotators);
+                using (StageTiming.Measure(null, "alignment lipid rt check")) {
+                    LipidRtRun = LipidRtCheckHooks.RunOnSpots(container.AlignmentSpotProperties, Param, PredictedLibraryAnnotators);
+                }
             }
 
             if (chromPeakInfoSerializer != null)
