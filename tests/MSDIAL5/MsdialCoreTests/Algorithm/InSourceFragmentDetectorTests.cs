@@ -73,6 +73,59 @@ public class InSourceFragmentDetectorTests
     }
 
     [TestMethod]
+    public void MonomerNextToWeakDimerWithNoisySpectrumIsMolecularIon() {
+        // Caffeine. The spectrum of a dimer that is 300 times weaker than its monomer is mostly noise.
+        var file = new TestFile();
+        var monomer = file.Add(195.0877, 3e8);
+        var dimer = file.Add(389.1680, 1e6, (333.4210, 100), (195.0877, 90), (270.6350, 80), (61.3170, 80), (221.7480, 70));
+        Assert.AreEqual(MolecularIon, file.Judge(monomer, dimer));
+    }
+
+    [TestMethod]
+    public void IonIsNotFragmentOfItsOwnLowerDimer() {
+        // Tryptophan. Fragments of another ion of the isolation window outweigh the monomer, so that the spectrum does not show a dimer.
+        var file = new TestFile();
+        var monomer = file.Add(205.0972, 4e8);
+        var dimer = file.Add(409.1871, 3e6, (205.0972, 100), (391.1765, 80), (363.1816, 70), (345.1710, 60));
+        Assert.AreEqual(Unlikely, file.Judge(monomer, dimer));
+
+        // The dimer also speaks against another lower parent, with or without an MS/MS spectrum, but not against a higher one.
+        file = new TestFile();
+        monomer = file.Add(205.0972, 1e7);
+        var lower = file.Add(367.1500, 2e6, (205.0972, 100));
+        var higher = file.Add(385.1606, 2e7, (205.0972, 100));
+        Assert.AreEqual(Likely, file.Judge(monomer, lower));
+        file.Add(409.1871, 1e5);
+        Assert.AreEqual(Unlikely, file.Judge(monomer, lower));
+        Assert.AreEqual(Likely, file.Judge(monomer, higher));
+    }
+
+    [TestMethod]
+    public void HalfOfDisaccharideIsFragmentOfTheHigherParent() {
+        // m/z 289.092 is the disaccharide after three losses of water, and has the mass of [2M+H]+ of its fragment 145.050.
+        var file = new TestFile();
+        var disaccharide = file.Add(325.1129, 4e8, (325.1129, 20), (163.0601, 60), (145.0495, 100));
+        var dehydrated = file.Add(289.0918, 2e7, (271.0812, 60), (223.0601, 80), (181.0495, 50), (145.0495, 40));
+        var fragment = file.Add(145.0495, 1e8);
+        Assert.AreEqual(Unlikely, file.Judge(fragment, dehydrated));
+        Assert.AreEqual(Likely, file.Judge(fragment, disaccharide));
+    }
+
+    [TestMethod]
+    [DataRow(2e8, 4e7, Unlikely, DisplayName = "much higher than the parent")]
+    [DataRow(4e7, 4e7, Unlikely, DisplayName = "both molecules are much higher than the parent")]
+    [DataRow(4e7, 1e7, Likely, DisplayName = "the other half is low")]
+    [DataRow(1e7, 1e7, Likely, DisplayName = "both halves are low")]
+    public void MixedClusterIsNotParent(double height, double otherHeight, InSourceFragmentEvidence expected) {
+        // [A+B+H]+ of valine (A) and a hexose (B), which is measured as [B+NH4]+.
+        var file = new TestFile();
+        var cluster = file.Add(298.1496, 7e6, (118.0863, 100));
+        var ion = file.Add(118.0863, height);
+        file.Add(198.0972, otherHeight);
+        Assert.AreEqual(expected, file.Judge(ion, cluster));
+    }
+
+    [TestMethod]
     [DataRow(IonMode.Positive, 147.1128, 169.0947, DisplayName = "[M+Na]+")]
     [DataRow(IonMode.Positive, 147.1128, 185.0687, DisplayName = "[M+K]+")]
     [DataRow(IonMode.Positive, 132.1019, 173.1285, DisplayName = "[M+H+ACN]+")]
@@ -123,7 +176,7 @@ public class InSourceFragmentDetectorTests
     [TestMethod]
     public void AmmoniumAdductAndLossOfAmmoniaAreToldApart() {
         // Without other ions the height decides: [M+H]+ next to [M+NH4]+ is high, a loss of NH3 in the source is low.
-        Assert.AreEqual(MolecularIon, Judge(5e5, null, false));
+        Assert.AreEqual(Unlikely, Judge(5e5, null, false));
         Assert.AreEqual(Likely, Judge(1e5, null, false));
         // The heavier ion has its own sodium adduct: it is [M+H]+ and not [M+NH4]+.
         Assert.AreEqual(Likely, Judge(5e5, null, true));
@@ -139,6 +192,34 @@ public class InSourceFragmentDetectorTests
             if (addSodium) file.Add(204.1230 + 21.98194, 1e5);
             return file.Judge(lower, upper);
         }
+    }
+
+    [TestMethod]
+    [DataRow(46.0055, "[M+HCOO]-", DisplayName = "HCOOH")]
+    [DataRow(35.9767, "[M+Cl]-", DisplayName = "HCl")]
+    [DataRow(60.0211, "[M+CH3COO]-", DisplayName = "CH3COOH")]
+    public void LibraryMatchTellsAdductFromLossInNegativeMode(double loss, string adduct) {
+        var file = new TestFile(IonMode.Negative);
+        var parent = file.Add(341.1089, 1e6, (341.1089 - loss, 100));
+        var ion = file.Add(341.1089 - loss, 1e5);
+        Assert.AreEqual(MolecularIon, file.Judge(ion, parent), "Without a library match it is the adduct.");
+        file.Match(parent, adduct);
+        Assert.AreEqual(MolecularIon, file.Judge(ion, parent));
+        file.Match(parent, "[M-H]-");
+        Assert.AreEqual(Likely, file.Judge(ion, parent));
+    }
+
+    [TestMethod]
+    [DataRow(IonMode.Positive, 369.1730, 271.2062, 5e5, Likely, DisplayName = "H2SO4 of a steroid sulfate")]
+    [DataRow(IonMode.Negative, 380.0000, 300.0738, 1e5, Likely, DisplayName = "HBr")]
+    [DataRow(IonMode.Negative, 380.0000, 317.0044, 1e5, Likely, DisplayName = "HNO3")]
+    [DataRow(IonMode.Negative, 242.0517, 179.0561, 1e6, MolecularIon, DisplayName = "[M+NO3]-")]
+    [DataRow(IonMode.Negative, 237.0147, 179.0561, 1e5, MolecularIon, DisplayName = "[M+NaCl-H]-, which is no loss at any height")]
+    public void ClusterWithMassOfLossNeedsHeight(IonMode ionMode, double parentMz, double mz, double height, InSourceFragmentEvidence expected) {
+        var file = new TestFile(ionMode);
+        var parent = file.Add(parentMz, 1e6, (mz, 100));
+        var ion = file.Add(mz, height);
+        Assert.AreEqual(expected, file.Judge(ion, parent));
     }
 
     [TestMethod]
@@ -198,6 +279,32 @@ public class InSourceFragmentDetectorTests
         foreach (var peak in ladder) Assert.AreEqual(Unlikely, file.Judge(peak, parent));
         file.SetCorrelation(ladder[0], parent, 0.95);
         Assert.AreEqual(Likely, file.Judge(ladder[0], parent));
+    }
+
+    [TestMethod]
+    [DataRow(148.0604, 84.0444, 0.82, Likely, DisplayName = "small loss")]
+    [DataRow(342.1183, 180.0655, 0.82, Unlikely, DisplayName = "large loss")]
+    [DataRow(342.1183, 180.0655, 0.87, Likely, DisplayName = "large loss with better shape")]
+    [DataRow(148.0604, 84.0444, 0.78, Unlikely, DisplayName = "small loss with poor shape")]
+    public void LargeLossNeedsBetterPeakShape(double parentMz, double mz, double correlation, InSourceFragmentEvidence expected) {
+        var file = new TestFile();
+        var parent = file.Add(parentMz, 1e6, (mz, 100));
+        var ion = file.Add(mz, 1e5);
+        file.SetCorrelation(ion, parent, correlation);
+        Assert.AreEqual(expected, file.Judge(ion, parent));
+    }
+
+    [TestMethod]
+    [DataRow(4.4e6, 14, 19, Likely, DisplayName = "4.4 times as high; product and precursor alike")]
+    [DataRow(4.4e6, 14, 100, Unlikely, DisplayName = "4.4 times as high; the parent survives in MS/MS")]
+    [DataRow(9e6, 100, 0, Likely, DisplayName = "9 times as high; no precursor left")]
+    [DataRow(1.1e7, 100, 0, Unlikely, DisplayName = "11 times as high")]
+    public void HeightIsLimitedByParent(double height, double product, double precursor, InSourceFragmentEvidence expected) {
+        // Loss of water in the source and in the collision cell.
+        var file = new TestFile();
+        var parent = file.Add(307.1024, 1e6, (307.1024, precursor), (289.0918, product), (145.0495, 100));
+        var ion = file.Add(289.0918, height);
+        Assert.AreEqual(expected, file.Judge(ion, parent));
     }
 
     [TestMethod]

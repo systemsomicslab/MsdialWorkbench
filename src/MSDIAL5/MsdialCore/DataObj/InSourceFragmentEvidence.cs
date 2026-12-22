@@ -7,8 +7,11 @@ public enum InSourceFragmentEvidence
     NotEvaluated = 0,
     /// <summary>Likely an in-source fragment of the heavier ion.</summary>
     Likely = 1,
-    /// <summary>The evidence does not support an in-source fragment.</summary>
+    /// <summary>Not an in-source fragment of this heavier ion. It can still be one of another ion.</summary>
     Unlikely = 2,
-    /// <summary>A molecular ion: the heavier ion is an adduct or multimer of it, or it has its own adducts or library retention time.</summary>
+    /// <summary>
+    /// A molecular ion, and so no fragment of any heavier ion: its adduct, cluster or noncovalent multimer coelutes, or only
+    /// its library match includes the retention time.
+    /// </summary>
     MolecularIon = 3,
 }
