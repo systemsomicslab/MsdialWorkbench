@@ -92,7 +92,8 @@ all of these limits:
 
 - in every file where the peak was detected it is **shallow**: it rises above the
   higher of its two edges by less than the *maximum rise*, in % of its height. The
-  edges are those of the detected peak;
+  edges are those of the detected peak. With the default a peak stays when the
+  background under it is no more than one and a half times its own height;
 - it was detected in no more than the *maximum number of files*, and in no more
   than a quarter of the files, whatever that number is. Files that were only
   gap-filled do not count. With fewer than four files nothing is removed;
