@@ -53,7 +53,8 @@ Peak cleanup (sample01): 57 of 4210 detected peaks removed (tail spikes: 57); li
 ```
 
 A run without the cleanup writes no table and removes the one an earlier run of
-the same file left.
+the same file left. The [ladder noise cleanup](ladder-noise-cleanup.md), which
+runs after this one, lists its peaks in the same table.
 
 ## Decision and preservation
 
