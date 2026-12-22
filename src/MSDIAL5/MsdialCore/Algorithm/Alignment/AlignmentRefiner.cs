@@ -52,7 +52,9 @@ namespace CompMs.MsdialCore.Algorithm.Alignment
             using var timing = StageTiming.Measure(null, "alignment refine");
             var spots = alignments.ToList();
 
-            Deduplicate(spots);
+            using (StageTiming.Measure(null, "alignment deduplicate")) {
+                Deduplicate(spots);
+            }
             _removedAsIsotopes.Clear();
             List<AlignmentSpotProperty> cleaned;
             using (StageTiming.Measure(null, "alignment cleanup")) {
@@ -65,9 +67,14 @@ namespace CompMs.MsdialCore.Algorithm.Alignment
                     spots.SelectMany(spot => spot.AlignedPeakProperties ?? Enumerable.Empty<AlignmentChromPeakFeature>()))
                 : null;
             _removedAsIsotopes.Clear();
-            var filtered = FilterByBlank(cleaned);
+            List<AlignmentSpotProperty> filtered;
+            using (StageTiming.Measure(null, "alignment blank filter")) {
+                filtered = FilterByBlank(cleaned);
+            }
             var ids = SetAlignmentID(filtered);
-            IsotopeAnalysis(filtered);
+            using (StageTiming.Measure(null, "alignment isotope analysis")) {
+                IsotopeAnalysis(filtered);
+            }
             using (StageTiming.Measure(null, "alignment links")) {
                 foreach (var spot in filtered) {
                     InSourceFragmentTag.ResetProductLinks(spot);
@@ -75,8 +82,12 @@ namespace CompMs.MsdialCore.Algorithm.Alignment
                 SetLinks(filtered);
                 InSourceFragmentTag.Refresh(filtered);
             }
-            SetStatProperty(filtered);
-            PostProcess(filtered);
+            using (StageTiming.Measure(null, "alignment statistics")) {
+                SetStatProperty(filtered);
+            }
+            using (StageTiming.Measure(null, "alignment post process")) {
+                PostProcess(filtered);
+            }
 
             return (filtered, ids);
         }
