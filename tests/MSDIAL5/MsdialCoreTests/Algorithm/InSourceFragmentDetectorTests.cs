@@ -53,7 +53,7 @@ public class InSourceFragmentDetectorTests
     // Molecular ions.
 
     [TestMethod]
-    public void LysineIsMolecularIonAndItsFragmentsAreLikely() {
+    public void LysineIsMolecularIonAndItsFragmentsAreTagged() {
         var file = new TestFile();
         var dimer = file.Add(293.2183, 2e5, (147.1128, 100), (130.0863, 20), (84.0808, 30));
         var lysine = file.Add(147.1128, 1e8, (147.1128, 40), (130.0863, 60), (84.0808, 100));
@@ -66,6 +66,10 @@ public class InSourceFragmentDetectorTests
         Assert.AreEqual(MolecularIon, file.Judge(lysine, peptide));
         Assert.AreEqual(Likely, file.Judge(ammoniaLoss, lysine));
         Assert.AreEqual(Likely, file.Judge(immonium, lysine));
+
+        InSourceFragmentTag.Refresh(file.Peaks);
+        CollectionAssert.AreEquivalent(new[] { ammoniaLoss, immonium },
+            file.Peaks.Where(p => p.TagCollection.IsSelected(PeakSpotTag.SUSPECTED_IN_SOURCE_FRAGMENT)).ToArray());
     }
 
     [TestMethod]
