@@ -324,14 +324,7 @@ namespace CompMs.Common.Parser
                     return false;
 
                 case "formula": 
-                    mspObj.Formula = FormulaStringParcer.OrganicElementsReader(fieldValue); 
-                    if (mspObj.Formula != null && mspObj.Formula.IsCorrectlyImported) {
-                        mspObj.Formula.M1IsotopicAbundance = SevenGoldenRulesCheck.GetM1IsotopicAbundance(mspObj.Formula);
-                        mspObj.Formula.M2IsotopicAbundance = SevenGoldenRulesCheck.GetM2IsotopicAbundance(mspObj.Formula);
-
-                        var isotopeProp = IsotopeCalculator.GetAccurateIsotopeProperty(mspObj.Formula.FormulaString, 2, IupacDatabase);
-                        mspObj.IsotopicPeaks = isotopeProp?.IsotopeProfile ?? new List<IsotopicPeak>(0);
-                    }
+                    SetFormula(mspObj, fieldValue, context?.Formulas);
                     return false;
                 case "smiles": mspObj.SMILES = fieldValue;  return false;
                 case "ontology": mspObj.Ontology = fieldValue; return false;
@@ -477,6 +470,27 @@ namespace CompMs.Common.Parser
         }
 
       
+        // The formula field. Without a memo, or for a text the memo does not hold, this is the reading it has always
+        // been; a text whose formula imported and whose isotope profile was computed is then kept in the memo, and
+        // the next record with that text gets copies of the kept objects instead of parsing it again.
+        internal static void SetFormula(MoleculeMsReference mspObj, string fieldValue, MspFormulaMemo memo) {
+            if (memo != null && memo.TryApply(mspObj, fieldValue)) {
+                return;
+            }
+
+            mspObj.Formula = FormulaStringParcer.OrganicElementsReader(fieldValue); 
+            if (mspObj.Formula != null && mspObj.Formula.IsCorrectlyImported) {
+                mspObj.Formula.M1IsotopicAbundance = SevenGoldenRulesCheck.GetM1IsotopicAbundance(mspObj.Formula);
+                mspObj.Formula.M2IsotopicAbundance = SevenGoldenRulesCheck.GetM2IsotopicAbundance(mspObj.Formula);
+
+                var isotopeProp = IsotopeCalculator.GetAccurateIsotopeProperty(mspObj.Formula.FormulaString, 2, IupacDatabase);
+                mspObj.IsotopicPeaks = isotopeProp?.IsotopeProfile ?? new List<IsotopicPeak>(0);
+                if (memo != null && isotopeProp?.IsotopeProfile != null) {
+                    memo.Add(fieldValue, mspObj.Formula, mspObj.IsotopicPeaks);
+                }
+            }
+        }
+
         public static List<SpectrumPeak> ReadSpectrum(StreamReader sr, string numPeakField) {
             var peaks = new PeakLineBuffer();
             ReadSpectrum(sr, numPeakField, peaks);
@@ -571,7 +585,8 @@ namespace CompMs.Common.Parser
 
         /// <summary>
         /// What the records of one <see cref="MspFileReader(string, bool)"/> call share: whether spectra are stored
-        /// compact, and the peak buffer reused from record to record. Made per call, never shared between calls.
+        /// compact, the peak buffer reused from record to record, and the formula memo. Made per call, never shared
+        /// between calls, so concurrent reads of different files share nothing and the GUI keeps nothing.
         /// </summary>
         private sealed class MspReadContext
         {
@@ -582,6 +597,8 @@ namespace CompMs.Common.Parser
             public bool CompactSpectra { get; }
 
             public PeakLineBuffer Peaks { get; } = new PeakLineBuffer();
+
+            public MspFormulaMemo Formulas { get; } = new MspFormulaMemo();
         }
 
         /// <summary>
