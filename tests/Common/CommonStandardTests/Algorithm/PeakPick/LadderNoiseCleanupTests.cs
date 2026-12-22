@@ -39,13 +39,13 @@ public class LadderNoiseCleanupTests
     }
 
     [TestMethod]
-    public void AShallowPeakStaysWhenItIsTwiceTheRipples() {
-        // Half as high as the background, so 33 % prominence: only the ripples can tell. Theirs is about 100.
-        var trace = Sum(_ => 1000d, Noise(100d, seed: 3), Gauss(600, 6, 500d));
+    public void AShallowPeakStaysWhenItRisesWellAboveTheRipples() {
+        // A third as high as the background, so 25 % prominence: only the ripples can tell. Theirs is about 60.
+        var trace = Sum(_ => 1000d, Noise(60d, seed: 3), Gauss(600, 6, 330d));
         var evidence = Judge(trace, Peak(585, Highest(trace, 597, 603), 615));
         Assert.AreEqual(LadderNoiseVerdict.None, evidence.Verdict);
-        Assert.IsTrue(evidence.ProminencePercent < 40d);
-        Assert.IsTrue(evidence.RippleRatio > 2d);
+        Assert.IsTrue(evidence.ProminencePercent < 30d);
+        Assert.IsTrue(evidence.RippleRatio > 2.5d);
 
         // The same peak is removed when more is asked of it.
         var strict = new LadderNoiseCleanupOptions(minRippleRatio: 10);
@@ -100,22 +100,26 @@ public class LadderNoiseCleanupTests
     }
 
     /// <summary>
-    /// A known limit, not a wish: a dense series of isomers can look like a ladder, however clean the trace is. Twelve
-    /// within 2.3 min lose the shallowest when they are hardly resolved, and count as a regular ladder when they are
-    /// resolved better and happen to be as evenly spaced as here (11 %).
+    /// Twelve isomers within 2.3 min, hardly resolved or as evenly spaced as here (11 %), stay by default. A known limit,
+    /// not a wish: a dense series can look like a ladder, however clean the trace is, and with wider limits it loses its
+    /// shallowest peaks or counts as a regular ladder.
     /// </summary>
     [DataTestMethod]
-    [DataRow(12, 4.5, 4, 0)]
-    [DataRow(12, 3.5, 0, 7)]
-    [DataRow(6, 4.5, 0, 0)]
-    [DataRow(6, 3.5, 0, 0)]
-    public void ADenseSeriesOfIsomersCanLosePeaks(int count, double sigma, int ripples, int regular) {
+    [DataRow(12, 4.5, 2.5, 30, 10, 0, 0)]
+    [DataRow(12, 3.5, 2.5, 30, 10, 0, 0)]
+    [DataRow(6, 4.5, 2.5, 30, 10, 0, 0)]
+    [DataRow(12, 4.5, 2, 40, 15, 4, 0)]
+    [DataRow(12, 3.5, 2, 40, 15, 0, 7)]
+    [DataRow(6, 4.5, 2, 40, 15, 0, 0)]
+    [DataRow(6, 3.5, 2, 40, 15, 0, 0)]
+    public void ADenseSeriesOfIsomersLosesPeaksOnlyWithWiderLimits(int count, double sigma, double ratio, double prominence, double variation, int ripples, int regular) {
         var positions = new[] { 600, 612, 626, 637, 650, 665, 676, 690, 702, 715, 726, 740 };
         var heights = new[] { 1000d, 800, 1100, 900, 1000, 700, 900, 1100, 800, 1000, 900, 1000 };
         var trace = Sum(i => Enumerable.Range(0, count).Sum(k => heights[k] * Math.Exp(-.5 * Math.Pow((i - positions[k]) / sigma, 2))));
         var peaks = Maxima(trace, minProminence: 1d);
         Assert.AreEqual(count, peaks.Count);
-        var evidence = peaks.Select(peak => Judge(trace, peak)).ToArray();
+        var options = new LadderNoiseCleanupOptions(ratio, prominence, maxSpacingVariationPercent: variation);
+        var evidence = peaks.Select(peak => Judge(trace, peak, options)).ToArray();
         Assert.AreEqual(ripples, evidence.Count(e => e.Verdict == LadderNoiseVerdict.Ripple));
         Assert.AreEqual(regular, evidence.Count(e => e.Verdict == LadderNoiseVerdict.RegularLadder));
         Assert.IsTrue(evidence.All(e => e.Verdict != LadderNoiseVerdict.Ripple || e.ProminencePercent < 15d), "Only the shallowest.");
@@ -182,8 +186,8 @@ public class LadderNoiseCleanupTests
     [TestMethod]
     public void PeaksThatStandClearOfTheirEdgesNeedNoTrace() {
         var rippleOnly = new LadderNoiseCleanupOptions(removeRegularLadders: false);
-        Assert.IsFalse(LadderNoiseCleanup.CanBeNoise(0d, 1000d, 600d, rippleOnly), "Exactly the limit stays.");
-        Assert.IsTrue(LadderNoiseCleanup.CanBeNoise(0d, 1000d, 601d, rippleOnly));
+        Assert.IsFalse(LadderNoiseCleanup.CanBeNoise(0d, 1000d, 700d, rippleOnly), "Exactly the limit stays.");
+        Assert.IsTrue(LadderNoiseCleanup.CanBeNoise(0d, 1000d, 701d, rippleOnly));
         Assert.IsTrue(LadderNoiseCleanup.CanBeNoise(0d, 1000d, 60d, Options), "A regular rung can be deep.");
         Assert.IsFalse(LadderNoiseCleanup.CanBeNoise(0d, 1000d, 50d, Options));
         Assert.IsFalse(LadderNoiseCleanup.CanBeNoise(0d, 0d, 0d, Options));
@@ -197,6 +201,12 @@ public class LadderNoiseCleanupTests
         Assert.IsNull(Judge(Sum(_ => 0d), Peak(10, 20, 30)));
         trace[5] = double.NaN;
         Assert.IsNull(Judge(trace, Peak(90, 100, 110)));
+    }
+
+    [TestMethod]
+    public void TheDefaultsAreThoseTheDocumentationGives() {
+        Assert.AreEqual((2.5d, 30d, 120, 5), (Options.MinRippleRatio, Options.MaxProminencePercent, Options.RippleWindow, Options.MinRipples));
+        Assert.AreEqual((true, 9, 10d), (Options.RemoveRegularLadders, Options.MinRegularPeaks, Options.MaxSpacingVariationPercent));
     }
 
     [TestMethod]
