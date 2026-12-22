@@ -176,7 +176,16 @@ public class OrderedPrefetcherTests
     [TestMethod()]
     public void ANullLoadIsHandedOutAndNothingIsLoadedAheadBeyondIt() {
         var loads = new Loads(8) { NullAt = 2 };
-        using var prefetcher = new OrderedPrefetcher<string>(8, loads.Load, _ => 1, new PrefetchSettings(3, () => long.MaxValue, false));
+        using var thirdStarted = new ManualResetEventSlim();
+        using var prefetcher = new OrderedPrefetcher<string>(8, (i, token) => {
+            if (i == 2) {
+                thirdStarted.Wait(Patience); // the null must come after item 3 was started, not race its start
+            }
+            if (i == 3) {
+                thirdStarted.Set();
+            }
+            return loads.Load(i, token);
+        }, _ => 1, new PrefetchSettings(3, () => long.MaxValue, false));
 
         prefetcher.Take(0);
         Assert.IsTrue(loads.WaitFinished(2, Patience));
