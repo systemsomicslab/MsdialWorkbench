@@ -4,6 +4,7 @@ using CompMs.MsdialCore.Algorithm.Annotation;
 using CompMs.MsdialCore.Parser;
 using CompMs.MsdialCore.Utility;
 using MessagePack;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -56,16 +57,31 @@ namespace CompMs.MsdialCore.DataObj
         /// The library's label in the stage timing rows (<see cref="StageTiming.LibraryLabel"/>), never its id, which
         /// can carry a library's file name; null writes no row.
         /// </param>
-        internal void Save(ZipArchive archive, string entryPath, string? timingLabel) {
+        /// <param name="writeDataBase">
+        /// When given, writes the library's own entry in place of <see cref="IReferenceDataBase.Save"/> (the pipelined
+        /// save); the entries and their order are the same.
+        /// </param>
+        /// <param name="pipelineTimes">For the stage timing: what the pipeline measured for this library, when it was timed.</param>
+        internal void Save(ZipArchive archive, string entryPath, string? timingLabel, Action<Stream>? writeDataBase = null, LargeListSerializeTimes? pipelineTimes = null) {
             var entry = archive.CreateEntry(Path.Combine(entryPath, DataBaseID, DataBasePath));
             if (timingLabel is null || !StageTiming.IsEnabled) {
                 using (var dbStream = entry.Open()) {
-                    DataBase.Save(dbStream);
+                    if (writeDataBase is null) {
+                        DataBase.Save(dbStream);
+                    }
+                    else {
+                        writeDataBase(dbStream);
+                    }
                 }
                 SaveAnnotators(archive, entryPath);
                 return;
             }
-            SaveTimed(entry, timingLabel);
+            if (writeDataBase is null) {
+                SaveTimed(entry, timingLabel);
+            }
+            else {
+                SaveTimedPipelined(entry, timingLabel, writeDataBase, pipelineTimes);
+            }
             using (StageTiming.Measure(timingLabel, "dbs entry annotators")) {
                 SaveAnnotators(archive, entryPath);
             }
@@ -112,6 +128,36 @@ namespace CompMs.MsdialCore.DataObj
                 lz4.Add(times.CompressTicks, times.Chunks);
                 lz4.SetDetail(string.Format(CultureInfo.InvariantCulture, "bytes_in={0} bytes_out={1}", times.UncompressedBytes, times.CompressedBytes));
                 deflate.Add(times.WriteTicks, times.Chunks);
+            }
+        }
+
+        /// <summary>
+        /// The stage timing rows of an entry written through the pipeline. "dbs entry" and "dbs entry deflate+write" are the saving thread's,
+        /// as in <see cref="SaveTimed"/>; "dbs entry wait" is the saving thread waiting for chunks; "dbs entry serialize"
+        /// and "dbs entry lz4" are the background thread's time on this library, which overlaps the saving thread's.
+        /// </summary>
+        private void SaveTimedPipelined(ZipArchiveEntry entry, string timingLabel, Action<Stream> writeDataBase, LargeListSerializeTimes? times) {
+            using var serialize = StageTiming.Accumulate(timingLabel, "dbs entry serialize");
+            using var lz4 = StageTiming.Accumulate(timingLabel, "dbs entry lz4");
+            using var deflate = StageTiming.Accumulate(timingLabel, "dbs entry deflate+write");
+            using var wait = StageTiming.Accumulate(timingLabel, "dbs entry wait");
+            using (StageTiming.Measure(timingLabel, "dbs entry")) {
+                var dbStream = entry.Open();
+                try {
+                    writeDataBase(dbStream);
+                }
+                finally {
+                    var closeStart = Stopwatch.GetTimestamp();
+                    dbStream.Dispose();
+                    deflate.Add(Stopwatch.GetTimestamp() - closeStart, count: 0);
+                }
+            }
+            if (times is not null) {
+                serialize.Add(times.SerializeTicks);
+                lz4.Add(times.CompressTicks, times.Chunks);
+                lz4.SetDetail(string.Format(CultureInfo.InvariantCulture, "bytes_in={0} bytes_out={1}", times.UncompressedBytes, times.CompressedBytes));
+                deflate.Add(times.WriteTicks, times.Chunks);
+                wait.Add(times.WaitTicks, times.Chunks);
             }
         }
 

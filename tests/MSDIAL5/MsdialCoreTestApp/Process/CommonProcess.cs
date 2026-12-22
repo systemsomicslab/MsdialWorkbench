@@ -269,8 +269,9 @@ namespace CompMs.App.MsdialConsole.Process
             out List<MoleculeMsReference> isotopeTextDB, out List<MoleculeMsReference> compoundsInTargetMode,
             out MoleculeDataBase? lbmDB) {
 
-            // Bench-only merge with PR 1 (stage timing): the whole load is the row "console library load", each read
-            // writes its rows under its kind and ordinal (msp#1, msp#2, lbm#1, text#1), never its id or file name.
+            // With the stage timing on, the whole load is the row "console library load", and each read writes its rows
+            // under its kind and ordinal among the libraries read (msp#1, msp#2, lbm#1, text#1). A library is never named
+            // there by its id or file name: the file names of private libraries must not reach the timing CSV.
             using (StageTiming.Measure(null, "console library load")) {
                 ParseLibraries(param, targetMz, mspAnnotatorSettings, textAnnotatorSettings, !LibraryFileReads.SequentialRequested(), null,
                     out iupacDB, out mspDBs, out textDBs, out isotopeTextDB, out compoundsInTargetMode, out lbmDB);
@@ -477,13 +478,24 @@ namespace CompMs.App.MsdialConsole.Process
         /// folder, made the end of every save a copy of the library file (gigabytes with large libraries) from that
         /// folder's volume to the project's, and left the temporary files behind when a save failed. The bytes written
         /// are the same.
+        /// <para>
+        /// The libraries (.dbs) are serialized ahead on a background thread while the entries are written and deflated,
+        /// in their order, on the saving thread (<see cref="DataBaseSaveOptions.Pipelined(long)"/>), when the memory for
+        /// it is available (<see cref="DataBaseSavePipelineGuard"/>); otherwise one after another as before. The bytes
+        /// written are the same either way.
+        /// </para>
         /// </remarks>
         /// <returns>False when a dataset could not be saved; the error output names it.</returns>
-        public static async Task<bool> SaveProjectAsync(ProjectDataStorage project) {
+        public static Task<bool> SaveProjectAsync(ProjectDataStorage project) {
+            return SaveProjectAsync(project, DataBaseSavePipelineGuard.Choose());
+        }
+
+        /// <param name="dataBaseSaveOptions">How each dataset writes its libraries.</param>
+        internal static async Task<bool> SaveProjectAsync(ProjectDataStorage project, DataBaseSaveOptions dataBaseSaveOptions) {
             using var stream = File.Open(project.ProjectParameter.FilePath, FileMode.Create);
             using IStreamManager streamManager = new ZipStreamManager(stream, ZipArchiveMode.Create);
             var saved = true;
-            await project.Save(streamManager, new MsdialIntegrateSerializer(), file => new DirectoryTreeStreamManager(file, TemporaryFilePlacement.BesideTarget), parameter => {
+            await project.Save(streamManager, new MsdialIntegrateSerializer(dataBaseSaveOptions), file => new DirectoryTreeStreamManager(file, TemporaryFilePlacement.BesideTarget), parameter => {
                 Console.Error.WriteLine($"Save {parameter.ProjectFileName} failed");
                 saved = false;
             }).ConfigureAwait(false);
