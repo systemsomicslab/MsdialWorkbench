@@ -19,7 +19,7 @@ namespace CompMs.MsdialCore.Algorithm.Alignment;
 /// fixed before the alignment, and the files are still gap-filled, spilled and reported one after another in order.
 /// </para>
 /// <para>
-/// The depth is the per-file worker count of the run less the file in hand,
+/// The depth is half the usable threads less the file in hand, whatever the threads of the file processing,
 /// max(0, max(1, <see cref="ProcessBaseParameter.UsableNumThreads"/> / 2) - 1): so at the GUI default of 2 threads it is
 /// 0 and nothing changes. The environment variable <see cref="EnvironmentVariable"/> replaces it, for benches. The
 /// bounds of <see cref="OrderedPrefetcher{T}"/> apply on top, and formats whose readers share state between files
@@ -36,7 +36,7 @@ public static class AlignmentSpectraPrefetch
     private const long PeakBytes = 16;
     private const long SpectrumOverheadBytes = 256;
 
-    /// <summary>The depth for a run of <paramref name="usableNumThreads"/> threads: its per-file worker count less the file in hand.</summary>
+    /// <summary>The depth for a run of <paramref name="usableNumThreads"/> threads: half of them, at least one, less the file in hand.</summary>
     public static int DefaultDepth(int usableNumThreads) {
         return Math.Max(0, Math.Max(1, usableNumThreads / 2) - 1);
     }
