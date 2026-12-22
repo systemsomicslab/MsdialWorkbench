@@ -46,14 +46,18 @@ removed, `<file>.mdremovedpeaks.tsv`: beside the file's `.pai2` in the
 application, in the output folder in the Console. A row has the peak's retention
 time, m/z, edges and height, the larger peak whose tail it was on, and the
 measured value of each limit above, so that a peak that should have stayed shows
-which number to change. The Console log counts them per file:
+which number to change. The application shows the counts of all files when the
+run is finished; the Console log has them per file:
 
 ```text
 Peak cleanup (sample01): 57 of 4210 detected peaks removed (tail spikes: 57); listed in sample01.mdremovedpeaks.tsv
 ```
 
 A run without the cleanup writes no table and removes the one an earlier run of
-the same file left.
+the same file left. A table that is open in another program, such as a
+spreadsheet, cannot be replaced: the application and the Console say so before
+anything is processed, so close it and run again. One opened during the run does
+not stop it; the run reports the table it could not write.
 
 ## Decision and preservation
 

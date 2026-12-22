@@ -112,7 +112,7 @@
                         <StackPanel IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}">
                             <CheckBox Content="Remove small spike peaks on unresolved tails"
                                       IsChecked="{Binding RemoveTailingPeakArtifacts.Value}"
-                                      ToolTip="Removes a detected peak that meets all of the limits below: a small, narrow spike on the falling tail of a larger peak. The remaining peaks keep their heights, areas and edges. A weak coeluting compound can be removed as well."
+                                      ToolTip="Removes a detected peak that meets all of the limits below: a small, narrow spike on the falling tail of a larger peak. The remaining peaks keep their heights, areas and edges. A weak coeluting compound can be removed as well. The removed peaks of each file are listed in [file].mdremovedpeaks.tsv in the project folder."
                                       AutomationProperties.AutomationId="CheckBox_RemoveTailingPeakArtifacts"/>
                             <StackPanel IsEnabled="{Binding RemoveTailingPeakArtifacts.Value}" Margin="16,0,0,0">
                                 <ui:LabeledContent PrependLabel="Preset:"

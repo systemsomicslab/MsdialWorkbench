@@ -5,6 +5,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 
 namespace CompMs.MsdialLcMsApi.Process.Tests;
 
@@ -44,6 +45,39 @@ public sealed class RemovedPeaksTableTests
         Assert.IsFalse(File.Exists(expected), "Without a cleanup the earlier table would describe other peaks.");
     }
 
+    [DataTestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void ATableOpenInAnotherProgramDoesNotEndTheRun(bool cleanup) {
+        var file = new AnalysisFileBean { AnalysisFileName = "sample", PeakAreaBeanInformationFilePath = Path.Combine(_scratch, "sample_202612220000.pai2") };
+        var other = new AnalysisFileBean { AnalysisFileName = "other", PeakAreaBeanInformationFilePath = Path.Combine(_scratch, "other_202612220000.pai2") };
+        var peaks = cleanup ? new ChromatogramPeakFeatureCollection([], []) : new ChromatogramPeakFeatureCollection([]);
+        FileProcess.SaveRemovedPeaks(file, new ChromatogramPeakFeatureCollection([], [Removed()]), null);
+        FileProcess.SaveRemovedPeaks(other, new ChromatogramPeakFeatureCollection([], [Removed()]), null);
+        var path = RemovedPeakWriter.PathOf(file, null);
+        Assert.AreEqual(0, RemovedPeakWriter.FindNotReplaceable([file, other], null).Count);
+
+        // As a spreadsheet program holds it: others may read it only.
+        using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read)) {
+            CollectionAssert.AreEqual(new[] { path }, RemovedPeakWriter.FindNotReplaceable([file, other], null).ToArray());
+            var summary = FileProcess.SaveRemovedPeaks(file, peaks, null);
+            Assert.AreEqual(cleanup, summary?.TableError is not null);
+        }
+        Assert.AreEqual(2, File.ReadAllLines(path).Length, "The table of the earlier run is as it was.");
+
+        Assert.IsNull(FileProcess.SaveRemovedPeaks(file, peaks, null)?.TableError);
+        Assert.AreEqual(cleanup, File.Exists(path));
+    }
+
+    [TestMethod]
+    public void TheCountsOfAllFilesAreAddedUp() {
+        var none = new PeakCleanupSummary("s1", 9, [], "s1.tsv", null);
+        var one = new PeakCleanupSummary("s2", 9, [Removed()], "s2.tsv", null);
+        Assert.AreEqual("0 of 9 detected peaks removed", none.Describe());
+        Assert.AreEqual("1 of 10 detected peaks removed (tail spikes: 1)", one.Describe());
+        Assert.AreEqual("2 of 29 detected peaks removed (tail spikes: 2)", PeakCleanupSummary.Describe([none, one, one]));
+    }
+
     [TestMethod]
     public void ARowHasThePeakAndEveryMeasuredLimitWithADecimalPoint() {
         var culture = CultureInfo.CurrentCulture;
@@ -58,8 +92,6 @@ public sealed class RemovedPeaksTableTests
             Assert.AreEqual(header.Length, row.Length);
             CollectionAssert.AreEqual(new[] { "tail spikes", "5.125", "300.12346", "5.000", "5.250", "1200" }, row[..6]);
             Assert.AreEqual("4.500", row[Array.IndexOf(header, "Larger peak Rt(min)")]);
-            Assert.AreEqual("1 of 10 detected peaks removed (tail spikes: 1)", RemovedPeakWriter.Describe([Removed()], 9));
-            Assert.AreEqual("0 of 9 detected peaks removed", RemovedPeakWriter.Describe([], 9));
         }
         finally {
             CultureInfo.CurrentCulture = culture;

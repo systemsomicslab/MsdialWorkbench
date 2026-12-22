@@ -72,15 +72,30 @@ public static class RemovedPeakWriter
 {
     public const string FileSuffix = ".mdremovedpeaks.tsv";
 
-    /// <summary>What a run reports of one file's cleanup, such as "120 of 3000 detected peaks removed (tail spikes: 120)".</summary>
-    public static string Describe(IReadOnlyCollection<RemovedPeak> removed, int retained) {
-        var text = FormattableString.Invariant($"{removed.Count} of {retained + removed.Count} detected peaks removed");
-        if (removed.Count == 0) {
-            return text;
+    /// <summary>
+    /// Where the table of a file is: beside the file's peaks, under their name, or in <paramref name="folder"/> when that
+    /// is not null, under the file's name.
+    /// </summary>
+    public static string PathOf(AnalysisFileBean file, string? folder) => folder is null
+        ? Path.ChangeExtension(file.PeakAreaBeanInformationFilePath, null) + FileSuffix
+        : Path.Combine(folder, file.AnalysisFileName + FileSuffix);
+
+    /// <summary>
+    /// The tables of an earlier run that this one could not replace, such as one open in a spreadsheet program. Ask before
+    /// the files are processed: afterwards such a table would describe other peaks than the file has.
+    /// </summary>
+    public static IReadOnlyList<string> FindNotReplaceable(IEnumerable<AnalysisFileBean> files, string? folder) =>
+        files.Select(file => PathOf(file, folder)).Where(path => File.Exists(path) && !IsReplaceable(path)).ToArray();
+
+    private static bool IsReplaceable(string path) {
+        try {
+            using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) {
+                return true;
+            }
         }
-        var kinds = removed.GroupBy(peak => peak.Kind).OrderBy(group => group.Key)
-            .Select(group => FormattableString.Invariant($"{Label(group.Key)}: {group.Count()}"));
-        return $"{text} ({string.Join(", ", kinds)})";
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+            return false;
+        }
     }
 
     public static void Write(string path, IEnumerable<RemovedPeak> peaks) {
@@ -106,7 +121,7 @@ public static class RemovedPeakWriter
         }
     }
 
-    private static string Label(PeakCleanupKind kind) => kind switch {
+    internal static string Label(PeakCleanupKind kind) => kind switch {
         PeakCleanupKind.TailSpike => "tail spikes",
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
