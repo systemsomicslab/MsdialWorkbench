@@ -113,6 +113,47 @@ namespace CompMs.MsdialCore.DataObj.Tests
         }
 
         [TestMethod]
+        public void LegacyRegistryAddsFragmentStatusAndBothSidecarsPersistItsSource() {
+            var legacy = new PeakSpotTagRegistry().Snapshot().Where(d => d.Id <= 6)
+                .Append(new PeakSpotTagDefinition(1000, "Legacy", "L"));
+            var registry = new PeakSpotTagRegistry(legacy);
+            var tag = PeakSpotTag.SUSPECTED_IN_SOURCE_FRAGMENT;
+            Assert.AreEqual(7, tag.Id);
+            Assert.IsTrue(registry.Find(7).IsAutomatic);
+            Assert.AreEqual("IF", registry.Find(7).Glyph);
+            var custom = registry.Find(1000).Tag;
+            Assert.IsFalse(custom.IsAutomatic);
+            Assert.AreEqual("Legacy", custom.Label);
+
+            var peaks = new List<ChromatogramPeakFeature> { Peak(0), Peak(1) };
+            peaks[0].PeakID = 40;
+            peaks[1].PeakID = 12;
+            var spots = new ObservableCollection<AlignmentSpotProperty> { Spot(0), Spot(1) };
+            peaks[0].PeakCharacter.PeakLinks.Add(new LinkedPeakFeature { LinkedPeakID = 12, Character = Common.Enum.PeakLinkFeatureEnum.FoundInUpperMsMs });
+            spots[0].PeakCharacter.PeakLinks.Add(new LinkedPeakFeature { LinkedPeakID = 1, Character = Common.Enum.PeakLinkFeatureEnum.FoundInUpperMsMs });
+            peaks[0].TagCollection.SelectByPerson(custom);
+            InSourceFragmentTag.Refresh(peaks);
+            InSourceFragmentTag.Refresh(spots);
+            var path = Path.Combine(_scratch, "analysis.pai");
+            var file = new AlignmentFileBean { FilePath = Path.Combine(_scratch, "aligned.arf"), CurationTags = registry };
+            MsdialPeakSerializer.SaveChromatogramPeakFeatures(path, peaks, registry);
+            new AlignmentResultContainer { AlignmentSpotProperties = spots }.Save(file);
+            foreach (var name in new[] { "analysis_tags.xml", "aligned_tags.xml" }) {
+                var xml = XElement.Load(Path.Combine(_scratch, name));
+                Assert.AreEqual("7", xml.Descendants("Tag").Single(t => (string)t.Attribute("Source") == "FoundInUpperMsMs").Value);
+            }
+            var reopened = MsdialPeakSerializer.LoadChromatogramPeakFeatures(path, registry);
+            Assert.IsTrue(reopened[0].TagCollection.IsSelected(custom));
+            var full = AlignmentResultContainer.Load(file);
+            var lazy = AlignmentResultContainer.LoadLazy(file);
+            lazy.LoadAlginedPeakPropertiesTask.Wait();
+            foreach (var tags in new[] { reopened[0].TagCollection, full.AlignmentSpotProperties[0].TagCollection, lazy.AlignmentSpotProperties[0].TagCollection }) {
+                Assert.IsTrue(tags.IsSelected(tag));
+                Assert.AreEqual("FoundInUpperMsMs", tags.GetSource(tag));
+            }
+        }
+
+        [TestMethod]
         public void AlignmentTagsRoundTripWithSourcesAndSuppressions() {
             var spots = new[] { Spot(0), Spot(1), Spot(2) };
             spots[0].TagCollection.Select(PeakSpotTag.LIPID_RT_CHECK_PASSED, Tool);

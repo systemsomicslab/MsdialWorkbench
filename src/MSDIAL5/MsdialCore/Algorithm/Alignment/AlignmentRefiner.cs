@@ -69,7 +69,11 @@ namespace CompMs.MsdialCore.Algorithm.Alignment
             var ids = SetAlignmentID(filtered);
             IsotopeAnalysis(filtered);
             using (StageTiming.Measure(null, "alignment links")) {
+                foreach (var spot in filtered) {
+                    InSourceFragmentTag.ResetProductLinks(spot);
+                }
                 SetLinks(filtered);
+                InSourceFragmentTag.Refresh(filtered);
             }
             SetStatProperty(filtered);
             PostProcess(filtered);

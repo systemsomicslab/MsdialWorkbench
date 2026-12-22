@@ -40,7 +40,11 @@ namespace CompMs.MsdialDimsCore.Algorithm.Alignment
             var ids = SetAlignmentID(filtered);
             SetIsotopes(filtered);
             SetStatProperty(filtered);
+            foreach (var spot in filtered) {
+                InSourceFragmentTag.ResetProductLinks(spot);
+            }
             SetLinks(filtered);
+            InSourceFragmentTag.Refresh(filtered);
             SetAdducts(filtered.Where(spot => !spot.AdductType.HasAdduct));
 
             return (filtered, ids);
