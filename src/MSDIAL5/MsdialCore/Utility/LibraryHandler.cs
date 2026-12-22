@@ -35,7 +35,7 @@ namespace CompMs.MsdialCore.Utility {
         /// <summary>
         /// As <see cref="ReadMsLibrary(string, ParameterBase, out string)"/>, and, with the stage timing on
         /// (<see cref="StageTiming"/>), writes rows for the read under <paramref name="timingLabel"/>: "library parse"
-        /// for the whole read, "library compact" for compacting the spectra, and for an LBM "lbm2 read+filter" (or
+        /// for the whole read, "library compact" for compacting the spectra the parser did not store compact itself, and for an LBM "lbm2 read+filter" (or
         /// "lbm read+filter") for reading the records and keeping those the lipid queries select. The records read are
         /// the same as without the timing.
         /// </summary>
