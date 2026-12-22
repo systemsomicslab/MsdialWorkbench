@@ -88,11 +88,31 @@ public class InSourceFragmentTagTests
     [DataRow(false, new[] { Likely, Unlikely, Unlikely })]
     [DataRow(false, new[] { Likely, MolecularIon })]
     [DataRow(false, new[] { MolecularIon, MolecularIon, Unlikely })]
+    // A molecular ion in one file of five or fewer is one in all of them. One in six can be a chance match.
+    [DataRow(false, new[] { Likely, Likely, Likely, Likely, MolecularIon })]
+    [DataRow(true, new[] { Likely, Likely, Likely, Likely, Likely, MolecularIon })]
     public void SpotIsTaggedWhenFilesAgree(bool expected, InSourceFragmentEvidence[] files) {
         var (fragment, parent) = CreateSpots(files, files.Select(_ => 1e5).ToArray(), files.Select(_ => 1e6).ToArray());
         InSourceFragmentTag.Refresh(new[] { parent, fragment });
         Assert.AreEqual(expected, fragment.TagCollection.IsSelected(Tag));
         Assert.IsFalse(parent.TagCollection.IsSelected(Tag));
+    }
+
+    [TestMethod]
+    [DataRow(true, 2, 1, true, true)]
+    [DataRow(false, 3, 1, true, true)]
+    [DataRow(true, 6, 3, true, true)]
+    [DataRow(true, 9, 1, false, true, DisplayName = "the parent has no MS/MS spectrum there")]
+    [DataRow(true, 9, 1, true, false, DisplayName = "the parent was not detected there")]
+    public void ParentWithoutThisProductIonCountsHalfAgainstIt(bool expected, int others, int likely, bool hasSpectrum, bool isDetected) {
+        var files = Enumerable.Repeat(Likely, likely).Concat(Enumerable.Repeat(InSourceFragmentEvidence.NotEvaluated, others)).ToArray();
+        var (fragment, parent) = CreateSpots(files, files.Select(_ => 1e5).ToArray(), files.Select(_ => 1e6).ToArray());
+        foreach (var peak in parent.AlignedPeakProperties.Skip(likely)) {
+            peak.MS2RawSpectrumID = hasSpectrum ? 1 : -1;
+            peak.PeakID = isDetected ? peak.PeakID : -2;
+        }
+        InSourceFragmentTag.Refresh(new[] { parent, fragment });
+        Assert.AreEqual(expected, fragment.TagCollection.IsSelected(Tag));
     }
 
     [TestMethod]
@@ -138,7 +158,7 @@ public class InSourceFragmentTagTests
             var character = new IonFeatureCharacter();
             character.PeakLinks.Add(new LinkedPeakFeature { LinkedPeakID = 70 + i, Character = PeakLinkFeatureEnum.FoundInUpperMsMs, InSourceFragment = files[i] });
             fragment.AlignedPeakProperties.Add(new AlignmentChromPeakFeature { FileID = i, PeakID = 40 - i, PeakHeightTop = fragmentHeights[i], PeakCharacter = character });
-            parent.AlignedPeakProperties.Add(new AlignmentChromPeakFeature { FileID = i, PeakID = 70 + i, PeakHeightTop = parentHeights[i] });
+            parent.AlignedPeakProperties.Add(new AlignmentChromPeakFeature { FileID = i, PeakID = 70 + i, PeakHeightTop = parentHeights[i], MS2RawSpectrumID = files[i] == InSourceFragmentEvidence.NotEvaluated ? -1 : 1 });
         }
         return (fragment, parent);
     }

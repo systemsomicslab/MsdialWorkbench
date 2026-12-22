@@ -40,21 +40,24 @@ public static class InSourceFragmentTag
     /// contradict it.
     /// </summary>
     public static void Refresh(IReadOnlyList<AlignmentSpotProperty> spots) {
-        var abundance = new InSourceFragmentAbundance(spots);
+        var parents = new InSourceFragmentParents(spots);
         foreach (var spot in spots) {
-            Refresh(spot.TagCollection, IsLikelyInFiles(spot) && !abundance.IsContradicted(spot));
+            Refresh(spot.TagCollection, IsLikelyInFiles(spot, parents) && !parents.IsContradicted(spot));
         }
     }
 
     /// <summary>
-    /// At least half of the files that judged the peak say that it is likely, and more files than those in which it is a
-    /// molecular ion. Files without a judgment, where no parent had an MS/MS spectrum with this ion, do not count.
+    /// A molecular ion is one in all files, so that one judging file in five that shows it is enough. Otherwise at least
+    /// half of the judging files must say likely. A file without a judgment, although the ion and a likely parent with an
+    /// MS/MS spectrum were detected, counts half against it: a product ion below 10 % of the base peak has no link.
     /// </summary>
-    private static bool IsLikelyInFiles(AlignmentSpotProperty spot) {
+    private static bool IsLikelyInFiles(AlignmentSpotProperty spot, InSourceFragmentParents parents) {
         var files = spot.AlignedPeakProperties?.Select(peak => GetEvidence(peak.PeakCharacter)).ToLookup(evidence => evidence);
-        if (files is null) return false;
-        int likely = files[InSourceFragmentEvidence.Likely].Count(), molecularIon = files[InSourceFragmentEvidence.MolecularIon].Count();
-        return likely > molecularIon && likely >= molecularIon + files[InSourceFragmentEvidence.Unlikely].Count();
+        var likely = files?[InSourceFragmentEvidence.Likely].Count() ?? 0;
+        if (likely == 0) return false;
+        int molecularIon = files![InSourceFragmentEvidence.MolecularIon].Count(), unlikely = files[InSourceFragmentEvidence.Unlikely].Count();
+        return 5 * molecularIon < likely + molecularIon + unlikely
+            && 2 * likely >= 2 * (molecularIon + unlikely) + parents.CountFilesWithoutProductIon(spot);
     }
 
     /// <summary>The judgment of one peak: one likely parent is enough.</summary>

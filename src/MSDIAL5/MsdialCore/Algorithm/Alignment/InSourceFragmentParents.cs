@@ -7,10 +7,11 @@ using System.Linq;
 namespace CompMs.MsdialCore.Algorithm.Alignment;
 
 /// <summary>
-/// Compares the abundances of an alignment spot and of its likely parents over the analysis files: an in-source fragment
-/// follows its parent from sample to sample, two compounds that happen to coelute do not.
+/// Compares an alignment spot with its likely parents over all analysis files: an in-source fragment is a product ion
+/// of its parent wherever both were measured, and follows its abundance from sample to sample. Two compounds that happen
+/// to coelute do not.
 /// </summary>
-internal sealed class InSourceFragmentAbundance
+internal sealed class InSourceFragmentParents
 {
     /// <summary>The abundances are compared when both ions were detected in this many files.</summary>
     internal const int MinimumFiles = 5;
@@ -22,8 +23,20 @@ internal sealed class InSourceFragmentAbundance
     private readonly IReadOnlyList<AlignmentSpotProperty> _spots;
     private readonly Dictionary<int, Dictionary<int, AlignmentSpotProperty>> _spotsByFile = new Dictionary<int, Dictionary<int, AlignmentSpotProperty>>();
 
-    public InSourceFragmentAbundance(IReadOnlyList<AlignmentSpotProperty> spots) {
+    public InSourceFragmentParents(IReadOnlyList<AlignmentSpotProperty> spots) {
         _spots = spots;
+    }
+
+    /// <summary>
+    /// The number of files without a judgment although the ion and one of its likely parents were detected and the parent
+    /// has an MS/MS spectrum: the ion is not a product ion there, or the two do not coelute.
+    /// </summary>
+    public int CountFilesWithoutProductIon(AlignmentSpotProperty spot) {
+        var parents = FindParents(spot);
+        return Enumerable.Range(0, Count(spot)).Count(file =>
+            IsDetected(spot.AlignedPeakProperties[file])
+            && InSourceFragmentTag.GetEvidence(spot.AlignedPeakProperties[file].PeakCharacter) == InSourceFragmentEvidence.NotEvaluated
+            && parents.Any(parent => file < Count(parent) && IsDetected(parent.AlignedPeakProperties[file]) && parent.AlignedPeakProperties[file].MS2RawSpectrumID >= 0));
     }
 
     /// <summary>The ion does not follow the parent found in most files, nor any other one.</summary>
