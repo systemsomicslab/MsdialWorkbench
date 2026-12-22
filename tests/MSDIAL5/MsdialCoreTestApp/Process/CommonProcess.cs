@@ -472,12 +472,19 @@ namespace CompMs.App.MsdialConsole.Process
         /// <summary>
         /// Writes the project file with each of its datasets.
         /// </summary>
+        /// <remarks>
+        /// Each dataset file is written to a hidden temporary file in its own folder and renamed into place when the
+        /// dataset is complete (<see cref="TemporaryFilePlacement.BesideTarget"/>): the default, the system temporary
+        /// folder, made the end of every save a copy of the library file (gigabytes with large libraries) from that
+        /// folder's volume to the project's, and left the temporary files behind when a save failed. The bytes written
+        /// are the same.
+        /// </remarks>
         /// <returns>False when a dataset could not be saved; the error output names it.</returns>
         public static async Task<bool> SaveProjectAsync(ProjectDataStorage project) {
             using var stream = File.Open(project.ProjectParameter.FilePath, FileMode.Create);
             using IStreamManager streamManager = new ZipStreamManager(stream, ZipArchiveMode.Create);
             var saved = true;
-            await project.Save(streamManager, new MsdialIntegrateSerializer(), file => new DirectoryTreeStreamManager(file), parameter => {
+            await project.Save(streamManager, new MsdialIntegrateSerializer(), file => new DirectoryTreeStreamManager(file, TemporaryFilePlacement.BesideTarget), parameter => {
                 Console.Error.WriteLine($"Save {parameter.ProjectFileName} failed");
                 saved = false;
             }).ConfigureAwait(false);
