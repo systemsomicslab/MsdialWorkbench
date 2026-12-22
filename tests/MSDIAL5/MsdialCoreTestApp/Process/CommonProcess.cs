@@ -269,8 +269,9 @@ namespace CompMs.App.MsdialConsole.Process
             out List<MoleculeMsReference> isotopeTextDB, out List<MoleculeMsReference> compoundsInTargetMode,
             out MoleculeDataBase? lbmDB) {
 
-            // Bench-only merge with PR 1 (stage timing): the whole load is the row "console library load", each read
-            // writes its rows under its kind and ordinal (msp#1, msp#2, lbm#1, text#1), never its id or file name.
+            // With the stage timing on, the whole load is the row "console library load", and each read writes its rows
+            // under its kind and ordinal among the libraries read (msp#1, msp#2, lbm#1, text#1). A library is never named
+            // there by its id or file name: the file names of private libraries must not reach the timing CSV.
             using (StageTiming.Measure(null, "console library load")) {
                 ParseLibraries(param, targetMz, mspAnnotatorSettings, textAnnotatorSettings, !LibraryFileReads.SequentialRequested(), null,
                     out iupacDB, out mspDBs, out textDBs, out isotopeTextDB, out compoundsInTargetMode, out lbmDB);
@@ -341,7 +342,7 @@ namespace CompMs.App.MsdialConsole.Process
                 readPaths.AddRange(textFileGroups.Where((group, i) => textFileExists[i]).Select(group => group.Key));
             }
 
-            // Stage timing labels, as PR 1 gives them: the kind and the ordinal among the files of that kind read.
+            // Stage timing labels: the kind and the ordinal among the files of that kind read.
             var labelOf = new Dictionary<string, string>(StringComparer.Ordinal);
             var mspOrdinal = 0;
             for (var i = 0; i < mspFileGroups.Count; i++) {
