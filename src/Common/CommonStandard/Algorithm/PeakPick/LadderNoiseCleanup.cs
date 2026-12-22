@@ -8,12 +8,12 @@ namespace CompMs.Common.Algorithm.PeakPick;
 /// <summary>The settings of <see cref="LadderNoiseCleanup"/>, in the units the settings screen and the method file show.</summary>
 public sealed class LadderNoiseCleanupOptions
 {
-    public const double DefaultMinRippleRatio = 2d, MinRippleRatioLowerBound = 1d, MinRippleRatioUpperBound = 10d;
-    public const double DefaultMaxProminencePercent = 40d, MaxProminencePercentLowerBound = 5d, MaxProminencePercentUpperBound = 80d;
+    public const double DefaultMinRippleRatio = 2.5d, MinRippleRatioLowerBound = 1d, MinRippleRatioUpperBound = 10d;
+    public const double DefaultMaxProminencePercent = 30d, MaxProminencePercentLowerBound = 5d, MaxProminencePercentUpperBound = 80d;
     public const int DefaultRippleWindow = 120, RippleWindowLowerBound = 30, RippleWindowUpperBound = 1000;
     public const int DefaultMinRipples = 5, MinRipplesLowerBound = 3, MinRipplesUpperBound = 20;
     public const int DefaultMinRegularPeaks = 9, MinRegularPeaksLowerBound = 6, MinRegularPeaksUpperBound = 50;
-    public const double DefaultMaxSpacingVariationPercent = 15d, MaxSpacingVariationPercentLowerBound = 1d, MaxSpacingVariationPercentUpperBound = 30d;
+    public const double DefaultMaxSpacingVariationPercent = 10d, MaxSpacingVariationPercentLowerBound = 1d, MaxSpacingVariationPercentUpperBound = 30d;
 
     public static LadderNoiseCleanupOptions Default { get; } = new LadderNoiseCleanupOptions();
 
