@@ -76,7 +76,8 @@ public class AutomaticRtCorrectionUserAnchorTests {
 
         Assert.AreEqual(2, result.Files.Single(file => file.FileId == 2).UserAnchorsDetected);
         Assert.IsTrue(result.Files.All(file => file.ExcludedAutomaticCandidates is null));
-        Assert.AreEqual(AutomaticRtCorrectionModelSource.NearestBlank, result.Files.Single(file => file.FileId == 3).ModelSource);
+        Assert.AreEqual(AutomaticRtCorrectionModelSource.DetectedAnchors, result.Files.Single(file => file.FileId == 3).ModelSource, "the Blank carries the anchors, so it is corrected with them");
+        Assert.AreEqual(10.0d, result.Correction.Correct(3, 10.15d), 1e-9);
     }
 
     [TestMethod]
