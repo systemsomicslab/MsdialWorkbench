@@ -540,7 +540,7 @@ namespace CompMs.Common.Lipidomics
         public string Target { get; } = "LDGTS";
 
         private static readonly TotalChainParser chainsParser = TotalChainParser.BuildSpeciesLevelParser(1, 2);
-        public static readonly string Pattern = $"^LDGTS\\s*(?<sn>{chainsParser.Pattern})$";
+        public static readonly string Pattern = $"^(?:LDGTS|MGTS)\\s*(?<sn>{chainsParser.Pattern})$";
         private static readonly Regex pattern = new Regex(Pattern, RegexOptions.Compiled);
 
         private static readonly double Skelton = new[]
@@ -726,7 +726,7 @@ namespace CompMs.Common.Lipidomics
         public string Target { get; } = "SHexCer";
 
         private static readonly TotalChainParser chainsParser = TotalChainParser.BuildCeramideParser(2);
-        public static readonly string Pattern = $"^SHexCer\\s*(?<sn>{chainsParser.Pattern})$";
+        public static readonly string Pattern = $"^(?:SHexCer|SHex-Cer)\\s*(?<sn>{chainsParser.Pattern})$";
         private static readonly Regex pattern = new Regex(Pattern, RegexOptions.Compiled);
 
         private static readonly double Skelton = new[]
@@ -779,7 +779,7 @@ namespace CompMs.Common.Lipidomics
         public string Target { get; } = "PC_d5";
 
         private static readonly TotalChainParser chainsParser = TotalChainParser.BuildParser(2);
-        public static readonly string Pattern = $"^PC_d5\\s*(?<sn>{chainsParser.Pattern})$";
+        public static readonly string Pattern = $"^(?:PC_d5|PC\\[D5])\\s*(?<sn>{chainsParser.Pattern})$";
         private static readonly Regex pattern = new Regex(Pattern, RegexOptions.Compiled);
 
         private static readonly double Skelton = new[]
@@ -807,7 +807,7 @@ namespace CompMs.Common.Lipidomics
         public string Target { get; } = "PE_d5";
 
         private static readonly TotalChainParser chainsParser = TotalChainParser.BuildParser(2);
-        public static readonly string Pattern = $"^PE_d5\\s*(?<sn>{chainsParser.Pattern})$";
+        public static readonly string Pattern = $"^(?:PE_d5|PE\\[D5])\\s*(?<sn>{chainsParser.Pattern})$";
         private static readonly Regex pattern = new Regex(Pattern, RegexOptions.Compiled);
 
         private static readonly double Skelton = new[]
@@ -835,7 +835,7 @@ namespace CompMs.Common.Lipidomics
         public string Target { get; } = "PG_d5";
 
         private static readonly TotalChainParser chainsParser = TotalChainParser.BuildParser(2);
-        public static readonly string Pattern = $"^PG_d5\\s*(?<sn>{chainsParser.Pattern})$";
+        public static readonly string Pattern = $"^(?:PG_d5|PG\\[D5])\\s*(?<sn>{chainsParser.Pattern})$";
         private static readonly Regex pattern = new Regex(Pattern, RegexOptions.Compiled);
 
         private static readonly double Skelton = new[]
@@ -862,7 +862,7 @@ namespace CompMs.Common.Lipidomics
         public string Target { get; } = "PI_d5";
 
         private static readonly TotalChainParser chainsParser = TotalChainParser.BuildParser(2);
-        public static readonly string Pattern = $"^PI_d5\\s*(?<sn>{chainsParser.Pattern})$";
+        public static readonly string Pattern = $"^(?:PI_d5|PI\\[D5])\\s*(?<sn>{chainsParser.Pattern})$";
         private static readonly Regex pattern = new Regex(Pattern, RegexOptions.Compiled);
 
         private static readonly double Skelton = new[]
@@ -889,7 +889,7 @@ namespace CompMs.Common.Lipidomics
         public string Target { get; } = "PS_d5";
 
         private static readonly TotalChainParser chainsParser = TotalChainParser.BuildParser(2);
-        public static readonly string Pattern = $"^PS_d5\\s*(?<sn>{chainsParser.Pattern})$";
+        public static readonly string Pattern = $"^(?:PS_d5|PS\\[D5])\\s*(?<sn>{chainsParser.Pattern})$";
         private static readonly Regex pattern = new Regex(Pattern, RegexOptions.Compiled);
 
         private static readonly double Skelton = new[]
@@ -917,7 +917,7 @@ namespace CompMs.Common.Lipidomics
         public string Target { get; } = "LPC_d5";
 
         private static readonly TotalChainParser chainsParser = TotalChainParser.BuildSpeciesLevelParser(1, 2);
-        public static readonly string Pattern = $"^LPC_d5\\s*(?<sn>{chainsParser.Pattern})$";
+        public static readonly string Pattern = $"^(?:LPC_d5|LPC\\[D5])\\s*(?<sn>{chainsParser.Pattern})$";
         private static readonly Regex pattern = new Regex(Pattern, RegexOptions.Compiled);
 
         private static readonly double Skelton = new[]
@@ -945,7 +945,7 @@ namespace CompMs.Common.Lipidomics
         public string Target { get; } = "LPE_d5";
 
         private static readonly TotalChainParser chainsParser = TotalChainParser.BuildSpeciesLevelParser(1, 2);
-        public static readonly string Pattern = $"^LPE_d5\\s*(?<sn>{chainsParser.Pattern})$";
+        public static readonly string Pattern = $"^(?:LPE_d5|LPE\\[D5])\\s*(?<sn>{chainsParser.Pattern})$";
         private static readonly Regex pattern = new Regex(Pattern, RegexOptions.Compiled);
 
         private static readonly double Skelton = new[]
@@ -973,7 +973,7 @@ namespace CompMs.Common.Lipidomics
         public string Target { get; } = "LPG_d5";
 
         private static readonly TotalChainParser chainsParser = TotalChainParser.BuildSpeciesLevelParser(1, 2);
-        public static readonly string Pattern = $"^LPG_d5\\s*(?<sn>{chainsParser.Pattern})$";
+        public static readonly string Pattern = $"^(?:LPG_d5|LPG\\[D5])\\s*(?<sn>{chainsParser.Pattern})$";
         private static readonly Regex pattern = new Regex(Pattern, RegexOptions.Compiled);
 
         private static readonly double Skelton = new[]
@@ -1000,7 +1000,7 @@ namespace CompMs.Common.Lipidomics
         public string Target { get; } = "LPI_d5";
 
         private static readonly TotalChainParser chainsParser = TotalChainParser.BuildSpeciesLevelParser(1, 2);
-        public static readonly string Pattern = $"^LPI_d5\\s*(?<sn>{chainsParser.Pattern})$";
+        public static readonly string Pattern = $"^(?:LPI_d5|LPI\\[D5])\\s*(?<sn>{chainsParser.Pattern})$";
         private static readonly Regex pattern = new Regex(Pattern, RegexOptions.Compiled);
 
         private static readonly double Skelton = new[]
@@ -1027,7 +1027,7 @@ namespace CompMs.Common.Lipidomics
         public string Target { get; } = "LPS_d5";
 
         private static readonly TotalChainParser chainsParser = TotalChainParser.BuildSpeciesLevelParser(1, 2);
-        public static readonly string Pattern = $"^LPS_d5\\s*(?<sn>{chainsParser.Pattern})$";
+        public static readonly string Pattern = $"^(?:LPS_d5|LPS\\[D5])\\s*(?<sn>{chainsParser.Pattern})$";
         private static readonly Regex pattern = new Regex(Pattern, RegexOptions.Compiled);
 
         private static readonly double Skelton = new[]
@@ -1055,7 +1055,7 @@ namespace CompMs.Common.Lipidomics
         public string Target { get; } = "TG_d5";
 
         private static readonly TotalChainParser chainsParser = TotalChainParser.BuildParser(3);
-        public static readonly string Pattern = $"^TG_d5\\s*(?<sn>{chainsParser.Pattern})$";
+        public static readonly string Pattern = $"^(?:TG_d5|TG\\[D5])\\s*(?<sn>{chainsParser.Pattern})$";
         private static readonly Regex pattern = new Regex(Pattern, RegexOptions.Compiled);
 
         private static readonly double Skelton = new[]
@@ -1081,7 +1081,7 @@ namespace CompMs.Common.Lipidomics
         public string Target { get; } = "DG_d5";
 
         private static readonly TotalChainParser chainsParser = TotalChainParser.BuildParser(2);
-        public static readonly string Pattern = $"^DG_d5\\s*(?<sn>{chainsParser.Pattern})$";
+        public static readonly string Pattern = $"^(?:DG_d5|DG\\[D5])\\s*(?<sn>{chainsParser.Pattern})$";
         private static readonly Regex pattern = new Regex(Pattern, RegexOptions.Compiled);
 
         private static readonly double Skelton = new[]
@@ -1107,7 +1107,7 @@ namespace CompMs.Common.Lipidomics
         public string Target { get; } = "SM_d9";
 
         private static readonly TotalChainParser chainsParser = TotalChainParser.BuildCeramideParser(2);
-        public static readonly string Pattern = $"^SM_d9\\s*(?<sn>{chainsParser.Pattern})$";
+        public static readonly string Pattern = $"^(?:SM_d9|SM\\[D9])\\s*(?<sn>{chainsParser.Pattern})$";
         private static readonly Regex pattern = new Regex(Pattern, RegexOptions.Compiled);
 
         private static readonly double Skelton = new[]
@@ -1160,7 +1160,7 @@ namespace CompMs.Common.Lipidomics
         public string Target { get; } = "CE_d7";
 
         private static readonly TotalChainParser chainsParser = TotalChainParser.BuildSpeciesLevelParser(1, 1);
-        public static readonly string Pattern = $"^CE_d7\\s*(?<sn>{chainsParser.Pattern})$";
+        public static readonly string Pattern = $"^(?:CE_d7|CE\\[D7])\\s*(?<sn>{chainsParser.Pattern})$";
         private static readonly Regex pattern = new Regex(Pattern, RegexOptions.Compiled);
 
         private static readonly double Skelton = new[]

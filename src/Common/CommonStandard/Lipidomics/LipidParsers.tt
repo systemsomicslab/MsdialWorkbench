@@ -25,10 +25,16 @@ namespace CompMs.Common.Lipidomics
 <# foreach (XmlNode lipidNode in root.ChildNodes) { #>
 <#   if (lipidNode.SelectNodes("Parsers[@IsEnabled=\"False\"]").Count > 0) {
          continue;
-     } #>
+     }
+     // FacadeLipidParser normalizes display names to the existing parser keys.
+     var abbreviation = lipidNode["Abbreviation"];
+     var key = abbreviation.Attributes["ParserKey"]?.Value ?? abbreviation.InnerText;
+     var prefix = key == abbreviation.InnerText ? key
+         : "(?:" + key + "|" + System.Text.RegularExpressions.Regex.Escape(abbreviation.InnerText).Replace(@"\", @"\\") + ")";
+#>
 
     public class <#= lipidNode["Name"].InnerText #>LipidParser : ILipidParser {
-        public string Target { get; } = "<#= lipidNode["Abbreviation"].InnerText #>";
+        public string Target { get; } = "<#= key #>";
 
 <#     if (lipidNode.SelectNodes("Chains/Capacity").Count > 0 && lipidNode.SelectNodes("Chains/Ether").Count > 0) { #>
         private static readonly TotalChainParser chainsParser = TotalChainParser.BuildLysoEtherParser(<#= lipidNode["Chains"]["Total"].InnerText #>, <#= lipidNode["Chains"]["Capacity"].InnerText #>);
@@ -45,7 +51,7 @@ namespace CompMs.Common.Lipidomics
 <#     else { #>
         private static readonly TotalChainParser chainsParser = TotalChainParser.BuildParser(<#= lipidNode["Chains"]["Total"].InnerText #>);
 <#     } #>
-        public static readonly string Pattern = $"^<#= lipidNode["Abbreviation"].InnerText #>\\s*(?<sn>{chainsParser.Pattern})$";
+        public static readonly string Pattern = $"^<#= prefix #>\\s*(?<sn>{chainsParser.Pattern})$";
         private static readonly Regex pattern = new Regex(Pattern, RegexOptions.Compiled);
 
         private static readonly double Skelton = new[]

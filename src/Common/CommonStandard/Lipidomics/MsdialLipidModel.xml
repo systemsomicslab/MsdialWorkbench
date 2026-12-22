@@ -324,7 +324,7 @@
     </Lipid>
     <Lipid>
         <Name>LDGTS</Name>
-        <Abbreviation>LDGTS</Abbreviation>
+        <Abbreviation ParserKey="LDGTS">MGTS</Abbreviation>
         <Chains>
             <Total>1</Total>
             <Capacity>2</Capacity>
@@ -448,7 +448,7 @@
     </Lipid>
     <Lipid>
         <Name>SHexCer</Name>
-        <Abbreviation>SHexCer</Abbreviation>
+        <Abbreviation ParserKey="SHexCer">SHex-Cer</Abbreviation>
         <Chains>
             <Ceramide/>
             <Total>2</Total>
@@ -483,7 +483,7 @@
     </Lipid>
 	<Lipid>
 		<Name>PCd5</Name>
-		<Abbreviation>PC_d5</Abbreviation>
+		<Abbreviation ParserKey="PC_d5">PC[D5]</Abbreviation>
 		<Chains>
 			<Total>2</Total>
 		</Chains>
@@ -501,7 +501,7 @@
 	</Lipid>
 	<Lipid>
 		<Name>PEd5</Name>
-		<Abbreviation>PE_d5</Abbreviation>
+		<Abbreviation ParserKey="PE_d5">PE[D5]</Abbreviation>
 		<Chains>
 			<Total>2</Total>
 		</Chains>
@@ -519,7 +519,7 @@
 	</Lipid>
 	<Lipid>
 		<Name>PGd5</Name>
-		<Abbreviation>PG_d5</Abbreviation>
+		<Abbreviation ParserKey="PG_d5">PG[D5]</Abbreviation>
 		<Chains>
 			<Total>2</Total>
 		</Chains>
@@ -536,7 +536,7 @@
 	</Lipid>
 	<Lipid>
 		<Name>PId5</Name>
-		<Abbreviation>PI_d5</Abbreviation>
+		<Abbreviation ParserKey="PI_d5">PI[D5]</Abbreviation>
 		<Chains>
 			<Total>2</Total>
 		</Chains>
@@ -553,7 +553,7 @@
 	</Lipid>
 	<Lipid>
 		<Name>PSd5</Name>
-		<Abbreviation>PS_d5</Abbreviation>
+		<Abbreviation ParserKey="PS_d5">PS[D5]</Abbreviation>
 		<Chains>
 			<Total>2</Total>
 		</Chains>
@@ -571,7 +571,7 @@
 	</Lipid>
 	<Lipid>
 		<Name>LPCd5</Name>
-		<Abbreviation>LPC_d5</Abbreviation>
+		<Abbreviation ParserKey="LPC_d5">LPC[D5]</Abbreviation>
 		<Chains>
 			<Total>1</Total>
 			<Capacity>2</Capacity>
@@ -590,7 +590,7 @@
 	</Lipid>
 	<Lipid>
 		<Name>LPEd5</Name>
-		<Abbreviation>LPE_d5</Abbreviation>
+		<Abbreviation ParserKey="LPE_d5">LPE[D5]</Abbreviation>
 		<Chains>
 			<Total>1</Total>
 			<Capacity>2</Capacity>
@@ -609,7 +609,7 @@
 	</Lipid>
 	<Lipid>
 		<Name>LPGd5</Name>
-		<Abbreviation>LPG_d5</Abbreviation>
+		<Abbreviation ParserKey="LPG_d5">LPG[D5]</Abbreviation>
 		<Chains>
 			<Total>1</Total>
 			<Capacity>2</Capacity>
@@ -627,7 +627,7 @@
 	</Lipid>
 	<Lipid>
 		<Name>LPId5</Name>
-		<Abbreviation>LPI_d5</Abbreviation>
+		<Abbreviation ParserKey="LPI_d5">LPI[D5]</Abbreviation>
 		<Chains>
 			<Total>1</Total>
 			<Capacity>2</Capacity>
@@ -645,7 +645,7 @@
 	</Lipid>
 	<Lipid>
 		<Name>LPSd5</Name>
-		<Abbreviation>LPS_d5</Abbreviation>
+		<Abbreviation ParserKey="LPS_d5">LPS[D5]</Abbreviation>
 		<Chains>
 			<Total>1</Total>
 			<Capacity>2</Capacity>
@@ -664,7 +664,7 @@
 	</Lipid>
 	<Lipid>
 		<Name>TGd5</Name>
-		<Abbreviation>TG_d5</Abbreviation>
+		<Abbreviation ParserKey="TG_d5">TG[D5]</Abbreviation>
 		<Chains>
 			<Total>3</Total>
 		</Chains>
@@ -680,7 +680,7 @@
 	</Lipid>
 	<Lipid>
 		<Name>DGd5</Name>
-		<Abbreviation>DG_d5</Abbreviation>
+		<Abbreviation ParserKey="DG_d5">DG[D5]</Abbreviation>
 		<Chains>
 			<Total>2</Total>
 		</Chains>
@@ -696,7 +696,7 @@
 	</Lipid>
 	<Lipid>
 		<Name>SMd9</Name>
-		<Abbreviation>SM_d9</Abbreviation>
+		<Abbreviation ParserKey="SM_d9">SM[D9]</Abbreviation>
 		<Chains>
 			<Ceramide/>
 			<Total>2</Total>
@@ -731,7 +731,7 @@
 	</Lipid>
 	<Lipid>
 		<Name>CEd7</Name>
-		<Abbreviation>CE_d7</Abbreviation>
+		<Abbreviation ParserKey="CE_d7">CE[D7]</Abbreviation>
 		<Chains>
 			<Total>1</Total>
 			<Capacity>1</Capacity>
