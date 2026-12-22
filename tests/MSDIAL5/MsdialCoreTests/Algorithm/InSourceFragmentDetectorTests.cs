@@ -282,16 +282,130 @@ public class InSourceFragmentDetectorTests
     }
 
     [TestMethod]
-    [DataRow(148.0604, 84.0444, 0.82, Likely, DisplayName = "small loss")]
-    [DataRow(342.1183, 180.0655, 0.82, Unlikely, DisplayName = "large loss")]
-    [DataRow(342.1183, 180.0655, 0.87, Likely, DisplayName = "large loss with better shape")]
-    [DataRow(148.0604, 84.0444, 0.78, Unlikely, DisplayName = "small loss with poor shape")]
-    public void LargeLossNeedsBetterPeakShape(double parentMz, double mz, double correlation, InSourceFragmentEvidence expected) {
+    [DataRow(148.0604, 84.0444, 0.82, Likely, DisplayName = "H2O and HCOOH")]
+    [DataRow(433.1129, 271.0601, 0.82, Likely, DisplayName = "hexose")]
+    [DataRow(148.0604, 84.0444, 0.78, Unlikely, DisplayName = "H2O and HCOOH, poor shape")]
+    [DataRow(577.5190, 339.2894, 0.88, Unlikely, DisplayName = "acyl chain")]
+    [DataRow(577.5190, 339.2894, 0.92, Likely, DisplayName = "acyl chain, better shape")]
+    public void UncommonLossNeedsBetterPeakShape(double parentMz, double mz, double correlation, InSourceFragmentEvidence expected) {
         var file = new TestFile();
         var parent = file.Add(parentMz, 1e6, (mz, 100));
         var ion = file.Add(mz, 1e5);
         file.SetCorrelation(ion, parent, correlation);
         Assert.AreEqual(expected, file.Judge(ion, parent));
+    }
+
+    [TestMethod]
+    [DataRow(339.2894, 0.5, 0, Likely, DisplayName = "uncommon loss, distinct peak")]
+    [DataRow(339.2894, 0.7, 0, Unlikely, DisplayName = "uncommon loss, ripple")]
+    [DataRow(339.2894, 0, 30, Unlikely, DisplayName = "uncommon loss, three times the intensity of the product")]
+    [DataRow(339.2894, 0, 15, Likely, DisplayName = "uncommon loss, 1.5 times the intensity of the product")]
+    [DataRow(559.5085, 0.7, 30, Likely, DisplayName = "H2O")]
+    public void UncommonLossNeedsDistinctPeakAndLimitedIntensity(double mz, double edge, double precursor, InSourceFragmentEvidence expected) {
+        var file = new TestFile();
+        var parent = file.Add(577.5190, 1e6, (mz, 10), (577.5190, precursor), (100.1, 100));
+        var ion = file.Add(mz, 1e6);
+        ion.PeakFeature.PeakHeightLeft = ion.PeakFeature.PeakHeightRight = edge * 1e6;
+        Assert.AreEqual(expected, file.Judge(ion, parent));
+    }
+
+    [TestMethod]
+    [DataRow(5e6, 0.90, Unlikely, DisplayName = "higher than the parent and five times the intensity of the product")]
+    [DataRow(5e6, 0.96, Likely, DisplayName = "the same with nearly identical shapes")]
+    [DataRow(2e6, 0.90, Likely, DisplayName = "twice the intensity of the product")]
+    public void IonHigherThanParentNeedsMatchingIntensityOrShape(double height, double correlation, InSourceFragmentEvidence expected) {
+        var file = new TestFile();
+        var parent = file.Add(415.1686, 1e6, (415.1686, 100), (370.1108, 100));
+        var ion = file.Add(370.1108, height);
+        file.SetCorrelation(ion, parent, correlation);
+        Assert.AreEqual(expected, file.Judge(ion, parent));
+    }
+
+    [TestMethod]
+    [DataRow(IonMode.Positive, 415.1686, 447.1948, DisplayName = "[M+H+CH3OH]+")]
+    [DataRow(IonMode.Positive, 437.1505, 469.1767, DisplayName = "[M+Na+CH3OH]+")]
+    [DataRow(IonMode.Positive, 415.1686, 479.2210, DisplayName = "[M+H+2CH3OH]+")]
+    [DataRow(IonMode.Positive, 415.1686, 475.2261, DisplayName = "[M+H+2-propanol]+")]
+    [DataRow(IonMode.Negative, 395.0073, 427.0335, DisplayName = "[M-H+CH3OH]-")]
+    [DataRow(IonMode.Negative, 395.0073, 455.0648, DisplayName = "[M-H+2-propanol]-")]
+    public void SolventClusterIsNotParent(IonMode ionMode, double mz, double clusterMz) {
+        Assert.AreEqual(Unlikely, Judge(8e5, 0), "The cluster falls apart, and the bare ion is high.");
+        Assert.AreEqual(Likely, Judge(2e5, 0), "What is left of a cluster is not low.");
+        Assert.AreEqual(Likely, Judge(8e5, 30), "A cluster does not survive the collision cell.");
+
+        InSourceFragmentEvidence Judge(double height, double precursor) {
+            var file = new TestFile(ionMode);
+            var cluster = file.Add(clusterMz, 1e6, (clusterMz, precursor), (mz, 100));
+            return file.Judge(file.Add(mz, height), cluster);
+        }
+    }
+
+    [TestMethod]
+    public void LossOfMethanolFromEsterIsLikely() {
+        // Methyl chlorogenate loses H2O or CH3OH. A cluster has no product of another loss.
+        var file = new TestFile();
+        var ester = file.Add(369.1180, 1e6, (351.1074, 70), (337.0918, 100));
+        Assert.AreEqual(Likely, file.Judge(file.Add(337.0918, 2e6), ester));
+
+        // The product with water in place of methanol is no such evidence, because clusters exchange them in the collision cell.
+        file = new TestFile();
+        var cluster = file.Add(447.1948, 1e6, (433.1792, 80), (415.1686, 100));
+        Assert.AreEqual(Unlikely, file.Judge(file.Add(415.1686, 2e6), cluster));
+
+        // A molecule has adducts or a library match of its own.
+        file = new TestFile();
+        var parent = file.Add(447.1948, 1e6, (415.1686, 100));
+        var fragment = file.Add(415.1686, 2e6);
+        Assert.AreEqual(Unlikely, file.Judge(fragment, parent));
+        file.Match(parent, "[M+H]+");
+        Assert.AreEqual(Likely, file.Judge(fragment, parent));
+        file = new TestFile();
+        parent = file.Add(447.1948, 1e6, (415.1686, 100));
+        fragment = file.Add(415.1686, 2e6);
+        file.Add(447.1948 + 21.98194, 1e5);
+        Assert.AreEqual(Likely, file.Judge(fragment, parent));
+    }
+
+    [TestMethod]
+    public void SolventClusterOfFragmentDoesNotHideItsParent() {
+        var file = new TestFile();
+        var parent = file.Add(502.2006, 1e6, (415.1686, 100));
+        var cluster = file.Add(447.1948, 1e6, (415.1686, 100));
+        var fragment = file.Add(415.1686, 1e6);
+        Assert.AreEqual(Unlikely, file.Judge(fragment, cluster));
+        Assert.AreEqual(Likely, file.Judge(fragment, parent));
+    }
+
+    [TestMethod]
+    [DataRow(IonMode.Positive, 8e5, 30, 0, Likely, DisplayName = "no cluster with methanol")]
+    [DataRow(IonMode.Positive, 8e5, 30, 3e5, Unlikely, DisplayName = "clusters with water and methanol")]
+    [DataRow(IonMode.Negative, 8e5, 30, 3e5, Unlikely, DisplayName = "clusters with water and methanol, negative mode")]
+    [DataRow(IonMode.Positive, 8e5, 30, 1e5, Likely, DisplayName = "the cluster with methanol is low")]
+    [DataRow(IonMode.Positive, 8e5, 60, 3e5, Likely, DisplayName = "the precursor survives")]
+    [DataRow(IonMode.Positive, 2e5, 30, 3e5, Likely, DisplayName = "the ion is low")]
+    public void HydrateHasClusterWithMethanolToo(IonMode ionMode, double height, double precursor, double methanolCluster, InSourceFragmentEvidence expected) {
+        var file = new TestFile(ionMode);
+        var hydrate = file.Add(433.1792, 1e6, (433.1792, precursor), (415.1686, 100));
+        file.AddTrace(447.1948, methanolCluster);
+        Assert.AreEqual(expected, file.Judge(file.Add(415.1686, height), hydrate));
+    }
+
+    [TestMethod]
+    public void MetalIonsExchangeLigands() {
+        // [Ag(HCOOH)]+ and [Ag(H2O)]+ differ by CO. The ion is known as a solvated metal by its next cluster, [Ag(H2O)2]+.
+        var file = new TestFile();
+        var formicAcid = file.Add(152.9100, 1e6, (124.9151, 100));
+        var water = file.Add(124.9151, 5e4);
+        Assert.AreEqual(Likely, file.Judge(water, formicAcid));
+        file.AddTrace(142.9256, 2e4);
+        Assert.AreEqual(Unlikely, file.Judge(water, formicAcid));
+
+        // An organic ion can take up water after the loss of CO.
+        file = new TestFile();
+        var parent = file.Add(443.1635, 1e6, (415.1686, 100));
+        var fragment = file.Add(415.1686, 5e4);
+        file.AddTrace(433.1792, 2e4);
+        Assert.AreEqual(Likely, file.Judge(fragment, parent));
     }
 
     [TestMethod]
@@ -398,6 +512,31 @@ public class InSourceFragmentDetectorTests
     }
 
     [TestMethod]
+    [DataRow(4e5, Unlikely)]
+    [DataRow(0d, Likely)]
+    public void ClusterWithMethanolIsReadFromTheRawData(double methanolCluster, InSourceFragmentEvidence expected) {
+        var spectra = Enumerable.Range(0, 61).Select(i => {
+            var rt = 4.7 + 0.01 * i;
+            var shape = Math.Exp(-Math.Pow((rt - 5) / 0.025, 2) / 2);
+            return new RawSpectrum {
+                Index = i, OriginalIndex = i, ScanNumber = i, MsLevel = 1, ScanStartTime = rt, ScanPolarity = ScanPolarity.Positive,
+                Spectrum = new[] {
+                    new RawPeakElement { Mz = 415.1686, Intensity = 8e5 * shape },
+                    new RawPeakElement { Mz = 433.1792, Intensity = 1e6 * shape },
+                    new RawPeakElement { Mz = 447.1948, Intensity = methanolCluster * shape },
+                },
+            };
+        }).ToArray();
+        var file = new TestFile();
+        var hydrate = file.Add(433.1792, 1e6, (433.1792, 30), (415.1686, 100));
+        var ion = file.Add(415.1686, 8e5);
+        file.Link(ion, hydrate);
+        new InSourceFragmentDetector(IonMode.Positive, new Evaluator()).Judge(
+            file.Peaks, null, new RawSpectra(spectra, IonMode.Positive, AcquisitionType.DDA), 0.01, 0.0177);
+        Assert.AreEqual(expected, ion.PeakCharacter.PeakLinks.Single().InSourceFragment);
+    }
+
+    [TestMethod]
     [DataRow(18.0106, true, DisplayName = "H2O")]
     [DataRow(17.0265, true, DisplayName = "NH3")]
     [DataRow(15.0235, true, DisplayName = "CH3")]
@@ -408,6 +547,12 @@ public class InSourceFragmentDetectorTests
     [DataRow(162.0528, true, DisplayName = "hexose")]
     [DataRow(176.0321, true, DisplayName = "glucuronic acid")]
     [DataRow(282.2559, true, DisplayName = "FA 18:1")]
+    [DataRow(42.0218, true, DisplayName = "cyanamide")]
+    [DataRow(49.9923, true, DisplayName = "CH3Cl")]
+    [DataRow(28.0061, true, DisplayName = "N2")]
+    [DataRow(39.9949, false, DisplayName = "C2O")]
+    [DataRow(45.0015, false, DisplayName = "FCN")]
+    [DataRow(46.0167, false, DisplayName = "N2 and H2O")]
     [DataRow(1.0034, false, DisplayName = "isotope")]
     [DataRow(9.0053, false)]
     [DataRow(12.9950, false)]
@@ -416,6 +561,20 @@ public class InSourceFragmentDetectorTests
     [DataRow(250.5000, false)]
     public void NeutralLossHasPossibleMass(double mass, bool expected) {
         Assert.AreEqual(expected, NeutralLossFeasibility.IsFeasible(mass, 0.003));
+    }
+
+    [TestMethod]
+    [DataRow(18.0106, true, DisplayName = "H2O")]
+    [DataRow(54.0317, true, DisplayName = "3 H2O")]
+    [DataRow(64.0160, true, DisplayName = "H2O and HCOOH")]
+    [DataRow(97.9769, true, DisplayName = "H3PO4")]
+    [DataRow(162.0528, true, DisplayName = "hexose")]
+    [DataRow(203.0794, true, DisplayName = "N-acetylhexosamine")]
+    [DataRow(141.0191, false, DisplayName = "phosphoethanolamine")]
+    [DataRow(238.2297, false, DisplayName = "ketene of FA 16:0")]
+    [DataRow(1.0034, false, DisplayName = "isotope")]
+    public void CommonLossIsSmallMoleculeOrSugar(double mass, bool expected) {
+        Assert.AreEqual(expected, NeutralLossFeasibility.IsCommon(mass, 0.003));
     }
 
     [TestMethod]
@@ -434,6 +593,7 @@ public class InSourceFragmentDetectorTests
     {
         private readonly IonMode _ionMode;
         private readonly Dictionary<(int, int), double> _correlations = new Dictionary<(int, int), double>();
+        private readonly List<(double Mz, double Height)> _traces = new List<(double, double)>();
 
         public TestFile(IonMode ionMode = IonMode.Positive) {
             _ionMode = ionMode;
@@ -475,6 +635,9 @@ public class InSourceFragmentDetectorTests
             peak.SetAdductType(AdductIon.GetAdductIon(adduct));
         }
 
+        /// <summary>A coeluting ion that has no detected peak.</summary>
+        public void AddTrace(double mz, double height) => _traces.Add((mz, height));
+
         public void SetCorrelation(ChromatogramPeakFeature a, ChromatogramPeakFeature b, double value) {
             _correlations[(a.PeakID, b.PeakID)] = _correlations[(b.PeakID, a.PeakID)] = value;
         }
@@ -491,7 +654,8 @@ public class InSourceFragmentDetectorTests
                 Peaks,
                 peak => peak.Spectrum,
                 (a, b) => Math.Abs(a.ChromXs.RT.Value - b.ChromXs.RT.Value) <= 0.0177,
-                (a, b) => _correlations.TryGetValue((a.PeakID, b.PeakID), out var value) ? value : 1d);
+                (a, b) => _correlations.TryGetValue((a.PeakID, b.PeakID), out var value) ? value : 1d,
+                (_, mz) => (1d, _traces.Where(trace => Math.Abs(trace.Mz - mz) <= 0.01).Sum(trace => trace.Height)));
             return lower.PeakCharacter.PeakLinks.Single(l => l.LinkedPeakID == upper.PeakID && l.Character == PeakLinkFeatureEnum.FoundInUpperMsMs).InSourceFragment;
         }
     }
