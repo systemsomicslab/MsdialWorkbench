@@ -351,6 +351,7 @@ public class AutomaticRtCorrectionHtmlReportTests {
         var first = Between(Render(result, parameter), "Check these first", "</section>");
 
         StringAssert.Contains(first, "The anchor m/z 400.000 at 10.20 min (measured at 10.00 min), which lies after the stretch, was found in this file but not used, because with it the anchors would no longer be in the RT order of the reference file. It can help to ");
+        Assert.IsFalse(first.Contains("is used even when its shift differs"), "a named compound out of RT order can be left out too");
     }
 
     // S3 and S4 lie 0.1 min late up to 7.3 min and at the end, but not between. S4 lacks the anchor at
