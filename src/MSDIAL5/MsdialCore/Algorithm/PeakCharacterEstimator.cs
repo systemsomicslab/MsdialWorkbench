@@ -94,6 +94,7 @@ public class PeakCharacterEstimator {
         chromPeakFeatures = chromPeakFeatures.OrderBy(n => n.PeakID).ToList();
         FinalizationForAdduct(chromPeakFeatures, parameter);
         AssignPutativePeakgroupIDs(chromPeakFeatures);
+        new InSourceFragmentDetector(parameter.IonMode, evaluator).Judge(chromPeakFeatures, msdecResults, rawSpectra, parameter.CentroidMs1Tolerance, rtMargin, isDriftAxis);
         InSourceFragmentTag.Refresh(chromPeakFeatures);
     }
 
