@@ -277,6 +277,7 @@ namespace CompMs.App.Msdial.Model.Lcms
             var stopwatch = Stopwatch.StartNew();
             var lipidRtRuns = new List<(string Unit, LipidRtUnitRun? Run)>();
             string? recalibrationNotice = null;
+            MessageRequest? cleanupNotice = null;
 
             // Run Identification
             if (processOption.HasFlag(ProcessOption.Identification)) {
@@ -314,6 +315,7 @@ namespace CompMs.App.Msdial.Model.Lcms
                     return;
                 }
                 lipidRtRuns.AddRange(processor.LipidRtFailures.Select(failure => (failure.File, (LipidRtUnitRun?)failure.Run)));
+                cleanupNotice = CreatePeakCleanupNotice(processor.PeakCleanups);
                 if (recalibration is not null) {
                     recalibrationNotice = WriteRecalibrationAudit(parameter.ProjectFolderPath, recalibration);
                 }
@@ -342,8 +344,30 @@ namespace CompMs.App.Msdial.Model.Lcms
             if (recalibrationNotice is not null) {
                 _broker.Publish(new ShortMessageRequest(recalibrationNotice));
             }
+            if (cleanupNotice is not null) {
+                _broker.Publish(cleanupNotice);
+            }
 
             await LoadAnalysisFileAsync(AnalysisFileModelCollection.AnalysisFiles.FirstOrDefault(), token).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// What to tell the person after a run with a peak cleanup: how many peaks it removed, in all and from each file,
+        /// and where they are listed. Null when no cleanup ran.
+        /// </summary>
+        internal static MessageRequest? CreatePeakCleanupNotice(IReadOnlyList<PeakCleanupSummary> cleanups) {
+            if (cleanups.Count == 0) {
+                return null;
+            }
+            var folder = Path.GetDirectoryName(cleanups[0].TablePath);
+            return new MessageRequest
+            {
+                Caption = "Peak cleanup",
+                Content = $"{PeakCleanupSummary.Describe(cleanups)}. Each file's removed peaks are listed with the reason in [file]{RemovedPeakWriter.FileSuffix} in {folder}.",
+                Details = string.Join(Environment.NewLine, cleanups.Select(file => $"{file.FileName}: {file.Describe()}"
+                    + (file.TableError is null ? string.Empty : $"; the list could not be written: {file.TableError}"))),
+                Severity = cleanups.Any(file => file.TableError is not null) ? MessageSeverity.Warning : MessageSeverity.Information,
+            };
         }
 
         // False, having told the person, when an earlier run's recalibration audit in the project folder cannot be
