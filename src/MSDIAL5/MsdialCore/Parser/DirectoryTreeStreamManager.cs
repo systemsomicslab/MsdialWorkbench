@@ -28,7 +28,8 @@ namespace CompMs.MsdialCore.Parser
 
     public sealed class DirectoryTreeStreamManager : IStreamManager
     {
-        // Short, so that the temporary path is no longer than a dataset file's own path.
+        // With the random part 28 characters: 3 more than the Console's "<title>.mddata" (25), 6 fewer than its
+        // "<title>_Loaded.msp2.dbs" (34). Every save writes both to one folder, so the longest path stays the library's.
         private const string BesideTargetPrefix = ".msdial-";
         private const string BesideTargetSuffix = ".tmp";
         private const int BesideTargetAttempts = 3;

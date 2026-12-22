@@ -1,4 +1,4 @@
-﻿using CompMs.App.MsdialConsole.Process;
+using CompMs.App.MsdialConsole.Process;
 using CompMs.MsdialCore.DataObj;
 using CompMs.MsdialCore.Parameter;
 using CompMs.MsdialCore.Parser;
