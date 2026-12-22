@@ -390,9 +390,10 @@ public static class AutomaticRtCorrectionHtmlReport {
             }
             var why = string.Join(" ", WhyUnused(gaps));
             if (kind == GapKind.Rejected) {
-                // Not where it may be another peak, and not of one the person named that was left out.
+                // Not where it may be another peak, not of one the person named that was left out, and not
+                // where the RT order decided, which can leave out a named one too.
                 var wouldBeUsed = gaps.Any(gap => gap.Unused.Any(anchor => anchor.Source == AutomaticRtCorrectionAnchorSource.Automatic
-                    && WhyNotUsed(anchor) is UnusedReason.UnlikeOtherAnchors or UnusedReason.OutOfOrder or UnusedReason.UnlikeCompoundsButClosest));
+                    && WhyNotUsed(anchor) is UnusedReason.UnlikeOtherAnchors or UnusedReason.UnlikeCompoundsButClosest));
                 return In($"{why} It can help to {Name("a compound that elutes there")}.{(wouldBeUsed ? " A compound you name is used even when its shift differs." : string.Empty)}");
             }
             return In($"{why} It can help to {Name($"a compound that elutes there and is present in {(gaps.Count == 1 ? "this file" : "these files")}")}.");

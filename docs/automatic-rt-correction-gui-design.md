@@ -149,7 +149,7 @@ which is said to lie before or after the stretch.
 | There | What the page says | Advice |
 | --- | --- | --- |
 | found, but refused as an outlier among the file's anchors | its shift differs from that at the file's other anchors | name a compound there: it is used even when its shift differs |
-| found, but refused as out of RT order | so | as above |
+| found, but refused as out of RT order | so | name a compound there |
 | found, but refused because the compounds around it do not have its shift | so, and that it may be another peak | name a compound there |
 | the same, but the clear peaks closest to it do have its shift | both | as in the first row |
 | not found | so | name a compound there that the file has |
