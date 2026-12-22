@@ -139,9 +139,12 @@ A higher rise or more files remove more, more rows remove less.
 The defaults were judged on one private set and on four public ones of 20 to 43
 files, from Orbitrap and quadrupole time-of-flight instruments. One replicate
 injection took part in the selection, and the others told which of its peaks are
-real. With the defaults no set lost more than 0.04 % of its real peaks; a maximum
-rise of 50 % loses up to 0.1 % and a minimum of five rows up to 0.2 %. With one
-file instead of two a fifth to a quarter fewer rows are removed. **Choose one
+real. Two estimates were made, one with the real peaks taken from the cleaned peak
+lists and one from the lists without any cleanup. With the defaults the sets lost
+0 to 0.04 % of their real peaks by the first and 0.01 to 0.16 % by the second. A
+maximum rise of 50 % loses up to 0.2 % and a minimum of five rows up to 0.4 %. With
+one file instead of two the loss is 0.03 % at most by either estimate, and a sixth
+to a quarter fewer rows are removed. **Choose one
 file when every sample was injected twice**: a compound that only one sample has
 is then found in two files. On a set of this kind the default of two removed
 about 12 of some 1500 such rows.
