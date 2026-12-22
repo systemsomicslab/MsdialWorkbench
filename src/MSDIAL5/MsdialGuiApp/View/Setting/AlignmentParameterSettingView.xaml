@@ -186,7 +186,7 @@
                                 <StackPanel Margin="16,0">
                                     <ui:LabeledContent PrependLabel="Maximum anchors:">
                                         <TextBox Text="{Binding MaximumAnchorCount.Value}"
-                                                 ToolTip="Automatic anchors, spread over the run, are chosen until there are this many; user anchors count and are always used. More anchors follow a drift that changes within the run more closely. A new project starts with 12; an existing one keeps its value."/>
+                                                 ToolTip="Automatic anchors, spread over the run, are chosen until there are this many; user anchors count and are always used. More anchors follow a drift that changes within the run more closely. A new project starts with 12; an existing one keeps its value. A method file that switches the correction on without this setting sets 6, which it runs with in the Console."/>
                                     </ui:LabeledContent>
                                     <ui:LabeledContent PrependLabel="RT bin width:" AppendLabel="min">
                                         <TextBox Text="{Binding RtBinWidth.Value}"/>

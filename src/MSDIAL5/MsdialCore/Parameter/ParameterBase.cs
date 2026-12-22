@@ -1349,8 +1349,8 @@ namespace CompMs.MsdialCore.Parameter
         public int MinimumAnchorCount { get; set; } = 3;
         /// <summary>
         /// Automatic anchors are chosen until there are this many, user anchors included. 6 is what a
-        /// method file without the key and a project saved without this parameter run with, so it stays
-        /// the initialiser; what is made new starts with <see cref="MaximumAnchorCountOfNewProject"/>.
+        /// method file without the key (in the Console and imported in the GUI) and a project saved without
+        /// this parameter run with, so it stays the initialiser; what is made new starts with <see cref="MaximumAnchorCountOfNewProject"/>.
         /// </summary>
         [Key(5)]
         public int MaximumAnchorCount { get; set; } = 6;

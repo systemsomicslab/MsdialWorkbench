@@ -17,7 +17,8 @@ namespace CompMs.App.Msdial.Model.Setting;
 internal static class MethodFileImport
 {
     // A binding is registered only for a setting this screen can apply. Parsing populates
-    // a separate parameter object, and only explicitly read keys change the live editors.
+    // a separate parameter object, and only explicitly read keys change the live editors, with
+    // one exception: the maximum anchors of a file that switches the automatic RT correction on.
     internal static IReadOnlyList<string> Apply(string path, MethodSettingModel settings) {
         var current = settings.Storage.Parameter;
         ParameterBase parameter = current switch
@@ -309,6 +310,13 @@ internal static class MethodFileImport
                 BlankFilteringKey, FoldChangeForBlankFilteringKey, SampleMaxOverBlankAverageKey, SampleAverageOverBlankAverageKey,
             };
             updates.RemoveAll(update => conflictingKeys.Contains(update.Key));
+        }
+        // The Console runs such a file with the built-in maximum, so the same file means the same here,
+        // although a new project starts with more.
+        if (parameter.AlignmentBaseParam.AutomaticRtCorrection.Execute
+            && !values.ContainsKey(MethodParameterKeys.AutomaticRtCorrectionMaximumAnchors)
+            && bindings.TryGetValue(MethodParameterKeys.AutomaticRtCorrectionMaximumAnchors, out var setMaximumAnchors)) {
+            updates.Add((MethodParameterKeys.AutomaticRtCorrectionMaximumAnchors, setMaximumAnchors));
         }
         foreach (var update in updates.Select(update => update.Apply).Distinct()) {
             update();
