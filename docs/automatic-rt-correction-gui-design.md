@@ -120,6 +120,15 @@ chromatograms are the raw data the correction reads anyway to detect the user an
 anchors come from the peak lists and have none. Overlays draw at most 100 files. A page that
 cannot be written is a warning, not a failed run.
 
+A correction is right at its anchors whatever lies between them, so the page holds it against
+peaks that take no part in it (`AutomaticRtCorrectionPeakShifts.cs`): the peaks that are clear in
+both the file and the reference (monoisotopic, low at both edges, the only one of their m/z near),
+one shift per co-eluting group. Where the median of nine neighbouring ones lies farther from the
+reference after the correction than before it, by more than the rounding of two peak tops to MS1
+scans, three standard errors and a fifth of the alignment's RT tolerance, the page names the files
+and the RT range and says what can help. Where they agree with an anchor at which the shift jumps,
+the page does not ask to check that anchor.
+
 ## 5. GUI settings
 
 A new section "Automatic alignment RT correction" in the alignment settings page, shown for

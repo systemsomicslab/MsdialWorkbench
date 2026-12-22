@@ -13,12 +13,13 @@ namespace CompMs.MsdialLcMsApi.Algorithm.Alignment;
 
 /// <summary>What the report says about the run beside its audit.</summary>
 public sealed class AutomaticRtCorrectionReportHeader {
-    public AutomaticRtCorrectionReportHeader(string resultName, string run, string anchorLibrary, string anchorLibrarySha256, string? failure = null) {
+    public AutomaticRtCorrectionReportHeader(string resultName, string run, string anchorLibrary, string anchorLibrarySha256, string? failure = null, double alignmentRtTolerance = 0d) {
         ResultName = resultName ?? string.Empty;
         Run = run ?? string.Empty;
         AnchorLibrary = anchorLibrary ?? string.Empty;
         AnchorLibrarySha256 = anchorLibrarySha256 ?? string.Empty;
         Failure = failure;
+        AlignmentRtTolerance = alignmentRtTolerance;
     }
 
     /// <summary>The alignment result the correction was made for; empty when the caller has no name for it.</summary>
@@ -30,6 +31,8 @@ public sealed class AutomaticRtCorrectionReportHeader {
     public string AnchorLibrarySha256 { get; }
     /// <summary>Why the correction failed; null when it did not.</summary>
     public string? Failure { get; }
+    /// <summary>The RT tolerance of the alignment the correction is made for (min); 0 when unknown.</summary>
+    public double AlignmentRtTolerance { get; }
 }
 
 /// <summary>
@@ -42,7 +45,8 @@ public sealed class AutomaticRtCorrectionReportHeader {
 /// The page is one file without script or anything loaded from elsewhere, so it can be kept beside
 /// the result, sent, and opened offline. It names the anchor library by file name and checksum, not
 /// by its path. Its numbers are those of the tables <see cref="AutomaticAlignmentRetentionTimeCorrectionResult.WriteAudit"/>
-/// writes, rounded; the chromatograms are the only thing the tables do not hold.
+/// writes, rounded; the chromatograms and what the peaks between the anchors say
+/// (<see cref="AutomaticRtCorrectionFitCheck"/>) are the only things the tables do not hold.
 /// </remarks>
 public static class AutomaticRtCorrectionHtmlReport {
     // Overlaid chromatograms past this many files are unreadable and make the page heavy.
@@ -131,6 +135,9 @@ public static class AutomaticRtCorrectionHtmlReport {
         private readonly HashSet<int> _blanks;
         // The user anchors a Blank was corrected with although no other file is moved nearly so.
         private readonly HashSet<AutomaticRtCorrectionAnchorAudit> _farOutside;
+        // What the peaks that are no anchors say about the correction.
+        private readonly AutomaticRtCorrectionFitCheck _fit;
+        private readonly ILookup<int, AutomaticRtCorrectionMisfit> _misfitsOfFile;
 
         public Page(AutomaticAlignmentRetentionTimeCorrectionResult result, AutomaticAlignmentRetentionTimeCorrectionParameter parameter, AutomaticRtCorrectionReportHeader header) {
             _result = result;
@@ -145,6 +152,8 @@ public static class AutomaticRtCorrectionHtmlReport {
             _farOutside = new HashSet<AutomaticRtCorrectionAnchorAudit>(_anchors
                 .Where(group => group.First().Source == AutomaticRtCorrectionAnchorSource.User)
                 .SelectMany(FarOutside));
+            _fit = new AutomaticRtCorrectionFitCheck(result.PeakShifts, result.Correction, header.AlignmentRtTolerance);
+            _misfitsOfFile = _fit.Misfits.ToLookup(misfit => misfit.FileId);
         }
 
         public string Render() {
@@ -205,6 +214,7 @@ public static class AutomaticRtCorrectionHtmlReport {
                 AddAnchorItems(items, group.ToList());
             }
             if (_header.Failure is null) {
+                AddMisfits(items);
                 AddSuddenChanges(items);
             }
             foreach (var exclusion in _result.Exclusions.Where(exclusion => exclusion.ExcludedCandidates == 0)) {
@@ -265,31 +275,93 @@ public static class AutomaticRtCorrectionHtmlReport {
             }
         }
 
+        // The correction is right at its anchors, whatever lies between them. The clear peaks between
+        // them say where it is not. One item for the files that are off at the same RT to the same
+        // side, the place with the most files first.
+        private void AddMisfits(List<(bool Warning, string Text)> items) {
+            var left = _fit.Misfits.ToList();
+            while (left.Count > 0) {
+                var together = left
+                    .Select(at => left.Where(other => other.Off > 0d == at.Off > 0d && other.Start <= at.Start && at.Start <= other.End).ToList())
+                    .OrderByDescending(group => group.Count)
+                    .ThenBy(group => group.Min(misfit => misfit.Start))
+                    .First();
+                left.RemoveAll(together.Contains);
+                items.Add((true, Describe(together)));
+            }
+        }
+
+        private string Describe(IReadOnlyList<AutomaticRtCorrectionMisfit> misfits) {
+            var nameOf = _files.ToDictionary(file => file.FileId, file => file.FileName);
+            var text = Invariant($"From about {MedianOf(misfits.Select(misfit => misfit.Start)):0.00} to {MedianOf(misfits.Select(misfit => misfit.End)):0.00} min, the correction moves the peaks of {Files(misfits.Count)} away from the reference file's: ")
+                + Names(misfits.OrderByDescending(misfit => Math.Abs(misfit.Off)).Select(misfit => $"{nameOf[misfit.FileId]} ({InNumbers(misfit)})")) + ". ";
+
+            var anchorsOf = misfits.ToDictionary(misfit => misfit, misfit => _anchorsOfFile[misfit.FileId].Where(anchor => anchor.Used && anchor.OriginalRt is not null).OrderBy(anchor => anchor.OriginalRt).ToList());
+            // An anchor in the stretch that the peaks next to it do not confirm may be what is wrong.
+            var suspect = misfits
+                .SelectMany(misfit => anchorsOf[misfit].Where(anchor => misfit.Start <= anchor.OriginalRt && anchor.OriginalRt <= misfit.End && _fit.Agrees(misfit.FileId, anchor.OriginalRt.Value, Shift(anchor)) != true))
+                .GroupBy(anchor => anchor.AnchorId)
+                .OrderByDescending(group => group.Count())
+                .FirstOrDefault(group => 2 * group.Count() > misfits.Count)?.First();
+            if (suspect is not null) {
+                var place = misfits.Count == 1 ? "this file" : "these files";
+                return text + (suspect.Source == AutomaticRtCorrectionAnchorSource.User
+                    ? $"Your anchor {Label(suspect)} lies there. Check in its chromatogram that the right peak was taken in {place}."
+                    : $"The automatic anchor {Label(suspect)} lies there. Look at its peak in {place}; if it is wrong, {FalseRow} keeps it out.");
+            }
+            var before = misfits.Select(misfit => anchorsOf[misfit].LastOrDefault(anchor => anchor.OriginalRt < misfit.Start)).ToList();
+            var after = misfits.Select(misfit => anchorsOf[misfit].FirstOrDefault(anchor => anchor.OriginalRt > misfit.End)).ToList();
+            text += 2 * before.Count(anchor => anchor is null) > misfits.Count
+                ? "The stretch lies before the first anchor, where the shift is taken to be the same as at that anchor. "
+                : 2 * after.Count(anchor => anchor is null) > misfits.Count
+                    ? "The stretch lies after the last anchor, where the shift is taken to be the same as at that anchor. "
+                    : before.Concat(after).Select(anchor => anchor?.AnchorId).Distinct().Count() == 2
+                        ? $"Between the anchors {Label(before[0]!)} and {Label(after[0]!)} the shift is drawn as a straight line, which these peaks do not follow. "
+                        : "Between two anchors the shift is drawn as a straight line, which these peaks do not follow. ";
+            var reachesMaximum = _anchors.Count(group => group.Any(anchor => anchor.Used)) >= _parameter.MaximumAnchorCount;
+            return text + (_result.AnchorMode == AutomaticRtCorrectionAnchorMode.UserOnly
+                ? "What can help: name a compound that elutes there in your anchor library, or use the anchor mode Hybrid, which adds automatic anchors where yours leave a gap."
+                : "What can help: " + (reachesMaximum ? $"raise \"Maximum anchors\" (now {Number(_parameter.MaximumAnchorCount)}), so that one more can be chosen there, or " : string.Empty)
+                    + (_readsLibrary ? "name a compound that elutes there in your anchor library." : "name a compound that elutes there in an anchor library, in the anchor mode Hybrid."));
+        }
+
+        private static string InNumbers(AutomaticRtCorrectionMisfit misfit) => Invariant($"{Rt(Math.Abs(misfit.Off))} min off after it, {Rt(Math.Abs(misfit.Uncorrected))} before, from {misfit.Start:0.00} to {misfit.End:0.00} min");
+
+        private string FalseRow => _readsLibrary ? "a False row for it in your anchor library" : "an anchor library with a False row for it, in the Hybrid mode,";
+
         // An automatic anchor that lies among other compounds was judged by them. One that does not was
         // judged only against the file's few other anchors, which lets a wrong peak a few MS1 cycles
         // off pass, and in every file at once when it is wrong in the reference file. What such an
         // anchor leaves behind is a shift that jumps to the next anchor and back. The correction uses
-        // it all the same; this only asks the person to look.
+        // it all the same; this only asks the person to look. Where the clear peaks near the anchor
+        // were shifted as it is, the jump is real and there is nothing to look at.
         private void AddSuddenChanges(List<(bool Warning, string Text)> items) {
             var steps = _files
                 .Where(file => !_blanks.Contains(file.FileId) && file.FileId != _reference?.FileId)
                 .SelectMany(file => Steps(_anchorsOfFile[file.FileId].Where(anchor => anchor.Used && anchor.OriginalRt is not null).OrderBy(anchor => anchor.OriginalRt).ToList()))
                 .ToList();
+            bool IsSuddenStep(AutomaticRtCorrectionAnchorAudit from, AutomaticRtCorrectionAnchorAudit to) =>
+                IsSudden(Shift(to) - Shift(from), Math.Max(from.Ms1CycleTime ?? 0d, to.Ms1CycleTime ?? 0d), UsualChange(steps, from.AnchorId, to.AnchorId));
+            // An anchor that was shifted as the one on its one side is not what makes the shift jump on
+            // the other, where the peaks confirm the next one.
+            bool IsSuspect(AutomaticRtCorrectionAnchorAudit? before, AutomaticRtCorrectionAnchorAudit anchor, AutomaticRtCorrectionAnchorAudit? after) => IsUnconfirmed(anchor)
+                && (before is null || after is null
+                    || !(AgreesWithPeaks(after) == true && !IsSuddenStep(before, anchor) || AgreesWithPeaks(before) == true && !IsSuddenStep(anchor, after)));
             // Compounds near one of two anchors farther apart than this cannot lie near the other.
             var near = 2d * _parameter.LocalSupportRtWindow;
             var jumps = steps
-                .Where(step => step.Minutes <= near && (IsUnconfirmed(step.From) || IsUnconfirmed(step.To)))
-                .Where(step => IsSudden(step.Change, Math.Max(step.From.Ms1CycleTime ?? 0d, step.To.Ms1CycleTime ?? 0d), UsualChange(steps, step.From.AnchorId, step.To.AnchorId)))
+                .Where(step => step.Minutes <= near && IsSuddenStep(step.From, step.To))
                 .Select(step => new Jump(
                     step.To,
-                    new[] { step.From, step.To }.Where(IsUnconfirmed).ToArray(),
+                    new[] { (Anchor: step.From, IsSuspect: IsSuspect(step.Previous, step.From, step.To)), (Anchor: step.To, IsSuspect: IsSuspect(step.From, step.To, step.Next)) }.Where(item => item.IsSuspect).Select(item => item.Anchor).ToArray(),
                     step.Change,
                     Invariant($"{Signed(step.Change)} min from {step.From.ReferenceRt:0.00} to {step.To.ReferenceRt:0.00} min")))
+                .Where(jump => jump.Unconfirmed.Length > 0)
                 .ToList();
             var jumpsAt = new HashSet<AutomaticRtCorrectionAnchorAudit>(jumps.SelectMany(jump => jump.Unconfirmed));
             // Farther from its neighbours, an anchor is held against the line between them.
             jumps.AddRange(steps
-                .Where(step => step.Next is not null && IsUnconfirmed(step.To) && !jumpsAt.Contains(step.To))
+                .Where(step => step.Next is not null && IsSuspect(step.From, step.To, step.Next) && !jumpsAt.Contains(step.To))
                 .Select(step => (Anchor: step.To, Off: OffTheLine(step.From, step.To, step.Next!)))
                 .Where(item => IsSudden(item.Off, item.Anchor.Ms1CycleTime ?? 0d, UsualChange(steps, item.Anchor.AnchorId, item.Anchor.AnchorId)))
                 .Select(item => new Jump(item.Anchor, new[] { item.Anchor }, item.Off, $"{Signed(item.Off)} min off the line between the anchors next to it")));
@@ -315,8 +387,10 @@ public static class AutomaticRtCorrectionHtmlReport {
                         ? $"The shift jumps between the automatic anchors {Label(unconfirmed[0])} and {Label(unconfirmed[1])}"
                         : $"The shift jumps at the automatic anchor {Label(unconfirmed.First(anchor => anchor.AnchorId == at))}")
                     + $" in {Files(ofFiles.Count)}: {Names(ofFiles.Select(jump => $"{jump.Anchor.FileName} ({jump.Text})"))}. "
-                    + $"Too few other compounds lie near {(isPair ? "them" : "it")} to say whether this is right. Look at {(isPair ? "their peaks" : "its peak")} in {(ofFiles.Count == 1 ? "this file" : "these files")}"
-                    + $"; if {(isPair ? "one" : "it")} is wrong, {(_readsLibrary ? "a False row for it in your anchor library" : "an anchor library with a False row for it, in the Hybrid mode,")} keeps it out."));
+                    + (ofAnchor.Any(jump => jump.Unconfirmed.Any(anchor => AgreesWithPeaks(anchor) == false))
+                        ? $"Other peaks near {(isPair ? "them" : "it")} suggest another shift. "
+                        : $"Too few other compounds lie near {(isPair ? "them" : "it")} to say whether this is right. ")
+                    + $"Look at {(isPair ? "their peaks" : "its peak")} in {(ofFiles.Count == 1 ? "this file" : "these files")}; if {(isPair ? "one" : "it")} is wrong, {FalseRow} keeps it out."));
             }
         }
 
@@ -335,11 +409,14 @@ public static class AutomaticRtCorrectionHtmlReport {
         }
 
         private sealed class Step {
-            public Step(AutomaticRtCorrectionAnchorAudit from, AutomaticRtCorrectionAnchorAudit to, AutomaticRtCorrectionAnchorAudit? next) {
+            public Step(AutomaticRtCorrectionAnchorAudit? previous, AutomaticRtCorrectionAnchorAudit from, AutomaticRtCorrectionAnchorAudit to, AutomaticRtCorrectionAnchorAudit? next) {
+                Previous = previous;
                 From = from;
                 To = to;
                 Next = next;
             }
+            /// <summary>The anchor before <see cref="From"/>; null when that is the file's first.</summary>
+            public AutomaticRtCorrectionAnchorAudit? Previous { get; }
             public AutomaticRtCorrectionAnchorAudit From { get; }
             public AutomaticRtCorrectionAnchorAudit To { get; }
             /// <summary>The anchor after <see cref="To"/>; null when that is the file's last.</summary>
@@ -350,10 +427,16 @@ public static class AutomaticRtCorrectionHtmlReport {
 
         // A file's used anchors, in RT order, as the steps between them.
         private static IEnumerable<Step> Steps(IReadOnlyList<AutomaticRtCorrectionAnchorAudit> anchors) => Enumerable.Range(1, Math.Max(0, anchors.Count - 1))
-            .Select(index => new Step(anchors[index - 1], anchors[index], index + 1 < anchors.Count ? anchors[index + 1] : null));
+            .Select(index => new Step(index > 1 ? anchors[index - 2] : null, anchors[index - 1], anchors[index], index + 1 < anchors.Count ? anchors[index + 1] : null));
 
-        // A user anchor is the person's own; an automatic one that enough compounds near it agree with is confirmed.
-        private static bool IsUnconfirmed(AutomaticRtCorrectionAnchorAudit anchor) => anchor.Source == AutomaticRtCorrectionAnchorSource.Automatic && anchor.OutlierTest != "Local";
+        // A user anchor is the person's own; an automatic one that enough compounds near it agree with
+        // is confirmed. One in a stretch the correction does not fit is said there.
+        private bool IsUnconfirmed(AutomaticRtCorrectionAnchorAudit anchor) => anchor.Source == AutomaticRtCorrectionAnchorSource.Automatic
+            && anchor.OutlierTest != "Local"
+            && AgreesWithPeaks(anchor) != true
+            && !_misfitsOfFile[anchor.FileId].Any(misfit => misfit.Start <= anchor.OriginalRt && anchor.OriginalRt <= misfit.End);
+
+        private bool? AgreesWithPeaks(AutomaticRtCorrectionAnchorAudit anchor) => _fit.Agrees(anchor.FileId, anchor.OriginalRt!.Value, Shift(anchor));
 
         // An unknown MS1 cycle (0) says nothing about how much of a change is rounding.
         private static bool IsSudden(double change, double cycle, double usualChange) => cycle > 0d
@@ -509,7 +592,9 @@ public static class AutomaticRtCorrectionHtmlReport {
             _html.Append("<details").Append(_files.Count <= FilesShownOpen ? " open" : string.Empty).Append("><summary>One plot per file</summary>\n");
             _html.Append("<div class=\"legend\"><span><i class=\"dot user\"></i>Your anchor, used</span>")
                 .Append(_result.Anchors.Any(anchor => anchor.Source == AutomaticRtCorrectionAnchorSource.Automatic) ? "<span><i class=\"dot auto\"></i>Automatic anchor, used</span>" : string.Empty)
-                .Append("<span><i class=\"dot open\"></i>Found, not used</span></div>\n<div class=\"grid\">\n");
+                .Append("<span><i class=\"dot open\"></i>Found, not used</span>")
+                .Append(_fit.Misfits.Count > 0 ? "<span><i class=\"dot peak\"></i>Other clear peaks, in the files where the correction moves some away</span>" : string.Empty)
+                .Append("</div>\n<div class=\"grid\">\n");
             foreach (var file in _files) {
                 FilePlot(file, curves[file.FileId], x, y);
             }
@@ -521,6 +606,9 @@ public static class AutomaticRtCorrectionHtmlReport {
                 .Append(Encode(ShortOutcome(file))).Append("</span></figcaption>\n");
             var plot = new Plot(_html, 236, 130, 44, 20, x.Thinned(3), y.Thinned(3));
             plot.Open("RT shift against RT, " + file.FileName, "", "");
+            if (_misfitsOfFile[file.FileId].Any()) {
+                plot.Points(_fit.ShiftsOf(file.FileId).Select(peak => (peak.OriginalRt, peak.Shift)));
+            }
             if (curve.Count > 0) {
                 plot.Line(ClassOf(file), Extended(curve, x), file.FileName);
             }
@@ -706,10 +794,13 @@ public static class AutomaticRtCorrectionHtmlReport {
             foreach (var file in _files) {
                 var anchors = _anchorsOfFile[file.FileId].ToList();
                 // After a failure no file is corrected, and none stands out.
-                var problem = _header.Failure is null && (file.ModelSource == AutomaticRtCorrectionModelSource.Uncorrected || anchors.Any(anchor => anchor.OutlierFlagged || _farOutside.Contains(anchor)));
+                var problem = _header.Failure is null && (_misfitsOfFile[file.FileId].Any() || file.ModelSource == AutomaticRtCorrectionModelSource.Uncorrected || anchors.Any(anchor => anchor.OutlierFlagged || _farOutside.Contains(anchor)));
                 _html.Append("<details").Append(_files.Count <= FilesShownOpen && problem ? " open" : string.Empty).Append("><summary><strong>").Append(Encode(file.FileName)).Append("</strong> <span class=\"sub\">")
                     .Append(Encode(Invariant($"file ID {file.FileId}, batch {file.AnalysisBatch}, order {file.AnalyticalOrder}. {(_header.Failure is null ? ShortOutcome(file) : TypeOf(file))}"))).Append("</span></summary>\n");
                 Paragraph("", LongOutcome(file));
+                foreach (var misfit in _misfitsOfFile[file.FileId]) {
+                    Paragraph("", Invariant($"The correction moves its peaks away from the reference file's in one stretch: {InNumbers(misfit)}."));
+                }
                 if (anchors.Count > 0) {
                     _html.Append("<div class=\"scroll\"><table>\n<thead><tr><th>Anchor</th><th>Found</th><th class=\"n\">Measured RT (min)</th><th class=\"n\">Peak height</th><th class=\"n\">Shift (min)</th><th>Used</th><th>Why</th></tr></thead>\n<tbody>\n");
                     foreach (var anchor in anchors) {
@@ -890,6 +981,15 @@ public static class AutomaticRtCorrectionHtmlReport {
             _html.Append("\"><title>").Append(Encode(title)).Append("</title></polyline>\n");
         }
 
+        // Many small dots as one path: a line of no length with round ends each.
+        public void Points(IEnumerable<(double X, double Y)> points) {
+            _html.Append("<path class=\"peaks\" d=\"");
+            foreach (var (x, y) in points) {
+                _html.Append('M').Append(Coordinate(X(x))).Append(' ').Append(Coordinate(Y(y))).Append("h0");
+            }
+            _html.Append("\"/>\n");
+        }
+
         public void Guide(double x, string label) {
             var position = X(x);
             var atRight = position > (_left + PlotRight) / 2;
@@ -948,6 +1048,7 @@ details[open]>summary{margin-bottom:8px}
 i.dot{width:9px;height:9px;border-radius:50%;background:var(--one)}
 i.dot.auto{background:var(--two)}
 i.dot.open{background:none;border:2px solid var(--ink2)}
+i.dot.peak{width:5px;height:5px;background:var(--ink2)}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(236px,1fr));gap:14px 18px}
 .pair{display:flex;flex-wrap:wrap;gap:8px 24px}
 figure{margin:0;min-width:0}
@@ -964,6 +1065,7 @@ line.guide{stroke:var(--ink2);stroke-width:1.5;stroke-dasharray:6 4}
 polyline{fill:none;stroke:var(--one);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;opacity:.7}
 polyline.b{stroke:var(--two)}
 polyline.r{stroke:var(--ink);opacity:1}
+path.peaks{fill:none;stroke:var(--ink2);stroke-width:3;stroke-linecap:round;opacity:.45}
 polyline:hover{stroke-width:4;opacity:1}
 g.dot circle{fill:var(--one);stroke:var(--surface);stroke-width:2;paint-order:stroke}
 g.dot.auto circle{fill:var(--two)}

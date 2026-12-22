@@ -218,7 +218,7 @@ public static class AutomaticAlignmentRtCorrectionWorkflow {
             var path = Path.Combine(auditFolder, AutomaticAlignmentRetentionTimeCorrectionResult.ReportFileName);
             try {
                 AutomaticRtCorrectionHtmlReport.Write(path, audit, parameter.AlignmentBaseParam.AutomaticRtCorrection, new AutomaticRtCorrectionReportHeader(
-                    resultName, run, inputs.AnchorLibraryName, inputs.AnchorLibrarySha256, failure));
+                    resultName, run, inputs.AnchorLibraryName, inputs.AnchorLibrarySha256, failure, parameter.AlignmentBaseParam.RetentionTimeAlignmentTolerance));
                 reporter.Info($"Automatic alignment RT correction report: {AutomaticAlignmentRetentionTimeCorrectionResult.ReportFileName} (open it in a web browser)");
             }
             catch (Exception ex) {

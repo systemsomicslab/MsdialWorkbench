@@ -318,7 +318,8 @@ public sealed class AutomaticAlignmentRetentionTimeCorrectionResult {
         AutomaticRtCorrectionAnchorMode anchorMode = AutomaticRtCorrectionAnchorMode.Automatic,
         IReadOnlyList<AutomaticRtCorrectionExclusionAudit>? exclusions = null,
         string referenceSelection = "",
-        IReadOnlyList<string>? warnings = null) {
+        IReadOnlyList<string>? warnings = null,
+        IReadOnlyList<AutomaticRtCorrectionPeakShift>? peakShifts = null) {
         Correction = correction;
         Files = files;
         Anchors = anchors;
@@ -326,6 +327,7 @@ public sealed class AutomaticAlignmentRetentionTimeCorrectionResult {
         Exclusions = exclusions ?? Array.Empty<AutomaticRtCorrectionExclusionAudit>();
         ReferenceSelection = referenceSelection ?? string.Empty;
         Warnings = warnings ?? Array.Empty<string>();
+        PeakShifts = peakShifts ?? Array.Empty<AutomaticRtCorrectionPeakShift>();
     }
 
     /// <summary>The reference file was the one the parameter's ReferenceFileId names.</summary>
@@ -376,6 +378,13 @@ public sealed class AutomaticAlignmentRetentionTimeCorrectionResult {
     /// with a console or a window says them there. Empty when there is nothing to say.
     /// </summary>
     public IReadOnlyList<string> Warnings { get; }
+
+    /// <summary>
+    /// The shifts measured at the clear peaks of every file but the reference and the Blanks, whose
+    /// peaks are carry-over and background: the report holds the correction against them. The
+    /// correction does not use them.
+    /// </summary>
+    public IReadOnlyList<AutomaticRtCorrectionPeakShift> PeakShifts { get; }
 
     /// <summary>
     /// Removes the audit files of an earlier run from <paramref name="outputFolder"/>, so that a run
@@ -780,9 +789,21 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
         var unusedUserByFile = new Dictionary<int, List<AnchorMatch>>();
         var cycleProfiles = new Dictionary<int, Ms1CycleProfile>();
         var sortedPeakRts = new Dictionary<int, double[]>();
-        foreach (var file in files) {
+        AutomaticRtCorrectionClearPeaks? referenceClearPeaks = null;
+        var peakShifts = new List<AutomaticRtCorrectionPeakShift>();
+        // The reference first: the other files' clear peaks are held against its.
+        foreach (var file in files.OrderByDescending(file => file.AnalysisFileId == reference.File.AnalysisFileId)) {
             var features = peakLoader(file);
             var reading = readings[file.AnalysisFileId];
+            if (referenceClearPeaks is null || file.AnalysisFileType != AnalysisFileType.Blank) {
+                var clearPeaks = new AutomaticRtCorrectionClearPeaks(features, mzTolerance, parameter.MatchRtTolerance);
+                if (referenceClearPeaks is null) {
+                    referenceClearPeaks = clearPeaks;
+                }
+                else {
+                    peakShifts.AddRange(clearPeaks.ShiftsFrom(referenceClearPeaks, file.AnalysisFileId, reading.CycleProfile, referenceReading.CycleProfile));
+                }
+            }
             cycleProfiles[file.AnalysisFileId] = reading.CycleProfile;
             var peaks = CreatePeakPoints(features);
             var rts = peaks.Select(peak => peak.Rt).ToArray();
@@ -1072,7 +1093,8 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
             mode,
             exclusionAudits,
             referenceSelection,
-            warnings);
+            warnings,
+            peakShifts);
     }
 
     private static int DistinctRts(IReadOnlyList<AnchorMatch> accepted) => accepted.Select(match => match.Peak!.Rt).Distinct().Count();
