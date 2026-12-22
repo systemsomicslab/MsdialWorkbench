@@ -151,6 +151,24 @@ public class MethodFileImportTests
         Assert.IsTrue(alignment.UseRefMatchedPeaksOnly);
     }
 
+    [DataTestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void TextImportAppliesTheTailCleanupWithItsNumbers(bool strengthFirst) {
+        var broker = new MessageBroker();
+        var model = CreateModel(broker);
+        var peak = ((PeakDetectionSettingModel)model.PeakDetectionSettingModel!).PeakPickSettingModel;
+        peak.TailingPeakMaxWidthPercent = 77;
+        using var subscription = broker.Subscribe<MessageRequest>(request => Assert.Fail(request.Content + request.Details));
+        var limits = new[] { "Tailing peak cleanup strength: Strong", "Tailing peak maximum height: 35.5" };
+
+        WithTextFile((strengthFirst ? limits : limits.Reverse()).Append("Remove tailing peak artifacts: True").ToArray(), model.LoadParameterFile);
+
+        Assert.IsTrue(peak.RemoveTailingPeakArtifacts);
+        Assert.AreEqual(35.5, peak.TailingPeakMaxHeightPercent);
+        Assert.AreEqual(150d, peak.TailingPeakMaxWidthPercent, "The strength of the file replaces the numbers on the screen.");
+    }
+
     [TestMethod]
     public void TextImportUpdatesOnlyUsableExplicitSettingsAndReportsTheRest() {
         var broker = new MessageBroker();

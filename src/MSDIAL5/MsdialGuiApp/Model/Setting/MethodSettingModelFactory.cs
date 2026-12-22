@@ -273,7 +273,7 @@ namespace CompMs.App.Msdial.Model.Setting
         }
 
         public IPeakDetectionSettingModel CreatePeakDetectionSetting() {
-            return new PeakDetectionSettingModel(_peakPickBaseParameter, process);
+            return new PeakDetectionSettingModel(_peakPickBaseParameter, process, supportsPeakCleanup: true);
         }
 
         public MassRecalibrationSettingModel CreateMassRecalibrationSetting() {

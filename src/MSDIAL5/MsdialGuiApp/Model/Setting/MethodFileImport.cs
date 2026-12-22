@@ -62,6 +62,18 @@ internal static class MethodFileImport
             Register(MethodParameterKeys.Ms1ToleranceForCentroid, () => peak.CentroidMs1Tolerance = parameter.CentroidMs1Tolerance);
             Register(MethodParameterKeys.Ms2ToleranceForCentroid, () => peak.CentroidMs2Tolerance = parameter.CentroidMs2Tolerance);
             Register(MethodParameterKeys.MaxChargeNumber, () => peak.MaxChargeNumber = parameter.MaxChargeNumber);
+            if (parameter is MsdialLcmsParameter and not MsdialLcImMsParameter) {
+                var pick = parameter.PeakPickBaseParam;
+                Register(MethodParameterKeys.RemoveTailingPeakArtifacts, () => peak.RemoveTailingPeakArtifacts = pick.RemoveTailingPeakArtifacts);
+                // The strength brings its limits and those the file gives by number, so the order of the lines does not matter.
+                Register(MethodParameterKeys.TailingPeakCleanupStrength, () => peak.LoadTailingPeakCleanup(pick));
+                Register(MethodParameterKeys.TailingPeakMaximumHeight, () => peak.TailingPeakMaxHeightPercent = pick.TailingPeakMaxHeightPercent);
+                Register(MethodParameterKeys.TailingPeakMaximumProminence, () => peak.TailingPeakMaxProminencePercent = pick.TailingPeakMaxProminencePercent);
+                Register(MethodParameterKeys.TailingPeakMaximumWidth, () => peak.TailingPeakMaxWidthPercent = pick.TailingPeakMaxWidthPercent);
+                Register(MethodParameterKeys.TailingPeakMaximumDistance, () => peak.TailingPeakMaxDistance = pick.TailingPeakMaxDistance);
+                Register(MethodParameterKeys.TailingPeakMinimumDecline, () => peak.TailingPeakMinDeclinePercent = pick.TailingPeakMinDeclinePercent);
+                Register(MethodParameterKeys.TailingPeakMinimumRawSupport, () => peak.TailingPeakMinRawSupport = pick.TailingPeakMinRawSupport);
+            }
             if (parameter is not MsdialDimsParameter) {
                 Register(MethodParameterKeys.ExcludeMassList, () => peak.LoadExcludedMassList(parameter.ExcludedMassList));
             }

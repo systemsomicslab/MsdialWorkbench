@@ -33,6 +33,61 @@ public class TailingPeakCleanupTests
         }
     }
 
+    [DataTestMethod]
+    [DataRow(0, .2, .2, .5, 6d, .1)]
+    [DataRow(1, .3, .4, 1d, 8d, .08)]
+    [DataRow(2, .5, .6, 1.5, 10d, .04)]
+    public void PresetsCompareWithTheRatiosTheyWereReleasedWith(int strength, double height, double prominence, double width, double distance, double decline) {
+        // The limits are shown and saved as percentages. The comparisons must see the same doubles as before, or a peak
+        // on the edge of a limit would change sides in an existing project.
+        var preset = TailingPeakCleanupOptions.ForStrength((TailingPeakCleanupStrength)strength);
+        CollectionAssert.AreEqual(
+            new[] { height, prominence, width, distance, decline, 3d }.Select(BitConverter.DoubleToInt64Bits).ToArray(),
+            new[] { preset.MaxHeightRatio, preset.MaxProminenceRatio, preset.MaxWidthRatio, preset.MaxDistance, preset.MinDeclineRatio, preset.MinRawSupport }
+                .Select(BitConverter.DoubleToInt64Bits).ToArray());
+        Assert.AreEqual((TailingPeakCleanupStrength)strength, preset.FindPreset());
+    }
+
+    [TestMethod]
+    public void EveryLimitDecidesOnItsOwn() {
+        // The spike is 122/1000 of the larger peak high. One number moved past what the spike has keeps it.
+        using var trace = CreateTrace();
+        using var noisy = Raw(trace, 5);
+        var peaks = new List<PeakDetectionResult> { Peak(0, 10, 30), Peak(30, 40, 50) };
+        List<PeakDetectionResult> Clean(TailingPeakCleanupOptions options) => TailingPeakCleanup.RemoveArtifacts(peaks, trace, options, noisy);
+        CollectionAssert.AreEqual(new[] { peaks[0] }, Clean(new(20, 20, 50, 6, 10, 3)));
+        CollectionAssert.AreEqual(new[] { peaks[0] }, Clean(new(13, 20, 50, 6, 10, 3)), "Still higher than the spike.");
+        foreach (var options in new TailingPeakCleanupOptions[] {
+            new(12, 20, 50, 6, 10, 3), new(20, 2, 50, 6, 10, 3), new(20, 20, 5, 6, 10, 3),
+            new(20, 20, 50, 1, 10, 3), new(20, 20, 50, 6, 100, 3), new(20, 20, 50, 6, 10, 0),
+        }) {
+            Assert.AreSame(peaks, Clean(options));
+            Assert.IsNull(options.FindPreset());
+        }
+    }
+
+    [TestMethod]
+    public void RawSupportIsAdjustable() {
+        using var trace = CreateTrace();
+        using var quiet = Raw(trace, .1);
+        var peaks = new List<PeakDetectionResult> { Peak(0, 10, 30), Peak(30, 40, 50) };
+        Assert.AreSame(peaks, TailingPeakCleanup.RemoveArtifacts(peaks, trace, new TailingPeakCleanupOptions(20, 20, 50, 6, 10), quiet));
+        CollectionAssert.AreEqual(new[] { peaks[0] },
+            TailingPeakCleanup.RemoveArtifacts(peaks, trace, new TailingPeakCleanupOptions(20, 20, 50, 6, 10, 1000), quiet));
+    }
+
+    [DataTestMethod]
+    [DataRow(-1d, 20d, 50d, 6d, 10d, 3d)]
+    [DataRow(101d, 20d, 50d, 6d, 10d, 3d)]
+    [DataRow(20d, double.NaN, 50d, 6d, 10d, 3d)]
+    [DataRow(20d, 20d, 1001d, 6d, 10d, 3d)]
+    [DataRow(20d, 20d, 50d, 101d, 10d, 3d)]
+    [DataRow(20d, 20d, 50d, 6d, double.PositiveInfinity, 3d)]
+    [DataRow(20d, 20d, 50d, 6d, 10d, -3d)]
+    public void LimitsOutsideTheirRangeAreRefused(double height, double prominence, double width, double distance, double decline, double support) {
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() => new TailingPeakCleanupOptions(height, prominence, width, distance, decline, support));
+    }
+
     [TestMethod]
     public void LocalNoiseWindowUsesElapsedTimeAndRequiresTwelveResiduals() {
         using var source = CreateTrace();

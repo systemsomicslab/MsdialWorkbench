@@ -7,32 +7,80 @@ namespace CompMs.Common.Algorithm.PeakPick;
 
 public enum TailingPeakCleanupStrength { Conservative = 0, Balanced = 1, Strong = 2 }
 
+/// <summary>
+/// The limits a spike on the tail of a larger peak must meet to be removed, in the units the settings screen and the
+/// method file show. Every limit must be met. <see cref="ForStrength"/> gives the three presets.
+/// </summary>
 public sealed class TailingPeakCleanupOptions
 {
-    public double MaxHeightRatio { get; }
-    public double MaxProminenceRatio { get; }
-    public double MaxWidthRatio { get; }
-    public double MaxDistanceInParentWidths { get; }
-    public double MinDeclineRatio { get; }
+    /// <summary>Widest value the settings accept for the height, prominence and decline, in %.</summary>
+    public const double PercentUpperBound = 100d;
+    /// <summary>Widest value the settings accept for the width, in %.</summary>
+    public const double WidthPercentUpperBound = 1000d;
+    /// <summary>Widest value the settings accept for the distance, in half-height widths of the larger peak.</summary>
+    public const double DistanceUpperBound = 100d;
+    /// <summary>Widest value the settings accept for the raw signal support.</summary>
+    public const double RawSupportUpperBound = 1000d;
+    /// <summary>The raw signal support of every preset.</summary>
+    public const double DefaultMinRawSupport = 3d;
 
-    private TailingPeakCleanupOptions(double height, double prominence, double width, double distance, double decline) {
-        MaxHeightRatio = height;
-        MaxProminenceRatio = prominence;
-        MaxWidthRatio = width;
-        MaxDistanceInParentWidths = distance;
-        MinDeclineRatio = decline;
+    public TailingPeakCleanupOptions(double maxHeightPercent, double maxProminencePercent, double maxWidthPercent,
+        double maxDistance, double minDeclinePercent, double minRawSupport = DefaultMinRawSupport) {
+        MaxHeightPercent = Within(maxHeightPercent, PercentUpperBound, nameof(maxHeightPercent));
+        MaxProminencePercent = Within(maxProminencePercent, PercentUpperBound, nameof(maxProminencePercent));
+        MaxWidthPercent = Within(maxWidthPercent, WidthPercentUpperBound, nameof(maxWidthPercent));
+        MaxDistance = Within(maxDistance, DistanceUpperBound, nameof(maxDistance));
+        MinDeclinePercent = Within(minDeclinePercent, PercentUpperBound, nameof(minDeclinePercent));
+        MinRawSupport = Within(minRawSupport, RawSupportUpperBound, nameof(minRawSupport));
     }
 
+    /// <summary>Highest spike, in % of the height of the larger peak.</summary>
+    public double MaxHeightPercent { get; }
+    /// <summary>Highest rise of the spike above the valley before it, in % of the spike's own height.</summary>
+    public double MaxProminencePercent { get; }
+    /// <summary>Widest spike, at half of its rise, in % of the half-height width of the larger peak.</summary>
+    public double MaxWidthPercent { get; }
+    /// <summary>Farthest spike from the top of the larger peak, in half-height widths of the larger peak.</summary>
+    public double MaxDistance { get; }
+    /// <summary>Smallest fall of the tail before the spike, in % of the spike's height. A plateau is not a tail.</summary>
+    public double MinDeclinePercent { get; }
+    /// <summary>A spike whose raw signal rises above the valley by this many times the noise of the tail is kept.</summary>
+    public double MinRawSupport { get; }
+
+    // A percentage divided by 100 is the double nearest to the ratio, so the presets compare with the same numbers
+    // as when they were written as ratios (.2, .08, ...).
+    internal double MaxHeightRatio => MaxHeightPercent / 100d;
+    internal double MaxProminenceRatio => MaxProminencePercent / 100d;
+    internal double MaxWidthRatio => MaxWidthPercent / 100d;
+    internal double MinDeclineRatio => MinDeclinePercent / 100d;
+
     public static TailingPeakCleanupOptions ForStrength(TailingPeakCleanupStrength strength) => strength switch {
-        TailingPeakCleanupStrength.Conservative => new(.2, .2, .5, 6, .1),
-        TailingPeakCleanupStrength.Balanced => new(.3, .4, 1, 8, .08),
-        TailingPeakCleanupStrength.Strong => new(.5, .6, 1.5, 10, .04),
+        TailingPeakCleanupStrength.Conservative => new(20, 20, 50, 6, 10),
+        TailingPeakCleanupStrength.Balanced => new(30, 40, 100, 8, 8),
+        TailingPeakCleanupStrength.Strong => new(50, 60, 150, 10, 4),
         _ => throw new ArgumentOutOfRangeException(nameof(strength)),
     };
+
+    /// <summary>The preset with exactly these limits, or null when they were changed.</summary>
+    public TailingPeakCleanupStrength? FindPreset() {
+        foreach (var strength in new[] { TailingPeakCleanupStrength.Conservative, TailingPeakCleanupStrength.Balanced, TailingPeakCleanupStrength.Strong }) {
+            var preset = ForStrength(strength);
+            if (preset.MaxHeightPercent == MaxHeightPercent && preset.MaxProminencePercent == MaxProminencePercent
+                && preset.MaxWidthPercent == MaxWidthPercent && preset.MaxDistance == MaxDistance
+                && preset.MinDeclinePercent == MinDeclinePercent && preset.MinRawSupport == MinRawSupport) {
+                return strength;
+            }
+        }
+        return null;
+    }
+
+    private static double Within(double value, double upperBound, string name) =>
+        value >= 0d && value <= upperBound ? value
+            : throw new ArgumentOutOfRangeException(name, value, $"The value must be from 0 to {upperBound}.");
 }
 
 /// <summary>
-/// Conservative post-detection rejection of small, narrow protrusions on an unresolved descending tail.
+/// Post-detection rejection of small, narrow protrusions on an unresolved descending tail.
 /// The caller opts in; retained peaks keep their original edges, areas and identifiers.
 /// </summary>
 public static class TailingPeakCleanup
@@ -41,10 +89,14 @@ public static class TailingPeakCleanup
         RemoveArtifacts(peaks, smoothed, TailingPeakCleanupStrength.Conservative);
 
     public static List<PeakDetectionResult> RemoveArtifacts(List<PeakDetectionResult> peaks, Chromatogram smoothed,
-        TailingPeakCleanupStrength strength, Chromatogram raw = null) {
+        TailingPeakCleanupStrength strength, Chromatogram raw = null) =>
+        RemoveArtifacts(peaks, smoothed, TailingPeakCleanupOptions.ForStrength(strength), raw);
+
+    public static List<PeakDetectionResult> RemoveArtifacts(List<PeakDetectionResult> peaks, Chromatogram smoothed,
+        TailingPeakCleanupOptions options, Chromatogram raw = null) {
         if (peaks is null) throw new ArgumentNullException(nameof(peaks));
         if (smoothed is null) throw new ArgumentNullException(nameof(smoothed));
-        var options = TailingPeakCleanupOptions.ForStrength(strength);
+        if (options is null) throw new ArgumentNullException(nameof(options));
         if (peaks.Count < 2) return peaks;
         if (raw != null && raw.Length != smoothed.Length) return peaks;
         for (int k = 0; k < smoothed.Length; k++) {
@@ -116,11 +168,11 @@ public static class TailingPeakCleanup
             late += trace.Intensity(left - count + k);
         }
         return (early - late) / count >= height * options.MinDeclineRatio
-            && (raw == null || HasWeakSupport(parent, trace, raw, left, top, right, valley));
+            && (raw == null || HasWeakSupport(parent, trace, raw, left, top, right, valley, options.MinRawSupport));
     }
 
     private static bool HasWeakSupport(Parent parent, Chromatogram trace, Chromatogram raw,
-        int left, int top, int right, double valley) {
+        int left, int top, int right, double valley, double minSupport) {
         // One parent FWHM on either flank; exclude the bump and any post-baseline region.
         var residuals = new List<double>();
         for (int i = left - 1; i >= parent.HalfRight && trace.Time(left) - trace.Time(i) <= parent.Width; i--) {
@@ -141,7 +193,7 @@ public static class TailingPeakCleanup
         var sigma = 1.4826d * Median(residuals);
         if (!(sigma > 0d && IsFinite(sigma))) return false;
         var apex = Median(new List<double> { raw.Intensity(top - 1), raw.Intensity(top), raw.Intensity(top + 1) });
-        return (apex - valley) / sigma < 3d;
+        return (apex - valley) / sigma < minSupport;
     }
 
     private static double Median(List<double> values) {
@@ -167,7 +219,7 @@ public static class TailingPeakCleanup
         while (right < peak.ScanNumAtRightPeakEdge && trace.Intensity(right) > halfHeight) right++;
         var width = trace.Time(right) - trace.Time(left);
         return new Parent { Top = peak.ScanNumAtPeakTop, Baseline = baseline, Height = height, Width = width,
-            HalfRight = right, LastTime = trace.Time(peak.ScanNumAtPeakTop) + width * options.MaxDistanceInParentWidths };
+            HalfRight = right, LastTime = trace.Time(peak.ScanNumAtPeakTop) + width * options.MaxDistance };
     }
 
     private struct Parent

@@ -5,7 +5,6 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
              xmlns:enum="clr-namespace:CompMs.Common.Enum;assembly=Common"
-             xmlns:peakpick="clr-namespace:CompMs.Common.Algorithm.PeakPick;assembly=Common"
              xmlns:ui="clr-namespace:CompMs.Graphics.UI;assembly=ChartDrawing"
              xmlns:vm="clr-namespace:CompMs.App.Msdial.ViewModel.Setting"
              mc:Ignorable="d" 
@@ -94,23 +93,63 @@
                         <TextBox Text="{Binding MinimumDatapoints.Value}"
                                  IsReadOnly="{Binding IsReadOnly, Mode=OneTime}"/>
                     </ui:LabeledContent>
-                    <CheckBox Content="Remove small spike peaks on unresolved tails (experimental)"
-                              IsChecked="{Binding RemoveTailingPeakArtifacts.Value}"
-                              IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
-                              ToolTip="LC-MS only. Removes tail protrusions after quantification, without rewriting retained areas or boundaries. May remove weak coeluting peaks; off preserves historical results. Does not prohibit gap filling of surviving alignment rows."
-                              AutomationProperties.AutomationId="CheckBox_RemoveTailingPeakArtifacts"/>
-                    <ui:LabeledContent PrependLabel="Tail cleanup strength:"
-                                       Style="{StaticResource AlignedContent}">
-                        <ComboBox SelectedValue="{Binding TailingPeakCleanupStrength.Value}"
-                                  SelectedValuePath="DataContext"
-                                  IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
-                                  AutomationProperties.AutomationId="ComboBox_TailingPeakCleanupStrength"
-                                  ToolTip="Ignored while cleanup is off. The three strengths progressively relax geometry thresholds; all protect clear local raw-signal support. Strong does not guarantee a removed peak is noise.">
-                            <ComboBoxItem Content="Conservative" DataContext="{x:Static peakpick:TailingPeakCleanupStrength.Conservative}"/>
-                            <ComboBoxItem Content="Balanced" DataContext="{x:Static peakpick:TailingPeakCleanupStrength.Balanced}"/>
-                            <ComboBoxItem Content="Strong" DataContext="{x:Static peakpick:TailingPeakCleanupStrength.Strong}"/>
-                        </ComboBox>
-                    </ui:LabeledContent>
+                    <GroupBox Header="Peak cleanup"
+                              Margin="0,8"
+                              Padding="4"
+                              Visibility="{Binding SupportsPeakCleanup, Mode=OneTime, Converter={StaticResource BooleanToVisibility}}">
+                        <StackPanel IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}">
+                            <CheckBox Content="Remove small spike peaks on unresolved tails"
+                                      IsChecked="{Binding RemoveTailingPeakArtifacts.Value}"
+                                      ToolTip="Removes a detected peak that meets all of the limits below: a small, narrow spike on the falling tail of a larger peak. The remaining peaks keep their heights, areas and edges. A weak coeluting compound can be removed as well."
+                                      AutomationProperties.AutomationId="CheckBox_RemoveTailingPeakArtifacts"/>
+                            <StackPanel IsEnabled="{Binding RemoveTailingPeakArtifacts.Value}" Margin="16,0,0,0">
+                                <ui:LabeledContent PrependLabel="Preset:"
+                                                   ToolTip="Fills in the numbers below, which can be changed afterwards. Strong removes most, also more weak coeluting peaks."
+                                                   Style="{StaticResource AlignedContent}">
+                                    <ComboBox ItemsSource="{Binding TailingPeakCleanupPresets, Mode=OneTime}"
+                                              SelectedItem="{Binding TailingPeakCleanupPreset.Value}"
+                                              DisplayMemberPath="Label"
+                                              AutomationProperties.AutomationId="ComboBox_TailingPeakCleanupPreset"/>
+                                </ui:LabeledContent>
+                                <ui:LabeledContent PrependLabel="Maximum height (of the larger peak):"
+                                                   AppendLabel="%"
+                                                   ToolTip="Only spikes up to this height, in % of the height of the larger peak before them, are removed. Higher removes more. Default: 20"
+                                                   Style="{StaticResource AlignedContent}">
+                                    <TextBox Text="{Binding TailingPeakMaxHeight.Value}" AutomationProperties.AutomationId="TextBox_TailingPeakMaxHeight"/>
+                                </ui:LabeledContent>
+                                <ui:LabeledContent PrependLabel="Maximum prominence (of the spike's height):"
+                                                   AppendLabel="%"
+                                                   ToolTip="How far the spike rises above the valley before it, in % of its own height. A peak that is resolved down to the baseline has 100 %. Higher removes more. Default: 20"
+                                                   Style="{StaticResource AlignedContent}">
+                                    <TextBox Text="{Binding TailingPeakMaxProminence.Value}" AutomationProperties.AutomationId="TextBox_TailingPeakMaxProminence"/>
+                                </ui:LabeledContent>
+                                <ui:LabeledContent PrependLabel="Maximum width (of the larger peak's width):"
+                                                   AppendLabel="%"
+                                                   ToolTip="Width of the spike at half of its rise, in % of the half-height width of the larger peak. Higher removes more. Default: 50"
+                                                   Style="{StaticResource AlignedContent}">
+                                    <TextBox Text="{Binding TailingPeakMaxWidth.Value}" AutomationProperties.AutomationId="TextBox_TailingPeakMaxWidth"/>
+                                </ui:LabeledContent>
+                                <ui:LabeledContent PrependLabel="Maximum distance (from the larger peak):"
+                                                   AppendLabel="peak widths"
+                                                   ToolTip="Distance from the top of the larger peak, in half-height widths of that peak. Higher removes more. Default: 6"
+                                                   Style="{StaticResource AlignedContent}">
+                                    <TextBox Text="{Binding TailingPeakMaxDistance.Value}" AutomationProperties.AutomationId="TextBox_TailingPeakMaxDistance"/>
+                                </ui:LabeledContent>
+                                <ui:LabeledContent PrependLabel="Minimum decline before the spike (of its height):"
+                                                   AppendLabel="%"
+                                                   ToolTip="The signal must fall by this much before the spike, in % of the spike's height; a flat or rising background is not a tail. Lower removes more. Default: 10"
+                                                   Style="{StaticResource AlignedContent}">
+                                    <TextBox Text="{Binding TailingPeakMinDecline.Value}" AutomationProperties.AutomationId="TextBox_TailingPeakMinDecline"/>
+                                </ui:LabeledContent>
+                                <ui:LabeledContent PrependLabel="Keep when the raw signal stands out by:"
+                                                   AppendLabel="x noise"
+                                                   ToolTip="A spike whose unsmoothed signal rises above the valley by this many times the scan-to-scan noise of the tail is kept. Higher removes more. Default: 3"
+                                                   Style="{StaticResource AlignedContent}">
+                                    <TextBox Text="{Binding TailingPeakMinRawSupport.Value}" AutomationProperties.AutomationId="TextBox_TailingPeakMinRawSupport"/>
+                                </ui:LabeledContent>
+                            </StackPanel>
+                        </StackPanel>
+                    </GroupBox>
                 </StackPanel>
 
                 <DockPanel Grid.Row="1">
