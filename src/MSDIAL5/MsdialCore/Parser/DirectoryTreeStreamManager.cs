@@ -28,10 +28,12 @@ namespace CompMs.MsdialCore.Parser
 
     public sealed class DirectoryTreeStreamManager : IStreamManager
     {
-        // Short, so that the temporary path is no longer than a dataset file's own path.
+        // With the random part 28 characters: 3 more than the Console's "<title>.mddata" (25), 6 fewer than its
+        // "<title>_Loaded.msp2.dbs" (34). Every save writes both to one folder, so the longest path stays the library's.
         private const string BesideTargetPrefix = ".msdial-";
         private const string BesideTargetSuffix = ".tmp";
         private const int BesideTargetAttempts = 3;
+        private const string PreviousFileSuffix = ".old";
 
         private readonly Dictionary<string, string> _pathToTempFile;
         private readonly TemporaryFilePlacement _placement;
@@ -139,17 +141,65 @@ namespace CompMs.MsdialCore.Parser
 
                 string tmpFile = kvp.Value;
                 if (File.Exists(tmpFile)) {
-                    if (File.Exists(file)) {
-                        File.Delete(file);
-                    }
                     if (_placement == TemporaryFilePlacement.BesideTarget) {
-                        // The saved file must not stay hidden.
+                        // The saved file must not stay hidden. Before the target is touched, because this can fail too.
                         SetHidden(tmpFile, hidden: false);
                     }
-                    File.Move(tmpFile, file);
+                    MoveIntoPlace(tmpFile, file);
                 }
             }
             _pathToTempFile.Clear();
+        }
+
+        /// <summary>
+        /// Moves a finished temporary file to its target. A target that already exists is renamed aside in its own folder
+        /// and deleted only when the new file is in its place; when the move fails, it is renamed back.
+        /// </summary>
+        private static void MoveIntoPlace(string tmpFile, string file) {
+            if (!File.Exists(file)) {
+                File.Move(tmpFile, file);
+                return;
+            }
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && (File.GetAttributes(file) & FileAttributes.ReadOnly) != 0) {
+                // Windows renames a read-only file but does not delete it: refuse it here, as deleting it first did.
+                throw new UnauthorizedAccessException($"Access to the path '{file}' is denied.");
+            }
+
+            var previous = GetPreviousFilePath(file);
+            File.Move(file, previous);
+            try {
+                File.Move(tmpFile, file);
+            }
+            catch (Exception ex) {
+                try {
+                    if (File.Exists(file)) {
+                        // What a move from another volume, which is a copy, left when it stopped.
+                        File.Delete(file);
+                    }
+                    File.Move(previous, file);
+                }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) {
+                    throw new IOException($"Could not replace '{file}'. The file it held before is kept as '{previous}'.", ex);
+                }
+                throw;
+            }
+
+            try {
+                File.Delete(previous);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) {
+                // In use by another program: the new file is in its place, so the save is complete.
+            }
+        }
+
+        private static string GetPreviousFilePath(string file) {
+            // 16 characters, as many as "_Loaded.msp2.dbs", which every dataset adds to its title in the same folder: the
+            // path is never longer than one the save writes anyway. Not hidden, so that it is found if the process is killed.
+            string previous;
+            do {
+                previous = Path.Combine(Path.GetDirectoryName(file), BesideTargetPrefix + Guid.NewGuid().ToString("N").Substring(0, 4) + PreviousFileSuffix);
+            } while (File.Exists(previous));
+            return previous;
         }
 
         /// <summary>
