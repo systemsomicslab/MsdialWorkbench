@@ -312,11 +312,15 @@ internal static class MethodFileImport
             updates.RemoveAll(update => conflictingKeys.Contains(update.Key));
         }
         // The Console runs such a file with the built-in maximum, so the same file means the same here,
-        // although a new project starts with more.
+        // although a new project starts with more. The person is told when that changes the number shown.
         if (parameter.AlignmentBaseParam.AutomaticRtCorrection.Execute
             && !values.ContainsKey(MethodParameterKeys.AutomaticRtCorrectionMaximumAnchors)
             && bindings.TryGetValue(MethodParameterKeys.AutomaticRtCorrectionMaximumAnchors, out var setMaximumAnchors)) {
             updates.Add((MethodParameterKeys.AutomaticRtCorrectionMaximumAnchors, setMaximumAnchors));
+            var maximum = parameter.AlignmentBaseParam.AutomaticRtCorrection.MaximumAnchorCount;
+            if (settings.AlignmentParameterSettingModel is AlignmentParameterSettingModel { AutomaticRtCorrection.MaximumAnchorCount: var shown } && shown != maximum) {
+                skipped.Add($"Automatic RT correction maximum anchors: the {shown} shown was not kept. The file switches the correction on without a usable number, so it is {maximum} now, as in the Console.");
+            }
         }
         foreach (var update in updates.Select(update => update.Apply).Distinct()) {
             update();

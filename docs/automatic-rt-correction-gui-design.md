@@ -203,8 +203,9 @@ fit between two anchors go with twelve (section "Report page"). What existed bef
 and 6 where it has none: a project saved without the correction's settings, and a method file without
 a value for `Automatic RT correction maximum anchors`. So that such a file gives the same result in both
 programs, importing it in the GUI sets the box to 6 when it switches the correction on, whatever the box
-showed. That is the one setting an import changes without a line for it. A file that does not switch
-the correction on, by naming no key of it or by saying False, leaves the box as it is.
+showed, and a message says so when that changes the number. It is the one setting an import changes
+without a line for it. A file that does not switch the correction on, by naming no key of it or by
+saying False, leaves the box as it is.
 
 Validation on commit uses the library code the Console uses: `ValidateParameter`, the strict
 seven-column `AutomaticRtCorrectionAnchorLibrary.Load` + `Check` for UserOnly and Hybrid, and

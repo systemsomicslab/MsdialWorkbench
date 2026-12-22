@@ -365,8 +365,12 @@ public class MethodFileImportTests
     [DataRow(12, 12, "Execute automatic RT correction for alignment: True", "Execute automatic RT correction for alignment: False")]
     [DataRow(12, 12, "Automatic RT correction minimum anchors: 4")]
     [DataRow(12, 12, "Minimum peak height: 600")]
+    [DataRow(6, 6, "Execute automatic RT correction for alignment: True")]
     public void TextImportThatSwitchesTheCorrectionOnRunsAsInTheConsole(int shown, int expected, params string[] lines) {
-        var model = CreateModel(new MessageBroker());
+        var broker = new MessageBroker();
+        var details = string.Empty;
+        using var subscription = broker.Subscribe<MessageRequest>(request => details += request.Details);
+        var model = CreateModel(broker);
         var correction = ((AlignmentParameterSettingModel)model.AlignmentParameterSettingModel!).AutomaticRtCorrection;
         correction.MaximumAnchorCount = shown;
         var others = Others(correction);
@@ -374,6 +378,8 @@ public class MethodFileImportTests
         WithTextFile(lines, model.LoadParameterFile);
 
         Assert.AreEqual(expected, correction.MaximumAnchorCount);
+        var isNumberNamed = lines.Any(line => line.EndsWith("anchors: 9", StringComparison.Ordinal));
+        Assert.AreEqual(shown != expected && !isNumberNamed, details.Contains($"the {shown} shown was not kept"), details);
         if (!lines.Any(line => line.StartsWith("Automatic RT correction minimum", StringComparison.Ordinal))) {
             CollectionAssert.AreEqual(others, Others(correction), "no other setting of the correction changes");
         }

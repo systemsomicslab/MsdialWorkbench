@@ -214,6 +214,30 @@ public class AutomaticRtCorrectionSettingModelTests
         TestApplication.WaitForBackgroundWork();
     }
 
+    [TestMethod]
+    public void ThePanelOpensWhenTheCorrectionIsSwitchedOnWhileThePageIsShown() {
+        TestApplication.Ensure();
+        Application.Current.Dispatcher.Invoke(() => {
+            var files = Files();
+            var alignments = new AlignmentFileBeanModelCollection(new List<AlignmentFileBean>(), files);
+            var model = new AlignmentParameterSettingModel(new MsdialLcmsParameter(), DateTime.Now, files, alignments, ProcessOption.All);
+            using var vm = new AlignmentParameterSettingViewModel(model, Observable.Return(true));
+            var view = new AlignmentParameterSettingView { DataContext = vm, };
+            view.Measure(new Size(800, 2000));
+            view.Arrange(new Rect(0, 0, 800, 2000));
+            view.UpdateLayout();
+            var expander = Descendants(view).OfType<Expander>().Distinct().Single(e => AutomationProperties.GetAutomationId(e) == "Expander_AutomaticRtCorrection");
+            Assert.IsFalse(expander.IsExpanded);
+
+            model.AutomaticRtCorrection.Execute = true; // as a loaded parameter or method file sets it
+            Assert.IsTrue(expander.IsExpanded);
+
+            model.AutomaticRtCorrection.Execute = false;
+            Assert.IsTrue(expander.IsExpanded, "only the person closes it");
+        });
+        TestApplication.WaitForBackgroundWork();
+    }
+
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root) {
         var children = LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>().ToList();
         if (root is Visual) {
