@@ -165,9 +165,9 @@ internal sealed class AutomaticRtCorrectionMisfit {
 /// The run is judged from its first clear peak to its last, before the first anchor and after the
 /// last one too.
 /// <para>
-/// Two fifths, because a smaller shift hardly changes what the alignment finds: it takes fewer than
-/// two in a hundred compounds out of the tolerance. From there on the share rises fast, to about
-/// one in ten at six tenths of the tolerance and to most of them beyond the tolerance.
+/// Two fifths, because a smaller shift hardly changes what the alignment finds: it takes about one
+/// in a hundred compounds out of the tolerance. Six tenths of the tolerance take two to four, eight
+/// tenths six to ten, and a shift as large as the tolerance three to four in ten.
 /// </para>
 /// </remarks>
 internal sealed class AutomaticRtCorrectionFitCheck {

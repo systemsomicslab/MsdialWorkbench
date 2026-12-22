@@ -251,12 +251,12 @@ public class AutomaticRtCorrectionHtmlReportTests {
     // lies 0.06 min late, which draws a line down to it from 4 min; the peaks between lie 0.1 min
     // early instead, so that the anchor at 7 min is refused where it is found with them.
     [TestMethod]
-    [DataRow("Rejected in S3", "The anchor m/z 300.000 at 7.00 min, which lies there, was found in this file but not used, because its shift does not fit the other anchors or compounds. So this file elutes differently there, and more automatic anchors rarely help with that. Check this file, or name a compound that elutes there in an anchor library, in the anchor mode Hybrid: a compound you name is used even when its shift differs.")]
-    [DataRow("Missing", "The anchor m/z 300.000 at 7.00 min, which lies there, was not found in these files. More automatic anchors rarely help with that. What can help: name a compound that elutes there, and that these files have, in an anchor library, in the anchor mode Hybrid.")]
+    [DataRow("Rejected in S3", "The anchor m/z 300.000 at 7.00 min, which lies there, was found in this file but not used: its shift differs from that at the file&#39;s other anchors. More automatic anchors rarely help with that. What can help: name a compound that elutes there in an anchor library, in the anchor mode Hybrid: a compound you name is used even when its shift differs.")]
+    [DataRow("Missing", "The anchor m/z 300.000 at 7.00 min, which lies there, was not found in these files. A compound that elutes farther away than the match RT tolerance (0.5 min) is not found either, so a large drift there is possible. More automatic anchors rarely help with that. What can help: name a compound that elutes there, and that these files have, in an anchor library, in the anchor mode Hybrid.")]
     [DataRow("Ambiguous", "The anchor m/z 300.000 at 7.00 min, which lies there, was not used in these files, because more than one peak fits. More automatic anchors rarely help with that. What can help: name a compound that elutes there, and that these files have, in an anchor library, in the anchor mode Hybrid.")]
-    [DataRow("Rejected in S3, missing in S4", "In S3: the anchor m/z 300.000 at 7.00 min, which lies there, was found in this file but not used, because its shift does not fit the other anchors or compounds. So this file elutes differently there, and more automatic anchors rarely help with that. Check this file, or name a compound that elutes there in an anchor library, in the anchor mode Hybrid: a compound you name is used even when its shift differs. "
-        + "In S4: the anchor m/z 300.000 at 7.00 min, which lies there, was not found in this file. More automatic anchors rarely help with that. What can help: name a compound that elutes there, and that this file has, in an anchor library, in the anchor mode Hybrid.")]
-    [DataRow("Missing next to it", "The anchor m/z 300.000 at 9.70 min, which lies between the two used ones, was not found in these files. More automatic anchors rarely help with that. What can help: name a compound that elutes there, and that these files have, in an anchor library, in the anchor mode Hybrid.")]
+    [DataRow("Rejected in S3, missing in S4", "In S3: the anchor m/z 300.000 at 7.00 min, which lies there, was found in this file but not used: its shift differs from that at the file&#39;s other anchors. More automatic anchors rarely help with that. What can help: name a compound that elutes there in an anchor library, in the anchor mode Hybrid: a compound you name is used even when its shift differs. "
+        + "In S4: the anchor m/z 300.000 at 7.00 min, which lies there, was not found in this file. A compound that elutes farther away than the match RT tolerance (0.5 min) is not found either, so a large drift there is possible. More automatic anchors rarely help with that. What can help: name a compound that elutes there, and that this file has, in an anchor library, in the anchor mode Hybrid.")]
+    [DataRow("Missing next to it", "The anchor m/z 300.000 at 9.70 min, which lies after the stretch, was not found in these files. A compound that elutes farther away than the match RT tolerance (0.5 min) is not found either, so a large drift there is possible. More automatic anchors rarely help with that. What can help: name a compound that elutes there, and that these files have, in an anchor library, in the anchor mode Hybrid.")]
     [DataRow("None, all anchors in use", "What can help: raise &quot;Maximum anchors&quot; (now 4), so that one more can be chosen there, or name a compound that elutes there in an anchor library, in the anchor mode Hybrid.")]
     [DataRow("None, fewer anchors in use than allowed", "What can help: name a compound that elutes there in an anchor library, in the anchor mode Hybrid.")]
     public void WhatCanHelpDependsOnTheAnchorsThatLieThere(string there, string advice) {
@@ -280,6 +280,112 @@ public class AutomaticRtCorrectionHtmlReportTests {
         StringAssert.Contains(first, "Between the anchors m/z 200.000 at 4.00 min and m/z " + (rts.Length == 4 ? "300" : "400") + ".000 at 10.00 min the shift is drawn as a straight line, which these peaks do not follow. " + advice + "</span>");
     }
 
+    // The peaks of S3 between 4.5 and 9.3 min lie 0.1 min early, but the one taken for the anchor at
+    // 7 min lies 0.2 min late.
+    [TestMethod]
+    public void AnAnchorTheCompoundsAroundItDoNotFollow_MayBeAnotherPeak() {
+        var parameter = Hybrid(AutomaticRtCorrectionAnchorMode.Automatic);
+        parameter.MaximumAnchorCount = 5;
+        var result = BuildBetween(parameter, new[] { 1d, 4d, 7d, 10d, 13d }, (_, rt) => rt == 7d ? 0.2d : BetweenAnchors(rt), 3);
+        Assert.AreEqual("LocalOutlier", result.Anchors.Single(anchor => anchor.FileId == 3 && anchor.ReferenceRt == 7d).Status);
+
+        var first = Between(Render(result, parameter), "Check these first", "</section>");
+
+        StringAssert.Contains(first, "The anchor m/z 300.000 at 7.00 min, which lies there, was found in this file but not used: the compounds around it do not have its shift, so it may be another peak. "
+            + "More automatic anchors rarely help with that. What can help: name a compound that elutes there in an anchor library, in the anchor mode Hybrid.</span>");
+        Assert.IsFalse(first.Contains("elutes differently"));
+    }
+
+    // Most compounds within 3 min of the anchor at 7 min lie 0.2 min late in S3, as the other anchors
+    // do, but not those right around it.
+    [TestMethod]
+    public void AnAnchorThePeaksRightAroundItConfirm_IsNoOtherPeak() {
+        var parameter = Hybrid(AutomaticRtCorrectionAnchorMode.Automatic);
+        parameter.MaximumAnchorCount = 5;
+        parameter.LocalSupportRtWindow = 3f;
+        var result = BuildBetween(parameter, new[] { 1d, 4d, 7d, 10d, 13d }, (_, rt) => rt is > 5.7d and < 8.3d ? 0d : 0.2d, 3);
+        Assert.AreEqual("LocalOutlier", result.Anchors.Single(anchor => anchor.FileId == 3 && anchor.ReferenceRt == 7d).Status);
+
+        var first = Between(Render(result, parameter), "Check these first", "</section>");
+
+        StringAssert.Contains(first, "The anchor m/z 300.000 at 7.00 min, which lies there, was found in this file but not used: its shift differs from that at the file&#39;s other anchors. ");
+    }
+
+    // Both files lie 0.25 min late from 9.3 min on. S3 has the anchor at 5.2 min, which S4 lacks; both
+    // lack the one at 9.7 min, but in S4 the one at 5.2 min lies in the stretch itself.
+    [TestMethod]
+    public void AnAnchorThatOnlySomeOfTheFilesLack_IsNamedWithThose() {
+        var parameter = Hybrid(AutomaticRtCorrectionAnchorMode.Automatic);
+        parameter.IntensityQuantile = 0.95f;
+        parameter.OutlierMadThreshold = 0f;
+        var result = BuildBetween(parameter, new[] { 1d, 4d, 5.2d, 9.7d, 10d, 13d }, (file, rt) => file == 4 && rt == 5.2d || rt == 9.7d ? double.NaN : rt < 9.3d ? 0d : 0.25d, 3, 4);
+        Assert.IsTrue(result.Anchors.Single(anchor => anchor.FileId == 3 && anchor.ReferenceRt == 5.2d).Used);
+
+        var first = Between(Render(result, parameter), "Check these first", "</section>");
+
+        Assert.AreEqual(1, Regex.Matches(first, ">Warning<").Count, first);
+        StringAssert.Contains(first, "the peaks of 2 files away");
+        StringAssert.Contains(first, "The anchor m/z 300.000 at 5.20 min, which lies there, was not found in S4. The anchor m/z 400.000 at 9.70 min, which lies after the stretch, was not found in S3. A compound that elutes farther away");
+    }
+
+    // S3 lacks the anchor at 7 min, in the middle of the stretch; the one at 9.7 min, after it, is
+    // found there and refused.
+    [TestMethod]
+    public void AnAnchorInTheStretch_SaysMoreThanOneNextToIt() {
+        var parameter = Hybrid(AutomaticRtCorrectionAnchorMode.Automatic);
+        parameter.IntensityQuantile = 0.95f;
+        var result = BuildBetween(parameter, new[] { 1d, 4d, 7d, 9.7d, 10d, 13d }, (_, rt) => rt == 7d ? double.NaN : rt == 9.7d ? -0.25d : BetweenAnchors(rt), 3);
+        Assert.AreEqual("MadOutlier", result.Anchors.Single(anchor => anchor.FileId == 3 && anchor.ReferenceRt == 9.7d).Status);
+
+        var first = Between(Render(result, parameter), "Check these first", "</section>");
+
+        StringAssert.Contains(first, "The anchor m/z 300.000 at 7.00 min, which lies there, was not found in this file. ");
+        Assert.IsFalse(first.Contains("9.70 min, which"), first);
+    }
+
+    // Std B is missing in S2, whose peaks lie as in the reference up to Std C, which lies 0.1 min earlier.
+    [TestMethod]
+    public void ACompoundYouNamedThatIsMissing_CanLieOutsideItsRowsTolerance() {
+        var parameter = Hybrid(AutomaticRtCorrectionAnchorMode.UserOnly);
+        var result = BuildWithPeaks(parameter, (file, rt) => file != 2 ? 0d : rt == 6d ? double.NaN : rt >= 11d ? 0.1d : 0d);
+
+        var first = Between(Render(result, parameter), "Check these first", "</section>");
+
+        StringAssert.Contains(first, "Your anchor Std &lt;b&gt;B&lt;/b&gt;, which lies there, was not found in this file. "
+            + "A compound that elutes farther away than the RT tolerance of its row in your library is not found either, so a large drift there is possible. "
+            + "What can help: name a compound that elutes there, and that this file has, in your anchor library.</span>");
+    }
+
+    // The file with the most of the person's anchors is chosen, so one more can make it another.
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void NamingACompoundCanChangeTheReferenceFile_IsSaidWhereItWasChosenAutomatically(bool isNamed) {
+        var parameter = Hybrid(AutomaticRtCorrectionAnchorMode.UserOnly);
+        var result = BuildWithPeaks(parameter, (file, rt) => file is 2 or 3 && rt <= 6d ? 0.1d * (rt - 2d) / 4d : 0d, referenceFileId: isNamed ? 1 : -1);
+        var id = result.Correction.ReferenceFileId;
+
+        var first = Between(Render(result, parameter), "Check these first", "</section>");
+
+        StringAssert.Contains(first, "What can help: name a compound that elutes there");
+        Assert.AreEqual(isNamed ? 0 : 1, Regex.Matches(first, "A compound you name can change which reference file is chosen automatically, and with it every shift on this page. "
+            + $"To keep the present one, set &quot;Reference file&quot; of the automatic RT correction to S{id} \\(in a method file, &quot;Automatic RT correction reference file ID: {id}&quot;\\).").Count, first);
+        Assert.IsFalse(Render(Build(), Hybrid()).Contains("A compound you name can change"), "only where the page advises to name one");
+    }
+
+    // The first peak of the stretch and the one taken for the anchor at 6.54 min both lie at 6.34 min.
+    [TestMethod]
+    public void AnAnchorWhereTheStretchBegins_LiesInIt() {
+        var parameter = Hybrid(AutomaticRtCorrectionAnchorMode.Automatic);
+        parameter.MaximumAnchorCount = 5;
+        var result = BuildBetween(parameter, new[] { 1d, 4d, 6.54d, 10d, 13d }, (_, rt) => rt == 6.54d ? -0.2d : BetweenAnchors(rt), 3);
+
+        var first = Between(Render(result, parameter), "Check these first", "</section>");
+
+        StringAssert.Contains(first, "from 6.34 to ");
+        StringAssert.Contains(first, "The anchor m/z 300.000 at 6.54 min, which lies there, was found in this file but not used: ");
+    }
+
     // The outermost anchors stay where they are when more may be chosen.
     [TestMethod]
     public void BeyondTheOutermostAnchor_MoreAnchorsAreNotAdvised() {
@@ -297,6 +403,22 @@ public class AutomaticRtCorrectionHtmlReportTests {
         var first = Between(Render(result, parameter), "Check these first", "</section>");
 
         StringAssert.Contains(first, "The stretch lies after the last anchor, where the shift is taken to be the same as at that anchor. What can help: name a compound that elutes there in an anchor library, in the anchor mode Hybrid.</span>");
+    }
+
+    // How much later a file has the peak of an RT: some 0.1 min earlier between 4.5 and 9.3 min,
+    // where the anchors at 4 and 10 min draw a line the other way.
+    private static double BetweenAnchors(double rt) => rt < 4.5d ? 0d : rt < 9.3d ? -0.1d : rt < 11.5d ? 0.06d : 0d;
+
+    // Automatic anchors at the given RTs, and 60 lower peaks along the run; in the files named, both lie
+    // later by what is given, or are missing at NaN.
+    private static AutomaticAlignmentRetentionTimeCorrectionResult BuildBetween(AutomaticAlignmentRetentionTimeCorrectionParameter parameter, double[] rts, Func<int, double, double> later, params int[] files) {
+        double Later(int file, double rt) => files.Contains(file) ? later(file, rt) : 0d;
+        return BuildAutomatic(
+            AutomaticRtCorrectionAnchorMode.Automatic,
+            (file, anchor) => Later(file, rts[anchor]),
+            parameter,
+            file => Enumerable.Range(0, 60).Select(index => (Mz: 700d + index, Rt: 0.5d + 0.22d * index)).Select(peak => Peak(peak.Mz, peak.Rt + Later(file, peak.Rt), 2000d)),
+            rts);
     }
 
     [TestMethod]
@@ -343,9 +465,10 @@ public class AutomaticRtCorrectionHtmlReportTests {
     }
 
     // The anchors Std A, Std B and Std C at 2, 6 and 11 min, and a peak every 0.2 min from 0.7 to
-    // 12.1 min; earlier says how much earlier than in S1, the reference, a file has the peak of an RT.
-    private static AutomaticAlignmentRetentionTimeCorrectionResult BuildWithPeaks(AutomaticAlignmentRetentionTimeCorrectionParameter parameter, Func<int, double, double> earlier, double firstAnchor = 2d, double lastAnchor = 11d) {
-        parameter.ReferenceFileId = 1;
+    // 12.1 min; earlier says how much earlier than in S1, the reference, a file has the peak of an RT;
+    // NaN when it lacks the anchor there.
+    private static AutomaticAlignmentRetentionTimeCorrectionResult BuildWithPeaks(AutomaticAlignmentRetentionTimeCorrectionParameter parameter, Func<int, double, double> earlier, double firstAnchor = 2d, double lastAnchor = 11d, int referenceFileId = 1) {
+        parameter.ReferenceFileId = referenceFileId;
         var library = new[] { Anchor(0, "Std A", 200.1d, firstAnchor), Anchor(1, "Std <b>B</b>", 300.2d, 6d), Anchor(2, "Std C", 400.3d, lastAnchor) };
         return AutomaticAlignmentRetentionTimeCorrection.Build(
             Samples(),
@@ -357,8 +480,8 @@ public class AutomaticRtCorrectionHtmlReportTests {
             library,
             (file, anchors) => new AutomaticRtCorrectionRawFileReading(
                 new Ms1CycleProfile(Enumerable.Range(0, 1501).Select(scan => scan * 0.01d)),
-                anchors.Select(anchor => new AutomaticRtCorrectionUserAnchorObservation(
-                    anchor.ChromXs.RT.Value - (file.AnalysisFileId == 1 ? 0d : earlier(file.AnalysisFileId, anchor.ChromXs.RT.Value)), anchor.PrecursorMz, Height)).ToArray(),
+                anchors.Select(anchor => (Anchor: anchor, Rt: anchor.ChromXs.RT.Value - (file.AnalysisFileId == 1 ? 0d : earlier(file.AnalysisFileId, anchor.ChromXs.RT.Value))))
+                    .Select(item => double.IsNaN(item.Rt) ? null : new AutomaticRtCorrectionUserAnchorObservation(item.Rt, item.Anchor.PrecursorMz, Height)).ToArray(),
                 anchors.Select(_ => string.Empty).ToArray(),
                 anchors.Select(_ => (AutomaticRtCorrectionAnchorChromatogram?)null).ToArray()));
     }
