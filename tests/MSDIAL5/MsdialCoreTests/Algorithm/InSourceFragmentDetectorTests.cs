@@ -425,7 +425,7 @@ public class InSourceFragmentDetectorTests
     }
 
     [TestMethod]
-    [DataRow(AminoAcid, WithoutAmmonia + 0.0150, WithoutAmmonia, 1e4, DisplayName = "the product ion is another ion")]
+    [DataRow(AminoAcid, AminoAcid - 27.9949, AminoAcid - 28.0061, 1e4, DisplayName = "the product ion is another ion: a loss of N2, not CO")]
     [DataRow(AminoAcid, AminoAcid - 13.0050, AminoAcid - 13.0050, 1e4, DisplayName = "no loss of 13.005")]
     [DataRow(300.2500, 299.2660, 299.2660, 1e4, DisplayName = "neighbor in the isolation window")]
     [DataRow(177.0500, 156.0340, 156.0340, 1e4, DisplayName = "no loss of 21.016")]
