@@ -286,6 +286,97 @@ namespace CompMs.MsdialCore.Parser.Tests
             }
         }
 
+        [DataTestMethod()]
+        [DataRow(TemporaryFilePlacement.SystemTemporaryFolder)]
+        [DataRow(TemporaryFilePlacement.BesideTarget)]
+        public async Task AReplacedTargetLeavesOnlyTheNewFile(TemporaryFilePlacement placement) {
+            var root = NewFolder();
+            try {
+                var target = Path.Combine(root, "ABC");
+                File.WriteAllText(target, "old");
+                using (IStreamManager manager = new DirectoryTreeStreamManager(root, placement)) {
+                    var s = await manager.Create("ABC");
+                    Write(s, "new");
+                    s.Close();
+                    manager.Complete();
+                }
+                CollectionAssert.AreEqual(new[] { target }, Directory.GetFiles(root, "*", SearchOption.AllDirectories));
+                Assert.AreEqual("new", File.ReadAllText(target));
+                Assert.AreEqual((FileAttributes)0, File.GetAttributes(target) & FileAttributes.Hidden);
+            }
+            finally {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+
+        [DataTestMethod()]
+        [DataRow(TemporaryFilePlacement.SystemTemporaryFolder)]
+        [DataRow(TemporaryFilePlacement.BesideTarget)]
+        public async Task AFailedMoveLeavesTheExistingTargetAsItWas(TemporaryFilePlacement placement) {
+            if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) {
+                Assert.Inconclusive("The move is made to fail with a sharing violation, which only Windows has.");
+            }
+            var root = NewFolder();
+            string tmpFile = null;
+            try {
+                var target = Path.Combine(root, "ABC");
+                File.WriteAllText(target, "old");
+                using (IStreamManager manager = new DirectoryTreeStreamManager(root, placement)) {
+                    using (var s = await manager.Create("ABC")) {
+                        tmpFile = ((FileStream)s).Name;
+                        Write(s, "new");
+                        s.Flush();
+
+                        // The stream is still open, without sharing: the temporary file cannot be moved.
+                        Assert.ThrowsException<IOException>(() => manager.Complete());
+
+                        Assert.IsTrue(File.Exists(target), "The existing target was lost.");
+                    }
+                }
+                CollectionAssert.AreEqual(new[] { target }, Directory.GetFiles(root, "*", SearchOption.AllDirectories));
+                Assert.AreEqual("old", File.ReadAllText(target));
+            }
+            finally {
+                Directory.Delete(root, recursive: true);
+                if (File.Exists(tmpFile)) {
+                    // The default placement leaves the temporary file of a failed save, as it always did.
+                    File.Delete(tmpFile);
+                }
+            }
+        }
+
+        [DataTestMethod()]
+        [DataRow(TemporaryFilePlacement.SystemTemporaryFolder)]
+        [DataRow(TemporaryFilePlacement.BesideTarget)]
+        public async Task AReadOnlyTargetIsRefusedAndLeftAsItWas(TemporaryFilePlacement placement) {
+            if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) {
+                Assert.Inconclusive("Only Windows refuses to delete a read-only file.");
+            }
+            var root = NewFolder();
+            var target = Path.Combine(root, "ABC");
+            string tmpFile = null;
+            try {
+                File.WriteAllText(target, "old");
+                File.SetAttributes(target, FileAttributes.ReadOnly);
+                using (IStreamManager manager = new DirectoryTreeStreamManager(root, placement)) {
+                    var s = await manager.Create("ABC");
+                    tmpFile = ((FileStream)s).Name;
+                    Write(s, "new");
+                    s.Close();
+                    Assert.ThrowsException<UnauthorizedAccessException>(() => manager.Complete());
+                }
+                CollectionAssert.AreEqual(new[] { target }, Directory.GetFiles(root, "*", SearchOption.AllDirectories));
+                Assert.AreEqual("old", File.ReadAllText(target));
+            }
+            finally {
+                File.SetAttributes(target, FileAttributes.Normal);
+                Directory.Delete(root, recursive: true);
+                if (File.Exists(tmpFile)) {
+                    File.Delete(tmpFile);
+                }
+            }
+        }
+
         [TestMethod()]
         public async Task TheDefaultPlacementIsStillTheSystemTemporaryFolder() {
             var root = NewFolder();
