@@ -165,6 +165,40 @@ public class LadderNoiseStepsTests
         TestApplication.WaitForBackgroundWork();
     }
 
+    [DataTestMethod]
+    [DataRow(".txt")]
+    [DataRow(".mdparameter")]
+    public void AFileLoadedWhileTheAlignmentPageIsShownOpensItAtTheSecondStep(string extension) {
+        TestApplication.Ensure();
+        Application.Current.Dispatcher.Invoke(() => {
+            var (model, _, second) = Create();
+            using var viewModel = new MethodSettingViewModel(model, Observable.Return(true));
+            var view = new AlignmentParameterSettingView { DataContext = Pages(viewModel).Item2, };
+            var panel = Find<Expander>(view, "Expander_AlignmentAdvanced");
+            void Load(bool isSecondOn) => WithFile(extension, path => {
+                if (extension == ".txt") {
+                    File.WriteAllText(path, $"Remove ladder noise at alignment: {isSecondOn}\n");
+                }
+                else {
+                    using var stream = File.Create(path);
+                    new MsdialLcmsDataStorage { MsdialLcmsParameter = Parameter(false, isSecondOn) }.SaveParameterAsync(stream).GetAwaiter().GetResult();
+                }
+                model.LoadParameterFile(path);
+            });
+            Load(false);
+            Assert.IsFalse(panel.IsExpanded);
+            Load(true);
+            Assert.IsTrue(second.RemoveLadderNoise);
+            Assert.IsTrue(panel.IsExpanded);
+            Load(false);
+            Assert.IsTrue(panel.IsExpanded, "Only the person closes it.");
+            panel.IsExpanded = false;
+            Load(true);
+            Assert.IsTrue(panel.IsExpanded);
+        });
+        TestApplication.WaitForBackgroundWork();
+    }
+
     private static bool IsAdvancedOpen(AlignmentParameterSettingViewModel page) =>
         Find<Expander>(new AlignmentParameterSettingView { DataContext = page, }, "Expander_AlignmentAdvanced").IsExpanded;
 

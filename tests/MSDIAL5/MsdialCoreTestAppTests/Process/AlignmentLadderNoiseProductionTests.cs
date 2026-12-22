@@ -76,6 +76,9 @@ public sealed class AlignmentLadderNoiseProductionTests
         var header = Array.FindIndex(lines, line => line.StartsWith("Alignment ID\t"));
         var rows = Read(lines.Skip(header)).Select(row => $"{Format(row["Average Mz"])} {row["Average Rt(min)"]}").OrderBy(row => row, StringComparer.Ordinal).ToArray();
         var table = Directory.GetFiles(output, "*.mdremovedrows.tsv").SingleOrDefault();
+        if (table is not null) {
+            StringAssert.Contains(stdout.ToString(), $"Alignment rows removed as ladder noise: {File.ReadAllLines(table).Length - 1}, listed in {table}");
+        }
         return (rows, table is null ? null : Read(File.ReadAllLines(table)).Select(row => $"{Format(row["Average Mz"])} {row["Average Rt(min)"]} {string.Join(" ", row.Values.Skip(3))}").ToArray());
     }
 

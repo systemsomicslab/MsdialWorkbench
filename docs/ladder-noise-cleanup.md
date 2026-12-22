@@ -26,14 +26,16 @@ other files show the peak too.
 
 A text under each of the two switches in the application says which steps the next
 run will take and where the other switch is. The Advanced panel of the Alignment
-parameters page is open when the second step is on.
+parameters page opens when the second step is switched on, also when the first
+switch or a loaded file does it.
 
 - **The second step can be switched off or on by itself**, after the first one.
   Switching the first one again sets both again.
 - **Only the alignment is repeated.** The peak lists are used as they are. The first
-  step cannot run and its page is read-only; the text says whether the peak lists
-  were made with it. The second step has the setting that the project was saved
-  with and can be changed.
+  step cannot run, and its page is disabled, so that the text there cannot be read.
+  The text on the Alignment parameters page, in the Advanced panel, says whether the
+  peak lists were made with the first step and whether the second one will run. The
+  second step has the setting that the project was saved with and can be changed.
 - **The second step without the first.** It works: it judges the rows and does not
   need cleaned peak lists. They keep the noise, and more rows are left, because a
   row that several files show stays.
@@ -198,12 +200,15 @@ number keeps it.
 The removed rows are listed in `<alignment>.mdremovedrows.tsv`, in the project
 folder in the application and in the output folder in the Console, with their
 name, the number of files with the peak, its rise and the number of shallow rows
-at the m/z. Read this table before you rely on the step: **a weak compound that
-only one injection shows, at an m/z crowded with noise, is removed too.** How
-often this happens depends on how crowded the m/z are and on how much the samples
-have in common. Of six different fruit juices 0.02 % of the real peaks were lost.
-In the least favourable case, one blood sample aligned with blanks only, it was
-1.4 % of its peaks, and about half of what was removed.
+at the m/z. The application shows how many they are, with the name of the table,
+in the same message at the end of the run as the counts of the first step; the
+Console log has both after the alignment. Read this table before you rely on the
+step: **a weak compound that only one injection shows, at an m/z crowded with
+noise, is removed too.** How often this happens depends on how crowded the m/z are
+and on how much the samples have in common. Of six different fruit juices 0.02 %
+of the real peaks were lost. In the least favourable case, one blood sample
+aligned with blanks only, it was 1.4 % of its peaks, and about half of what was
+removed.
 Switch this step off when single samples matter, as in a screening of unrelated
 samples. The peaks stay in the peak lists of the files.
 

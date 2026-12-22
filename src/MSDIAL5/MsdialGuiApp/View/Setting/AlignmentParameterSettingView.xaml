@@ -4,6 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
              xmlns:enum="clr-namespace:CompMs.Common.Enum;assembly=Common"
+             xmlns:i="http://schemas.microsoft.com/xaml/behaviors"
              xmlns:ui="clr-namespace:CompMs.Graphics.UI;assembly=ChartDrawing"
              xmlns:vm="clr-namespace:CompMs.App.Msdial.ViewModel.Setting"
              mc:Ignorable="d" 
@@ -230,15 +231,20 @@
             </StackPanel>
         </GroupBox>
 
-        <!-- Open when the ladder noise step below is on: its switch on the Peak detection page sets it as well. -->
         <Expander Header="Advanced"
-                  IsExpanded="{Binding RemoveLadderNoise.Value, Mode=OneTime}"
                   AutomationProperties.AutomationId="Expander_AlignmentAdvanced"
                   HorizontalAlignment="Stretch" 
                   VerticalAlignment="Stretch" 
                   ExpandDirection="Down"
                   Grid.Row="1"
                   d:IsExpanded="True">
+            <!-- Opens when the ladder noise step below is on: the switch on the Peak detection page and a loaded parameter
+                 or method file set it as well. A person can close it again. -->
+            <i:Interaction.Triggers>
+                <i:DataTrigger Binding="{Binding RemoveLadderNoise.Value}" Value="True">
+                    <i:ChangePropertyAction PropertyName="IsExpanded" Value="True"/>
+                </i:DataTrigger>
+            </i:Interaction.Triggers>
 
             <StackPanel Margin="24,0">
                 <StackPanel.Resources>
