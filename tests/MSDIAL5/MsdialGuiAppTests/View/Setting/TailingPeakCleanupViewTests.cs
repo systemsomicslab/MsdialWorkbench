@@ -46,6 +46,12 @@ public class TailingPeakCleanupViewTests
                 model.Commit();
                 Assert.IsTrue(parameter.RemoveTailingPeakArtifacts);
                 Assert.IsFalse(((string)control.Content).Contains("experimental"));
+                // As WPF opens the tool tip of a text; without wrapping it would be cut at the edge of the screen.
+                var tip = new ToolTip { Content = control.ToolTip, PlacementTarget = control, IsOpen = true };
+                view.Dispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
+                Assert.IsTrue(tip.ActualWidth is > 200 and < 520, $"{tip.ActualWidth} wide");
+                Assert.IsTrue(tip.ActualHeight > 40, $"{tip.ActualHeight} high");
+                tip.IsOpen = false;
                 var preset = Descendants(view).OfType<ComboBox>().Single(item =>
                     AutomationProperties.GetAutomationId(item) == "ComboBox_TailingPeakCleanupPreset");
                 CollectionAssert.AreEqual(new[] { "Conservative", "Balanced", "Strong", "Custom" },
