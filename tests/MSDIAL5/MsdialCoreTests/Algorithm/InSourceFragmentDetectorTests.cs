@@ -20,12 +20,18 @@ public class InSourceFragmentDetectorTests
     private const InSourceFragmentEvidence Unlikely = InSourceFragmentEvidence.Unlikely;
     private const InSourceFragmentEvidence MolecularIon = InSourceFragmentEvidence.MolecularIon;
 
+    // The examples without a compound name are invented, and all heights are: only their ratios matter.
+    // An amino acid, its dimer and what is left of it after the loss of NH3, and of NH3 and HCOOH.
+    private const double AminoAcid = 248.0975, AminoAcidDimer = 495.1877, WithoutAmmonia = 231.0710, WithoutAmmoniaAndFormicAcid = 185.0655;
+    // A molecule of two equal units (189.0525) with two H2O, the same after the loss of one and two H2O, and one unit with and without H2O.
+    private const double TwoUnits = 415.1334, TwoUnitsLess1Water = 397.1228, TwoUnitsLess2Water = 379.1123, UnitWithWater = 208.0703, Unit = 190.0598;
+
     // Likely in-source fragments.
 
     [TestMethod]
-    [DataRow(IonMode.Positive, 148.0604, 130.0499, DisplayName = "[M+H-H2O]+ of glutamic acid")]
-    [DataRow(IonMode.Positive, 147.1128, 130.0863, DisplayName = "[M+H-NH3]+ of lysine")]
-    [DataRow(IonMode.Positive, 147.1128, 84.0808, DisplayName = "loss of NH3 and HCOOH from lysine")]
+    [DataRow(IonMode.Positive, AminoAcid, AminoAcid - 18.0106, DisplayName = "[M+H-H2O]+")]
+    [DataRow(IonMode.Positive, AminoAcid, WithoutAmmonia, DisplayName = "[M+H-NH3]+")]
+    [DataRow(IonMode.Positive, AminoAcid, WithoutAmmoniaAndFormicAcid, DisplayName = "loss of NH3 and HCOOH")]
     [DataRow(IonMode.Positive, 718.5381, 577.5190, DisplayName = "loss of the head group of PE 34:1")]
     [DataRow(IonMode.Positive, 876.8015, 577.5190, DisplayName = "loss of an acyl chain and NH3 from TG 52:2")]
     [DataRow(IonMode.Negative, 818.5917, 744.5549, DisplayName = "[M-CH3]- of PC 34:1 from the acetate adduct")]
@@ -53,80 +59,80 @@ public class InSourceFragmentDetectorTests
     // Molecular ions.
 
     [TestMethod]
-    public void LysineIsMolecularIonAndItsFragmentsAreLikely() {
+    public void AminoAcidIsMolecularIonAndItsFragmentsAreLikely() {
         var file = new TestFile();
-        var dimer = file.Add(293.2183, 2e5, (147.1128, 100), (130.0863, 20), (84.0808, 30));
-        var lysine = file.Add(147.1128, 1e8, (147.1128, 40), (130.0863, 60), (84.0808, 100));
-        var ammoniaLoss = file.Add(130.0863, 4e7, (130.0863, 20), (84.0808, 100));
-        var immonium = file.Add(84.0808, 6e7);
-        // A weak coeluting ion with a lysine residue.
-        var peptide = file.Add(275.2078, 5e4, (147.1128, 100), (84.0808, 80));
+        var dimer = file.Add(AminoAcidDimer, 1e4, (AminoAcid, 100), (WithoutAmmonia, 30), (WithoutAmmoniaAndFormicAcid, 20));
+        var aminoAcid = file.Add(AminoAcid, 1e6, (AminoAcid, 50), (WithoutAmmonia, 100), (WithoutAmmoniaAndFormicAcid, 80));
+        var ammoniaLoss = file.Add(WithoutAmmonia, 5e5, (WithoutAmmonia, 50), (WithoutAmmoniaAndFormicAcid, 100));
+        var immonium = file.Add(WithoutAmmoniaAndFormicAcid, 3e5);
+        // A weak coeluting ion with this amino acid as a residue.
+        var peptide = file.Add(AminoAcid + 113.0841, 2e4, (AminoAcid, 100), (WithoutAmmoniaAndFormicAcid, 50));
 
-        Assert.AreEqual(MolecularIon, file.Judge(lysine, dimer));
-        Assert.AreEqual(MolecularIon, file.Judge(lysine, peptide));
-        Assert.AreEqual(Likely, file.Judge(ammoniaLoss, lysine));
-        Assert.AreEqual(Likely, file.Judge(immonium, lysine));
+        Assert.AreEqual(MolecularIon, file.Judge(aminoAcid, dimer));
+        Assert.AreEqual(MolecularIon, file.Judge(aminoAcid, peptide));
+        Assert.AreEqual(Likely, file.Judge(ammoniaLoss, aminoAcid));
+        Assert.AreEqual(Likely, file.Judge(immonium, aminoAcid));
     }
 
     [TestMethod]
     public void MonomerNextToWeakDimerWithNoisySpectrumIsMolecularIon() {
-        // Caffeine. The spectrum of a dimer that is 300 times weaker than its monomer is mostly noise.
+        // The spectrum of a dimer that is 200 times weaker than its monomer is mostly noise.
         var file = new TestFile();
-        var monomer = file.Add(195.0877, 3e8);
-        var dimer = file.Add(389.1680, 1e6, (333.4210, 100), (195.0877, 90), (270.6350, 80), (61.3170, 80), (221.7480, 70));
+        var monomer = file.Add(AminoAcid, 1e6);
+        var dimer = file.Add(AminoAcidDimer, 5e3, (412.7000, 100), (AminoAcid, 70), (318.4000, 60), (77.9000, 60), (265.8000, 60));
         Assert.AreEqual(MolecularIon, file.Judge(monomer, dimer));
     }
 
     [TestMethod]
     public void IonIsNotFragmentOfItsOwnLowerDimer() {
-        // Tryptophan. Fragments of another ion of the isolation window outweigh the monomer, so that the spectrum does not show a dimer.
+        // Fragments of another ion of the isolation window outweigh the monomer, so that the spectrum does not show a dimer.
         var file = new TestFile();
-        var monomer = file.Add(205.0972, 4e8);
-        var dimer = file.Add(409.1871, 3e6, (205.0972, 100), (391.1765, 80), (363.1816, 70), (345.1710, 60));
+        var monomer = file.Add(AminoAcid, 1e6);
+        var dimer = file.Add(AminoAcidDimer, 1e4, (AminoAcid, 100), (AminoAcidDimer - 18.0106, 90), (AminoAcidDimer - 46.0055, 90), (AminoAcidDimer - 64.0160, 90));
         Assert.AreEqual(Unlikely, file.Judge(monomer, dimer));
 
         // The dimer also speaks against another lower parent, with or without an MS/MS spectrum, but not against a higher one.
         file = new TestFile();
-        monomer = file.Add(205.0972, 1e7);
-        var lower = file.Add(367.1500, 2e6, (205.0972, 100));
-        var higher = file.Add(385.1606, 2e7, (205.0972, 100));
+        monomer = file.Add(AminoAcid, 1e6);
+        var lower = file.Add(AminoAcid + 162.0528, 5e5, (AminoAcid, 100));
+        var higher = file.Add(AminoAcid + 180.0634, 3e6, (AminoAcid, 100));
         Assert.AreEqual(Likely, file.Judge(monomer, lower));
-        file.Add(409.1871, 1e5);
+        file.Add(AminoAcidDimer, 1e4);
         Assert.AreEqual(Unlikely, file.Judge(monomer, lower));
         Assert.AreEqual(Likely, file.Judge(monomer, higher));
     }
 
     [TestMethod]
-    public void HalfOfDisaccharideIsFragmentOfTheHigherParent() {
-        // m/z 289.092 is the disaccharide after three losses of water, and has the mass of [2M+H]+ of its fragment 145.050.
+    public void HalfOfMoleculeOfTwoUnitsIsFragmentOfTheHigherParent() {
+        // The dehydrated molecule has the mass of [2M+H]+ of its fragment.
         var file = new TestFile();
-        var disaccharide = file.Add(325.1129, 4e8, (325.1129, 20), (163.0601, 60), (145.0495, 100));
-        var dehydrated = file.Add(289.0918, 2e7, (271.0812, 60), (223.0601, 80), (181.0495, 50), (145.0495, 40));
-        var fragment = file.Add(145.0495, 1e8);
+        var molecule = file.Add(TwoUnits, 1e6, (TwoUnits, 30), (UnitWithWater, 50), (Unit, 100));
+        var dehydrated = file.Add(TwoUnitsLess2Water, 5e4, (TwoUnitsLess2Water - 18.0106, 90), (TwoUnitsLess2Water - 46.0055, 100), (Unit, 50));
+        var fragment = file.Add(Unit, 2e5);
         Assert.AreEqual(Unlikely, file.Judge(fragment, dehydrated));
-        Assert.AreEqual(Likely, file.Judge(fragment, disaccharide));
+        Assert.AreEqual(Likely, file.Judge(fragment, molecule));
     }
 
     [TestMethod]
-    [DataRow(2e8, 4e7, Unlikely, DisplayName = "much higher than the parent")]
-    [DataRow(4e7, 4e7, Unlikely, DisplayName = "both molecules are much higher than the parent")]
-    [DataRow(4e7, 1e7, Likely, DisplayName = "the other half is low")]
-    [DataRow(1e7, 1e7, Likely, DisplayName = "both halves are low")]
+    [DataRow(3e7, 6e6, Unlikely, DisplayName = "much higher than the parent")]
+    [DataRow(6e6, 6e6, Unlikely, DisplayName = "both molecules are much higher than the parent")]
+    [DataRow(6e6, 2e6, Likely, DisplayName = "the other half is low")]
+    [DataRow(2e6, 2e6, Likely, DisplayName = "both halves are low")]
     public void MixedClusterIsNotParent(double height, double otherHeight, InSourceFragmentEvidence expected) {
-        // [A+B+H]+ of valine (A) and a hexose (B), which is measured as [B+NH4]+.
+        // [A+B+H]+ of the amino acid (A) and a deoxyhexose (B, 164.0685), which is measured as [B+NH4]+.
         var file = new TestFile();
-        var cluster = file.Add(298.1496, 7e6, (118.0863, 100));
-        var ion = file.Add(118.0863, height);
-        file.Add(198.0972, otherHeight);
+        var cluster = file.Add(AminoAcid + 164.0685, 1e6, (AminoAcid, 100));
+        var ion = file.Add(AminoAcid, height);
+        file.Add(164.0685 + 18.0338, otherHeight);
         Assert.AreEqual(expected, file.Judge(ion, cluster));
     }
 
     [TestMethod]
-    [DataRow(IonMode.Positive, 147.1128, 169.0947, DisplayName = "[M+Na]+")]
-    [DataRow(IonMode.Positive, 147.1128, 185.0687, DisplayName = "[M+K]+")]
-    [DataRow(IonMode.Positive, 132.1019, 173.1285, DisplayName = "[M+H+ACN]+")]
-    [DataRow(IonMode.Positive, 169.0947, 315.2003, DisplayName = "[2M+Na]+ and [M+Na]+")]
-    [DataRow(IonMode.Positive, 169.0947, 237.0822, DisplayName = "[M+Na+HCOONa]+")]
+    [DataRow(IonMode.Positive, AminoAcid, 270.0794, DisplayName = "[M+Na]+")]
+    [DataRow(IonMode.Positive, AminoAcid, 286.0534, DisplayName = "[M+K]+")]
+    [DataRow(IonMode.Positive, AminoAcid, 289.1240, DisplayName = "[M+H+ACN]+")]
+    [DataRow(IonMode.Positive, 270.0794, 517.1696, DisplayName = "[2M+Na]+ and [M+Na]+")]
+    [DataRow(IonMode.Positive, 270.0794, 338.0668, DisplayName = "[M+Na+HCOONa]+")]
     [DataRow(IonMode.Negative, 179.0561, 215.0328, DisplayName = "[M+Cl]-")]
     [DataRow(IonMode.Negative, 179.0561, 225.0616, DisplayName = "[M+HCOO]-")]
     [DataRow(IonMode.Negative, 179.0561, 239.0772, DisplayName = "[M+CH3COO]-")]
@@ -152,7 +158,7 @@ public class InSourceFragmentDetectorTests
     [DataRow(IonMode.Positive, 37.95588, DisplayName = "potassium")]
     [DataRow(IonMode.Negative, 35.97668, DisplayName = "chloride")]
     public void IonWithOwnAdductIsNotFragmentOfAnotherIon(IonMode ionMode, double adductShift) {
-        const double mz = 180.0655, parentMz = 342.1183;
+        const double mz = AminoAcid, parentMz = AminoAcid + 162.0528;
         var file = new TestFile(ionMode);
         var parent = file.Add(parentMz, 1e6, (mz, 100));
         var ion = file.Add(mz, 1e5);
@@ -182,10 +188,10 @@ public class InSourceFragmentDetectorTests
 
         static InSourceFragmentEvidence Judge(double height, string? matchedAdduct, bool addSodium) {
             var file = new TestFile();
-            var upper = file.Add(204.1230, 1e6, (187.0965, 100));
-            var lower = file.Add(187.0965, height);
+            var upper = file.Add(AminoAcid, 1e6, (WithoutAmmonia, 100));
+            var lower = file.Add(WithoutAmmonia, height);
             if (matchedAdduct != null) file.Match(upper, matchedAdduct);
-            if (addSodium) file.Add(204.1230 + 21.98194, 1e5);
+            if (addSodium) file.Add(AminoAcid + 21.98194, 1e5);
             return file.Judge(lower, upper);
         }
     }
@@ -195,9 +201,10 @@ public class InSourceFragmentDetectorTests
     [DataRow(35.9767, "[M+Cl]-", DisplayName = "HCl")]
     [DataRow(60.0211, "[M+CH3COO]-", DisplayName = "CH3COOH")]
     public void LibraryMatchTellsAdductFromLossInNegativeMode(double loss, string adduct) {
+        const double parentMz = 397.1500;
         var file = new TestFile(IonMode.Negative);
-        var parent = file.Add(341.1089, 1e6, (341.1089 - loss, 100));
-        var ion = file.Add(341.1089 - loss, 1e5);
+        var parent = file.Add(parentMz, 1e6, (parentMz - loss, 100));
+        var ion = file.Add(parentMz - loss, 1e5);
         Assert.AreEqual(MolecularIon, file.Judge(ion, parent), "Without a library match it is the adduct.");
         file.Match(parent, adduct);
         Assert.AreEqual(MolecularIon, file.Judge(ion, parent));
@@ -238,29 +245,29 @@ public class InSourceFragmentDetectorTests
 
     [TestMethod]
     public void HalfOfCovalentMoleculeIsNotItsMonomer() {
-        // [M+H-H2O]+ of a disaccharide has the mass of [2M+H]+ of the anhydrohexose fragment.
+        // As the dehydrated ion of an oligosaccharide, the molecule has the mass of [2M+H]+ of its fragment.
         var file = new TestFile();
-        var disaccharide = file.Add(325.1129, 1e6, (163.0601, 100), (145.0495, 60));
-        var low = file.Add(163.0601, 5e4);
-        Assert.AreEqual(Likely, file.Judge(low, disaccharide), "The monomer of a noncovalent dimer is not lower than the dimer.");
+        var molecule = file.Add(TwoUnits, 1e6, (UnitWithWater, 100), (Unit, 50));
+        var low = file.Add(UnitWithWater, 5e4);
+        Assert.AreEqual(Likely, file.Judge(low, molecule), "The monomer of a noncovalent dimer is not lower than the dimer.");
 
         file = new TestFile();
-        disaccharide = file.Add(325.1129, 1e6, (163.0601, 100), (289.0918, 80), (307.1024, 90));
-        var high = file.Add(163.0601, 8e5);
-        Assert.AreEqual(Likely, file.Judge(high, disaccharide), "A noncovalent dimer has no products heavier than the monomer.");
+        molecule = file.Add(TwoUnits, 1e6, (UnitWithWater, 100), (TwoUnitsLess2Water, 90), (TwoUnitsLess1Water, 90));
+        var high = file.Add(UnitWithWater, 7e5);
+        Assert.AreEqual(Likely, file.Judge(high, molecule), "A noncovalent dimer has no products heavier than the monomer.");
     }
 
     [TestMethod]
     public void LibraryMatchProtectsOnlyWithRetentionTime() {
         var file = new TestFile();
-        var parent = file.Add(268.1040, 1e6, (136.0618, 100));
-        var adenine = file.Add(136.0618, 1e5);
-        file.Match(adenine, "[M+H]+");
-        Assert.AreEqual(Likely, file.Judge(adenine, parent), "The fragment of adenosine has the MS/MS spectrum of adenine.");
-        file.Match(adenine, "[M+H]+", isRtMatch: true);
-        Assert.AreEqual(MolecularIon, file.Judge(adenine, parent));
+        var parent = file.Add(286.0946, 1e6, (154.0523, 100));
+        var nucleobase = file.Add(154.0523, 1e5);
+        file.Match(nucleobase, "[M+H]+");
+        Assert.AreEqual(Likely, file.Judge(nucleobase, parent), "The fragment of a nucleoside has the MS/MS spectrum of the free nucleobase.");
+        file.Match(nucleobase, "[M+H]+", isRtMatch: true);
+        Assert.AreEqual(MolecularIon, file.Judge(nucleobase, parent));
         file.Match(parent, "[M+H]+", isRtMatch: true);
-        Assert.AreEqual(Likely, file.Judge(adenine, parent), "Both are in the library at this retention time.");
+        Assert.AreEqual(Likely, file.Judge(nucleobase, parent), "Both are in the library at this retention time.");
     }
 
     // Neither.
@@ -269,8 +276,8 @@ public class InSourceFragmentDetectorTests
     public void NoisePeaksOfLadderAreUnlikely() {
         // Many peaks of one m/z, one of which is at the retention time of an ion that has this product ion.
         var file = new TestFile();
-        var parent = file.Add(148.0604, 1e6, (84.0444, 100));
-        var ladder = Enumerable.Range(0, 5).Select(i => file.Add(84.0444, 5e4, 5d + 0.03 * i)).ToArray();
+        var parent = file.Add(AminoAcid, 1e6, (WithoutAmmoniaAndFormicAcid, 100));
+        var ladder = Enumerable.Range(0, 5).Select(i => file.Add(WithoutAmmoniaAndFormicAcid, 5e4, 5d + 0.03 * i)).ToArray();
         foreach (var peak in ladder) file.SetCorrelation(peak, parent, 0.4);
         foreach (var peak in ladder) Assert.AreEqual(Unlikely, file.Judge(peak, parent));
         file.SetCorrelation(ladder[0], parent, 0.95);
@@ -278,9 +285,9 @@ public class InSourceFragmentDetectorTests
     }
 
     [TestMethod]
-    [DataRow(148.0604, 84.0444, 0.82, Likely, DisplayName = "H2O and HCOOH")]
+    [DataRow(AminoAcid, AminoAcid - 64.0160, 0.82, Likely, DisplayName = "H2O and HCOOH")]
     [DataRow(433.1129, 271.0601, 0.82, Likely, DisplayName = "hexose")]
-    [DataRow(148.0604, 84.0444, 0.78, Unlikely, DisplayName = "H2O and HCOOH, poor shape")]
+    [DataRow(AminoAcid, AminoAcid - 64.0160, 0.78, Unlikely, DisplayName = "H2O and HCOOH, poor shape")]
     [DataRow(577.5190, 339.2894, 0.88, Unlikely, DisplayName = "acyl chain")]
     [DataRow(577.5190, 339.2894, 0.92, Likely, DisplayName = "acyl chain, better shape")]
     public void UncommonLossNeedsBetterPeakShape(double parentMz, double mz, double correlation, InSourceFragmentEvidence expected) {
@@ -405,24 +412,24 @@ public class InSourceFragmentDetectorTests
     }
 
     [TestMethod]
-    [DataRow(4.4e6, 14, 19, Likely, DisplayName = "4.4 times as high; product and precursor alike")]
-    [DataRow(4.4e6, 14, 100, Unlikely, DisplayName = "4.4 times as high; the parent survives in MS/MS")]
+    [DataRow(5e6, 20, 30, Likely, DisplayName = "5 times as high; product and precursor alike")]
+    [DataRow(5e6, 20, 100, Unlikely, DisplayName = "5 times as high; the parent survives in MS/MS")]
     [DataRow(9e6, 100, 0, Likely, DisplayName = "9 times as high; no precursor left")]
     [DataRow(1.1e7, 100, 0, Unlikely, DisplayName = "11 times as high")]
     public void HeightIsLimitedByParent(double height, double product, double precursor, InSourceFragmentEvidence expected) {
         // Loss of water in the source and in the collision cell.
         var file = new TestFile();
-        var parent = file.Add(307.1024, 1e6, (307.1024, precursor), (289.0918, product), (145.0495, 100));
-        var ion = file.Add(289.0918, height);
+        var parent = file.Add(TwoUnits, 1e6, (TwoUnits, precursor), (TwoUnitsLess1Water, product), (Unit, 100));
+        var ion = file.Add(TwoUnitsLess1Water, height);
         Assert.AreEqual(expected, file.Judge(ion, parent));
     }
 
     [TestMethod]
-    [DataRow(147.0764, 130.0650, 130.0499, 1e4, DisplayName = "the product ion is another ion")]
-    [DataRow(204.1230, 191.1180, 191.1180, 1e4, DisplayName = "no loss of 13.005")]
-    [DataRow(300.2000, 299.2160, 299.2160, 1e4, DisplayName = "neighbor in the isolation window")]
-    [DataRow(178.0500, 157.0340, 157.0340, 1e4, DisplayName = "no loss of 21.016")]
-    [DataRow(148.0604, 84.0444, 84.0444, 6e7, DisplayName = "much more intense than the parent can give")]
+    [DataRow(AminoAcid, WithoutAmmonia + 0.0150, WithoutAmmonia, 1e4, DisplayName = "the product ion is another ion")]
+    [DataRow(AminoAcid, AminoAcid - 13.0050, AminoAcid - 13.0050, 1e4, DisplayName = "no loss of 13.005")]
+    [DataRow(300.2500, 299.2660, 299.2660, 1e4, DisplayName = "neighbor in the isolation window")]
+    [DataRow(177.0500, 156.0340, 156.0340, 1e4, DisplayName = "no loss of 21.016")]
+    [DataRow(AminoAcid, WithoutAmmoniaAndFormicAcid, WithoutAmmoniaAndFormicAcid, 2e7, DisplayName = "much more intense than the parent can give")]
     public void ChanceMatchIsUnlikely(double parentMz, double mz, double productMz, double height) {
         var file = new TestFile();
         var parent = file.Add(parentMz, 1e6, (parentMz, 50), (productMz, 100));
@@ -456,8 +463,8 @@ public class InSourceFragmentDetectorTests
     [TestMethod]
     public void OnlyTheLinkOfTheLighterIonIsChanged() {
         var file = new TestFile();
-        var parent = file.Add(148.0604, 1e6, (130.0499, 100));
-        var fragment = file.Add(130.0499, 1e5);
+        var parent = file.Add(AminoAcid, 1e6, (WithoutAmmonia, 100));
+        var fragment = file.Add(WithoutAmmonia, 1e5);
         var similar = new LinkedPeakFeature { LinkedPeakID = parent.PeakID, Character = PeakLinkFeatureEnum.ChromSimilar };
         fragment.PeakCharacter.PeakLinks.Add(similar);
         var adduct = fragment.AdductType;
@@ -473,15 +480,15 @@ public class InSourceFragmentDetectorTests
     [TestMethod]
     public void InfusionIsJudgedWithoutPeakShape() {
         var file = new TestFile();
-        var dimer = file.Add(293.2183, 2e5, (147.1128, 100));
-        var lysine = file.Add(147.1128, 1e8, (130.0863, 100));
-        var fragment = file.Add(130.0863, 1e7);
+        var dimer = file.Add(AminoAcidDimer, 1e4, (AminoAcid, 100));
+        var aminoAcid = file.Add(AminoAcid, 1e6, (WithoutAmmonia, 100));
+        var fragment = file.Add(WithoutAmmonia, 2e5);
         // All ions are together: an ion with the mass of the sodium adduct is no evidence.
-        file.Add(130.0863 + 21.98194, 1e5);
-        file.Link(lysine, dimer);
-        file.Link(fragment, lysine);
+        file.Add(WithoutAmmonia + 21.98194, 1e4);
+        file.Link(aminoAcid, dimer);
+        file.Link(fragment, aminoAcid);
         new InSourceFragmentDetector(IonMode.Positive, new Evaluator()).Judge(file.Peaks, null);
-        Assert.AreEqual(MolecularIon, lysine.PeakCharacter.PeakLinks.Single(l => l.LinkedPeakID == dimer.PeakID).InSourceFragment);
+        Assert.AreEqual(MolecularIon, aminoAcid.PeakCharacter.PeakLinks.Single(l => l.LinkedPeakID == dimer.PeakID).InSourceFragment);
         Assert.AreEqual(Likely, fragment.PeakCharacter.PeakLinks.Single().InSourceFragment);
     }
 
@@ -495,14 +502,14 @@ public class InSourceFragmentDetectorTests
             return new RawSpectrum {
                 Index = i, OriginalIndex = i, ScanNumber = i, MsLevel = 1, ScanStartTime = rt, ScanPolarity = ScanPolarity.Positive,
                 Spectrum = new[] {
-                    new RawPeakElement { Mz = 130.0863, Intensity = 1e5 * Math.Exp(-Math.Pow((rt - 5) / 0.025, 2) / 2) },
-                    new RawPeakElement { Mz = 147.1128, Intensity = 1e6 * Math.Exp(-Math.Pow((rt - 5 - shift) / 0.025, 2) / 2) },
+                    new RawPeakElement { Mz = WithoutAmmonia, Intensity = 1e5 * Math.Exp(-Math.Pow((rt - 5) / 0.025, 2) / 2) },
+                    new RawPeakElement { Mz = AminoAcid, Intensity = 1e6 * Math.Exp(-Math.Pow((rt - 5 - shift) / 0.025, 2) / 2) },
                 },
             };
         }).ToArray();
         var file = new TestFile();
-        var parent = file.Add(147.1128, 1e6, 5d + shift);
-        var fragment = file.Add(130.0863, 1e5);
+        var parent = file.Add(AminoAcid, 1e6, 5d + shift);
+        var fragment = file.Add(WithoutAmmonia, 1e5);
         var actual = InSourceFragmentDetector.CorrelatePeakShapes(new RawSpectra(spectra, IonMode.Positive, AcquisitionType.DDA), fragment, parent, 0.01, ChromXType.RT, ChromXUnit.Min);
         Assert.IsTrue(actual >= minimum && actual <= maximum, $"r = {actual}");
     }
