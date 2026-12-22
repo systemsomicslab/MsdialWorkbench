@@ -281,6 +281,7 @@ public static class AutomaticRtCorrectionHtmlReport {
         // side, the place with the most files first.
         private void AddMisfits(List<(bool Warning, string Text)> items) {
             var left = _fit.Misfits.ToList();
+            var advisesToNameAny = false;
             while (left.Count > 0) {
                 var together = left
                     .Select(at => left.Where(other => other.Off > 0d == at.Off > 0d && other.Start <= at.Start && at.Start <= other.End).ToList())
@@ -288,11 +289,17 @@ public static class AutomaticRtCorrectionHtmlReport {
                     .ThenBy(group => group.Min(misfit => misfit.Start))
                     .First();
                 left.RemoveAll(together.Contains);
-                items.Add((true, Describe(together)));
+                items.Add((true, Describe(together, out var advisesToName)));
+                advisesToNameAny |= advisesToName;
+            }
+            // Which file is chosen depends on the anchors found in it, so one more can change it, and
+            // with it every shift the person has just looked at.
+            if (advisesToNameAny && _reference is not null && _result.ReferenceSelection != AutomaticAlignmentRetentionTimeCorrectionResult.ReferenceSelectionRequested) {
+                items.Add((false, $"A compound you name can change which reference file is chosen automatically, and with it every shift on this page. To keep the present one, set \"Reference file\" of the automatic RT correction to {_reference.FileName} (in a method file, \"Automatic RT correction reference file ID: {Number(_reference.FileId)}\")."));
             }
         }
 
-        private string Describe(IReadOnlyList<AutomaticRtCorrectionMisfit> misfits) {
+        private string Describe(IReadOnlyList<AutomaticRtCorrectionMisfit> misfits, out bool advisesToName) {
             var nameOf = _files.ToDictionary(file => file.FileId, file => file.FileName);
             var text = Invariant($"From about {MedianOf(misfits.Select(misfit => misfit.Start)):0.00} to {MedianOf(misfits.Select(misfit => misfit.End)):0.00} min, the correction moves the peaks of {Files(misfits.Count)} away from the reference file's: ")
                 + Names(misfits.OrderByDescending(misfit => Math.Abs(misfit.Off)).Select(misfit => $"{nameOf[misfit.FileId]} ({InNumbers(misfit)})")) + ". ";
@@ -304,6 +311,7 @@ public static class AutomaticRtCorrectionHtmlReport {
                 .GroupBy(anchor => anchor.AnchorId)
                 .OrderByDescending(group => group.Count())
                 .FirstOrDefault(group => 2 * group.Count() > misfits.Count)?.First();
+            advisesToName = suspect is null;
             if (suspect is not null) {
                 var place = misfits.Count == 1 ? "this file" : "these files";
                 return text + (suspect.Source == AutomaticRtCorrectionAnchorSource.User
@@ -332,27 +340,97 @@ public static class AutomaticRtCorrectionHtmlReport {
             var these = gaps.Count == 1 ? "this file" : "these files";
             string In(string sentence) => files is null ? sentence : $"In {files}: {char.ToLowerInvariant(sentence[0])}{sentence.Substring(1)}";
             string Name(string compound) => $"name {compound} in {(_readsLibrary ? "your anchor library" : "an anchor library, in the anchor mode Hybrid")}";
-            var isBetween = 2 * gaps.Count(gap => gap.Before is null || gap.After is null) <= gaps.Count;
             if (kind == GapKind.NoAnchor) {
                 if (_result.AnchorMode == AutomaticRtCorrectionAnchorMode.UserOnly) {
                     return In($"What can help: {Name("a compound that elutes there")}, or use the anchor mode Hybrid, which adds automatic anchors where yours leave a gap.");
                 }
+                var isBetween = 2 * gaps.Count(gap => gap.Before is null || gap.After is null) <= gaps.Count;
                 var reachesMaximum = _anchors.Count(group => group.Any(anchor => anchor.Used)) >= _parameter.MaximumAnchorCount;
                 return In("What can help: " + (reachesMaximum && isBetween ? $"raise \"Maximum anchors\" (now {Number(_parameter.MaximumAnchorCount)}), so that one more can be chosen there, or " : string.Empty) + Name("a compound that elutes there") + ".");
             }
-            var anchors = gaps.SelectMany(gap => gap.Unused).GroupBy(anchor => anchor.AnchorId).Select(group => group.First()).OrderBy(anchor => anchor.ReferenceRt).ToList();
-            var one = anchors.Count == 1;
-            var place = gaps.All(gap => gap.UnusedInStretch) ? "there" : isBetween ? "between the two used ones" : "beyond that one";
-            var subject = $"{(anchors.All(anchor => anchor.Source == AutomaticRtCorrectionAnchorSource.User) ? "Your anchor" : "The anchor")}{(one ? string.Empty : "s")} {Names(anchors.Select(Label))}, which {(one ? "lies" : "lie")} {place}, {(one ? "was" : "were")}";
             var hasAutomatic = _result.AnchorMode != AutomaticRtCorrectionAnchorMode.UserOnly;
+            var text = string.Join(" ", WhyUnused(gaps)) + (hasAutomatic ? " More automatic anchors rarely help with that." : string.Empty);
             if (kind == GapKind.Rejected) {
-                return In($"{subject} found in {these} but not used, because {(one ? "its shift does" : "their shifts do")} not fit the other anchors or compounds. So {these} {(gaps.Count == 1 ? "elutes" : "elute")} differently there{(hasAutomatic ? ", and more automatic anchors rarely help with that" : string.Empty)}. Check {these}, or {Name("a compound that elutes there")}{(hasAutomatic ? ": a compound you name is used even when its shift differs" : string.Empty)}.");
+                return In($"{text} What can help: {Name("a compound that elutes there")}{(hasAutomatic && gaps.Any(gap => gap.Unused.Any(anchor => WhyNotUsed(anchor) == UnusedReason.UnlikeOtherAnchors)) ? ": a compound you name is used even when its shift differs" : string.Empty)}.");
             }
-            var statuses = gaps.SelectMany(gap => gap.Unused).Select(anchor => anchor.Status).Distinct().ToList();
-            return In((statuses.Count > 1
-                    ? $"{subject} not found in {these}, or more than one peak fits."
-                    : statuses[0] == "Missing" ? $"{subject} not found in {these}." : $"{subject} not used in {these}, because more than one peak fits.")
-                + (hasAutomatic ? " More automatic anchors rarely help with that. What can help: " : " What can help: ") + Name($"a compound that elutes there, and that {these} {(gaps.Count == 1 ? "has" : "have")},") + ".");
+            return In($"{text} What can help: {Name($"a compound that elutes there, and that {these} {(gaps.Count == 1 ? "has" : "have")},")}.");
+        }
+
+        // An anchor that is missing or refused in one file can be in use in the next, so each is named
+        // with the files this is true of.
+        private IEnumerable<string> WhyUnused(IReadOnlyList<Gap> gaps) {
+            var nameOf = _files.ToDictionary(file => file.FileId, file => file.FileName);
+            var sentences = gaps
+                .SelectMany(gap => gap.Unused.Select(anchor => (Anchor: anchor, Place: gap.PlaceOf(anchor))))
+                .GroupBy(item => (item.Anchor.AnchorId, Reason: WhyNotUsed(item.Anchor)))
+                .Select(group => (
+                    group.First().Anchor,
+                    group.Key.Reason,
+                    Place: string.Join(" or ", group.Select(item => item.Place).Distinct().OrderBy(place => place).Select(Where)),
+                    FileIds: group.Select(item => item.Anchor.FileId).ToList()))
+                .GroupBy(item => (item.Reason, item.Place, FileIds: string.Join(",", item.FileIds)))
+                .OrderBy(group => group.Key.Reason)
+                .ThenBy(group => group.Min(item => item.Anchor.ReferenceRt))
+                .ToList();
+            foreach (var sentence in sentences) {
+                var anchors = sentence.Select(item => item.Anchor).OrderBy(anchor => anchor.ReferenceRt).ToList();
+                var fileIds = sentence.First().FileIds;
+                var one = anchors.Count == 1;
+                var files = fileIds.Count < gaps.Count ? Names(fileIds.Select(id => nameOf[id])) : fileIds.Count == 1 ? "this file" : "these files";
+                var subject = $"{(anchors.All(anchor => anchor.Source == AutomaticRtCorrectionAnchorSource.User) ? "Your anchor" : "The anchor")}{(one ? string.Empty : "s")} {Names(anchors.Select(Label))}, which {(one ? "lies" : "lie")} {sentence.Key.Place}, {(one ? "was" : "were")}";
+                yield return sentence.Key.Reason switch {
+                    UnusedReason.UnlikeOtherAnchors => $"{subject} found in {files} but not used: {(one ? "its shift differs from that" : "their shifts differ from those")} at the {(fileIds.Count == 1 ? "file's" : "files'")} other anchors.",
+                    UnusedReason.UnlikeCompoundsAround => $"{subject} found in {files} but not used: the compounds around {(one ? "it do not have its shift, so it may be another peak" : "them do not have their shifts, so they may be other peaks")}.",
+                    UnusedReason.Unclear => $"{subject} not used in {files}, because more than one peak fits.",
+                    _ => $"{subject} not found in {files}.",
+                };
+            }
+            var missing = gaps.SelectMany(gap => gap.Unused).Where(anchor => ReasonOf(anchor) == UnusedReason.NotFound).ToList();
+            if (missing.Count > 0) {
+                var tolerances = new[] {
+                    missing.Any(anchor => anchor.Source == AutomaticRtCorrectionAnchorSource.Automatic) ? Invariant($"the match RT tolerance ({_parameter.MatchRtTolerance:0.###} min)") : null,
+                    missing.Any(anchor => anchor.Source == AutomaticRtCorrectionAnchorSource.User) ? "the RT tolerance of its row in your library" : null,
+                };
+                yield return $"A compound that elutes farther away than {string.Join(" or ", tolerances.Where(tolerance => tolerance is not null))} is not found either, so a large drift there is possible.";
+            }
+        }
+
+        // Peaks that take no part in the correction can lie nearer to a refused anchor than the compounds
+        // that refused it. Where they have its shift, it is no other peak.
+        private UnusedReason? WhyNotUsed(AutomaticRtCorrectionAnchorAudit anchor) => ReasonOf(anchor) is var reason && reason == UnusedReason.UnlikeCompoundsAround && AgreesWithPeaks(anchor) == true
+            ? UnusedReason.UnlikeOtherAnchors
+            : reason;
+
+        private static string Where(GapPlace place) => place switch {
+            GapPlace.Before => "before the stretch",
+            GapPlace.After => "after the stretch",
+            _ => "there",
+        };
+
+        private enum UnusedReason {
+            /// <summary>Found, but its shift does not fit the file's other anchors.</summary>
+            UnlikeOtherAnchors,
+            /// <summary>Found, but the compounds around it in the file do not have its shift.</summary>
+            UnlikeCompoundsAround,
+            NotFound,
+            /// <summary>More than one peak fits.</summary>
+            Unclear,
+        }
+
+        // Null when it is used, or left out for a reason that says nothing about the file's RTs.
+        private static UnusedReason? ReasonOf(AutomaticRtCorrectionAnchorAudit anchor) => anchor.Status switch {
+            "MadOutlier" or "NonMonotonic" => UnusedReason.UnlikeOtherAnchors,
+            "LocalOutlier" or "OffBothSides" => UnusedReason.UnlikeCompoundsAround,
+            "Missing" => UnusedReason.NotFound,
+            "Ambiguous" => UnusedReason.Unclear,
+            _ => null,
+        };
+
+        /// <summary>Where an anchor lies that a gap has no use of: in the stretch, or between it and the next used anchor.</summary>
+        private enum GapPlace {
+            InStretch,
+            Before,
+            After,
         }
 
         private enum GapKind {
@@ -375,9 +453,8 @@ public static class AutomaticRtCorrectionHtmlReport {
                     .Where(anchor => !anchor.Used && KindOf(anchor) != GapKind.NoAnchor && Lies(anchor, Before?.OriginalRt, After?.OriginalRt, Before?.ReferenceRt, After?.ReferenceRt))
                     .ToList();
                 // Those in the stretch itself say more than those between it and the next used anchor.
-                var inStretch = unused.Where(anchor => Lies(anchor, misfit.Start, misfit.End, misfit.Start + misfit.Uncorrected, misfit.End + misfit.Uncorrected)).ToList();
-                UnusedInStretch = inStretch.Count > 0;
-                var nearest = UnusedInStretch ? inStretch : unused;
+                var inStretch = unused.Where(anchor => PlaceOf(anchor) == GapPlace.InStretch).ToList();
+                var nearest = inStretch.Count > 0 ? inStretch : unused;
                 Kind = nearest.Select(KindOf).DefaultIfEmpty(GapKind.NoAnchor).Min();
                 Unused = nearest.Where(anchor => KindOf(anchor) == Kind).ToList();
             }
@@ -392,12 +469,18 @@ public static class AutomaticRtCorrectionHtmlReport {
             public GapKind Kind { get; }
             /// <summary>The anchors there that were not used, of the kind that decides.</summary>
             public IReadOnlyList<AutomaticRtCorrectionAnchorAudit> Unused { get; }
-            /// <summary>Whether they lie in the stretch itself, not only between it and the next used anchor.</summary>
-            public bool UnusedInStretch { get; }
 
-            private static GapKind KindOf(AutomaticRtCorrectionAnchorAudit anchor) => anchor.Status switch {
-                "LocalOutlier" or "MadOutlier" or "OffBothSides" or "NonMonotonic" => GapKind.Rejected,
-                "Missing" or "Ambiguous" => GapKind.NotFound,
+            // A stretch begins and ends at a peak, which can be the anchor's own or one that elutes with
+            // it, so what the page gives as the same RT is the same here.
+            public GapPlace PlaceOf(AutomaticRtCorrectionAnchorAudit anchor) {
+                const double sameRt = 0.005d;
+                var rt = anchor.OriginalRt ?? anchor.ReferenceRt - Misfit.Uncorrected;
+                return rt < Misfit.Start - sameRt ? GapPlace.Before : rt > Misfit.End + sameRt ? GapPlace.After : GapPlace.InStretch;
+            }
+
+            private static GapKind KindOf(AutomaticRtCorrectionAnchorAudit anchor) => ReasonOf(anchor) switch {
+                UnusedReason.UnlikeOtherAnchors or UnusedReason.UnlikeCompoundsAround => GapKind.Rejected,
+                UnusedReason.NotFound or UnusedReason.Unclear => GapKind.NotFound,
                 _ => GapKind.NoAnchor,
             };
 

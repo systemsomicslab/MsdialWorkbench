@@ -131,26 +131,43 @@ and after the last one too, where the median of nine neighbouring ones
 - lies farther off than before the correction, by more than the rounding of one peak top and a
   fifth of that tolerance.
 
-A smaller shift is not named, because it hardly changes what the alignment finds: below two fifths
-of the tolerance fewer than two in a hundred compounds leave it, at six tenths about one in ten.
+A smaller shift is not named, because it hardly changes what the alignment finds: at two fifths of
+the tolerance about one in a hundred compounds leaves it, at six tenths two to four, at eight
+tenths six to ten, and at the whole tolerance three to four in ten.
 For the same reason a jump of the shift at an anchor below two fifths is not named. Neither is one
 the peaks near the anchor confirm; where fewer than five lie within 0.5 min, those within 1 min can
 confirm it, but not contradict it.
 
 What the page says can help depends on the file's anchors between the two used ones around the
-stretch:
+stretch. An anchor in the stretch itself counts before one that lies between it and a used anchor,
+which is said to lie before or after the stretch.
 
-| There | Advice |
-| --- | --- |
-| found, but refused as an outlier or out of RT order | the file elutes differently there: check the file, or name a compound there |
-| not found, or more than one peak fits | name a compound there that the file has |
-| none, and as many anchors in use as "Maximum anchors" allows | raise it, or name a compound there |
-| none, and fewer in use; or before the first or after the last used anchor | name a compound there |
+| There | What the page says | Advice |
+| --- | --- | --- |
+| found, but refused as an outlier among the file's anchors or out of RT order | its shift differs from that at the file's other anchors | name a compound there: it is used even when its shift differs |
+| found, but refused because the compounds around it do not have its shift | it may be another peak; where the clear peaks near it do have its shift, as above | name a compound there |
+| not found | so, and that a compound farther away than the match RT tolerance is not found either, so a large drift there is possible | name a compound there that the file has |
+| more than one peak fits | so | name a compound there that the file has |
+| none, and as many anchors in use as "Maximum anchors" allows | | raise it, or name a compound there |
+| none, and fewer in use; or before the first or after the last used anchor | | name a compound there |
 
-More automatic anchors rarely help in the other cases: with twelve anchors instead of six, most
-stretches with a refused or missing anchor stay, and so do nearly all beyond the outermost anchor,
-while most of those between two anchors with nothing between them go. In the mode with user anchors
-only, the page suggests the Hybrid mode where no anchor lies there.
+Files can share a warning. An anchor that was missing or refused in only some of them is named with
+those files.
+
+More automatic anchors rarely help in the other cases. Of the stretches found on ten sets with six
+anchors, these stay with twelve: 19 of 26 with a refused anchor, 32 of 38 with one that is missing
+or not clear, 49 of 52 with none beyond the outermost anchor, but only 13 of 41 with none between
+two anchors. (Counted under lower limits than the present ones, to have enough of them.) In the mode
+with user anchors only, the page suggests the Hybrid mode where no anchor lies there.
+
+One more named compound can change which reference file is chosen automatically, and with it every
+shift. Where the page advises to name one, it therefore says how to keep the present file: the
+setting "Reference file", or `Automatic RT correction reference file ID` in a method file.
+
+Known limits: on a slow MS1 cycle the rounding of the peak tops can be larger than two fifths of the
+tolerance, so a stretch that matters can stay unnamed. The limits hold for each window of nine peaks,
+not for the stretch as a whole. A drift beyond the match RT tolerance is not seen at all, because no
+peak is matched there.
 
 ## 5. GUI settings
 
