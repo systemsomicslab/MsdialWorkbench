@@ -99,6 +99,28 @@ public class LadderNoiseCleanupTests
         }
     }
 
+    /// <summary>
+    /// A known limit, not a wish: a dense series of isomers can look like a ladder, however clean the trace is. Twelve
+    /// within 2.3 min lose the shallowest when they are hardly resolved, and count as a regular ladder when they are
+    /// resolved better and happen to be as evenly spaced as here (11 %).
+    /// </summary>
+    [DataTestMethod]
+    [DataRow(12, 4.5, 4, 0)]
+    [DataRow(12, 3.5, 0, 7)]
+    [DataRow(6, 4.5, 0, 0)]
+    [DataRow(6, 3.5, 0, 0)]
+    public void ADenseSeriesOfIsomersCanLosePeaks(int count, double sigma, int ripples, int regular) {
+        var positions = new[] { 600, 612, 626, 637, 650, 665, 676, 690, 702, 715, 726, 740 };
+        var heights = new[] { 1000d, 800, 1100, 900, 1000, 700, 900, 1100, 800, 1000, 900, 1000 };
+        var trace = Sum(i => Enumerable.Range(0, count).Sum(k => heights[k] * Math.Exp(-.5 * Math.Pow((i - positions[k]) / sigma, 2))));
+        var peaks = Maxima(trace, minProminence: 1d);
+        Assert.AreEqual(count, peaks.Count);
+        var evidence = peaks.Select(peak => Judge(trace, peak)).ToArray();
+        Assert.AreEqual(ripples, evidence.Count(e => e.Verdict == LadderNoiseVerdict.Ripple));
+        Assert.AreEqual(regular, evidence.Count(e => e.Verdict == LadderNoiseVerdict.RegularLadder));
+        Assert.IsTrue(evidence.All(e => e.Verdict != LadderNoiseVerdict.Ripple || e.ProminencePercent < 15d), "Only the shallowest.");
+    }
+
     [DataTestMethod]
     [DataRow(8, false)]
     [DataRow(9, true)]
