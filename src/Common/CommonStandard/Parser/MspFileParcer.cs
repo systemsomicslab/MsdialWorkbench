@@ -39,8 +39,9 @@ namespace CompMs.Common.Parser
 
         /// <summary>
         /// As <see cref="MspFileReader(string, bool)"/>, and tells <paramref name="compactTicks"/>, when it is not
-        /// null, how long each record's compaction took, in <see cref="System.Diagnostics.Stopwatch"/> ticks. For
-        /// speed measurements only: the records read are the same either way.
+        /// null, how long the compaction at the end of each record took, in <see cref="System.Diagnostics.Stopwatch"/>
+        /// ticks. A spectrum the parser stored compact while reading it is not compacted again, so its time is part of
+        /// the parse. For speed measurements only: the records read are the same either way.
         /// </summary>
         public static List<MoleculeMsReference> MspFileReader(string filepath, bool compactSpectra, Action<long> compactTicks)
         {

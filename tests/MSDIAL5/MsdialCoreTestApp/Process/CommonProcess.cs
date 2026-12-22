@@ -342,7 +342,7 @@ namespace CompMs.App.MsdialConsole.Process
                 readPaths.AddRange(textFileGroups.Where((group, i) => textFileExists[i]).Select(group => group.Key));
             }
 
-            // Stage timing labels, as PR 1 gives them: the kind and the ordinal among the files of that kind read.
+            // Stage timing labels: the kind and the ordinal among the files of that kind read.
             var labelOf = new Dictionary<string, string>(StringComparer.Ordinal);
             var mspOrdinal = 0;
             for (var i = 0; i < mspFileGroups.Count; i++) {
