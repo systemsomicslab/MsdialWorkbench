@@ -1265,5 +1265,37 @@ namespace CompMs.Common.Components.Tests
             // Assert
             Assert.IsNull(detectionResult);
         }
+
+        // A Gaussian over IDs 0..40 with its top at ID 20, and NaN at one ID.
+        private static ExtractedIonChromatogram GaussianWithNaNAt(int nanId) {
+            var peaks = Enumerable.Range(0, 41).Select(i =>
+                new ValuePeak(i, i, 100.0, i == nanId ? double.NaN : 1000.0 * Math.Exp(-0.5 * Math.Pow((i - 20) / 4.0, 2)))).ToArray();
+            return new ExtractedIonChromatogram(peaks, ChromXType.RT, ChromXUnit.Min, 100.0);
+        }
+
+        [TestMethod]
+        public void GetPeakDetectionResultFromRange_NaNAtRangeEdge_ReturnsNull()
+        {
+            // The range 10..30 ends on the NaN, so the difference between its top and right edge is NaN.
+            var eic = GaussianWithNaNAt(30);
+
+            var detectionResult = eic.GetPeakDetectionResultFromRange(10, 30);
+
+            Assert.IsNull(detectionResult);
+        }
+
+        [TestMethod]
+        public void GetPeakDetectionResultFromRange_NaNInsideRange_StillDetectsPeak()
+        {
+            // The range 10..30 has finite edges and top, and a NaN between its left edge and top.
+            var eic = GaussianWithNaNAt(15);
+
+            var detectionResult = eic.GetPeakDetectionResultFromRange(10, 30);
+
+            Assert.IsNotNull(detectionResult);
+            Assert.AreEqual(10, detectionResult.ScanNumAtLeftPeakEdge);
+            Assert.AreEqual(20, detectionResult.ScanNumAtPeakTop);
+            Assert.AreEqual(30, detectionResult.ScanNumAtRightPeakEdge);
+        }
     }
 }

@@ -30,6 +30,12 @@ namespace CompMs.MsdialGcMsApi.Algorithm
                 }
                 spectrumFeatures.Add(new SpectrumFeature(annotatedMSDecResult, quantifiedChromatogramPeak));
             }
+            // The .dcl and spectrum feature files keep these features in this order, and alignment reads a
+            // feature's deconvoluted spectrum back from the .dcl file at the position its ScanID gives. A feature
+            // whose quant-mass chromatogram gives no peak is left out above, so number the kept ones by position.
+            for (int i = 0; i < spectrumFeatures.Count; i++) {
+                spectrumFeatures[i].AnnotatedMSDecResult.MSDecResult.ScanID = i;
+            }
             var order = 0;
             foreach (var peak in spectrumFeatures.OrderBy(s => s.QuantifiedChromatogramPeak.PeakFeature.PeakHeightTop)) {
                 peak.QuantifiedChromatogramPeak.PeakShape.AmplitudeScoreValue = order / (float)(spectrumFeatures.Count - 1);
