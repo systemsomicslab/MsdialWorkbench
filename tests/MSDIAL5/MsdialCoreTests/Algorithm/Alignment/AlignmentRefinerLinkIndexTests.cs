@@ -18,7 +18,8 @@ namespace CompMs.MsdialCore.Algorithm.Alignment.Tests;
 /// <summary>
 /// The two link scans of <see cref="AlignmentRefiner"/> (identified and representative ion features), whose
 /// candidates now come from an <see cref="AlignedPeakIdIndex"/>, against verbatim copies of the scans they replaced
-/// (<see cref="OracleRefiner"/>). LC-MS and IMMS call these methods; DIMS keeps private copies and is not affected.
+/// (<see cref="OracleRefiner"/>). LC-MS, LC-IM-MS (whose refiner derives
+/// from the LC-MS one) and IMMS call these methods; DIMS keeps private copies and is not affected.
 /// </summary>
 [TestClass]
 public class AlignmentRefinerLinkIndexTests
