@@ -84,6 +84,7 @@ public static class AutomaticRtCorrectionHtmlReport {
             "Ambiguous" => "Not used: more than one peak fits, so it is not clear which is the anchor.",
             "LocalOutlier" => Invariant($"Not used: its shift disagrees with the other compounds near it, which suggest {Signed(anchor.ExpectedOffset)} min."),
             "MadOutlier" => Invariant($"Not used: its shift disagrees with the file's other anchors, which suggest {Signed(anchor.ExpectedOffset)} min."),
+            "OffBothSides" => Invariant($"Not used: its shift lies outside what the compounds just before and just after it show, the nearest being {Signed(anchor.ExpectedOffset)} min."),
             "NonMonotonic" => "Not used: with it, the anchors would no longer be in the RT order of the reference file.",
             "SameOriginalRt" => "Not used: another anchor lies at the same RT in this file.",
             "InsufficientAnchors" => "Found, but the file has too few usable anchors to correct it.",

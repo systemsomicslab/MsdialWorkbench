@@ -277,6 +277,7 @@ public class AutomaticRtCorrectionHtmlReportTests {
     [DataRow("Ambiguous")]
     [DataRow("LocalOutlier")]
     [DataRow("MadOutlier")]
+    [DataRow("OffBothSides")]
     [DataRow("NonMonotonic")]
     [DataRow("SameOriginalRt")]
     [DataRow("InsufficientAnchors")]
