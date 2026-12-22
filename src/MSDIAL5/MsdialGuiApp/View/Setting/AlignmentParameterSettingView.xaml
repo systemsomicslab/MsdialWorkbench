@@ -230,7 +230,10 @@
             </StackPanel>
         </GroupBox>
 
+        <!-- Open when the ladder noise step below is on: its switch on the Peak detection page sets it as well. -->
         <Expander Header="Advanced"
+                  IsExpanded="{Binding RemoveLadderNoise.Value, Mode=OneTime}"
+                  AutomationProperties.AutomationId="Expander_AlignmentAdvanced"
                   HorizontalAlignment="Stretch" 
                   VerticalAlignment="Stretch" 
                   ExpandDirection="Down"
@@ -427,7 +430,7 @@
                               VerticalContentAlignment="Center"
                               Height="24"/>
                 </ui:LabeledContent>
-                <GroupBox Header="Ladder noise"
+                <GroupBox Header="Ladder noise, second step"
                           Margin="0,8"
                           Padding="4"
                           Visibility="{Binding SupportsLadderNoiseCleanup, Mode=OneTime, Converter={StaticResource BooleanToVisibility}}">
@@ -450,8 +453,14 @@
                     <StackPanel IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}">
                         <CheckBox Content="Remove shallow rows that only a few files show (many at one m/z)"
                                   IsChecked="{Binding RemoveLadderNoise.Value}"
-                                  ToolTip="The fluctuations of a persistent ion, or of the long tail of an intense one, give many rows at one m/z. They do not come back at the same retention time in the other files, as a compound does. A row that meets all of the limits below is removed. A weak compound that only one injection shows can be removed as well. A row identified in a library with its retention time is kept. Needs four files or more. The removed rows are listed in [alignment].mdremovedrows.tsv in the project folder. Default: off"
+                                  ToolTip="The second step of the ladder noise cleanup. It works on the aligned rows, also when the peak lists still have the noise. The fluctuations of a persistent ion, or of the long tail of an intense one, give many rows at one m/z. They do not come back at the same retention time in the other files, as a compound does. A row that meets all of the limits below is removed. A weak compound that only one injection shows can be removed as well. A row identified in a library with its retention time is kept. Needs four files or more. The removed rows are listed in [alignment].mdremovedrows.tsv in the project folder. Default: off"
                                   AutomationProperties.AutomationId="CheckBox_AlignmentRemoveLadderNoise"/>
+                        <TextBlock Text="{Binding LadderNoiseHint.Value}"
+                                   TextWrapping="Wrap"
+                                   HorizontalAlignment="Left"
+                                   MaxWidth="560"
+                                   Margin="16,2,0,2"
+                                   AutomationProperties.AutomationId="TextBlock_AlignmentLadderNoiseHint"/>
                         <StackPanel IsEnabled="{Binding RemoveLadderNoise.Value}" Margin="16,0,0,0">
                             <ui:LabeledContent PrependLabel="Maximum rise (of the peak's height):"
                                                AppendLabel="%"

@@ -453,8 +453,31 @@ public sealed class LcmsProcess
             }
         }
 
+        if (DescribeLadderNoiseCleanup(param, analysisFiles.Count) is { } ladderNoiseCleanup) {
+            Console.WriteLine(ladderNoiseCleanup);
+        }
         Console.WriteLine("Start processing..");
         return ExecuteAsync(container, outputFolder, isProjectSaved, isAlignmentLightMode, exportDetailedAlignmentProvenance, exportAnnotationCandidates, automaticRtCorrectionInputs, recalibrationProcess).Result;
+    }
+
+    /// <summary>
+    /// Which of the two steps of the ladder noise cleanup the run takes; null when its method asks for neither, or
+    /// when it looks for listed compounds only, which are never cleaned.
+    /// </summary>
+    /// <remarks>
+    /// Each step has its own method-file key and one does not switch on the other, whereas the application switches them on
+    /// together. A method file made for the first step alone keeps its result, and the log says what the other one would be.
+    /// </remarks>
+    internal static string? DescribeLadderNoiseCleanup(MsdialLcmsParameter param, int fileCount) {
+        bool first = param.PeakPickBaseParam.RemoveLadderNoise, second = param.AlignmentBaseParam.RemoveLadderNoise;
+        if (!(first || second) || param.CompoundListInTargetMode is { Count: > 0 }) {
+            return null;
+        }
+        var atAlignment = !second ? "off"
+            : !param.TogetherWithAlignment ? "not run, there is no alignment"
+            : fileCount < LadderNoiseRowCleanup.FilesPerDetection ? $"not run, it needs {LadderNoiseRowCleanup.FilesPerDetection} files or more"
+            : "on";
+        return $"Ladder noise cleanup: 'Remove ladder noise' (peak lists) {(first ? "on" : "off")}, 'Remove ladder noise at alignment' (aligned rows) {atAlignment}";
     }
 
     /// <summary>

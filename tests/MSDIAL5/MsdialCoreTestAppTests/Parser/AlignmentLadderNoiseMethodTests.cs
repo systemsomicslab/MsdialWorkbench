@@ -1,7 +1,10 @@
 using CompMs.App.MsdialConsole.Parser;
+using CompMs.App.MsdialConsole.Process;
+using CompMs.Common.Components;
 using CompMs.MsdialLcmsApi.Parameter;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 
 namespace MsdialCoreTestAppTests.Parser;
@@ -39,6 +42,31 @@ public class AlignmentLadderNoiseMethodTests
         CollectionAssert.AreEqual(lines, Report(restored));
         Assert.IsTrue(restored.AlignmentBaseParam.RemoveLadderNoise);
         Assert.IsFalse(restored.PeakPickBaseParam.RemoveLadderNoise, "The cleanup of the peak lists has its own switch.");
+    }
+
+    [TestMethod]
+    public void EachStepIsSwitchedByItsOwnKey() {
+        var parameter = new MsdialLcmsParameter();
+        Assert.IsNull(LcmsProcess.DescribeLadderNoiseCleanup(parameter, 8));
+        // A method file made before the second step has the first key only and keeps its result.
+        Assert.IsTrue(ConfigParser.ReadCommonParameter(parameter, "Remove ladder noise", "True").IsApplied);
+        Assert.IsFalse(parameter.AlignmentBaseParam.RemoveLadderNoise);
+        Assert.AreEqual("Ladder noise cleanup: 'Remove ladder noise' (peak lists) on, 'Remove ladder noise at alignment' (aligned rows) off", LcmsProcess.DescribeLadderNoiseCleanup(parameter, 8));
+        Assert.IsTrue(ConfigParser.ReadCommonParameter(parameter, Keys[0], "True").IsApplied);
+        StringAssert.EndsWith(LcmsProcess.DescribeLadderNoiseCleanup(parameter, 4), "(peak lists) on, 'Remove ladder noise at alignment' (aligned rows) on");
+        StringAssert.EndsWith(LcmsProcess.DescribeLadderNoiseCleanup(parameter, 3), "not run, it needs 4 files or more");
+        parameter.TogetherWithAlignment = false;
+        StringAssert.EndsWith(LcmsProcess.DescribeLadderNoiseCleanup(parameter, 8), "not run, there is no alignment");
+        parameter.CompoundListInTargetMode = new List<MoleculeMsReference> { new() };
+        Assert.IsNull(LcmsProcess.DescribeLadderNoiseCleanup(parameter, 8), "Listed compounds are never cleaned.");
+    }
+
+    [TestMethod]
+    public void TheTemplateNamesTheOtherStepAtEachKey() {
+        var lines = MethodFileTemplate.Create(MethodFileMode.Lcms).Split('\n');
+        string CommentsAbove(string line) => string.Join("\n", lines.Take(Array.IndexOf(lines, line)).Reverse().TakeWhile(text => text.StartsWith("#", StringComparison.Ordinal)));
+        StringAssert.Contains(CommentsAbove("Remove ladder noise: False"), "Remove ladder noise at alignment");
+        StringAssert.Contains(CommentsAbove(Keys[0] + ": False"), "only when its own key is True");
     }
 
     [DataTestMethod]

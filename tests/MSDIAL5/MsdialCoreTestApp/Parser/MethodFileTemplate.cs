@@ -340,6 +340,7 @@ public static class MethodFileTemplate
         if (p is MsdialLcmsParameter and not MsdialLcImMsParameter) {
             var ladder = p.PeakPickBaseParam.GetLadderNoiseCleanupOptions();
             w.Comment("LC-MS: remove ladder noise, small peaks repeated at one m/z by the fluctuation of a persistent ion. Off keeps every detected peak.");
+            w.Comment("This is the first of two steps and does not switch on the second one: see Remove ladder noise at alignment.");
             w.Value("Remove ladder noise", B(p.PeakPickBaseParam.RemoveLadderNoise));
             w.Comment("A peak rises above the higher of its valleys by its prominence. The reference ripple is the Nth most prominent of the");
             w.Comment("other shallow maxima in the window, N being the minimum number of ripples. With fewer ripples every peak stays.");
@@ -551,6 +552,7 @@ public static class MethodFileTemplate
         var options = p.AlignmentBaseParam.GetLadderNoiseRowCleanupOptions();
         w.Comment("LC-MS: remove aligned spots that are ladder noise, many shallow ones at one m/z, each found in a few files only.");
         w.Comment("A weak compound that only one injection shows can be removed too. Needs four files or more. Off keeps every spot.");
+        w.Comment("This is the second step after Remove ladder noise. Each of the two runs only when its own key is True; the application switches them on together.");
         w.Value("Remove ladder noise at alignment", B(p.AlignmentBaseParam.RemoveLadderNoise));
         w.Comment("A spot stays when a peak of it rises above the higher of the two valleys beside it by this much, in % of its height (5 to 80)");
         w.Value("Alignment ladder noise maximum rise", D(options.MaxRisePercent));

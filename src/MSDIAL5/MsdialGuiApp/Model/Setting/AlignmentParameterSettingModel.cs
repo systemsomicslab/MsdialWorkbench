@@ -182,6 +182,15 @@ namespace CompMs.App.Msdial.Model.Setting
             LadderNoiseMinRows = options.MinRows;
         }
 
+        private void CommitLadderNoiseCleanup() {
+            if (SupportsLadderNoiseCleanup) {
+                parameter.AlignmentBaseParam.RemoveLadderNoise = RemoveLadderNoise;
+                parameter.AlignmentBaseParam.LadderNoiseMaxRisePercent = LadderNoiseMaxRisePercent;
+                parameter.AlignmentBaseParam.LadderNoiseMaxFiles = LadderNoiseMaxFiles;
+                parameter.AlignmentBaseParam.LadderNoiseMinRows = LadderNoiseMinRows;
+            }
+        }
+
         public bool ShouldRunAlignment {
             get => shouldRunAlignment;
             set => SetProperty(ref shouldRunAlignment, value);
@@ -196,6 +205,8 @@ namespace CompMs.App.Msdial.Model.Setting
 
         public bool TryCommit() {
             if (!ShouldRunAlignment) {
+                // The switch at peak detection may have set it, and the peak lists of this run can be aligned later.
+                CommitLadderNoiseCleanup();
                 parameter.ProcessBaseParam.ProcessOption &= ~ProcessOption.Alignment;
                 return true;
             }
@@ -239,12 +250,7 @@ namespace CompMs.App.Msdial.Model.Setting
             });
             parameter.AlignmentBaseParam.AlignmentReferenceFileID = ReferenceFile.AnalysisFileId;
             parameter.AlignmentBaseParam.UseRefMatchedPeaksOnly = UseRefMatchedPeaksOnly;
-            if (SupportsLadderNoiseCleanup) {
-                parameter.AlignmentBaseParam.RemoveLadderNoise = RemoveLadderNoise;
-                parameter.AlignmentBaseParam.LadderNoiseMaxRisePercent = LadderNoiseMaxRisePercent;
-                parameter.AlignmentBaseParam.LadderNoiseMaxFiles = LadderNoiseMaxFiles;
-                parameter.AlignmentBaseParam.LadderNoiseMinRows = LadderNoiseMinRows;
-            }
+            CommitLadderNoiseCleanup();
             var postProcessParameter = parameter.PostProcessBaseParam;
             postProcessParameter.PeakCountFilter = PeakCountFilter;
             postProcessParameter.NPercentDetectedInOneGroup = NPercentDetectedInOneGroup;

@@ -20,7 +20,8 @@ namespace CompMs.App.Msdial.ViewModel.Setting
 {
     public class AlignmentParameterSettingViewModel : ViewModelBase, ISettingViewModel
     {
-        public AlignmentParameterSettingViewModel(AlignmentParameterSettingModel model, IObservable<bool> isEnabled) {
+        /// <param name="ladderNoiseHint">What to say of the two steps of the ladder noise cleanup, <see cref="LadderNoiseStepsHint"/>.</param>
+        public AlignmentParameterSettingViewModel(AlignmentParameterSettingModel model, IObservable<bool> isEnabled, IObservable<string>? ladderNoiseHint = null) {
             Model = model;
             IsReadOnly = model.IsReadOnly;
 
@@ -62,6 +63,7 @@ namespace CompMs.App.Msdial.ViewModel.Setting
             IsForceInsertForGapFilling = Model.ToReactivePropertySlimAsSynchronized(m => m.IsForceInsertForGapFilling).AddTo(Disposables);
             UseRefMatchedPeaksOnly = model.ToReactivePropertySlimAsSynchronized(m => m.UseRefMatchedPeaksOnly).AddTo(Disposables);
             RemoveLadderNoise = Model.ToReactivePropertySlimAsSynchronized(m => m.RemoveLadderNoise).AddTo(Disposables);
+            LadderNoiseHint = (ladderNoiseHint ?? Observable.Return(string.Empty)).ToReadOnlyReactivePropertySlim(string.Empty).AddTo(Disposables);
             LadderNoiseMaxRise = Model.ToReactivePropertyAsSynchronized(
                 m => m.LadderNoiseMaxRisePercent,
                 m => m.ToString(CultureInfo.InvariantCulture),
@@ -169,6 +171,8 @@ namespace CompMs.App.Msdial.ViewModel.Setting
         public bool SupportsLadderNoiseCleanup => Model.SupportsLadderNoiseCleanup;
 
         public ReactivePropertySlim<bool> RemoveLadderNoise { get; }
+
+        public ReadOnlyReactivePropertySlim<string> LadderNoiseHint { get; }
 
         [Required(ErrorMessage = "Maximum rise required.")]
         [RegularExpression(@"\d*\.?\d+", ErrorMessage = "Invalid format.")]

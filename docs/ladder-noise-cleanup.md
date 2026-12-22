@@ -3,15 +3,53 @@
 A persistent ion, such as a solvent cluster or a contaminant, gives a signal
 through the whole run. Its fluctuations are detected as many small peaks at one
 m/z, which stand above each other as a ladder in the peak spot viewer and add
-rows to the alignment. This **LC-MS** option removes them. It is off by default,
-in new and in existing projects and method files. A second, separate option
-[removes the rows](#removing-the-rows-at-alignment) that such noise still has
-after the alignment.
+rows to the alignment. This **LC-MS** cleanup removes them in two steps. The first
+removes such peaks from the peak list of each file. The second
+[removes the rows](#removing-the-rows-at-alignment) that the noise still has after
+the alignment. Both are off by default, in new and in existing projects and method
+files. In the application [one switch](#one-switch-for-both-steps) sets both, and
+the second can be changed by itself.
 
 A real peak can be as small as a rung of such a ladder. The size, the width or
 the number of peaks at one m/z are therefore not used. A peak is judged only by
 its neighbours on the same extracted ion chromatogram, and a row by whether the
 other files show the peak too.
+
+## One switch for both steps
+
+| Where | What it switches |
+| --- | --- |
+| **Remove ladder noise**, on the Peak detection page | the first step, and with it the second one, on or off |
+| **Remove shallow rows that only a few files show**, on the Alignment parameters page | the second step only |
+| `Remove ladder noise` in a method file | the first step only |
+| `Remove ladder noise at alignment` in a method file | the second step only |
+
+A text under each of the two switches in the application says which steps the next
+run will take and where the other switch is. The Advanced panel of the Alignment
+parameters page is open when the second step is on.
+
+- **The second step can be switched off or on by itself**, after the first one.
+  Switching the first one again sets both again.
+- **Only the alignment is repeated.** The peak lists are used as they are. The first
+  step cannot run and its page is read-only; the text says whether the peak lists
+  were made with it. The second step has the setting that the project was saved
+  with and can be changed.
+- **The second step without the first.** It works: it judges the rows and does not
+  need cleaned peak lists. They keep the noise, and more rows are left, because a
+  row that several files show stays.
+- **Peak detection without an alignment.** The second step is saved with the project
+  and is on when the peak lists are aligned later.
+- **Fewer than four files.** The second step does nothing, and the text says so.
+
+In a method file each key acts alone. A file that has only `Remove ladder noise: True`
+therefore gives the same result as before the second step existed. Loaded into the
+application it leaves the second switch as it is. The template has both keys; set both to
+`True` for what the one switch of the application does. The Console log says at the
+start which steps will run:
+
+```text
+Ladder noise cleanup: 'Remove ladder noise' (peak lists) on, 'Remove ladder noise at alignment' (aligned rows) off
+```
 
 ## The two tests
 
@@ -41,7 +79,7 @@ highest stays, unless another detected peak on it does. The top is the part abov
 (100 - maximum prominence) % of the ripple's height, and it must end within the
 ripple window; where it does not, it is a background and not a peak.
 
-## Settings
+## Settings of the first step
 
 The switch and its numbers are in the **Peak cleanup** group in the Advanced
 panel of the Peak detection page, shown for LC-MS, and in the method file:
@@ -87,7 +125,7 @@ Peak cleanup (sample01): 312 of 4210 detected peaks removed (ladder noise: 270, 
 Seen in one file, some fluctuations look like a small compound: a bump on the
 long tail of an intense ion can be clear and stand alone. It differs from a
 compound in one respect, which only the alignment can see: the other files do not
-show it at the same retention time. This second option removes a row that meets
+show it at the same retention time. The second step removes a row that meets
 all of these limits:
 
 - in every file where the peak was detected it is **shallow**: it rises above the
@@ -118,14 +156,13 @@ than the peak is wide from edge to edge.
   gradient.
 
 Nothing is stored with the peaks, so a project of an earlier version can be
-aligned again with this option. A peak that is not found in the raw data counts as
+aligned again with this step. A peak that is not found in the raw data counts as
 clear, and its row stays.
 
-### Settings of the alignment
+### Settings of the second step
 
-The option is independent of the one above, and off by default as well. It is in
-the **Ladder noise** group in the Advanced panel of the Alignment page and in the
-method file:
+They are in the **Ladder noise, second step** group in the Advanced panel of the
+Alignment parameters page and in the method file:
 
 | Method-file key | Unit | Default | Range |
 | --- | --- | ---: | --- |
@@ -161,13 +198,13 @@ number keeps it.
 The removed rows are listed in `<alignment>.mdremovedrows.tsv`, in the project
 folder in the application and in the output folder in the Console, with their
 name, the number of files with the peak, its rise and the number of shallow rows
-at the m/z. Read this table before you rely on the option: **a weak compound that
+at the m/z. Read this table before you rely on the step: **a weak compound that
 only one injection shows, at an m/z crowded with noise, is removed too.** How
 often this happens depends on how crowded the m/z are and on how much the samples
 have in common. Of six different fruit juices 0.02 % of the real peaks were lost.
 In the least favourable case, one blood sample aligned with blanks only, it was
 1.4 % of its peaks, and about half of what was removed.
-Leave the option off when single samples matter, as in a screening of unrelated
+Switch this step off when single samples matter, as in a screening of unrelated
 samples. The peaks stay in the peak lists of the files.
 
 ## What it does not do
@@ -176,11 +213,11 @@ samples. The peaks stay in the peak lists of the files.
   [tail-spike cleanup](tailing-peak-cleanup.md), and before the final IDs, ranks
   and isotope estimation. The peaks that stay keep their mass, edges, height,
   area and S/N; IDs and ranks close up.
-- The first option judges one file at a time. A rung that is higher than its
+- The first step judges one file at a time. A rung that is higher than its
   neighbours in one file stays there, and its alignment row is then filled in the
   other files as before. The number of alignment rows falls less than the number
   of peaks, and a strong persistent ion can keep half of its rows or more. The
-  option at alignment is for these.
+  second step is for these.
 - Fragments made in the ion source from compounds that elute on the tail of an
   intense ion give real peaks at its m/z. They come back in the other files and
   stay.
