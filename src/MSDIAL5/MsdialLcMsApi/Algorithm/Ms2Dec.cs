@@ -7,6 +7,7 @@ using CompMs.MsdialCore.DataObj;
 using CompMs.MsdialCore.MSDec;
 using CompMs.MsdialCore.Utility;
 using CompMs.MsdialLcmsApi.Parameter;
+using CompMs.MsdialLcMsApi.Process;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -20,9 +21,29 @@ namespace CompMs.MsdialLcMsApi.Algorithm {
         public double InitialProgress { get; set; } = 30.0;
         public double ProgressMax { get; set; } = 30.0;
 
-        public Ms2Dec(double InitialProgress, double ProgressMax) {
+        private readonly int _numThreads;
+
+        /// <summary>
+        /// Deconvolutes on <see cref="LcmsThreadBudget.ThreadsPerFile(CompMs.MsdialCore.Parameter.ProcessBaseParameter)"/>
+        /// threads of the parameter given to <see cref="GetMS2DecResults"/>.
+        /// </summary>
+        public Ms2Dec(double InitialProgress, double ProgressMax) : this(InitialProgress, ProgressMax, numThreads: 0) {
+        }
+
+        /// <param name="numThreads">
+        /// The threads of the deconvolution of one file (see <see cref="LcmsThreadBudget"/>): 1 deconvolutes the features
+        /// one after another, more take them from a queue. 0 takes
+        /// <see cref="LcmsThreadBudget.ThreadsPerFile(CompMs.MsdialCore.Parameter.ProcessBaseParameter)"/> of the
+        /// parameter given to <see cref="GetMS2DecResults"/>. Each feature's result is written to its own index, so the
+        /// results do not depend on it.
+        /// </param>
+        public Ms2Dec(double InitialProgress, double ProgressMax, int numThreads) {
+            if (numThreads < 0) {
+                throw new ArgumentOutOfRangeException(nameof(numThreads), numThreads, "The threads must be 0 (from the parameter) or more.");
+            }
             this.InitialProgress = InitialProgress;
             this.ProgressMax = ProgressMax;
+            _numThreads = numThreads;
         }
 
         private int _featuresSeededFromAnotherEnergy;
@@ -84,7 +105,7 @@ namespace CompMs.MsdialLcMsApi.Algorithm {
             IupacDatabase iupac, IProgress<int>? progress, double targetCE) {
 
             var msdecResults = new List<MSDecResult>();
-            var numThreads = param.NumThreads == 1 ? 1 : 2;
+            var numThreads = _numThreads > 0 ? _numThreads : LcmsThreadBudget.ThreadsPerFile(param.ProcessBaseParam);
             ReportProgress reporter = ReportProgress.FromLength(progress, InitialProgress, ProgressMax);
             using var timings = Ms2DecTimings.Start(file?.AnalysisFileName, targetCE);
             var rawSpectra = SharedRawSpectra(file, provider, param);

@@ -170,6 +170,9 @@ public static class MethodFileTemplate
         RetentionRange(w, p);
         MassRanges(w, p);
         Threads(w, p);
+        w.Comment("0 shares Number of threads among the files processed at once, at least 2 per file. A positive value gives");
+        w.Comment("each file that many threads and processes Number of threads / Threads per file files at once. Results do not change.");
+        w.Value(MsdialLcmsParameter.ThreadsPerFileKey, I(p.ProcessBaseParam.ThreadsPerFile));
         w.Section("Peak detection");
         PeakDetection(w, p);
         ExcludedMasses(w, gcms: false);

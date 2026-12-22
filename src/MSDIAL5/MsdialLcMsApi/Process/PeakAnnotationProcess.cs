@@ -19,17 +19,28 @@ namespace CompMs.MsdialLcMsApi.Process
         private readonly IAnnotationProcess _annotationProcess;
         private readonly IMsdialDataStorage<MsdialLcmsParameter> _storage;
         private readonly IMatchResultEvaluator<MsScanMatchResult> _evaluator;
+        private readonly int _numThreads;
 
-        public PeakAnnotationProcess(IAnnotationProcess annotationProcess, IMsdialDataStorage<MsdialLcmsParameter> storage, IMatchResultEvaluator<MsScanMatchResult> evaluator) {
+        /// <param name="numThreads">
+        /// The threads of each file's annotation (see <see cref="LcmsThreadBudget"/>); 0 takes
+        /// <see cref="LcmsThreadBudget.ThreadsPerFile(CompMs.MsdialCore.Parameter.ProcessBaseParameter)"/> of the
+        /// storage's parameter at each call. Each peak's matches are written to that peak.
+        /// </param>
+        public PeakAnnotationProcess(IAnnotationProcess annotationProcess, IMsdialDataStorage<MsdialLcmsParameter> storage, IMatchResultEvaluator<MsScanMatchResult> evaluator, int numThreads) {
+            if (numThreads < 0) {
+                throw new ArgumentOutOfRangeException(nameof(numThreads), numThreads, "The threads must be 0 (from the parameter) or more.");
+            }
             _annotationProcess = annotationProcess ?? throw new ArgumentNullException(nameof(annotationProcess));
             _storage = storage ?? throw new ArgumentNullException(nameof(storage));
             _evaluator = evaluator ?? throw new ArgumentNullException(nameof(evaluator));
+            _numThreads = numThreads;
         }
 
         public async Task AnnotateAsync(AnalysisFileBean file, IReadOnlyList<MSDecResultCollection> mSDecResultCollections, IReadOnlyList<ChromatogramPeakFeature> chromPeakFeatures, IDataProvider provider, IProgress<int>? progress, CancellationToken token) {
             var initial_annotation = 60.0;
             var max_annotation = 30.0;
             var max_annotation_local = max_annotation / mSDecResultCollections.Count;
+            var numThreads = _numThreads > 0 ? _numThreads : LcmsThreadBudget.ThreadsPerFile(_storage.Parameter.ProcessBaseParam);
             using (StageTiming.Measure(file.AnalysisFileName, "annotation")) {
                 foreach (var (ce2msdecs, index) in mSDecResultCollections.WithIndex()) {
                     var initial_annotation_local = initial_annotation + max_annotation_local * index;
@@ -38,7 +49,7 @@ namespace CompMs.MsdialLcMsApi.Process
                             chromPeakFeatures,
                             ce2msdecs,
                             provider,
-                            _storage.Parameter.NumThreads == 1 ? 1 : 2,
+                            numThreads,
                             reporter.Report,
                             token).ConfigureAwait(false);
                 }
