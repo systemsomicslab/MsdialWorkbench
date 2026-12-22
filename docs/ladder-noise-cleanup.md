@@ -43,18 +43,24 @@ ripple window; where it does not, it is a background and not a peak.
 | Method-file key | Unit | Default | Range |
 | --- | --- | ---: | --- |
 | `Remove ladder noise` | True or False | False | |
-| `Ladder noise minimum ratio to ripples` | times the reference ripple | 2 | 1-10 |
-| `Ladder noise maximum prominence` | % of the peak's height | 40 | 5-80 |
+| `Ladder noise minimum ratio to ripples` | times the reference ripple | 2.5 | 1-10 |
+| `Ladder noise maximum prominence` | % of the peak's height | 30 | 5-80 |
 | `Ladder noise ripple window` | MS1 scans on each side | 120 | 30-1000 |
 | `Ladder noise minimum ripples` | ripples | 5 | 3-20 |
 | `Remove regular ladders` | True or False | True | |
 | `Regular ladder minimum peaks` | peaks | 9 | 6-50 |
-| `Regular ladder maximum spacing variation` | standard deviation, % of the mean distance | 15 | 1-30 |
+| `Regular ladder maximum spacing variation` | standard deviation, % of the mean distance | 10 | 1-30 |
 
 A higher ratio or a higher maximum prominence removes more, and so, usually, does
 a wider ripple window. More ripples, more regular peaks or a smaller spacing
 variation remove less. A key left out has its
 default. A value outside the range is reported and not used.
+
+The defaults were chosen on sets with replicate injections, by the peaks removed
+from one injection that the others show at the same retention time. A maximum
+prominence of 40 % removes about a quarter more peaks and loses one and a half to
+four times as many real ones; a ratio of 3 removes a tenth more and loses up to
+twice as many.
 
 ## Looking at what was removed
 
@@ -86,8 +92,9 @@ Peak cleanup (sample01): 312 of 4210 detected peaks removed (ladder noise: 270, 
 - It cannot tell a dense series of isomers from a ladder. Isomers that are not
   resolved from each other are each other's ripples: with six or more such
   shallow peaks in the ripple window the shallowest can be removed, also on a
-  clean chromatogram. Series of nine or more that happen to be evenly spaced
-  count as a regular ladder. Look at the table of removed peaks when such isomers
-  matter, and lower the maximum prominence or switch the regular ladders off.
+  clean chromatogram, and the more of them the wider the limits are. Series of
+  nine or more that happen to be evenly spaced count as a regular ladder. Look at
+  the table of removed peaks when such isomers matter, and lower the maximum
+  prominence or switch the regular ladders off.
 - The peaks of RT anchors and of a targeted compound list always stay. LC-IM-MS,
   IM-MS, GC-MS and direct infusion are not changed.

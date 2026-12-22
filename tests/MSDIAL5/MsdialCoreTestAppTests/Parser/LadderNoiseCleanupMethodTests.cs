@@ -18,7 +18,7 @@ public class LadderNoiseCleanupMethodTests
     public void TheTemplateOffersItOffWithTheDefaultsAndOnlyForLcms() {
         var template = MethodFileTemplate.Create(MethodFileMode.Lcms);
         StringAssert.Contains(template, "\nRemove ladder noise: False\n");
-        StringAssert.Contains(template, "\nLadder noise minimum ratio to ripples: 2\n");
+        StringAssert.Contains(template, "\nLadder noise minimum ratio to ripples: 2.5\n");
         StringAssert.Contains(template, "\nRegular ladder minimum peaks: 9\n");
         foreach (var mode in new[] { MethodFileMode.Dims, MethodFileMode.Gcms, MethodFileMode.Imms, MethodFileMode.Lcimms }) {
             Assert.IsFalse(MethodFileTemplate.Create(mode).Contains("ladder"), mode.ToString());
