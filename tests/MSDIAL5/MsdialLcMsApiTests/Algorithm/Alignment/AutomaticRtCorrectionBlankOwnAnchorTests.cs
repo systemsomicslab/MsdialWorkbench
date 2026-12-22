@@ -16,11 +16,11 @@ namespace CompMs.MsdialLcMsApi.Algorithm.Alignment.Tests;
 /// </summary>
 [TestClass]
 public class AutomaticRtCorrectionBlankOwnAnchorTests {
-    private const double SampleHeight = 1e8d;
+    private const double SampleHeight = 1e6d;
 
     private static readonly MoleculeMsReference[] Library = {
-        Anchor(0, "IS1", 182.05d, 4.68d),
-        Anchor(1, "IS2", 235.18d, 11.3d),
+        Anchor(0, "Std 1", 200.1d, 6d),
+        Anchor(1, "Std 2", 300.2d, 15d),
     };
 
     // S1 is the reference: the files' anchors lie at the library's RTs plus the file's shift.
@@ -35,7 +35,7 @@ public class AutomaticRtCorrectionBlankOwnAnchorTests {
     [DataRow(AutomaticRtCorrectionAnchorMode.UserOnly, false)]
     [DataRow(AutomaticRtCorrectionAnchorMode.Hybrid, true)]
     public void ABlankWithTheUserAnchors_IsCorrectedWithThem_InterpolatedOrNot(AutomaticRtCorrectionAnchorMode mode, bool interpolate) {
-        var blank = new (double Rt, double Height)?[] { (4.75d, 2 * SampleHeight), (11.32d, SampleHeight) };
+        var blank = new (double Rt, double Height)?[] { (6.1d, 2 * SampleHeight), (15.05d, SampleHeight) };
 
         var result = Build(blank, mode, interpolate);
 
@@ -44,8 +44,8 @@ public class AutomaticRtCorrectionBlankOwnAnchorTests {
         Assert.AreEqual(AutomaticRtCorrectionModelSource.DetectedAnchors, audit.ModelSource);
         Assert.AreEqual(2, audit.UsedAnchorCount);
         Assert.AreEqual("Corrected with its own user anchors: 2 detected, 2 used.", audit.Note);
-        Assert.AreEqual(4.68d, result.Correction.Correct(0, 4.75d), 1e-9);
-        Assert.AreEqual(11.3d, result.Correction.Correct(0, 11.32d), 1e-9);
+        Assert.AreEqual(6d, result.Correction.Correct(0, 6.1d), 1e-9);
+        Assert.AreEqual(15d, result.Correction.Correct(0, 15.05d), 1e-9);
         Assert.IsTrue(result.Anchors.Where(anchor => anchor.FileId == 0 && anchor.Source == AutomaticRtCorrectionAnchorSource.User)
             .All(anchor => anchor.Used && anchor.Status == "Used"));
         Assert.AreEqual(0, result.Warnings.Count);
@@ -58,30 +58,30 @@ public class AutomaticRtCorrectionBlankOwnAnchorTests {
         var audit = result.Files.Single(file => file.FileId == 0);
         Assert.AreEqual(AutomaticRtCorrectionModelSource.NearestBlank, audit.ModelSource);
         Assert.AreEqual("Used nearest non-Blank model from file ID 1 (analysis batch 1). Its own user anchors were not used: 0 of 2 detected; 0 usable, and a map needs 2.", audit.Note);
-        Assert.AreEqual(4.75d, result.Correction.Correct(0, 4.75d), 1e-9, "S1's map, the identity");
+        Assert.AreEqual(6.1d, result.Correction.Correct(0, 6.1d), 1e-9, "S1's map, the identity");
     }
 
     [TestMethod]
     public void ABlankWithOneUserAnchor_TakesItsNeighboursMap_AndTheAnchorSaysSo() {
-        var result = Build(new (double, double)?[] { (4.75d, SampleHeight), null }, AutomaticRtCorrectionAnchorMode.UserOnly);
+        var result = Build(new (double, double)?[] { (6.1d, SampleHeight), null }, AutomaticRtCorrectionAnchorMode.UserOnly);
 
         var audit = result.Files.Single(file => file.FileId == 0);
         Assert.AreEqual(AutomaticRtCorrectionModelSource.NearestBlank, audit.ModelSource);
         StringAssert.Contains(audit.Note, "1 of 2 detected; 1 usable, and a map needs 2.");
-        Assert.AreEqual("BlankInterpolateByOrder", result.Anchors.Single(anchor => anchor.FileId == 0 && anchor.AnchorName == "IS1").Status);
-        Assert.AreEqual("Missing", result.Anchors.Single(anchor => anchor.FileId == 0 && anchor.AnchorName == "IS2").Status);
+        Assert.AreEqual("BlankInterpolateByOrder", result.Anchors.Single(anchor => anchor.FileId == 0 && anchor.AnchorName == "Std 1").Status);
+        Assert.AreEqual("Missing", result.Anchors.Single(anchor => anchor.FileId == 0 && anchor.AnchorName == "Std 2").Status);
     }
 
     // A solvent Blank: a minimum height of 0, which an approved anchor library writes, lets the
     // noise in the window through, at whatever RT it happens to have.
     [TestMethod]
     public void NoiseOrCarryOverInABlank_CorrectsNothing() {
-        var result = Build(new (double, double)?[] { (4.55d, 0.09d * SampleHeight), (11.45d, 1e3d) }, AutomaticRtCorrectionAnchorMode.UserOnly);
+        var result = Build(new (double, double)?[] { (5.85d, 0.09d * SampleHeight), (15.15d, 1e3d) }, AutomaticRtCorrectionAnchorMode.UserOnly);
 
         var audit = result.Files.Single(file => file.FileId == 0);
         Assert.AreEqual(AutomaticRtCorrectionModelSource.NearestBlank, audit.ModelSource);
         StringAssert.Contains(audit.Note, "2 of 2 detected, 2 of them lower than a tenth of the anchor's median height in the non-Blank files");
-        Assert.AreEqual(4.55d, result.Correction.Correct(0, 4.55d), 1e-9);
+        Assert.AreEqual(5.85d, result.Correction.Correct(0, 5.85d), 1e-9);
         var anchors = result.Anchors.Where(anchor => anchor.FileId == 0).ToList();
         Assert.IsTrue(anchors.All(anchor => anchor.Status == "BlankAnchorTooLow" && !anchor.Used));
         Assert.IsTrue(anchors.All(anchor => anchor.OriginalRt is not null), "what was detected is still recorded");
@@ -89,24 +89,24 @@ public class AutomaticRtCorrectionBlankOwnAnchorTests {
 
     [TestMethod]
     public void WithoutInterpolation_ABlankWithoutTheUserAnchorsKeepsItsOriginalRt() {
-        var result = Build(new (double, double)?[] { (4.75d, SampleHeight), null }, AutomaticRtCorrectionAnchorMode.UserOnly, interpolate: false);
+        var result = Build(new (double, double)?[] { (6.1d, SampleHeight), null }, AutomaticRtCorrectionAnchorMode.UserOnly, interpolate: false);
 
         var audit = result.Files.Single(file => file.FileId == 0);
         Assert.AreEqual(AutomaticRtCorrectionModelSource.Uncorrected, audit.ModelSource);
         Assert.IsFalse(result.Correction.Models.ContainsKey(0));
-        Assert.AreEqual("BlankNotCorrected", result.Anchors.Single(anchor => anchor.FileId == 0 && anchor.AnchorName == "IS1").Status);
+        Assert.AreEqual("BlankNotCorrected", result.Anchors.Single(anchor => anchor.FileId == 0 && anchor.AnchorName == "Std 1").Status);
     }
 
     [TestMethod]
     public void AutomaticAnchorsInABlank_AreNotUsed() {
-        var blank = new (double Rt, double Height)?[] { (4.75d, SampleHeight), (11.32d, SampleHeight) };
+        var blank = new (double Rt, double Height)?[] { (6.1d, SampleHeight), (15.05d, SampleHeight) };
 
         var result = Build(blank, AutomaticRtCorrectionAnchorMode.Hybrid);
 
         var automatic = result.Anchors.Where(anchor => anchor.FileId == 0 && anchor.Source == AutomaticRtCorrectionAnchorSource.Automatic).ToList();
         Assert.AreEqual(2, automatic.Count);
         Assert.IsTrue(automatic.All(anchor => anchor.Status == "BlankAutomaticNotUsed" && !anchor.Used));
-        Assert.AreEqual(11.3d + (20.3d - 11.32d), result.Correction.Correct(0, 20.3d), 1e-9, "the last user anchor's offset is held, whatever the automatic anchor at 20.3 says");
+        Assert.AreEqual(15d + (20.3d - 15.05d), result.Correction.Correct(0, 20.3d), 1e-9, "the last user anchor's offset is held, whatever the automatic anchor at 20.3 says");
     }
 
     [TestMethod]
@@ -122,9 +122,9 @@ public class AutomaticRtCorrectionBlankOwnAnchorTests {
     [TestMethod]
     public void TheRunSaysWhichBlanksWereCorrectedWithTheirOwnAnchors() {
         var corrected = new CollectingAutomaticRtCorrectionReporter();
-        AutomaticAlignmentRtCorrectionWorkflow.Report(Build(new (double, double)?[] { (4.75d, SampleHeight), (11.32d, SampleHeight) }, AutomaticRtCorrectionAnchorMode.UserOnly), corrected);
+        AutomaticAlignmentRtCorrectionWorkflow.Report(Build(new (double, double)?[] { (6.1d, SampleHeight), (15.05d, SampleHeight) }, AutomaticRtCorrectionAnchorMode.UserOnly), corrected);
         var tooLow = new CollectingAutomaticRtCorrectionReporter();
-        AutomaticAlignmentRtCorrectionWorkflow.Report(Build(new (double, double)?[] { (4.75d, 1d), (11.32d, 1d) }, AutomaticRtCorrectionAnchorMode.UserOnly), tooLow);
+        AutomaticAlignmentRtCorrectionWorkflow.Report(Build(new (double, double)?[] { (6.1d, 1d), (15.05d, 1d) }, AutomaticRtCorrectionAnchorMode.UserOnly), tooLow);
 
         Assert.IsTrue(corrected.Lines.Any(line => line.Line == "Blank files corrected with their own user anchors: 1 of 1."));
         Assert.IsTrue(tooLow.Lines.Any(line => line.Line == "Blank files corrected with their own user anchors: 0 of 1."));
@@ -147,7 +147,7 @@ public class AutomaticRtCorrectionBlankOwnAnchorTests {
             Files,
             parameter,
             0.01d,
-            file => new List<ChromatogramPeakFeature> { Peak(300d, 2d), Peak(400d, 20d + 0.3d * file.AnalysisFileId) },
+            file => new List<ChromatogramPeakFeature> { Peak(500d, 2d), Peak(600d, 20d + 0.3d * file.AnalysisFileId) },
             mode == AutomaticRtCorrectionAnchorMode.Automatic ? Array.Empty<MoleculeMsReference>() : Library,
             (file, anchors) => new AutomaticRtCorrectionRawFileReading(
                 EveryHundredthMinute,
