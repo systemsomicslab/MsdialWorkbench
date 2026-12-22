@@ -87,9 +87,10 @@ namespace CompMs.MsdialLcMsApi.Algorithm {
             var numThreads = param.NumThreads == 1 ? 1 : 2;
             ReportProgress reporter = ReportProgress.FromLength(progress, InitialProgress, ProgressMax);
             using var timings = Ms2DecTimings.Start(file?.AnalysisFileName, targetCE);
+            var rawSpectra = SharedRawSpectra(file, provider, param);
             if (numThreads == 1) {
                 foreach (var spot in chromPeakFeatures) {
-                    var result = GetMS2DecResultCore(file, provider, spot, param, summary, iupac, targetCE, timings);
+                    var result = GetMS2DecResultCore(file, provider, rawSpectra, spot, param, summary, iupac, targetCE, timings);
                     result.ScanID = spot.PeakID;
                     msdecResults.Add(result);
                     reporter.Report(result.ScanID, chromPeakFeatures.Count);
@@ -105,7 +106,7 @@ namespace CompMs.MsdialLcMsApi.Algorithm {
                     tasks[i] = Task.Run(() => { 
                         while (queue.TryDequeue(out var index)) {
                             var spot = chromPeakFeatures[index];
-                            var result = GetMS2DecResultCore(file, provider, spot, param, summary, iupac, targetCE, timings);
+                            var result = GetMS2DecResultCore(file, provider, rawSpectra, spot, param, summary, iupac, targetCE, timings);
                             result.ScanID = spot.PeakID;
                             msdecResultArray[index] = result;
                             reporter.Report(Interlocked.Increment(ref counter), chromPeakFeatures.Count);
@@ -118,24 +119,44 @@ namespace CompMs.MsdialLcMsApi.Algorithm {
 
         }
 
+        /// <summary>
+        /// The MS1 spectra of one file, from which the deconvolution of a DIA feature takes the MS1 chromatogram of its
+        /// precursor, built once for every feature of one <see cref="GetMS2DecResults"/> call (one file and energy).
+        /// </summary>
+        /// <remarks>
+        /// It used to be built again for every feature, and each build sorted every spectrum of the file by retention
+        /// time and allocated one retention time per scan before a single chromatogram was read. One instance gives the
+        /// same chromatograms: the provider's spectra do not change during the call, the sort is the same stable sort,
+        /// and after construction a <see cref="RawSpectra"/> is only read. Its typed view is built once under a
+        /// <see cref="Lazy{T}"/>, and its per-scan spectra are wrappers of the scans' own peak arrays, so the workers can
+        /// share it. It is built at the first feature that reaches the chromatograms, which a DDA file never does.
+        /// </remarks>
+        private static Lazy<RawSpectra> SharedRawSpectra(AnalysisFileBean file, IDataProvider provider, MsdialLcmsParameter param) {
+            return new Lazy<RawSpectra>(() => new RawSpectra(provider, param.IonMode, file.AcquisitionType), LazyThreadSafetyMode.ExecutionAndPublication);
+        }
+
+        /// <summary>
+        /// Deconvolutes one feature. Each call builds its own MS1 spectra when it needs them; the deconvolution of a whole
+        /// file (<see cref="GetMS2DecResults"/>) builds them once for all its features instead.
+        /// </summary>
         public MSDecResult GetMS2DecResult(AnalysisFileBean file,
             IDataProvider provider, ChromatogramPeakFeature chromPeakFeature,
             MsdialLcmsParameter param, ChromatogramPeaksDataSummary summary,
             IupacDatabase iupac, double targetCE = -1) { // targetCE is used in multiple CEs option
-            return GetMS2DecResultCore(file, provider, chromPeakFeature, param, summary, iupac, targetCE, Ms2DecTimings.Off);
+            return GetMS2DecResultCore(file, provider, SharedRawSpectra(file, provider, param), chromPeakFeature, param, summary, iupac, targetCE, Ms2DecTimings.Off);
         }
 
         private MSDecResult GetMS2DecResultCore(AnalysisFileBean file,
-            IDataProvider provider, ChromatogramPeakFeature chromPeakFeature,
+            IDataProvider provider, Lazy<RawSpectra> rawSpectra, ChromatogramPeakFeature chromPeakFeature,
             MsdialLcmsParameter param, ChromatogramPeaksDataSummary summary,
             IupacDatabase iupac, double targetCE, Ms2DecTimings timings) {
             using (timings.Peak.Measure()) {
-                return DeconvolutePeak(file, provider, chromPeakFeature, param, summary, iupac, targetCE, timings);
+                return DeconvolutePeak(file, provider, rawSpectra, chromPeakFeature, param, summary, iupac, targetCE, timings);
             }
         }
 
         private MSDecResult DeconvolutePeak(AnalysisFileBean file,
-            IDataProvider provider, ChromatogramPeakFeature chromPeakFeature,
+            IDataProvider provider, Lazy<RawSpectra> rawSpectra, ChromatogramPeakFeature chromPeakFeature,
             MsdialLcmsParameter param, ChromatogramPeaksDataSummary summary,
             IupacDatabase iupac, double targetCE, Ms2DecTimings timings) {
 
@@ -191,7 +212,7 @@ namespace CompMs.MsdialLcMsApi.Algorithm {
             //note that the MS1 chromatogram trace (i.e. EIC) is also used as the candidate of model chromatogram
             RawSpectra rawSpectrum;
             using (timings.RawSpectraBuild.Measure()) {
-                rawSpectrum = new RawSpectra(provider, param.IonMode, file.AcquisitionType);
+                rawSpectrum = rawSpectra.Value;
             }
             var chromatogramRange = new ChromatogramRange(startRt, endRt, ChromXType.RT, ChromXUnit.Min);
             List<ChromatogramPeak> ms1Peaklist;
