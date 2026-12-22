@@ -52,6 +52,13 @@ public static class AutomaticRtCorrectionHtmlReport {
     private const int FilesShownOpen = 40;
     // A Blank's shift this many MS1 cycles or fewer beyond the other files' is not worth a warning.
     private const double MinimumCyclesFarOutside = 5d;
+    // A shift is the difference of two peak tops, each rounded to a whole MS1 scan. Rounding alone
+    // can therefore change it by up to two cycles from one anchor to the next; more than this many
+    // is a change of the peaks.
+    private const double MinimumCyclesOfSuddenChange = 2.5d;
+    // And a change is sudden only when it is this many times what the shift usually changes by
+    // between two anchors in these files: with a real drift every step is large.
+    private const double SuddenAgainstUsualChange = 3d;
 
     public static void Write(string path, AutomaticAlignmentRetentionTimeCorrectionResult result, AutomaticAlignmentRetentionTimeCorrectionParameter parameter, AutomaticRtCorrectionReportHeader header) {
         File.WriteAllText(path, Render(result, parameter, header), new UTF8Encoding(false));
@@ -197,6 +204,9 @@ public static class AutomaticRtCorrectionHtmlReport {
             foreach (var group in _anchors.Where(group => group.First().Source == AutomaticRtCorrectionAnchorSource.User)) {
                 AddAnchorItems(items, group.ToList());
             }
+            if (_header.Failure is null) {
+                AddSuddenChanges(items);
+            }
             foreach (var exclusion in _result.Exclusions.Where(exclusion => exclusion.ExcludedCandidates == 0)) {
                 items.Add((false, Invariant($"The False row {exclusion.AnchorName} (m/z {exclusion.Mass:0.####}, RT {Rt(exclusion.Rt)} min) of the anchor library excluded nothing: the reference file has no automatic anchor candidate there.")));
             }
@@ -253,6 +263,116 @@ public static class AutomaticRtCorrectionHtmlReport {
                 var others = ShiftsInOtherFiles(anchors);
                 items.Add((true, $"Your anchor {name} was moved much farther in {Number(farOutside.Count)} Blank{(farOutside.Count == 1 ? string.Empty : "s")} than in any other file ({Signed(others.Min())} to {Signed(others.Max())} min): {Names(farOutside.Select(anchor => $"{anchor.FileName} ({Signed(Shift(anchor))} min)"))}. Check in its chromatogram that the right peak was taken, and not carry-over or another compound."));
             }
+        }
+
+        // An automatic anchor that lies among other compounds was judged by them. One that does not was
+        // judged only against the file's few other anchors, which lets a wrong peak a few MS1 cycles
+        // off pass, and in every file at once when it is wrong in the reference file. What such an
+        // anchor leaves behind is a shift that jumps to the next anchor and back. The correction uses
+        // it all the same; this only asks the person to look.
+        private void AddSuddenChanges(List<(bool Warning, string Text)> items) {
+            var steps = _files
+                .Where(file => !_blanks.Contains(file.FileId) && file.FileId != _reference?.FileId)
+                .SelectMany(file => Steps(_anchorsOfFile[file.FileId].Where(anchor => anchor.Used && anchor.OriginalRt is not null).OrderBy(anchor => anchor.OriginalRt).ToList()))
+                .ToList();
+            // Compounds near one of two anchors farther apart than this cannot lie near the other.
+            var near = 2d * _parameter.LocalSupportRtWindow;
+            var jumps = steps
+                .Where(step => step.Minutes <= near && (IsUnconfirmed(step.From) || IsUnconfirmed(step.To)))
+                .Where(step => IsSudden(step.Change, Math.Max(step.From.Ms1CycleTime ?? 0d, step.To.Ms1CycleTime ?? 0d), UsualChange(steps, step.From.AnchorId, step.To.AnchorId)))
+                .Select(step => new Jump(
+                    step.To,
+                    new[] { step.From, step.To }.Where(IsUnconfirmed).ToArray(),
+                    step.Change,
+                    Invariant($"{Signed(step.Change)} min from {step.From.ReferenceRt:0.00} to {step.To.ReferenceRt:0.00} min")))
+                .ToList();
+            var jumpsAt = new HashSet<AutomaticRtCorrectionAnchorAudit>(jumps.SelectMany(jump => jump.Unconfirmed));
+            // Farther from its neighbours, an anchor is held against the line between them.
+            jumps.AddRange(steps
+                .Where(step => step.Next is not null && IsUnconfirmed(step.To) && !jumpsAt.Contains(step.To))
+                .Select(step => (Anchor: step.To, Off: OffTheLine(step.From, step.To, step.Next!)))
+                .Where(item => IsSudden(item.Off, item.Anchor.Ms1CycleTime ?? 0d, UsualChange(steps, item.Anchor.AnchorId, item.Anchor.AnchorId)))
+                .Select(item => new Jump(item.Anchor, new[] { item.Anchor }, item.Off, $"{Signed(item.Off)} min off the line between the anchors next to it")));
+
+            // One item per anchor, the one with the most files first; a jump there and back is one jump.
+            while (jumps.Count > 0) {
+                var at = jumps
+                    .SelectMany(jump => jump.Unconfirmed.Select(anchor => (anchor.AnchorId, anchor.ReferenceRt, jump.Anchor.FileId)))
+                    .GroupBy(item => (item.AnchorId, item.ReferenceRt))
+                    .OrderByDescending(group => group.Select(item => item.FileId).Distinct().Count())
+                    // Of two anchors with one jump between them, the one the shift comes back from.
+                    .ThenByDescending(group => group.Count())
+                    .ThenBy(group => group.Key.ReferenceRt)
+                    .First().Key.AnchorId;
+                var ofAnchor = jumps.Where(jump => jump.Unconfirmed.Any(anchor => anchor.AnchorId == at)).ToList();
+                jumps.RemoveAll(ofAnchor.Contains);
+                var ofFiles = ofAnchor.GroupBy(jump => jump.Anchor.FileId).Select(group => group.OrderByDescending(jump => Math.Abs(jump.Change)).First()).ToList();
+                // Jumps on one side only, always to the same other anchor that nothing confirms
+                // either, do not say which of the two is the wrong one.
+                var unconfirmed = ofAnchor.SelectMany(jump => jump.Unconfirmed).GroupBy(anchor => anchor.AnchorId).Select(group => group.First()).OrderBy(anchor => anchor.ReferenceRt).ToList();
+                var isPair = unconfirmed.Count == 2 && ofAnchor.All(jump => jump.Unconfirmed.Length == 2);
+                items.Add((true, (isPair
+                        ? $"The shift jumps between the automatic anchors {Label(unconfirmed[0])} and {Label(unconfirmed[1])}"
+                        : $"The shift jumps at the automatic anchor {Label(unconfirmed.First(anchor => anchor.AnchorId == at))}")
+                    + $" in {Files(ofFiles.Count)}: {Names(ofFiles.Select(jump => $"{jump.Anchor.FileName} ({jump.Text})"))}. "
+                    + $"Too few other compounds lie near {(isPair ? "them" : "it")} to say whether this is right. Look at {(isPair ? "their peaks" : "its peak")} in {(ofFiles.Count == 1 ? "this file" : "these files")}"
+                    + $"; if {(isPair ? "one" : "it")} is wrong, {(_readsLibrary ? "a False row for it in your anchor library" : "an anchor library with a False row for it, in the Hybrid mode,")} keeps it out."));
+            }
+        }
+
+        private sealed class Jump {
+            public Jump(AutomaticRtCorrectionAnchorAudit anchor, AutomaticRtCorrectionAnchorAudit[] unconfirmed, double change, string text) {
+                Anchor = anchor;
+                Unconfirmed = unconfirmed;
+                Change = change;
+                Text = text;
+            }
+            public AutomaticRtCorrectionAnchorAudit Anchor { get; }
+            /// <summary>The automatic anchors of the jump that too few compounds near them could confirm: one or two.</summary>
+            public AutomaticRtCorrectionAnchorAudit[] Unconfirmed { get; }
+            public double Change { get; }
+            public string Text { get; }
+        }
+
+        private sealed class Step {
+            public Step(AutomaticRtCorrectionAnchorAudit from, AutomaticRtCorrectionAnchorAudit to, AutomaticRtCorrectionAnchorAudit? next) {
+                From = from;
+                To = to;
+                Next = next;
+            }
+            public AutomaticRtCorrectionAnchorAudit From { get; }
+            public AutomaticRtCorrectionAnchorAudit To { get; }
+            /// <summary>The anchor after <see cref="To"/>; null when that is the file's last.</summary>
+            public AutomaticRtCorrectionAnchorAudit? Next { get; }
+            public double Change => Shift(To) - Shift(From);
+            public double Minutes => To.OriginalRt!.Value - From.OriginalRt!.Value;
+        }
+
+        // A file's used anchors, in RT order, as the steps between them.
+        private static IEnumerable<Step> Steps(IReadOnlyList<AutomaticRtCorrectionAnchorAudit> anchors) => Enumerable.Range(1, Math.Max(0, anchors.Count - 1))
+            .Select(index => new Step(anchors[index - 1], anchors[index], index + 1 < anchors.Count ? anchors[index + 1] : null));
+
+        // A user anchor is the person's own; an automatic one that enough compounds near it agree with is confirmed.
+        private static bool IsUnconfirmed(AutomaticRtCorrectionAnchorAudit anchor) => anchor.Source == AutomaticRtCorrectionAnchorSource.Automatic && anchor.OutlierTest != "Local";
+
+        // An unknown MS1 cycle (0) says nothing about how much of a change is rounding.
+        private static bool IsSudden(double change, double cycle, double usualChange) => cycle > 0d
+            && Math.Abs(change) > Math.Max(MinimumCyclesOfSuddenChange * cycle, SuddenAgainstUsualChange * usualChange);
+
+        // The median change between two neighbouring anchors over all files, without the steps to or
+        // from the judged anchors: these would hide themselves when they are wrong in most files.
+        private static double UsualChange(IEnumerable<Step> steps, int anchorId, int otherAnchorId) {
+            var changes = steps
+                .Where(step => step.From.AnchorId != anchorId && step.From.AnchorId != otherAnchorId && step.To.AnchorId != anchorId && step.To.AnchorId != otherAnchorId)
+                .Select(step => Math.Abs(step.Change))
+                .OrderBy(change => change)
+                .ToList();
+            return changes.Count == 0 ? 0d : (changes[(changes.Count - 1) / 2] + changes[changes.Count / 2]) / 2d;
+        }
+
+        private static double OffTheLine(AutomaticRtCorrectionAnchorAudit before, AutomaticRtCorrectionAnchorAudit anchor, AutomaticRtCorrectionAnchorAudit after) {
+            var share = (anchor.OriginalRt!.Value - before.OriginalRt!.Value) / (after.OriginalRt!.Value - before.OriginalRt!.Value);
+            return Shift(anchor) - (Shift(before) + share * (Shift(after) - Shift(before)));
         }
 
         private static double Shift(AutomaticRtCorrectionAnchorAudit anchor) => anchor.ReferenceRt - anchor.OriginalRt!.Value;
