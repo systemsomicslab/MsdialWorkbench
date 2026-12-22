@@ -432,14 +432,24 @@ namespace CompMs.App.MsdialConsole.Process
                 if (errorInTargetModeLib != string.Empty) Console.WriteLine(errorInTargetModeLib);
             }
 
-            if (targetMz > 0) {
+            if (SetTarget(param, targetMz) is { } target) {
                 if (compoundsInTargetMode.IsEmptyOrNull()) {
                     compoundsInTargetMode = new List<MoleculeMsReference>();
                 }
-                var target = new MoleculeMsReference() { Name = "Target", PrecursorMz = targetMz, MassTolerance = param.MassSliceWidth };
                 compoundsInTargetMode.Add(target);
-                param.CompoundListInTargetMode = new List<MoleculeMsReference> { target };
             }
+        }
+
+        /// <summary>
+        /// Makes <paramref name="targetMz"/>, the m/z of --target, the one m/z peaks are picked at; null when it is not a target.
+        /// </summary>
+        internal static MoleculeMsReference? SetTarget(ParameterBase param, float targetMz) {
+            if (!(targetMz > 0)) {
+                return null;
+            }
+            var target = new MoleculeMsReference() { Name = "Target", PrecursorMz = targetMz, MassTolerance = param.MassSliceWidth };
+            param.CompoundListInTargetMode = new List<MoleculeMsReference> { target };
+            return target;
         }
 
         private static string GetSafeDataBaseId(string prefix, string filePath, int index) {
@@ -491,8 +501,17 @@ namespace CompMs.App.MsdialConsole.Process
         }
 
         /// <param name="dataBaseSaveOptions">How each dataset writes its libraries.</param>
-        internal static async Task<bool> SaveProjectAsync(ProjectDataStorage project, DataBaseSaveOptions dataBaseSaveOptions) {
-            using var stream = File.Open(project.ProjectParameter.FilePath, FileMode.Create);
+        internal static Task<bool> SaveProjectAsync(ProjectDataStorage project, DataBaseSaveOptions dataBaseSaveOptions) {
+            return SaveProjectAsync(project, project.ProjectParameter.FilePath, dataBaseSaveOptions);
+        }
+
+        /// <param name="projectFile">Where the project file is written, for a caller that moves it into place itself.</param>
+        internal static Task<bool> SaveProjectAsync(ProjectDataStorage project, string projectFile) {
+            return SaveProjectAsync(project, projectFile, DataBaseSavePipelineGuard.Choose());
+        }
+
+        private static async Task<bool> SaveProjectAsync(ProjectDataStorage project, string projectFile, DataBaseSaveOptions dataBaseSaveOptions) {
+            using var stream = File.Open(projectFile, FileMode.Create);
             using IStreamManager streamManager = new ZipStreamManager(stream, ZipArchiveMode.Create);
             var saved = true;
             await project.Save(streamManager, new MsdialIntegrateSerializer(dataBaseSaveOptions), file => new DirectoryTreeStreamManager(file, TemporaryFilePlacement.BesideTarget), parameter => {

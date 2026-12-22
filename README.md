@@ -74,12 +74,16 @@ in it. A blank or other value (such as `DIA`) refuses the run instead of process
 the data as DDA. GC-MS does not read the column and reads every file as DDA. An
 `Acquisition type` line left in a method file has no effect and is reported as such.
 
+Development versions can also run `lcms` one step at a time, with `--stage pick`,
+`--stage annotate` and `--stage align`, so that annotation or alignment can be repeated
+without picking the peaks again. See [LC-MS Console stages](docs/console-lcms-stages.md).
+
 ### What Is Written Where?
 
 | Location | Typical outputs |
 |---|---|
-| Output folder (`-o`) | Per-file `.mdpeak` and `.mdmsp` (GC-MS uses `.mdscan`); aligned `.mdalign` and `.mzTab` (mzTab-M); representative alignment `.mdmsp` for non-GC-MS modes; mode-dependent matrices; `.mdproject` with `-p` |
-| Beside each raw file | Working peak and deconvolution files, such as `.pai2`, `.dcl` and peak tags |
+| Output folder (`-o`) | Per-file `.mdpeak` and `.mdmsp` (GC-MS uses `.mdscan`); aligned `.mdalign` and `.mzTab` (mzTab-M); representative alignment `.mdmsp` for non-GC-MS modes; mode-dependent matrices; `.mdproject` with `-p`, and always with `--stage pick` |
+| Beside each raw file | Working peak and deconvolution files, such as `.pai2`, `.dcl` and peak tags; `_picked.pai2` with `--stage pick` |
 | Folder holding the first raw file | Alignment working files, such as `.arf2`, alignment `.dcl` and `.EIC.aef` |
 | Beside the method file | `<method-name>.keys.json`, recording applied, ignored, unreadable and repeated keys |
 

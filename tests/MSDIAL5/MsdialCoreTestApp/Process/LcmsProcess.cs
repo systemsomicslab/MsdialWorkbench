@@ -317,17 +317,25 @@ public sealed class LcmsProcess
         }
     }
 
-    public int Run(string inputFolder, string outputFolder, string methodFile, bool isProjectSaved, float targetMz, AcquisitionType? acquisitionType = null)
+    /// <param name="stage">
+    /// <see cref="LcmsStage.Full"/>, or <see cref="LcmsStage.Pick"/> to stop once the peaks are picked and save the
+    /// project the other stages continue (<see cref="Resume"/>).
+    /// </param>
+    public int Run(string inputFolder, string outputFolder, string methodFile, bool isProjectSaved, float targetMz, AcquisitionType? acquisitionType = null, LcmsStage stage = LcmsStage.Full)
     {
+        if (stage is not (LcmsStage.Full or LcmsStage.Pick)) {
+            throw new ArgumentOutOfRangeException(nameof(stage), stage, "A later stage continues a project; use Resume.");
+        }
         var keyRecord = MethodFileKeyRecord.ForRun();
         if (ReadMethod(methodFile, keyRecord, out _) is not { } method) {
             return -1;
         }
+        if (RefuseStage(stage, method) is { } stageRefusal) {
+            Console.Error.WriteLine(stageRefusal);
+            return -1;
+        }
         var param = method.Parameter;
         var textMethodFile = method.TextMethodFile;
-        var isAlignmentLightMode = method.IsAlignmentLightMode;
-        var exportDetailedAlignmentProvenance = method.ExportDetailedAlignmentProvenance;
-        var exportAnnotationCandidates = method.ExportAnnotationCandidates;
         var automaticAlignmentRtCorrection = param.AlignmentBaseParam.AutomaticRtCorrection;
         var automaticRtCorrectionPreviewOnly = method.AutomaticRtCorrectionPreviewOnly;
         var ms2MassAccuracyPreviewOnly = method.Ms2MassAccuracyPreviewOnly;
@@ -335,7 +343,6 @@ public sealed class LcmsProcess
         var annotationSearchPpm = method.AnnotationSearchPpm;
         var automaticRtCorrectionInputs = method.AutomaticRtCorrectionInputs;
         var rtCorrectionStandards = method.RtCorrectionStandards;
-        var mspAnnotatorSettings = method.MspAnnotatorSettings;
         var isCorrectlyImported = CommonProcess.SetProjectProperty(param, inputFolder, out List<AnalysisFileBean> analysisFiles, out AlignmentFileBean alignmentFile, out var orderProblems, acquisitionType);
         if (!isCorrectlyImported) {
             return -1;
@@ -391,15 +398,13 @@ public sealed class LcmsProcess
             return PreviewAutomaticRtCorrection(previewStorage, outputFolder, automaticRtCorrectionInputs);
         }
 
-        var textAnnotatorSettings = ConfigParser.ReadTextAnnotatorSettings(textMethodFile, param);
-        var lbmAnnotatorPriority = ConfigParser.ReadLbmAnnotatorPriority(textMethodFile);
-        CommonProcess.ParseLibraries(param, targetMz, mspAnnotatorSettings, textAnnotatorSettings, out IupacDatabase iupacDB,
-            out var mspDBs, out var textDBs,
-            out List<MoleculeMsReference> isotopeTextDB, out List<MoleculeMsReference> compoundsInTargetMode,
-            out var lbmDB);
+        // Picking searches no library, except to recalibrate, so a stage that only picks does not wait for them.
+        var annotationLibraries = stage == LcmsStage.Pick && !(param.MassRecalibrationParam.IsEnabled && textMethodFile is not null)
+            ? null
+            : ReadLibraries(method, targetMz);
 
         if (annotationMassAccuracyPreviewOnly) {
-            var libraries = CalibrationLibraries(param, mspDBs, lbmDB, lbmAnnotatorPriority);
+            var libraries = CalibrationLibraries(param, annotationLibraries!.MspDBs, annotationLibraries.LbmDB, annotationLibraries.LbmAnnotatorPriority);
             if (libraries.Count == 0) {
                 Console.Error.WriteLine(AnnotationPreviewNeedsALibrary);
                 return -1;
@@ -407,39 +412,37 @@ public sealed class LcmsProcess
             var annotationPreviewStorage = new MsdialLcmsDataStorage() {
                 AnalysisFiles = analysisFiles,
                 AlignmentFiles = [alignmentFile],
-                IsotopeTextDB = isotopeTextDB,
-                IupacDatabase = iupacDB,
+                IsotopeTextDB = annotationLibraries.IsotopeTextDB,
+                IupacDatabase = annotationLibraries.IupacDB,
                 MsdialLcmsParameter = param
             };
             Console.WriteLine($"Annotation mass accuracy preview: peak picking and deconvolution, then each feature annotated once more against {string.Join(", ", libraries.Select(library => library.Id))} with ±{annotationSearchPpm.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)} ppm m/z windows and without the precursor m/z in the score, and its m/z measured against what it matched; nothing is aligned, no m/z is corrected, no annotation is kept, and nothing is saved beside the raw data.");
             return PreviewAnnotationMassAccuracy(annotationPreviewStorage, libraries, outputFolder, annotationSearchPpm);
         }
 
-        var container = new MsdialLcmsDataStorage() {
-            AnalysisFiles = analysisFiles,
-            AlignmentFiles = [alignmentFile],
-            IsotopeTextDB = isotopeTextDB,
-            IupacDatabase = iupacDB,
-            MsdialLcmsParameter = param
-        };
-
-        // Created before the libraries: the generated lipid annotator looks up the molecule
-        // library's match through it, and SetDataBaseMapper fills it once they are all added.
-        var dataBaseMapper = new DataBaseMapper();
-        DataBaseStorage dbStorage;
-        using (StageTiming.Measure(null, "console database storage")) {
-            dbStorage = CreateDataBaseStorage(param, mspDBs, lbmDB, lbmAnnotatorPriority, textDBs, ConfigParser.ReadGeneratedLipidAnnotatorSetting(textMethodFile), dataBaseMapper);
+        MsdialLcmsDataStorage container;
+        if (annotationLibraries is null) {
+            CommonProcess.SetTarget(param, targetMz);
+            container = new MsdialLcmsDataStorage() {
+                AnalysisFiles = analysisFiles,
+                AlignmentFiles = [alignmentFile],
+                IsotopeTextDB = [],
+                IupacDatabase = CompMs.Common.Parser.IupacResourceParser.GetIUPACDatabase(),
+                MsdialLcmsParameter = param,
+                DataBaseMapper = new DataBaseMapper(),
+                DataBases = DataBaseStorage.CreateEmpty(),
+            };
         }
-        container.DataBaseMapper = dataBaseMapper;
-        container.DataBases = dbStorage;
-        container.DataBases.SetDataBaseMapper(container.DataBaseMapper);
+        else {
+            container = CreateStorage(method, analysisFiles, [alignmentFile], annotationLibraries);
+        }
 
         if (textMethodFile is null && param.MassRecalibrationParam.IsEnabled) {
             Console.Error.WriteLine("Mass recalibration: binary import does not supply the annotation libraries needed for calibration. Use a text method file to configure both.");
             param.MassRecalibrationParam.IsEnabled = false;
         }
         // Built from the run's own MSP and LBM annotators, as the GUI builds it from the project's.
-        var recalibrationProcess = MassRecalibrationProcess.FromParameter(param.MassRecalibrationParam, dbStorage, param.TargetOmics, out var recalibrationRefusal);
+        var recalibrationProcess = MassRecalibrationProcess.FromParameter(param.MassRecalibrationParam, container.DataBases, param.TargetOmics, out var recalibrationRefusal);
         if (recalibrationRefusal is not null) {
             Console.Error.WriteLine(recalibrationRefusal);
             return -1;
@@ -454,7 +457,144 @@ public sealed class LcmsProcess
         }
 
         Console.WriteLine("Start processing..");
-        return ExecuteAsync(container, outputFolder, isProjectSaved, isAlignmentLightMode, exportDetailedAlignmentProvenance, exportAnnotationCandidates, automaticRtCorrectionInputs, recalibrationProcess).Result;
+        var projectParameter = new ProjectParameter(DateTime.Now, outputFolder, Path.ChangeExtension(param.ProjectParam.ProjectFileName, ".mdproject"));
+        return ExecuteAsync(container, projectParameter, stage, outputFolder, isProjectSaved, method, recalibrationProcess).Result;
+    }
+
+    /// <summary>
+    /// Continues the project <paramref name="projectFile"/>, which --stage pick made, with <paramref name="stage"/>.
+    /// </summary>
+    /// <remarks>
+    /// The project is saved where it is; <paramref name="outputFolder"/> receives the exports. Annotate
+    /// always saves it, as the next stage needs it. Align saves it only when <paramref name="isProjectSaved"/> asks for
+    /// it, as a full run does, so that alignments can be tried without collecting in the project.
+    ///
+    /// ANNOTATE READS THE LIBRARIES AGAIN AND ALIGN DOES NOT. The match results of the annotated peaks refer to
+    /// the libraries they were found in, which the project holds, and a library file may have been changed since.
+    /// <see cref="LcmsStageProject"/> says what else comes from where.
+    /// </remarks>
+    public int Resume(string projectFile, string outputFolder, string methodFile, bool isProjectSaved, LcmsStage stage)
+    {
+        if (stage is not (LcmsStage.Annotate or LcmsStage.Align)) {
+            throw new ArgumentOutOfRangeException(nameof(stage), stage, "Only annotate and align continue a project; use Run.");
+        }
+        var keyRecord = MethodFileKeyRecord.ForRun();
+        if (ReadMethod(methodFile, keyRecord, out _) is not { } method) {
+            return -1;
+        }
+        var param = method.Parameter;
+        if (method.TextMethodFile is null) {
+            // As when the peaks were picked: a binary parameter file cannot switch the recalibration on.
+            param.MassRecalibrationParam.IsEnabled = false;
+        }
+        var refusal = RefuseStage(stage, method);
+        var project = refusal is null ? LcmsStageProject.Load(projectFile, param, out refusal) : null;
+        refusal ??= project!.Refuse(stage, param);
+        if (project is null || refusal is not null) {
+            Console.Error.WriteLine(refusal);
+            return -1;
+        }
+        keyRecord.Write();
+
+        var pickedBy = project.Dataset.MsdialLcmsParameter.ProjectParam.MsdialVersionNumber;
+        if (pickedBy != MsdialBuildIdentity.FullIdentity) {
+            Console.WriteLine($"Warning: the project was last saved by MS-DIAL {pickedBy}, and this is {MsdialBuildIdentity.FullIdentity}. Pick the peaks again if the versions must not be mixed.");
+        }
+        project.CarryInto(param);
+        var files = project.Dataset.AnalysisFiles;
+        if (!param.RetentionTimeCorrectionCommon.RetentionTimeCorrectionParam.ExcuteRtCorrection) {
+            IgnoreEarlierRtCorrectionResults(files);
+        }
+
+        MsdialLcmsDataStorage container;
+        if (stage == LcmsStage.Annotate) {
+            var libraries = ReadLibraries(method, targetMz: -1f);
+            if (!project.ReturnToPicked()) {
+                return -1;
+            }
+            container = CreateStorage(method, files, [], libraries);
+        }
+        else {
+            if (!RemoveEarlierAudit(outputFolder)) {
+                return -1;
+            }
+            var alignmentFile = AlignmentResultParser.GetAlignmentFileBean(Path.GetDirectoryName(files[0].AnalysisFilePath)!);
+            container = project.Dataset;
+            container.MsdialLcmsParameter = param;
+            // The names are unique to the minute only: an alignment repeated within it replaces the earlier one's files.
+            container.AlignmentFiles.RemoveAll(file => file.FilePath == alignmentFile.FilePath);
+            alignmentFile.FileID = container.AlignmentFiles.Select(file => file.FileID).DefaultIfEmpty(-1).Max() + 1;
+            container.AlignmentFiles.Add(alignmentFile);
+        }
+
+        Console.WriteLine("Start processing..");
+        return ExecuteAsync(container, project.ProjectParameter, stage, outputFolder, isProjectSaved, method, recalibrationProcess: null).Result;
+    }
+
+    /// <summary>Why the method file cannot be used for <paramref name="stage"/>; null when it can.</summary>
+    private static string? RefuseStage(LcmsStage stage, Method method) {
+        if (stage == LcmsStage.Full) {
+            return null;
+        }
+        if (method.AutomaticRtCorrectionPreviewOnly || method.Ms2MassAccuracyPreviewOnly || method.AnnotationMassAccuracyPreviewOnly) {
+            return $"--stage {LcmsStageProject.Name(stage)} cannot run while a 'preview only' key is True: a preview keeps nothing that another stage could continue.";
+        }
+        if (stage == LcmsStage.Align && !method.Parameter.TogetherWithAlignment) {
+            return "--stage align cannot run with 'Together with alignment: False'.";
+        }
+        return null;
+    }
+
+    /// <summary>The annotation libraries of a run, as read from the files its method file names.</summary>
+    private sealed class Libraries
+    {
+        public IupacDatabase IupacDB { get; set; } = null!;
+        public List<MspDataBaseAnnotatorSetting> MspDBs { get; set; } = null!;
+        public List<TextDataBaseAnnotatorSetting> TextDBs { get; set; } = null!;
+        public List<MoleculeMsReference> IsotopeTextDB { get; set; } = null!;
+        public MoleculeDataBase? LbmDB { get; set; }
+        public int LbmAnnotatorPriority { get; set; }
+    }
+
+    private static Libraries ReadLibraries(Method method, float targetMz) {
+        var param = method.Parameter;
+        var textAnnotatorSettings = ConfigParser.ReadTextAnnotatorSettings(method.TextMethodFile, param);
+        var lbmAnnotatorPriority = ConfigParser.ReadLbmAnnotatorPriority(method.TextMethodFile);
+        CommonProcess.ParseLibraries(param, targetMz, method.MspAnnotatorSettings, textAnnotatorSettings, out IupacDatabase iupacDB,
+            out var mspDBs, out var textDBs,
+            out List<MoleculeMsReference> isotopeTextDB, out List<MoleculeMsReference> compoundsInTargetMode,
+            out var lbmDB);
+        return new Libraries
+        {
+            IupacDB = iupacDB,
+            MspDBs = mspDBs,
+            TextDBs = textDBs,
+            IsotopeTextDB = isotopeTextDB,
+            LbmDB = lbmDB,
+            LbmAnnotatorPriority = lbmAnnotatorPriority,
+        };
+    }
+
+    private static MsdialLcmsDataStorage CreateStorage(Method method, List<AnalysisFileBean> analysisFiles, List<AlignmentFileBean> alignmentFiles, Libraries libraries) {
+        var container = new MsdialLcmsDataStorage() {
+            AnalysisFiles = analysisFiles,
+            AlignmentFiles = alignmentFiles,
+            IsotopeTextDB = libraries.IsotopeTextDB,
+            IupacDatabase = libraries.IupacDB,
+            MsdialLcmsParameter = method.Parameter
+        };
+
+        // Created before the libraries: the generated lipid annotator looks up the molecule
+        // library's match through it, and SetDataBaseMapper fills it once they are all added.
+        var dataBaseMapper = new DataBaseMapper();
+        DataBaseStorage dbStorage;
+        using (StageTiming.Measure(null, "console database storage")) {
+            dbStorage = CreateDataBaseStorage(method.Parameter, libraries.MspDBs, libraries.LbmDB, libraries.LbmAnnotatorPriority, libraries.TextDBs, ConfigParser.ReadGeneratedLipidAnnotatorSetting(method.TextMethodFile), dataBaseMapper);
+        }
+        container.DataBaseMapper = dataBaseMapper;
+        container.DataBases = dbStorage;
+        container.DataBases.SetDataBaseMapper(container.DataBaseMapper);
+        return container;
     }
 
     /// <summary>
@@ -967,32 +1107,43 @@ public sealed class LcmsProcess
 
     private async Task<int> ExecuteAsync(
         IMsdialDataStorage<MsdialLcmsParameter> storage,
+        ProjectParameter projectParameter,
+        LcmsStage stage,
         string outputFolder,
         bool isProjectSaved,
-        bool isAlignmentLightMode,
-        bool exportDetailedAlignmentProvenance,
-        bool exportAnnotationCandidates,
-        AutomaticRtCorrectionInputs automaticRtCorrectionInputs,
+        Method method,
         MassRecalibrationProcess? recalibrationProcess) {
-        var projectDataStorage = new ProjectDataStorage(new ProjectParameter(DateTime.Now, outputFolder, Path.ChangeExtension(storage.Parameter.ProjectParam.ProjectFileName, ".mdproject")));
+        var isAlignmentLightMode = method.IsAlignmentLightMode;
+        var exportDetailedAlignmentProvenance = method.ExportDetailedAlignmentProvenance;
+        var exportAnnotationCandidates = method.ExportAnnotationCandidates;
+        var automaticRtCorrectionInputs = method.AutomaticRtCorrectionInputs;
+        var projectDataStorage = new ProjectDataStorage(projectParameter);
         projectDataStorage.AddStorage(storage);
 
-        // An earlier run's recalibration audit must not stay in this run's output folder looking like this run's,
-        // whether this run recalibrates or not.
-        if (!RemoveEarlierRecalibrationAudit(outputFolder)) {
-            return -1;
+        var files = storage.AnalysisFiles;
+        if (stage != LcmsStage.Full) {
+            // Before hours of picking, not after them: a full run finds a missing output folder at its first export.
+            Directory.CreateDirectory(outputFolder);
+        }
+        if (stage is LcmsStage.Full or LcmsStage.Pick) {
+            // An earlier run's recalibration audit must not stay in this run's output folder looking like this run's,
+            // whether this run recalibrates or not. A later stage leaves it: it describes the peaks it continues.
+            if (!RemoveEarlierRecalibrationAudit(outputFolder)) {
+                return -1;
+            }
+            LcmsStageProject.DropPickedPeaks(files);
         }
 
-        var files = storage.AnalysisFiles;
         var evaluator = FacadeMatchResultEvaluator.FromDataBases(storage.DataBases);
         var annotationProcess = GeneratedLipidLibrary.CreateAnnotationProcess(storage.DataBases, storage.DataBaseMapper, evaluator);
         var providerFactory = new StandardDataProviderFactory(5, false);
         // In Automatic mode the automatic alignment RT correction reads nothing from a file's raw
         // data but its MS1 scan times, so they are kept as each file is processed instead of every
         // file being read again before the alignment. The anchor modes still read each file for
-        // its user anchors.
+        // its user anchors, and so does --stage align, whose files were processed by another run.
         var automaticRtCorrection = storage.Parameter.AlignmentBaseParam.AutomaticRtCorrection;
-        var ms1ScanTimes = storage.Parameter.TogetherWithAlignment
+        var ms1ScanTimes = stage == LcmsStage.Full
+            && storage.Parameter.TogetherWithAlignment
             && automaticRtCorrection.Execute
             && automaticRtCorrection.AnchorMode == AutomaticRtCorrectionAnchorMode.Automatic
             ? new AutomaticRtCorrectionMs1ScanTimes()
@@ -1008,35 +1159,48 @@ public sealed class LcmsProcess
         var processBase = storage.Parameter.ProcessBaseParam;
         var fileWorkers = LcmsThreadBudget.FileWorkers(processBase);
         var threadsPerFile = LcmsThreadBudget.ThreadsPerFile(processBase, fileWorkers, files.Count);
-        Console.WriteLine($"File processing: {Math.Min(fileWorkers, Math.Max(1, files.Count))} of {files.Count} files at once, {threadsPerFile} threads each ({(processBase.NumThreads > 1 && processBase.ThreadsPerFile > 0 ? "Threads per file" : "automatic")}).");
+        if (stage != LcmsStage.Align) Console.WriteLine($"File processing: {Math.Min(fileWorkers, Math.Max(1, files.Count))} of {files.Count} files at once, {threadsPerFile} threads each ({(processBase.NumThreads > 1 && processBase.ThreadsPerFile > 0 ? "Threads per file" : "automatic")}).");
         var process = new FileProcess(providerFactory, storage, annotationProcess, evaluator, threadsPerFile, recalibrationProcess) {
             Ms1ScanTimes = ms1ScanTimes,
         };
         var runner = new ProcessRunner(process, fileWorkers);
-        await runner.RunAllAsync(files, ProcessOption.All, Enumerable.Repeat(default(IProgress<int>?), files.Count), null, default).ConfigureAwait(false);
+        var option = stage switch {
+            LcmsStage.Pick => ProcessOption.PeakSpotting,
+            LcmsStage.Annotate => ProcessOption.Identification,
+            // Leaves the files as they are.
+            LcmsStage.Align => ProcessOption.Alignment,
+            _ => ProcessOption.All,
+        };
+        await runner.RunAllAsync(files, option, Enumerable.Repeat(default(IProgress<int>?), files.Count), null, default).ConfigureAwait(false);
         if (recalibrationProcess is not null) {
             WriteRecalibrationAudit(outputFolder, files, recalibrationProcess);
         }
 
-        var peak_accessor = new LcmsAnalysisMetadataAccessor(storage.DataBaseMapper, storage.Parameter, ExportspectraType.deconvoluted);
-        var peakExporterFactory = new AnalysisCSVExporterFactory("\t");
-        var sem = new SemaphoreSlim(CommonProcess.PeakExportWorkers(Environment.ProcessorCount));
-        var tasks = new Task[files.Count];
-        for (int i = 0; i < files.Count; i++) {
-            var file = files[i];
-            tasks[i] = Task.Run(async () => {
-                await sem.WaitAsync();
-                try {
-                    using var timing = StageTiming.Measure(file.AnalysisFileName, "console peak export");
-                    var peak_container = await file.LoadChromatogramPeakFeatureCollectionAsync().ConfigureAwait(false);
-                    ExportPeakFile(file, peak_container, outputFolder, peakExporterFactory, providerFactory, peak_accessor, storage.DataBaseMapper, storage.Parameter);
-                }
-                finally {
-                    sem.Release();
-                }
-            });
+        if (stage is LcmsStage.Full or LcmsStage.Annotate) {
+            var peak_accessor = new LcmsAnalysisMetadataAccessor(storage.DataBaseMapper, storage.Parameter, ExportspectraType.deconvoluted);
+            var peakExporterFactory = new AnalysisCSVExporterFactory("\t");
+            var sem = new SemaphoreSlim(CommonProcess.PeakExportWorkers(Environment.ProcessorCount));
+            var tasks = new Task[files.Count];
+            for (int i = 0; i < files.Count; i++) {
+                var file = files[i];
+                tasks[i] = Task.Run(async () => {
+                    await sem.WaitAsync();
+                    try {
+                        using var timing = StageTiming.Measure(file.AnalysisFileName, "console peak export");
+                        var peak_container = await file.LoadChromatogramPeakFeatureCollectionAsync().ConfigureAwait(false);
+                        ExportPeakFile(file, peak_container, outputFolder, peakExporterFactory, providerFactory, peak_accessor, storage.DataBaseMapper, storage.Parameter);
+                    }
+                    finally {
+                        sem.Release();
+                    }
+                });
+            }
+            await Task.WhenAll(tasks);
         }
-        await Task.WhenAll(tasks);
+
+        if (stage is LcmsStage.Pick or LcmsStage.Annotate) {
+            return SaveStage(projectDataStorage, storage, stage, outputFolder);
+        }
 
         AutomaticAlignmentRetentionTimeCorrectionResult? automaticRtCorrectionResult = null;
         if (storage.Parameter.TogetherWithAlignment && storage.Parameter.AlignmentBaseParam.AutomaticRtCorrection.Execute) {
@@ -1078,7 +1242,8 @@ public sealed class LcmsProcess
         // 5.5.241113" said the application twice and the version once, staleness included.
         storage.Parameter.ProjectParam.MsdialVersionNumber = MsdialBuildIdentity.FullIdentity;
         if (storage.Parameter.TogetherWithAlignment) {
-            var alignmentFile = storage.AlignmentFiles.First();
+            // The last: --stage align adds its own to those the project has.
+            var alignmentFile = storage.AlignmentFiles.Last();
             // The light-mode peak matrix spill grows with spots x files; it is kept beside the alignment
             // deconvolution file that light mode writes, not in %TEMP% on the system drive.
             using var alignmentLightPeakStore = isAlignmentLightMode ? AlignmentLightPeakStore.CreateTemp(alignmentFile.SpectraFilePath) : null;
@@ -1305,11 +1470,36 @@ public sealed class LcmsProcess
         else if (isProjectSaved) {
             using var timing = StageTiming.Measure(null, "console project save");
             storage.Parameter.ProjectParam.FinalSavedDate = DateTime.Now;
+            if (stage == LcmsStage.Align) {
+                storage.Parameter.ProcessOption = ProcessOption.All;
+                return LcmsStageProject.Save(projectDataStorage) ? 0 : -1;
+            }
             if (!await CommonProcess.SaveProjectAsync(projectDataStorage).ConfigureAwait(false)) {
                 return -1;
             }
         }
 
+        return 0;
+    }
+
+    // Saves the project of a finished pick or annotate stage, whatever -p says, and says how to go on.
+    private static int SaveStage(ProjectDataStorage project, IMsdialDataStorage<MsdialLcmsParameter> storage, LcmsStage stage, string outputFolder) {
+        if (stage == LcmsStage.Pick) {
+            LcmsStageProject.KeepPickedPeaks(storage.AnalysisFiles);
+            LcmsStageProject.MarkPicked(storage);
+        }
+        else {
+            storage.Parameter.ProcessOption = ProcessOption.PeakSpotting | ProcessOption.Identification;
+        }
+        storage.Parameter.ProjectParam.MsdialVersionNumber = MsdialBuildIdentity.FullIdentity;
+        storage.Parameter.ProjectParam.FinalSavedDate = DateTime.Now;
+        using (StageTiming.Measure(null, "console project save")) {
+            if (!LcmsStageProject.Save(project)) {
+                return -1;
+            }
+        }
+        var next = LcmsStageProject.Name(stage == LcmsStage.Pick ? LcmsStage.Annotate : LcmsStage.Align);
+        Console.WriteLine($"Stage {LcmsStageProject.Name(stage)} finished. Continue with: lcms --stage {next} --resume \"{project.ProjectParameter.FilePath}\" -o \"{outputFolder}\" -m <method file>");
         return 0;
     }
 

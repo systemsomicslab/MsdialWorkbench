@@ -148,7 +148,14 @@ public sealed class FileProcess : IFileProcessor {
         // file save
         token.ThrowIfCancellationRequested();
         using (StageTiming.Measure(analysisFile.AnalysisFileName, "save")) {
-            await SaveToFileAsync(analysisFile, chromPeakFeatures, mSDecResultCollections).ConfigureAwait(false);
+            if (option.HasFlag(ProcessOption.PeakSpotting)) {
+                await SaveToFileAsync(analysisFile, chromPeakFeatures, mSDecResultCollections).ConfigureAwait(false);
+            }
+            else {
+                // The annotation only reads the deconvoluted spectra, so their file is left alone: written again, it would
+                // be the same, and a process stopped while writing it would lose spectra that only picking makes.
+                await chromPeakFeatures.SerializeAsync(analysisFile).ConfigureAwait(false);
+            }
         }
         progress?.Report(100);
     }

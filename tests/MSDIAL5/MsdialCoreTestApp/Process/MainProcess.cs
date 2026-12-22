@@ -73,6 +73,23 @@ public static class MainProcess
             "Tutorial: https://systemsomicslab.github.io/msdial5tutorial/consoleapp.html",
             "",
         });
+        if (mode == "lcms") {
+            _helpNotes[command] += string.Join(Environment.NewLine, new[] {
+                "",
+                "One step at a time:",
+                "  --stage runs one step and keeps its result, so that a later step can be repeated",
+                "  with other settings without the earlier ones:",
+                "    MSDIALCUI lcms --stage pick -i raw -o out -m method.txt --acquisitiontype DDA",
+                "    MSDIALCUI lcms --stage annotate --resume out/Project-<timestamp>.mdproject -o out -m method.txt",
+                "    MSDIALCUI lcms --stage align --resume out/Project-<timestamp>.mdproject -o out -m method.txt",
+                "  Annotation comes before alignment, because aligned spots take their names from the",
+                "  annotated peaks. pick and annotate always save the project; align adds its result to",
+                "  it with -p. <file>.mdpeak and <file>.mdmsp are written by annotate.",
+                "  A method file that changes a setting of a finished step is refused.",
+                "",
+                "",
+            });
+        }
         if (mode == "lcms" || mode == "lcimms" || mode == "imms") {
             _helpNotes[command] += string.Join(Environment.NewLine, new[] {
                 "Target mode:",
@@ -186,11 +203,16 @@ public static class MainProcess
         return option;
     }
 
+    private static readonly string[] StageNames = new[] { LcmsStage.Pick, LcmsStage.Annotate, LcmsStage.Align }.Select(LcmsStageProject.Name).ToArray();
+
+    private static LcmsStage ReadStage(string? name) {
+        return Array.IndexOf(StageNames, name) >= 0 && Enum.TryParse<LcmsStage>(name, ignoreCase: true, out var stage) ? stage : LcmsStage.Full;
+    }
+
     public static void SetLcmsCommand(Command root) {
         var cmd = new Command("lcms", "Run LC-MS data processing");
         var inputOpt = new Option<FileSystemInfo>("--input", "-i") {
-            Description = "Input folder holding the raw data files, or a CSV file listing them with their metadata",
-            Required = true,
+            Description = "Input folder holding the raw data files, or a CSV file listing them with their metadata. Required, except with --resume",
         };
         var outputOpt = new Option<DirectoryInfo>("--output", "-o")
         {
@@ -207,6 +229,20 @@ public static class MainProcess
         };
         var targetOpt = CreateTargetOption();
         var acquisitionOpt = CreateAcquisitionTypeOption();
+        var stageOpt = new Option<string>("--stage") {
+            Description = "Run one step only: pick, then annotate, then align. Without it the run does all three",
+            HelpName = string.Join("|", StageNames),
+        };
+        stageOpt.AcceptOnlyFromAmong(StageNames);
+        var resumeOpt = new Option<FileInfo>("--resume") {
+            Description = "The .mdproject file that --stage pick wrote, for --stage annotate and --stage align",
+        };
+        resumeOpt.Validators.Add(result => {
+            var project = result.GetValueOrDefault<FileInfo>();
+            if (project is null || !project.Exists) {
+                result.AddError("The project file of --resume does not exist.");
+            }
+        });
         inputOpt.Validators.Add(result => {
             var input = result.GetValueOrDefault<FileSystemInfo>();
             if (input is null || !input.Exists) {
@@ -231,14 +267,42 @@ public static class MainProcess
         cmd.Options.Add(projectOpt);
         cmd.Options.Add(targetOpt);
         cmd.Options.Add(acquisitionOpt);
+        cmd.Options.Add(stageOpt);
+        cmd.Options.Add(resumeOpt);
+        cmd.Validators.Add(result => {
+            var stage = ReadStage(result.GetResult(stageOpt)?.Tokens.FirstOrDefault()?.Value);
+            var resumes = stage is LcmsStage.Annotate or LcmsStage.Align;
+            if (!resumes) {
+                if (result.GetResult(inputOpt) is null) {
+                    result.AddError("Option '--input' is required.");
+                }
+                if (result.GetResult(resumeOpt) is not null) {
+                    result.AddError("--resume continues a project with --stage annotate or --stage align.");
+                }
+                return;
+            }
+            if (result.GetResult(resumeOpt) is null) {
+                result.AddError($"--stage {LcmsStageProject.Name(stage)} needs --resume with the .mdproject file that --stage pick wrote.");
+            }
+            foreach (var option in new Option[] { inputOpt, targetOpt, acquisitionOpt }) {
+                if (result.GetResult(option) is not null) {
+                    result.AddError($"{option.Name} is not used with --resume: the project has it from --stage pick.");
+                }
+            }
+        });
         cmd.SetAction(parseResult => {
             try {
-                var inputFolder = parseResult.GetRequiredValue(inputOpt);
                 var outputFolder = parseResult.GetRequiredValue(outputOpt);
                 var methodFile = parseResult.GetRequiredValue(methodOpt);
                 var isProjectStore = parseResult.GetValue(projectOpt);
+                var stage = ReadStage(parseResult.GetValue(stageOpt));
+                if (stage is LcmsStage.Annotate or LcmsStage.Align) {
+                    var project = parseResult.GetRequiredValue(resumeOpt);
+                    return new LcmsProcess().Resume(project.FullName, outputFolder.FullName, methodFile.FullName, isProjectStore, stage);
+                }
+                var inputFolder = parseResult.GetRequiredValue(inputOpt);
                 var targetMz = parseResult.GetResult(targetOpt)?.GetValueOrDefault<float>() ?? -1f;
-                return new LcmsProcess().Run(inputFolder.FullName, outputFolder.FullName, methodFile.FullName, isProjectStore, targetMz, ReadAcquisitionType(parseResult, acquisitionOpt));
+                return new LcmsProcess().Run(inputFolder.FullName, outputFolder.FullName, methodFile.FullName, isProjectStore, targetMz, ReadAcquisitionType(parseResult, acquisitionOpt), stage);
             }
             catch (Exception ex) {
                 var msg = String.Format("{0} -- {1} -- {2}", ex.InnerException, ex.Message, ex.StackTrace);
