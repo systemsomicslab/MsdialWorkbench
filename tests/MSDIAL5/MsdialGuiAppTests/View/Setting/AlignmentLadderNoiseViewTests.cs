@@ -46,6 +46,7 @@ public class AlignmentLadderNoiseViewTests
             foreach (var (id, text) in numbers) {
                 Assert.AreEqual(text, Find<TextBox>(id).Text);
                 Assert.IsFalse(Find<TextBox>(id).IsEnabled);
+                Assert.AreEqual(HorizontalAlignment.Right, Find<TextBox>(id).HorizontalContentAlignment, "as the other numbers of the page");
             }
             var toggle = Find<CheckBox>("CheckBox_AlignmentRemoveLadderNoise");
             Assert.AreEqual(false, toggle.IsChecked);

@@ -552,9 +552,9 @@ public static class MethodFileTemplate
         w.Comment("LC-MS: remove aligned spots that are ladder noise, many shallow ones at one m/z, each found in a few files only.");
         w.Comment("A compound of a single sample can be removed too. Needs four files or more. Off keeps every spot.");
         w.Value("Remove ladder noise at alignment", B(p.AlignmentBaseParam.RemoveLadderNoise));
-        w.Comment("A spot stays when a peak of it rises above the higher of its edges by this much, in % of its height (5 to 80)");
+        w.Comment("A spot stays when a peak of it rises above the higher of the two valleys beside it by this much, in % of its height (5 to 80)");
         w.Value("Alignment ladder noise maximum rise", D(options.MaxRisePercent));
-        w.Comment("A spot stays when more files than this have the peak, or more than a quarter of the files (1 to 100)");
+        w.Comment("A spot stays when more files than this have the peak, or more than a quarter of the files (1 to 100). 1 where every sample was injected twice");
         w.Value("Alignment ladder noise maximum files", I(options.MaxFiles));
         w.Comment("A spot stays when there are fewer such shallow spots at its m/z (3 to 1000)");
         w.Value("Alignment ladder noise minimum rows", I(options.MinRows));

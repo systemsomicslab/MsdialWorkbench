@@ -91,8 +91,8 @@ show it at the same retention time. This second option removes a row that meets
 all of these limits:
 
 - in every file where the peak was detected it is **shallow**: it rises above the
-  higher of its two edges by less than the *maximum rise*, in % of its height. The
-  edges are those of the detected peak. With the default a peak stays when the
+  higher of the two [valleys](#the-rise-of-a-peak) beside it by less than the
+  *maximum rise*, in % of its height. With the default a peak stays when the
   background under it is no more than one and a half times its own height;
 - it was detected in no more than the *maximum number of files*, and in no more
   than a quarter of the files, whatever that number is. Files that were only
@@ -101,6 +101,27 @@ all of these limits:
   itself included. Rows within half the MS1 tolerance have the same m/z.
 
 A row identified in a library with its retention time stays.
+
+### The rise of a peak
+
+The rise is measured in the raw data when the alignment opens each file to fill
+the gaps, on the chromatogram of the peak's own m/z, extracted and smoothed as in
+the detection. A valley is the lowest point on its side of the peak before the
+signal rises above the peak. It is sought no farther behind the detected edge
+than the peak is wide from edge to edge.
+
+- The edge itself would not do. The detection can set it on the shoulder of the
+  peak, and a clear peak would then look shallow.
+- With no limit nearly every fluctuation would be clear, because the signal under
+  it falls to the baseline sooner or later. The limit goes with the width of the
+  peak and not with the time, so that it is the same on a short and on a long
+  gradient.
+
+Nothing is stored with the peaks, so a project of an earlier version can be
+aligned again with this option. A peak that is not found in the raw data counts as
+clear, and its row stays.
+
+### Settings of the alignment
 
 The option is independent of the one above, and off by default as well. It is in
 the **Ladder noise** group in the Advanced panel of the Alignment page and in the
@@ -115,13 +136,27 @@ method file:
 
 A higher rise or more files remove more, more rows remove less.
 
+The defaults were judged on one private set and on four public ones of 20 to 43
+files, from Orbitrap and quadrupole time-of-flight instruments. One replicate
+injection took part in the selection, and the others told which of its peaks are
+real. With the defaults no set lost more than 0.04 % of its real peaks; a maximum
+rise of 50 % loses up to 0.1 % and a minimum of five rows up to 0.2 %. With one
+file instead of two a fifth to a quarter fewer rows are removed. **Choose one
+file when every sample was injected twice**: a compound that only one sample has
+is then found in two files. On a set of this kind the default of two removed
+about 12 of some 1500 such rows.
+
 The removed rows are listed in `<alignment>.mdremovedrows.tsv`, in the project
 folder in the application and in the output folder in the Console, with their
 name, the number of files with the peak, its rise and the number of shallow rows
 at the m/z. Read this table before you rely on the option: **a weak compound that
-only one or two samples have, at an m/z crowded with noise, is removed too.** Leave
-the option off when single samples matter, as in a screening of unrelated samples.
-The peaks stay in the peak lists of the files.
+only one or two samples have, at an m/z crowded with noise, is removed too.** How
+often this happens depends on how crowded the m/z are and on how much the samples
+have in common. Of six different fruit juices 0.02 % of the real peaks were lost.
+In the least favourable case, one blood sample aligned with blanks only, it was
+1.4 % of its peaks, and about half of what was removed.
+Leave the option off when single samples matter, as in a screening of unrelated
+samples. The peaks stay in the peak lists of the files.
 
 ## What it does not do
 

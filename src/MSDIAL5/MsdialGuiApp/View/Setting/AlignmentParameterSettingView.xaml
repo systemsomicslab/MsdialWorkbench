@@ -441,6 +441,11 @@
                                 </Setter.Value>
                             </Setter>
                         </Style>
+                        <Style TargetType="TextBox" BasedOn="{StaticResource ToolTipErrorStyle}">
+                            <Setter Property="Height" Value="24"/>
+                            <Setter Property="VerticalContentAlignment" Value="Center"/>
+                            <Setter Property="HorizontalContentAlignment" Value="Right"/>
+                        </Style>
                     </GroupBox.Resources>
                     <StackPanel IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}">
                         <CheckBox Content="Remove shallow rows that only a few files show (many at one m/z)"
@@ -450,20 +455,17 @@
                         <StackPanel IsEnabled="{Binding RemoveLadderNoise.Value}" Margin="16,0,0,0">
                             <ui:LabeledContent PrependLabel="Maximum rise (of the peak's height):"
                                                AppendLabel="%"
-                                               ToolTip="A row is kept when a peak of it rises above the higher of its two edges by this much, in % of its height. A peak that falls to the baseline on both sides has 100 %. Higher removes more. Default: 40, range: 5 to 80"
-                                               Style="{StaticResource AlignedContent}">
+                                               ToolTip="A row is kept when a peak of it rises above the higher of the two valleys beside it by this much, in % of its height. A valley is the lowest point of the smoothed chromatogram before it rises above the peak, no farther from the edge of the peak than the width of the peak. A peak that falls to the baseline on both sides has 100 %. Higher removes more. Default: 40, range: 5 to 80">
                                 <TextBox Text="{Binding LadderNoiseMaxRise.Value}" AutomationProperties.AutomationId="TextBox_AlignmentLadderNoiseMaxRise"/>
                             </ui:LabeledContent>
                             <ui:LabeledContent PrependLabel="Maximum number of files with the peak:"
                                                AppendLabel="files"
-                                               ToolTip="A row whose peak was detected in more files is kept, and so is one found in more than a quarter of the files, whatever the number here. Gap-filled files do not count. Higher removes more. Default: 2, range: 1 to 100"
-                                               Style="{StaticResource AlignedContent}">
+                                               ToolTip="A row whose peak was detected in more files is kept, and so is one found in more than a quarter of the files, whatever the number here. Gap-filled files do not count. Higher removes more. Choose 1 when every sample was injected twice, so that a compound of a single sample is kept. Default: 2, range: 1 to 100">
                                 <TextBox Text="{Binding LadderNoiseMaxFiles.Value}" AutomationProperties.AutomationId="TextBox_AlignmentLadderNoiseMaxFiles"/>
                             </ui:LabeledContent>
                             <ui:LabeledContent PrependLabel="Minimum number of shallow rows at the m/z:"
                                                AppendLabel="rows"
-                                               ToolTip="With fewer such rows at its m/z a row is kept. Higher removes less. Default: 10, range: 3 to 1000"
-                                               Style="{StaticResource AlignedContent}">
+                                               ToolTip="With fewer such rows at its m/z a row is kept. Higher removes less. Default: 10, range: 3 to 1000">
                                 <TextBox Text="{Binding LadderNoiseMinRows.Value}" AutomationProperties.AutomationId="TextBox_AlignmentLadderNoiseMinRows"/>
                             </ui:LabeledContent>
                         </StackPanel>

@@ -46,6 +46,12 @@ namespace CompMs.MsdialCore.Algorithm.Alignment
         /// <summary>The rows that the last <see cref="Refine"/> removed as ladder noise, or null when that cleanup is off.</summary>
         public IReadOnlyList<RemovedLadderNoiseRow>? RemovedLadderNoiseRows { get; private set; }
 
+        /// <summary>
+        /// What the aligner measured on the detected peaks while it read each file, for the cleanup of ladder noise.
+        /// Without it that cleanup cannot judge a row and keeps them all.
+        /// </summary>
+        public LadderNoiseRowMeter? LadderNoiseRowMeter { get; set; }
+
         /// <summary>Called by <see cref="GetCleanedSpots"/> for every spot it leaves out because it is an isotope.</summary>
         protected void RecordRemovedAsIsotope(AlignmentSpotProperty spot) {
             _removedAsIsotopes.Add(spot);
@@ -102,10 +108,8 @@ namespace CompMs.MsdialCore.Algorithm.Alignment
         }
 
         private List<AlignmentSpotProperty> RemoveLadderNoise(List<AlignmentSpotProperty> spots) {
-            var rows = spots.Select(spot => {
-                var detected = spot.AlignedPeakProperties.Where(peak => peak.PeakID >= 0).ToArray();
-                return new LadderNoiseRow(spot.MassCenter, detected.Length, detected.Select(LadderNoiseRowCleanup.RisePercent).DefaultIfEmpty(100d).Max());
-            }).ToArray();
+            var rows = spots.Select(spot => new LadderNoiseRow(
+                spot.MassCenter, spot.AlignedPeakProperties.Count(peak => peak.PeakID >= 0), LadderNoiseRowMeter?.RisePercent(spot) ?? 100d)).ToArray();
             var fileCount = spots.Count == 0 ? 0 : spots[0].AlignedPeakProperties.Count;
             var counts = LadderNoiseRowCleanup.Select(rows, fileCount, LadderNoiseRowCleanup.MassTolerance(_param), _param.AlignmentBaseParam.GetLadderNoiseRowCleanupOptions());
             var retained = new List<AlignmentSpotProperty>(spots.Count);

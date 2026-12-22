@@ -1,9 +1,11 @@
 ﻿using CompMs.Common.Components;
+using CompMs.Common.DataObj;
 using CompMs.Common.DataObj.Database;
 using CompMs.Common.DataObj.Property;
 using CompMs.Common.DataObj.Result;
 using CompMs.Common.Enum;
 using CompMs.Common.Parser;
+using CompMs.MsdialCore.Algorithm.Alignment;
 using CompMs.MsdialCore.Algorithm.Annotation;
 using CompMs.MsdialCore.DataObj;
 using CompMs.MsdialLcmsApi.Parameter;
@@ -1685,18 +1687,23 @@ namespace CompMs.MsdialLcMsApi.Algorithm.Alignment.Tests
             spots[7].Name = "Compound";
             var refiner = new LcmsAlignmentRefiner(param, new IupacDatabase(), evaluator, null);
 
-            (var actuals, _) = refiner.Refine(spots);
-
-            Assert.AreEqual(expected, actuals.Count);
             if (!isOn) {
+                Assert.AreEqual(expected, refiner.Refine(spots).Item1.Count);
                 Assert.IsNull(refiner.RemovedLadderNoiseRows);
                 return;
             }
+            Assert.AreEqual(13, refiner.Refine(spots).Item1.Count, "Nothing was measured, so nothing is removed.");
+            Assert.AreEqual(0, refiner.RemovedLadderNoiseRows.Count);
+
+            refiner.LadderNoiseRowMeter = Measured(spots, param);
+            (var actuals, _) = refiner.Refine(spots);
+
+            Assert.AreEqual(expected, actuals.Count);
             CollectionAssert.AreEquivalent(new[] { spots[4], spots[7] }, actuals.ToArray());
             Assert.AreEqual(11, refiner.RemovedLadderNoiseRows.Count);
             var removed = refiner.RemovedLadderNoiseRows[0];
             Assert.AreEqual(1, removed.DetectedFiles);
-            Assert.AreEqual(10d, removed.RisePercent, 1e-6);
+            Assert.AreEqual(10d, removed.RisePercent, 1e-3);
             Assert.AreEqual(13, removed.RowsAtMz);
 
             AlignmentSpotProperty Row(int i, int detected) {
@@ -1705,15 +1712,35 @@ namespace CompMs.MsdialLcMsApi.Algorithm.Alignment.Tests
                 var first = row.AlignedPeakProperties[0];
                 first.ChromXsTop = new ChromXs(5d + i);
                 (first.PeakHeightLeft, first.PeakHeightRight) = (900, 500);
+                (first.MS1RawSpectrumIdLeft, first.MS1RawSpectrumIdTop, first.MS1RawSpectrumIdRight) = (100 * i + 47, 100 * i + 50, 100 * i + 53);
                 for (int file = 1; file < files; file++) {
                     row.AlignedPeakProperties.Add(new AlignmentChromPeakFeature
                     {
                         PeakID = file < detected ? 100 + i : -1, MasterPeakID = file < detected ? 100 + i : -1, FileID = file, FileName = $"file{file}",
                         Mass = 300.2, ChromXsTop = new ChromXs(5d + i), PeakHeightTop = 1000, PeakHeightLeft = 900, PeakHeightRight = 900,
                         PeakCharacter = BuildIonFeatureCharacter(),
+                        MS1RawSpectrumIdLeft = 100 * i + 47, MS1RawSpectrumIdTop = 100 * i + 50, MS1RawSpectrumIdRight = 100 * i + 53,
                     });
                 }
                 return row;
+            }
+
+            // The same signal in every file: 900, and 1000 where the peaks are.
+            static LadderNoiseRowMeter Measured(List<AlignmentSpotProperty> spots, MsdialLcmsParameter parameter) {
+                parameter.SmoothingLevel = 0;
+                var spectra = Enumerable.Range(0, 1400).Select(i => new RawSpectrum
+                {
+                    Index = i, ScanStartTime = i * 0.01, MsLevel = 1, ScanPolarity = ScanPolarity.Positive,
+                    Spectrum = new[] { new RawPeakElement { Mz = 300.2, Intensity = i % 100 == 50 ? 1000 : 900 } },
+                }).ToList();
+                var meter = new LadderNoiseRowMeter(parameter);
+                foreach (var spot in spots) {
+                    spot.AlignedPeakProperties.ForEach(peak => meter.Add(spot, peak));
+                }
+                for (int file = 0; file < files; file++) {
+                    meter.Measure(file, new Ms1Spectra(spectra, IonMode.Positive, AcquisitionType.DDA), spectra, 2);
+                }
+                return meter;
             }
         }
 

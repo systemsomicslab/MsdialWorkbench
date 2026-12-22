@@ -1,3 +1,4 @@
+using CompMs.Common.Components;
 using CompMs.Common.DataObj.Result;
 using CompMs.Common.Enum;
 using CompMs.Common.Extension;
@@ -30,7 +31,7 @@ public sealed class LadderNoiseRowCleanupOptions
         MinRows = (int)Within(minRows, MinRowsLowerBound, MinRowsUpperBound, nameof(minRows));
     }
 
-    /// <summary>A row stays when one of its peaks rises above its higher edge by this share of its height, in %.</summary>
+    /// <summary>A row stays when one of its peaks rises above the higher valley beside it by this share of its height, in %.</summary>
     public double MaxRisePercent { get; }
     /// <summary>A row stays when its peak was detected in more files than this, or in more than a quarter of the files.</summary>
     public int MaxFiles { get; }
@@ -54,7 +55,7 @@ public readonly struct LadderNoiseRow
     public double Mz { get; }
     /// <summary>The number of files whose peak list has a peak in the row; gap-filled ones do not count.</summary>
     public int DetectedFiles { get; }
-    /// <summary>The largest rise of these peaks above their higher edge, in % of the height.</summary>
+    /// <summary>The largest rise of these peaks above the higher valley beside them, in % of the height.</summary>
     public double RisePercent { get; }
 }
 
@@ -63,12 +64,19 @@ public readonly struct LadderNoiseRow
 /// </summary>
 /// <remarks>
 /// In one file a fluctuation of a persistent ion can look like a small compound. It does not come back at the same
-/// retention time in the other files, and a compound does.
+/// retention time in the other files, and a compound does. <see cref="LadderNoiseRowMeter"/> measures the rises.
 /// </remarks>
 public static class LadderNoiseRowCleanup
 {
     /// <summary>A row found in more than one of so many files is not taken for noise, however many files are allowed.</summary>
     public const int FilesPerDetection = 4;
+
+    /// <summary>
+    /// The valleys beside a peak are sought no farther behind its detected edges than so many times the distance between
+    /// them. The signal falls sooner or later even on the tail of an intense ion, so with no limit a ripple on it would
+    /// seem to rise from there.
+    /// </summary>
+    public const double ValleyLimitInWidths = 1d;
 
     public static bool IsEnabled(ParameterBase parameter) =>
         parameter.MachineCategory == MachineCategory.LCMS && parameter.AlignmentBaseParam.RemoveLadderNoise && parameter.CompoundListInTargetMode.IsEmptyOrNull();
@@ -76,6 +84,41 @@ public static class LadderNoiseRowCleanup
     /// <summary>The peak's rise above the higher of its two edges, in % of its height.</summary>
     public static double RisePercent(AlignmentChromPeakFeature peak) =>
         peak.PeakHeightTop > 0d ? 100d * (peak.PeakHeightTop - Math.Max(peak.PeakHeightLeft, peak.PeakHeightRight)) / peak.PeakHeightTop : 0d;
+
+    /// <summary>
+    /// The peak's rise above the higher of the two valleys beside it, in % of its height on the trace. A valley is the
+    /// lowest point on its side before the trace rises above the peak, within <see cref="ValleyLimitInWidths"/>. Null when
+    /// the peak is not on the trace.
+    /// </summary>
+    /// <param name="smoothed">The smoothed chromatogram of the peak's m/z.</param>
+    /// <param name="leftScan">The scan of the detected left edge, as <see cref="Chromatogram.Id"/> gives it.</param>
+    public static double? RiseAboveValleys(Chromatogram smoothed, int leftScan, int topScan, int rightScan) {
+        if (smoothed is null) throw new ArgumentNullException(nameof(smoothed));
+        int left = -1, top = -1, right = -1;
+        for (int i = 0; i < smoothed.Length; i++) {
+            var scan = smoothed.Id(i);
+            if (scan == leftScan) left = i;
+            if (scan == topScan) top = i;
+            if (scan == rightScan) right = i;
+        }
+        if (left < 0 || top < left || right < top || left == right) return null;
+        double begin = smoothed.Time(left), end = smoothed.Time(right), limit = ValleyLimitInWidths * (end - begin);
+        // The peak was detected on a slightly different trace, before its mass was refined.
+        int from = Math.Max(0, top - 2), to = Math.Min(smoothed.Length - 1, top + 2);
+        for (int i = from; i <= to; i++) {
+            if (smoothed.Intensity(i) > smoothed.Intensity(top)) top = i;
+        }
+        var height = smoothed.Intensity(top);
+        if (!(height > 0d)) return null;
+        double leftValley = height, rightValley = height;
+        for (int i = top - 1; i >= 0 && smoothed.Time(i) >= begin - limit && smoothed.Intensity(i) <= height; i--) {
+            leftValley = Math.Min(leftValley, smoothed.Intensity(i));
+        }
+        for (int i = top + 1; i < smoothed.Length && smoothed.Time(i) <= end + limit && smoothed.Intensity(i) <= height; i++) {
+            rightValley = Math.Min(rightValley, smoothed.Intensity(i));
+        }
+        return 100d * (height - Math.Max(leftValley, rightValley)) / height;
+    }
 
     /// <summary>
     /// Whether the row was identified by a library compound at its retention time. Such a row stays: it is where the
@@ -148,7 +191,7 @@ public static class RemovedLadderNoiseRowWriter
     public static void Write(Stream stream, IReadOnlyList<RemovedLadderNoiseRow> rows) {
         using var writer = new StreamWriter(stream, new UTF8Encoding(false), 4096, leaveOpen: true) { NewLine = "\n" };
         writer.WriteLine(string.Join("\t", "Average Rt(min)", "Average Mz", "Metabolite name", "Height maximum", "Representative file",
-            "Files with the peak", "Rise above the higher edge (%)", "Shallow rows at the m/z"));
+            "Files with the peak", "Rise above the higher valley (%)", "Shallow rows at the m/z"));
         foreach (var row in rows.OrderBy(row => row.Mz).ThenBy(row => row.Time)) {
             writer.WriteLine(string.Join("\t", Format(row.Time, "F3"), Format(row.Mz, "F5"), row.Name, Format(row.HeightMax, "F0"), row.RepresentativeFileName,
                 row.DetectedFiles.ToString(CultureInfo.InvariantCulture), Format(row.RisePercent, "F1"), row.RowsAtMz.ToString(CultureInfo.InvariantCulture)));
