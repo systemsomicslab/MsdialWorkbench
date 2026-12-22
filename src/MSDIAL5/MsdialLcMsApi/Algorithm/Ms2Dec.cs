@@ -335,8 +335,9 @@ namespace CompMs.MsdialLcMsApi.Algorithm {
         /// off, <see cref="Off"/>, whose steps read no clock.
         /// </summary>
         /// <remarks>
-        /// "ms2dec peak" is the whole of each peak's deconvolution. Within it, "ms2dec rawspectra build" constructs the
-        /// spectra collection, "ms1 eic" extracts the MS1 chromatogram (building the collection's typed spectra on the
+        /// "ms2dec peak" is the whole of each peak's deconvolution. Within it, "ms2dec rawspectra build" is getting the
+        /// spectra collection, which the first peak that needs it builds once for the file and energy, so the other peaks
+        /// add only their wait for that build; "ms1 eic" extracts the MS1 chromatogram (building the collection's typed spectra on the
         /// first extraction), "ms2 value peaks" reads the product-ion traces, of which "ms2 retrieve intensities" is the
         /// binning of each scan, "ms2 smoothing" smooths the traces, and "msdec" deconvolutes them. A peak that ends
         /// before a step adds nothing to it, so a data-dependent file has only "ms2dec peak".
