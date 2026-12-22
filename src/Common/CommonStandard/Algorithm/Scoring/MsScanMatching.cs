@@ -1639,7 +1639,11 @@ namespace CompMs.Common.Algorithm.Scoring
 
         public static string GetLipidReferenceDisplayName(MoleculeMsReference reference)
         {
-            var lipidClass = LipidomicsConverter.ConvertMsdialClassDefinitionToLbmClassEnumVS2(reference.CompoundClass);
+            if (reference.Name?.Contains('|') == true)
+            {
+                return GetLipidNameFromReference(reference);
+            }
+            var lipidClass = LipidomicsConverter.ConvertMsdialClassDefinitionToLbmClassEnumVS2(LipidomicsConverter.GetReferenceClass(reference));
             return LipidClassName.ToDisplayName(lipidClass, reference.Name);
         }
 

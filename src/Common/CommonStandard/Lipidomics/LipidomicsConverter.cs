@@ -458,7 +458,7 @@ namespace CompMs.Common.Lipidomics
         public static LipidMolecule ConvertMsdialLipidnameToLipidMoleculeObjectVS2(MoleculeMsReference query)
         {
             var molecule = new LipidMolecule();
-            var lipidclass = query.CompoundClass;
+            var lipidclass = GetReferenceClass(query);
 
             /*  FattyAcyls [FA], Glycerolipids [GL], Glycerophospholipids [GP], Sphingolipids [SP]
             *  SterolLipids [ST], PrenolLipids [PR], Saccharolipids [SL], Polyketides [PK]
@@ -2591,31 +2591,23 @@ namespace CompMs.Common.Lipidomics
         //    molecule.Sn1Oxidizedount = sn1OxidizedCount;
         //}
 
+        // WriteLbmMspFields stores the class in ONTOLOGY. An explicit COMPOUNDCLASS takes priority.
+        internal static string GetReferenceClass(MoleculeMsReference query)
+        {
+            return string.IsNullOrEmpty(query.CompoundClass) ? query.Ontology : query.CompoundClass;
+        }
+
         public static void SetLipidAcylChainProperties(LipidMolecule molecule, MoleculeMsReference query)
         {
-            var lipidname = query.Name?.Trim() ?? string.Empty; // e.g. ST 28:2;O;Hex;PA 12:0_12:0, SE 28:2/8:0
-            var ontology = query.CompoundClass;
-            var chainStrings = acylChainStringSeparatorVS2(lipidname, ontology);
-            //var lipidSuperClass = ConvertMsdialClassDefinitionToSuperClassVS2(ontology);
-
-            // set basic properties
             SetBasicMoleculerProperties(molecule, query);
-            if (chainStrings == null) return;
-
-            switch (chainStrings.Count())
-            {
-                case 1: setMonoAcylChainProperty(molecule, lipidname, ontology, chainStrings); break;
-                case 2: setDiAcylChainProperty(molecule, lipidname, ontology, chainStrings); break;
-                case 3: setTriAcylChainProperty(molecule, lipidname, ontology, chainStrings); break;
-                case 4: setTetraAcylChainProperty(molecule, lipidname, ontology, chainStrings); break;
-            }
-
-            return;
+            SetLipidAcylChainProperties(molecule, query.Name, GetReferenceClass(query));
         }
 
         public static void SetLipidAcylChainProperties(LipidMolecule molecule, string lipidname, string ontology)
         {
             if (lipidname == null) return;
+            lipidname = LipidClassName.GetDetailName(lipidname, out var species);
+            ontology = LipidClassName.NormalizeClassName(ontology);
             var chainStrings = acylChainStringSeparatorVS2(lipidname, ontology);
             if (chainStrings == null) return;
             switch (chainStrings.Count())
@@ -2626,7 +2618,11 @@ namespace CompMs.Common.Lipidomics
                 case 4: setTetraAcylChainProperty(molecule, lipidname, ontology, chainStrings); break;
             }
 
-            return;
+            // SPLASH labels are separate from the class. They disappear when summing the chains.
+            if (species != null && molecule.SublevelLipidName != null && Regex.IsMatch(species, @"\(d\d+\)$"))
+            {
+                molecule.SublevelLipidName = species;
+            }
         }
 
 
@@ -4269,7 +4265,7 @@ namespace CompMs.Common.Lipidomics
 
         public static LbmClass ConvertMsdialClassDefinitionToLbmClassEnumVS2(string lipidclass)
         {
-            switch (lipidclass)
+            switch (LipidClassName.NormalizeClassName(lipidclass))
             {
                 case "MG": return LbmClass.MG;
                 case "DG": return LbmClass.DG;
@@ -4750,7 +4746,7 @@ namespace CompMs.Common.Lipidomics
              * 
              */
 
-            switch (lipidclass)
+            switch (LipidClassName.NormalizeClassName(lipidclass))
             {
 
                 case "NAE": return "FattyAcyls";

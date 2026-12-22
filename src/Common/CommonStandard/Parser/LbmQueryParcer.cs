@@ -1,5 +1,6 @@
 ﻿using CompMs.Common.DataObj.Property;
 using CompMs.Common.Enum;
+using CompMs.Common.Lipidomics;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -79,6 +80,7 @@ namespace CompMs.Common.Parser {
         private static LbmQuery getQuery(string lbmClass, string adduct, string ionmode, string isSelected)
         {
             var query = new LbmQuery();
+            lbmClass = LipidClassName.NormalizeClassName(lbmClass);
 
             foreach (var lipid in System.Enum.GetValues(typeof(LbmClass)).Cast<LbmClass>()) 
             {

@@ -1,6 +1,7 @@
 ﻿using CompMs.Common.Components;
 using CompMs.Common.DataObj.Property;
 using CompMs.Common.Enum;
+using CompMs.Common.Lipidomics;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
@@ -12,6 +13,35 @@ namespace CompMs.Common.Parser.Tests
     [TestClass()]
     public class MspFileParserTests
     {
+        [DataTestMethod]
+        [DataRow("COMPOUNDCLASS", "PC_d5", "PC[D5]")]
+        [DataRow("COMPOUNDCLASS", "PC[D5]", "PC_d5")]
+        [DataRow("ONTOLOGY", "PC[D5]", "PC[D5]")]
+        public void LbmReaderMatchesBothClassNamesAndPreservesInput(string field, string id, string header)
+        {
+            var file = Path.GetTempFileName();
+            try {
+                var name = header + " 16:0/18:1";
+                File.WriteAllText(file, $"NAME: {name}\n{field}: {id}\nPRECURSORTYPE: [M+H]+\nIONMODE: Positive\nNum Peaks: 1\n123.4 100\n\n");
+                var query = new LbmQuery { LbmClass = LbmClass.PC_d5, AdductType = AdductIon.GetAdductIon("[M+H]+"), IsSelected = true };
+                var queries = new List<LbmQuery> { query };
+                var records = MspFileParser.LbmFileReader(file, queries, IonMode.Positive, SolventType.CH3COONH4, CollisionType.CID);
+                Assert.AreEqual(1, records.Count);
+                Assert.AreEqual(name, records[0].Name);
+                Assert.AreEqual(id, records[0].OntologyOrCompoundClass);
+                var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(records[0]);
+                Assert.IsTrue(molecule.IsValidatedFormat);
+                Assert.AreEqual(LbmClass.PC_d5, molecule.LipidClass);
+                Assert.AreEqual(34, molecule.TotalCarbonCount);
+                Assert.AreEqual(1, molecule.TotalDoubleBondCount);
+                query.LbmClass = LbmClass.PC;
+                Assert.AreEqual(0, MspFileParser.LbmFileReader(file, queries, IonMode.Positive, SolventType.CH3COONH4, CollisionType.CID).Count);
+            }
+            finally {
+                File.Delete(file);
+            }
+        }
+
         [TestMethod()]
         public void WriteAsMspTest() {
             var records = new List<MoleculeMsReference>{

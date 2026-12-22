@@ -2,6 +2,7 @@
 using CompMs.Common.DataObj.Ion;
 using CompMs.Common.DataObj.Property;
 using CompMs.Common.Enum;
+using CompMs.Common.Lipidomics;
 using CompMs.Common.FormulaGenerator.DataObj;
 using CompMs.Common.FormulaGenerator.Parser;
 using CompMs.Common.MessagePack;
@@ -524,9 +525,10 @@ namespace CompMs.Common.Utility
 
         private static bool queryCheck(MoleculeMsReference mspRecord, List<LbmQuery> queries)
         {
+            var id = LipidClassName.NormalizeClassName(LipidomicsConverter.GetReferenceClass(mspRecord));
             foreach (var query in queries)
             {
-                if (query.LbmClass.ToString() == mspRecord.CompoundClass)
+                if (query.LbmClass.ToString() == id)
                 {
                     if (query.AdductType.AdductIonName == mspRecord.AdductType.AdductIonName)
                     {

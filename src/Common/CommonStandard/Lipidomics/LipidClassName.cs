@@ -1,4 +1,5 @@
 using CompMs.Common.Enum;
+using CompMs.Common.Utility;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -47,6 +48,58 @@ namespace CompMs.Common.Lipidomics
         // Several HexCer subclasses share one prefix. The parser still determines the subclass.
         private static readonly Dictionary<string, string> ParserPrefixes = Prefixes.Values
             .Distinct().ToDictionary(pair => pair.Display, pair => pair.Legacy, StringComparer.Ordinal);
+
+        // Library filters and RT models use the enum identifier, not necessarily the name prefix.
+        private static readonly Dictionary<string, string> ClassAliases = BuildClassAliases();
+
+        private static Dictionary<string, string> BuildClassAliases()
+        {
+            var aliases = new Dictionary<string, string>(StringComparer.Ordinal) {
+                ["LPE-N"] = "LNAPE", ["LPE-N[FA]"] = "LNAPE",
+                ["LPS-N"] = "LNAPS", ["LPS-N[FA]"] = "LNAPS",
+                ["Cer_d7"] = "Cer_NS_d7", ["Cer-NS_d7"] = "Cer_NS_d7",
+                ["Cer-AH_d9"] = "Cer_AH_d9", ["Cer-NH_d9"] = "Cer_NH_d9",
+            };
+            foreach (var entry in Prefixes)
+            {
+                var id = entry.Key.ToString();
+                var (legacy, display) = entry.Value;
+                // HexCer alone does not identify a subclass. Keep the supplied NS, AP, EOS, etc.
+                if (id.StartsWith("HexCer_", StringComparison.Ordinal))
+                {
+                    var suffix = id.Substring(legacy.Length + 1);
+                    aliases[legacy + "-" + suffix] = id;
+                    aliases[display + "-" + suffix] = id;
+                    aliases[display + "_" + suffix] = id;
+                }
+                else
+                {
+                    aliases[legacy] = id;
+                    aliases[display] = id;
+                }
+            }
+            return aliases;
+        }
+
+        public static string NormalizeClassName(string name)
+        {
+            return name != null && ClassAliases.TryGetValue(name, out var id) ? id : name;
+        }
+
+        // An exported annotation can contain an older species total. Rebuild it from the detail.
+        internal static string GetDetailName(string name, out string species)
+        {
+            name = name.Trim();
+            const string unsettled = "Unsettled:";
+            if (name.StartsWith(unsettled, StringComparison.OrdinalIgnoreCase))
+            {
+                name = name.Substring(unsettled.Length).TrimStart();
+            }
+            name = AnnotationName.WithoutPrefix(name);
+            var separator = name.IndexOf('|');
+            species = separator < 0 ? null : name.Substring(0, separator).TrimEnd();
+            return separator < 0 ? name : name.Substring(separator + 1).TrimStart();
+        }
 
         public static string ToDisplayName(LbmClass lipidClass, string name)
         {

@@ -67,6 +67,71 @@ namespace CompMs.Common.Lipidomics.Tests
 
             reference.Name = display + " " + displayChains;
             Assert.AreEqual(annotation, MsScanMatching.GetLipidNameFromReference(reference));
+
+            var displayClass = legacy == "HexCer" ? display + "-" + lipidClass.ToString().Substring("HexCer_".Length) : display;
+            Assert.AreEqual(lipidClass, LipidomicsConverter.ConvertMsdialClassDefinitionToLbmClassEnumVS2(displayClass));
+            Assert.AreEqual(LipidomicsConverter.ConvertMsdialClassDefinitionToSuperClassVS2(lipidClass.ToString()),
+                LipidomicsConverter.ConvertMsdialClassDefinitionToSuperClassVS2(displayClass));
+            reference.CompoundClass = displayClass;
+            reference.Name = annotation;
+            var parsed = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(reference);
+            Assert.IsTrue(parsed.IsValidatedFormat);
+            Assert.AreEqual(lipidClass, parsed.LipidClass);
+            Assert.AreEqual(annotation, LipidClassName.FormatAnnotation(parsed));
+            Assert.AreEqual(annotation, reference.Name);
+            Assert.AreEqual(displayClass, reference.CompoundClass);
+        }
+
+        [DataTestMethod]
+        [DataRow("PC[D5]", "PC_d5 34:1 | PC[D5] 16:0/18:1", "PC[D5] 34:1|PC[D5] 16:0/18:1")]
+        [DataRow("PC_d5", "PC[D5] 34:1|PC_d5 16:0/18:1", "PC[D5] 34:1|PC[D5] 16:0/18:1")]
+        [DataRow("LPE-N[FA]", "LPE-N (FA)34:1|LPE-N (FA 18:1)16:0", "LPE-N[FA] 34:1|LPE-N[FA 18:1] 16:0")]
+        [DataRow("LPS-N", "LPS-N[FA] 34:1|LPS-N[FA 18:1] 16:0", "LPS-N[FA] 34:1|LPS-N[FA 18:1] 16:0")]
+        [DataRow("Cer_NS_d7", "Cer_d7 34:1;O2|Cer 18:1;O2[D7]/16:0", "Cer 34:1;O2[D7]|Cer 18:1;O2[D7]/16:0")]
+        [DataRow("Cer_AH_d9", "Cer_d9 42:1;O4|Cer_d9 18:1;O3/24:0(2OH)", "Cer 42:1;O4[D9]|Cer 18:1;O3/24:0;2OH[D9]")]
+        [DataRow("ASM", "SM 58:1;O2|SM 18:1;O2/24:0(FA 16:0)", "SM 58:2;O3|SM 18:1;O2(FA16:0)/24:0")]
+        [DataRow("FAHFA", "FAHFA 34:2;O|FAHFA 16:0/18:1;O", "FAHFA 34:1;O|FAHFA 16:0/18:1;O")]
+        [DataRow("Hex-Cer_AP", "HexCer 42:0;O4|Hex-Cer 18:0;O3/24:0;2OH", "Hex-Cer 42:0;O4|Hex-Cer 18:0;O3/24:0;2OH")]
+        public void SavedResultsParseFromEitherNotation(string ontology, string saved, string expected)
+        {
+            foreach (var name in new[] { saved, expected })
+            {
+                var parsed = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(name, ontology);
+                Assert.IsTrue(parsed.IsValidatedFormat);
+                Assert.AreEqual(expected, LipidClassName.FormatAnnotation(parsed));
+                Assert.IsTrue(parsed.Sn1CarbonCount > 0 && parsed.Sn2CarbonCount > 0);
+            }
+        }
+
+        [DataTestMethod]
+        [DataRow("Cer_NS", "Cer 33:1;O2(d7)|Cer 18:1;O2/15:0(d7)")]
+        [DataRow("SM", "SM 36:2;O2(d9)|SM 18:1;O2/18:1(d9)")]
+        public void SplashKeepsTheLabelOnBothHalves(string ontology, string name)
+        {
+            var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(name, ontology);
+            Assert.IsTrue(molecule.IsValidatedFormat);
+            Assert.AreEqual(2, molecule.TotalOxidizedCount);
+            Assert.AreEqual(name, LipidClassName.FormatAnnotation(molecule));
+        }
+
+        [DataTestMethod]
+        [DataRow("no MS2: PC[D5] 34:1")]
+        [DataRow("Unsettled: low score: PC_d5 34:1")]
+        [DataRow("w/o MS2: PC_d5 34:1")]
+        public void SavedSuggestionPrefixesAreNotPartOfTheChain(string name)
+        {
+            var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(name, "PC[D5]");
+            Assert.AreEqual(34, molecule.TotalCarbonCount);
+            Assert.AreEqual("PC[D5] 34:1", LipidClassName.FormatAnnotation(molecule));
+        }
+
+        [TestMethod]
+        public void ClassAliasesDoNotGuessASubclassOrMatchPartialTokens()
+        {
+            foreach (var token in new[] { "Hex-Cer", "HexCer", "PC[D50]", "PE-NMe3", "NATx", null })
+            {
+                Assert.AreEqual(LbmClass.Undefined, LipidomicsConverter.ConvertMsdialClassDefinitionToLbmClassEnumVS2(token));
+            }
         }
 
         [DataTestMethod]

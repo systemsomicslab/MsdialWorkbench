@@ -206,6 +206,7 @@ namespace CompMs.MsdialCore.Algorithm.Annotation.LipidRt
         /// name is not a RIKEN VS1 record. The non-lipid MSP matches of a lipidomics run fail this.
         /// </summary>
         public static bool IsLipidOntology(string ontology, string name) {
+            ontology = LipidClassName.NormalizeClassName(ontology);
             if (ontology is null || NonLipidOntologies.Contains(ontology)) {
                 return false;
             }
@@ -226,7 +227,7 @@ namespace CompMs.MsdialCore.Algorithm.Annotation.LipidRt
         /// the chain roles and the scale of the totals.
         /// </summary>
         public static LipidRtParsedName Parse(string name, string ontology) {
-            ontology = ontology ?? string.Empty;
+            ontology = LipidClassName.NormalizeClassName(ontology) ?? string.Empty;
             var result = new LipidRtParsedName();
             if (name is null) {
                 result.Note = "empty";

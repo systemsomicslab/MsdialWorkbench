@@ -3,6 +3,7 @@ using CompMs.Common.Components;
 using CompMs.Common.DataObj.Database;
 using CompMs.Common.DataObj.Property;
 using CompMs.Common.Enum;
+using CompMs.Common.Lipidomics;
 using CompMs.Common.FormulaGenerator.Function;
 using CompMs.Common.FormulaGenerator.Parser;
 using CompMs.Common.MessagePack;
@@ -210,7 +211,7 @@ namespace CompMs.Common.Parser
             var counter = 0;
             foreach (var mspRecord in mspDB) {
                 //if (!mspRecord.CompoundClass.Contains("FAHFA")) continue;
-                if (tQueries.Contains(mspRecord.CompoundClass + "_" + mspRecord.AdductType.ToString())) {
+                if (MatchesLbmQuery(mspRecord, tQueries)) {
                     mspRecord.ScanID = counter;
                     usedMspDB.Add(mspRecord);
                     counter++;
@@ -247,12 +248,15 @@ namespace CompMs.Common.Parser
             return mspRecord.CompoundClass == "Others"
                 || mspRecord.CompoundClass == "Unknown"
                 || mspRecord.CompoundClass == "SPLASH"
-                || queries.Contains(mspRecord.CompoundClass + "_" + mspRecord.AdductType.ToString());
+                || MatchesLbmQuery(mspRecord, queries);
         }
 
-        private static bool queryCheck(MoleculeMsReference mspRecord, List<string> queries) {
-            if (queries.Contains(mspRecord.CompoundClass + "_" + mspRecord.AdductType.ToString())) return true;
-            return false;
+        private static bool MatchesLbmQuery(MoleculeMsReference record, IReadOnlyCollection<string> queries) {
+            var original = LipidomicsConverter.GetReferenceClass(record);
+            var id = LipidClassName.NormalizeClassName(original);
+            var adduct = record.AdductType.ToString();
+            return queries.Contains(id + "_" + adduct)
+                || (id != original && queries.Contains(original + "_" + adduct));
         }
 
         private static List<LbmQuery> getTrueQueries(List<LbmQuery> queries) {
