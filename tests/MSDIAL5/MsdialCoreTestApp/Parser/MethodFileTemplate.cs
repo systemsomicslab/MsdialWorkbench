@@ -320,6 +320,12 @@ public static class MethodFileTemplate
         w.Value("Smoothing level", I(p.SmoothingLevel));
         w.Value("Minimum peak width", D(p.MinimumDatapoints));
         w.Value("Minimum peak height", D(p.MinimumAmplitude));
+        if (p is not MsdialDimsParameter) {
+            w.Comment("Experimental post-detection tail-spike cleanup; off preserves historical peak lists. May remove weak coeluting peaks.");
+            w.Value("Remove tailing peak artifacts", B(p.RemoveTailingPeakArtifacts));
+            w.Comment("LC-MS final-feature cleanup strength: Conservative, Balanced, Strong. Strong can reject more weak coeluting peaks. Ignored when cleanup is off.");
+            w.Value("Tailing peak cleanup strength", p.TailingPeakCleanupStrength.ToString());
+        }
         w.Value("Average peak width", F(p.AveragePeakWidth));
         w.Value("Mass slice width", F(p.MassSliceWidth));
     }

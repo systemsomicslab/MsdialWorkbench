@@ -1,5 +1,6 @@
 ﻿using CompMs.Common;
 using CompMs.Common.Components;
+using CompMs.Common.Algorithm.PeakPick;
 using CompMs.Common.DataObj.Property;
 using CompMs.Common.Enum;
 using CompMs.Common.Extension;
@@ -180,6 +181,10 @@ namespace CompMs.MsdialCore.Parameter
         public double MinimumAmplitude { get => PeakPickBaseParam.MinimumAmplitude; set => PeakPickBaseParam.MinimumAmplitude = value; }
         [IgnoreMember]
         public double MinimumDatapoints { get => PeakPickBaseParam.MinimumDatapoints; set => PeakPickBaseParam.MinimumDatapoints = value; }
+        [IgnoreMember]
+        public bool RemoveTailingPeakArtifacts { get => PeakPickBaseParam.RemoveTailingPeakArtifacts; set => PeakPickBaseParam.RemoveTailingPeakArtifacts = value; }
+        [IgnoreMember]
+        public TailingPeakCleanupStrength TailingPeakCleanupStrength { get => PeakPickBaseParam.TailingPeakCleanupStrength; set => PeakPickBaseParam.TailingPeakCleanupStrength = value; }
         [IgnoreMember]
         public float MassSliceWidth { get => PeakPickBaseParam.MassSliceWidth; set => PeakPickBaseParam.MassSliceWidth = value; }
         [IgnoreMember]
@@ -641,6 +646,8 @@ namespace CompMs.MsdialCore.Parameter
             pStrings.Add(String.Join(": ", new string[] { "Smoothing level", SmoothingLevel.ToString() }));
             pStrings.Add(String.Join(": ", new string[] { "Minimum peak height", MinimumAmplitude.ToString() }));
             pStrings.Add(String.Join(": ", new string[] { "Minimum peak width", MinimumDatapoints.ToString() }));
+            pStrings.Add(String.Join(": ", new string[] { "Remove tailing peak artifacts", RemoveTailingPeakArtifacts.ToString() }));
+            pStrings.Add(String.Join(": ", new string[] { "Tailing peak cleanup strength", TailingPeakCleanupStrength.ToString() }));
             pStrings.Add(String.Join(": ", new string[] { "Average peak width", AveragePeakWidth.ToString() }));
             pStrings.Add(String.Join(": ", new string[] { "Mass slice width", MassSliceWidth.ToString() }));
             pStrings.Add(String.Join(": ", new string[] { "Retention time begin", RetentionTimeBegin.ToString() }));
@@ -1247,6 +1254,12 @@ namespace CompMs.MsdialCore.Parameter
         public List<MzSearchQuery> ExcludedMassList { get; set; } = new List<MzSearchQuery>();
         [Key(16)]
         public int MaxIsotopesDetectedInMs1Spectrum { get; set; } = 2;
+
+        // Opt-in so existing projects and methods retain their original peak lists.
+        [Key(17)]
+        public bool RemoveTailingPeakArtifacts { get; set; } = false;
+        [Key(18)]
+        public TailingPeakCleanupStrength TailingPeakCleanupStrength { get; set; } = TailingPeakCleanupStrength.Conservative;
 
         public bool ShouldExclude(double mass) {
             foreach (var query in ExcludedMassList) {

@@ -262,7 +262,7 @@ public static class AutomaticRtCorrectionUserAnchorDetector {
             return new AutomaticRtCorrectionUserAnchorDetection(observations, notes);
         }
 
-        var peakSpotting = new PeakSpottingCore(parameter);
+        var peakSpotting = new PeakSpottingCore(parameter, applyTailingCleanup: false);
         var rawSpectra = new RawSpectra(provider, parameter.IonMode, file.AcquisitionType);
         var chromatogramRange = new ChromatogramRange(parameter.RetentionTimeBegin, parameter.RetentionTimeEnd, ChromXType.RT, ChromXUnit.Min);
         for (var index = 0; index < anchors.Count; index++) {
