@@ -212,28 +212,128 @@ public class AutomaticRtCorrectionHtmlReportTests {
         StringAssert.Contains(html, "Nothing to check: every file was corrected.");
     }
 
+    // S2 and S3 have the anchor at 6 min 0.1 min earlier; the other peaks up to it agree, those after
+    // it lie as in the reference, where the correction still moves them.
+    [TestMethod]
+    [DataRow(AutomaticRtCorrectionAnchorMode.UserOnly, "What can help: name a compound that elutes there in your anchor library, or use the anchor mode Hybrid, which adds automatic anchors where yours leave a gap.")]
+    [DataRow(AutomaticRtCorrectionAnchorMode.Hybrid, "What can help: raise &quot;Maximum anchors&quot; (now 3), so that one more can be chosen there, or name a compound that elutes there in your anchor library.")]
+    public void WhereThePeaksBetweenTwoAnchorsDisagree_TheFilesAndTheRtsAreNamed(AutomaticRtCorrectionAnchorMode mode, string advice) {
+        var parameter = Hybrid(mode);
+        parameter.MaximumAnchorCount = 3;
+        var html = Render(BuildWithPeaks(parameter, (file, rt) => file is 2 or 3 && rt <= 6d ? 0.1d * (rt - 2d) / 4d : 0d), parameter);
+
+        var first = Between(html, "Check these first", "</section>");
+        Assert.AreEqual(1, Regex.Matches(first, ">Warning<").Count, first);
+        StringAssert.Contains(first, "From about 6.30 to 10.30 min, the correction moves the peaks of 2 files away from the reference file&#39;s: "
+            + "S2 (0.053 min off after it, 0.000 before, from 6.30 to 10.30 min), S3 (0.053 min off after it, 0.000 before, from 6.30 to 10.30 min). "
+            + "Between the anchors Std &lt;b&gt;B&lt;/b&gt; and Std C the shift is drawn as a straight line, which these peaks do not follow. " + advice);
+        Assert.AreEqual(2, Regex.Matches(html, "<path class=\"peaks\"").Count, "their peaks are drawn");
+        Assert.AreEqual(2, Regex.Matches(Between(html, "Every file and anchor</h2>", "</section>"), "The correction moves its peaks away from the reference file&#39;s in one stretch: 0.053 min off after it, 0.000 before, from 6.30 to 10.30 min.").Count);
+    }
+
+    [TestMethod]
+    [DataRow(8d, 12d, "The stretch lies after the last anchor, where the shift is taken to be the same as at that anchor.")]
+    [DataRow(-1d, 3.5d, "The stretch lies before the first anchor, where the shift is taken to be the same as at that anchor.")]
+    public void BeyondTheOutermostAnchor_ThatIsSaid(double from, double to, string why) {
+        var parameter = Hybrid(AutomaticRtCorrectionAnchorMode.UserOnly);
+        // Every anchor is 0.1 min earlier in S2.
+        var result = BuildWithPeaks(parameter, (file, rt) => file == 2 && !(rt > from && rt < to) ? 0.1d : 0d, firstAnchor: 5d, lastAnchor: 7d);
+
+        var first = Between(Render(result, parameter), "Check these first", "</section>");
+
+        Assert.AreEqual(1, Regex.Matches(first, ">Warning<").Count, first);
+        StringAssert.Contains(first, why);
+    }
+
+    [TestMethod]
+    public void AnAnchorThePeaksAroundItDoNotConfirm_IsNamedAsTheCause() {
+        var parameter = Hybrid(AutomaticRtCorrectionAnchorMode.UserOnly);
+        // Std B alone lies 0.1 min earlier in S2.
+        var result = BuildWithPeaks(parameter, (file, rt) => file == 2 && rt == 6d ? 0.1d : 0d);
+
+        var first = Between(Render(result, parameter), "Check these first", "</section>");
+
+        StringAssert.Contains(first, "the correction moves the peaks of 1 file away from the reference file&#39;s: S2 (");
+        StringAssert.Contains(first, "Your anchor Std &lt;b&gt;B&lt;/b&gt; lies there. Check in its chromatogram that the right peak was taken in this file.");
+    }
+
+    [TestMethod]
+    public void PeaksThatFollowTheCorrection_AreNoWarning() {
+        var parameter = Hybrid(AutomaticRtCorrectionAnchorMode.UserOnly);
+        var html = Render(BuildWithPeaks(parameter, (file, rt) => file == 2 ? rt <= 6d ? 0.1d * (rt - 2d) / 4d : 0.1d * (11d - rt) / 5d : 0d), parameter);
+
+        StringAssert.Contains(html, "Nothing to check: every file was corrected");
+        Assert.IsFalse(html.Contains("<path class=\"peaks\""));
+    }
+
+    // Lower than the anchors, the peaks near 9 min cannot take part in the correction.
+    [TestMethod]
+    [DataRow(0.03d, null)]
+    [DataRow(0d, "Other peaks near it suggest another shift. Look at its peak in these files; if it is wrong, ")]
+    public void AJumpThatOtherPeaksConfirm_IsNotPointedOut(double shiftOfTheOthers, string? said) {
+        var parameter = Hybrid(AutomaticRtCorrectionAnchorMode.Automatic);
+        parameter.IntensityQuantile = 0.5f;
+        var others = Enumerable.Range(0, 6).Select(index => (Mz: 700d + 10d * index, Rt: 8.7d + 0.1d * index)).ToArray();
+        var result = BuildAutomatic(AutomaticRtCorrectionAnchorMode.Automatic, (file, anchor) => anchor == 3 && file != 2 ? 0.03d : 0d, parameter,
+            file => others.Select(other => Peak(other.Mz, other.Rt + (file is 3 or 4 ? shiftOfTheOthers : 0d), 2000d)), 1d, 4d, 7d, 9d, 11d, 13d);
+        Assert.AreEqual(6, result.Anchors.Select(anchor => anchor.AnchorId).Distinct().Count(), "the others are no anchors");
+
+        var html = Render(result, parameter);
+
+        if (said is null) {
+            StringAssert.Contains(html, "Nothing to check: every file was corrected.");
+            return;
+        }
+        var first = Between(html, "Check these first", "</section>");
+        StringAssert.Contains(first, "The shift jumps at the automatic anchor m/z 400.000 at 9.00 min in 2 files: S3 (-0.030 min from 7.00 to 9.00 min), S4 (-0.030 min from 7.00 to 9.00 min). " + said);
+    }
+
+    // The anchors Std A, Std B and Std C at 2, 6 and 11 min, and a peak every 0.2 min from 0.7 to
+    // 12.1 min; earlier says how much earlier than in S1, the reference, a file has the peak of an RT.
+    private static AutomaticAlignmentRetentionTimeCorrectionResult BuildWithPeaks(AutomaticAlignmentRetentionTimeCorrectionParameter parameter, Func<int, double, double> earlier, double firstAnchor = 2d, double lastAnchor = 11d) {
+        parameter.ReferenceFileId = 1;
+        var library = new[] { Anchor(0, "Std A", 200.1d, firstAnchor), Anchor(1, "Std <b>B</b>", 300.2d, 6d), Anchor(2, "Std C", 400.3d, lastAnchor) };
+        return AutomaticAlignmentRetentionTimeCorrection.Build(
+            Samples(),
+            parameter,
+            0.01d,
+            // A peak lies at rt when measured, so that the shifts are those at the RTs asked for.
+            file => Enumerable.Range(0, 58).Select(index => (Mz: 500d + index, Rt: 0.7d + 0.2d * index))
+                .Select(peak => Peak(peak.Mz, file.AnalysisFileId == 1 ? peak.Rt : peak.Rt - earlier(file.AnalysisFileId, peak.Rt))).ToList(),
+            library,
+            (file, anchors) => new AutomaticRtCorrectionRawFileReading(
+                new Ms1CycleProfile(Enumerable.Range(0, 1501).Select(scan => scan * 0.01d)),
+                anchors.Select(anchor => new AutomaticRtCorrectionUserAnchorObservation(
+                    anchor.ChromXs.RT.Value - (file.AnalysisFileId == 1 ? 0d : earlier(file.AnalysisFileId, anchor.ChromXs.RT.Value)), anchor.PrecursorMz, Height)).ToArray(),
+                anchors.Select(_ => string.Empty).ToArray(),
+                anchors.Select(_ => (AutomaticRtCorrectionAnchorChromatogram?)null).ToArray()));
+    }
+
+    private static List<AnalysisFileBean> Samples() => Enumerable.Range(1, 4).Select(id => new AnalysisFileBean {
+        AnalysisFileId = id,
+        AnalysisFileName = "S" + id.ToString(CultureInfo.InvariantCulture),
+        AnalysisFileType = AnalysisFileType.Sample,
+        AnalysisBatch = 1,
+        AnalysisFileAnalyticalOrder = id,
+    }).ToList();
+
+    private static AutomaticAlignmentRetentionTimeCorrectionResult BuildAutomatic(AutomaticRtCorrectionAnchorMode mode, Func<int, int, double> shift, params double[] rts) => BuildAutomatic(mode, shift, Hybrid(mode), _ => Array.Empty<ChromatogramPeakFeature>(), rts);
+
     // The correction with automatic anchors at 100, 200, ... m/z and the given RTs, one MS1 scan
     // every 0.01 min; S1 is the reference, and shift says how much later a file (2 to 4) has an anchor.
-    private static AutomaticAlignmentRetentionTimeCorrectionResult BuildAutomatic(AutomaticRtCorrectionAnchorMode mode, Func<int, int, double> shift, params double[] rts) {
+    private static AutomaticAlignmentRetentionTimeCorrectionResult BuildAutomatic(AutomaticRtCorrectionAnchorMode mode, Func<int, int, double> shift, AutomaticAlignmentRetentionTimeCorrectionParameter parameter, Func<int, IEnumerable<ChromatogramPeakFeature>> others, params double[] rts) {
         if (rts.Length == 0) {
             rts = new[] { 1d, 4d, 7d, 9d, 12d };
         }
-        var parameter = Hybrid(mode);
         parameter.MinimumAnchorCount = 3;
         parameter.ReferenceFileId = 1;
         var falseRow = Anchor(0, "Not this", 900d, 14d);
         falseRow.IsTargetMolecule = false;
         return AutomaticAlignmentRetentionTimeCorrection.Build(
-            Enumerable.Range(1, 4).Select(id => new AnalysisFileBean {
-                AnalysisFileId = id,
-                AnalysisFileName = "S" + id.ToString(CultureInfo.InvariantCulture),
-                AnalysisFileType = AnalysisFileType.Sample,
-                AnalysisBatch = 1,
-                AnalysisFileAnalyticalOrder = id,
-            }).ToList(),
+            Samples(),
             parameter,
             0.01d,
-            file => rts.Select((rt, anchor) => Peak(100d * (anchor + 1), rt + (file.AnalysisFileId == 1 ? 0d : shift(file.AnalysisFileId, anchor)))).ToList(),
+            file => rts.Select((rt, anchor) => Peak(100d * (anchor + 1), rt + (file.AnalysisFileId == 1 ? 0d : shift(file.AnalysisFileId, anchor)))).Concat(others(file.AnalysisFileId)).ToList(),
             mode == AutomaticRtCorrectionAnchorMode.Automatic ? Array.Empty<MoleculeMsReference>() : new[] { falseRow },
             (file, anchors) => new AutomaticRtCorrectionRawFileReading(
                 new Ms1CycleProfile(Enumerable.Range(0, 1501).Select(scan => scan * 0.01d)),
@@ -365,7 +465,7 @@ public class AutomaticRtCorrectionHtmlReportTests {
     }
 
     private static string Render(AutomaticAlignmentRetentionTimeCorrectionResult result, AutomaticAlignmentRetentionTimeCorrectionParameter parameter, string resultName = "Result") {
-        return AutomaticRtCorrectionHtmlReport.Render(result, parameter, new AutomaticRtCorrectionReportHeader(resultName, "Run", "anchors.txt", Sha256));
+        return AutomaticRtCorrectionHtmlReport.Render(result, parameter, new AutomaticRtCorrectionReportHeader(resultName, "Run", "anchors.txt", Sha256, alignmentRtTolerance: 0.1d));
     }
 
     private static string Between(string text, string from, string to) {
@@ -442,12 +542,12 @@ public class AutomaticRtCorrectionHtmlReportTests {
             rts.Select(rt => (float)(100d + height * Math.Exp(-Math.Pow((rt - libraryRt - shift) / 0.04d, 2d)))).ToArray());
     }
 
-    private static ChromatogramPeakFeature Peak(double mz, double rt) {
+    private static ChromatogramPeakFeature Peak(double mz, double rt, double height = 10000d) {
         return new ChromatogramPeakFeature(new BaseChromatogramPeakFeature {
             ChromXsLeft = new ChromXs(rt - 0.05d, ChromXType.RT, ChromXUnit.Min),
             ChromXsTop = new ChromXs(rt, ChromXType.RT, ChromXUnit.Min),
             ChromXsRight = new ChromXs(rt + 0.05d, ChromXType.RT, ChromXUnit.Min),
-            PeakHeightTop = 10000d,
+            PeakHeightTop = height,
             Mass = mz,
         }) {
             PrecursorMz = mz,
