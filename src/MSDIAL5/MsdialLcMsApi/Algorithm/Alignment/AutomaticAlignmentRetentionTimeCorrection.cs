@@ -1054,6 +1054,10 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
         var warnings = new List<string>();
         if (parameter.InterpolateBlankByAnalyticalOrder) {
             InterpolateBlankModels(files, models, fileAudits, warnings);
+            // A Blank whose order places it nowhere takes no neighbour's map, and its anchors say so.
+            foreach (var anchor in anchorAudits.Where(anchor => anchor.Status == "BlankInterpolateByOrder" && !models.ContainsKey(anchor.FileId))) {
+                anchor.Status = "BlankNotCorrected";
+            }
         }
         foreach (var audit in fileAudits) {
             if (ownAnchorNotes.TryGetValue(audit.FileId, out var note)) {
