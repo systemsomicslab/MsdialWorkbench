@@ -1099,7 +1099,7 @@ public sealed class LcmsProcess
                 var factory = new LcmsAlignmentProcessFactory(storage, evaluator) {
                     AlignmentRtCorrection = automaticRtCorrectionResult?.Correction,
                     // While one file is gap-filled, the next files' raw spectra are decoded on background threads, at
-                    // most the per-file worker count less one ahead and within half the available memory. Only when
+                    // most half the usable threads less one ahead and within half the available memory. Only when
                     // a decode runs changes; the outputs do not.
                     SpectraPrefetch = AlignmentSpectraPrefetch.ForHost(storage.Parameter.ProcessBaseParam, interactiveHost: false),
                 };
