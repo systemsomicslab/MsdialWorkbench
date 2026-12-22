@@ -23,16 +23,30 @@ public sealed class InSourceFragmentCriteria
     public double ProductIonTolerance { get; set; } = 0.005;
     /// <summary>The smallest Pearson correlation of two chromatographic peaks that are taken as coeluting.</summary>
     public double MinimumPeakShapeCorrelation { get; set; } = 0.8;
+    /// <summary>The loss (Da) from which <see cref="MinimumPeakShapeCorrelationOfLargeLoss"/> applies.</summary>
+    public double LargeLoss { get; set; } = 80d;
+    /// <summary>
+    /// The smallest correlation of an ion and its parent for a large loss. Nearly every large mass difference has a
+    /// formula, so that it says little about the relation of the two ions, and the peak shape has to say more.
+    /// </summary>
+    public double MinimumPeakShapeCorrelationOfLargeLoss { get; set; } = 0.85;
+    /// <summary>How many times as high as its parent the ion may be. The parent of a higher ion is a cluster or another compound.</summary>
+    public double MaximumHeightRatio { get; set; } = 10d;
     /// <summary>
     /// How many times more intense the ion may be, relative to its parent in MS1, than the product ion is relative to
     /// the precursor in the MS/MS spectrum. A more intense ion has another origin than the parent.
     /// </summary>
-    public double MaximumIntensityExcess { get; set; } = 5d;
+    public double MaximumIntensityExcess { get; set; } = 10d;
     /// <summary>
     /// The smallest height relative to the heavier ion from which an ion is taken as the molecular ion of an ammonium
     /// adduct or a multimer. A lower ion is what is left of a covalent molecule: the loss of NH3, half an oligosaccharide.
     /// </summary>
     public double MinimumMolecularIonHeightRatio { get; set; } = 0.3;
+    /// <summary>
+    /// The smallest height of two coeluting ions, relative to a heavier one with the mass of both molecules, from which
+    /// the heavier one is taken as their mixed cluster. Two halves of a covalent molecule are rarely both that high.
+    /// </summary>
+    public double MinimumMixedClusterHeightRatio { get; set; } = 5d;
 }
 
 /// <summary>
@@ -50,7 +64,7 @@ public sealed class InSourceFragmentDetector
     private const double PROTON = 1.00727646;
     private const double ISOTOPE_SPACING = 1.00335484;
     private const double AMMONIA = 17.0265491, ACETONITRILE = 41.0265491;
-    private const double FORMIC_ACID = 46.0054793, ACETIC_ACID = 60.0211294, METHYL_ACETATE = 74.0367794;
+    private const double HYDROGEN_CHLORIDE = 35.9766777, FORMIC_ACID = 46.0054793, ACETIC_ACID = 60.0211294, METHYL_ACETATE = 74.0367794;
 
     // Mass of the ion minus the mass of k M.
     private const double AMMONIUM = 18.0338254, SODIUM = 22.9892207, POTASSIUM = 38.9631581;
@@ -60,13 +74,13 @@ public sealed class InSourceFragmentDetector
     private static readonly double[] _positiveIons = { PROTON, AMMONIUM, SODIUM, POTASSIUM };
     private static readonly double[] _negativeIons = { -PROTON, CHLORIDE, FORMATE, ACETATE, SODIUM_FOR_TWO_PROTONS };
 
-    // Neutral salts and solvents that attach to an ion: HCOONa, CH3COONa, NaCl, KCl, HCOOK, NaNO3, H2SO4, NaHSO4.
-    private static readonly double[] _saltClusters = { 67.9874243, 82.0030744, 57.9586220, 73.9325595, 83.9613616, 84.9775876, 97.9673797, 119.9493243 };
+    // Neutral salts and solvents that attach to an ion: HCOONa, CH3COONa, NaCl, KCl, HCOOK, NaNO3, NaHSO4.
+    private static readonly double[] _saltClusters = { 67.9874243, 82.0030744, 57.9586220, 73.9325595, 83.9613616, 84.9775876, 119.9493243 };
     private static readonly double[] _positiveClusters = _saltClusters.Concat(new[] {
         ACETONITRILE, 2 * ACETONITRILE, ACETONITRILE + AMMONIA,
     }).ToArray();
     private static readonly double[] _negativeClusters = _saltClusters.Concat(new[] {
-        79.9261604 /* HBr */, 62.9956429 /* HNO3 */, 113.9928640 /* CF3COOH */, POTASSIUM - PROTON,
+        79.9261604 /* HBr */, 62.9956429 /* HNO3 */, 97.9673797 /* H2SO4 */, 113.9928640 /* CF3COOH */, POTASSIUM - PROTON,
     }).ToArray();
 
     private readonly bool _isPositive;
@@ -164,6 +178,8 @@ public sealed class InSourceFragmentDetector
 
     private double RelationTolerance(double mz) => Math.Max(_criteria.IonRelationTolerance, mz * 5e-6);
 
+    private double LossTolerance(double mz) => Math.Max(_criteria.NeutralLossTolerance, mz * 5e-6);
+
     private double ProductTolerance(double mz) => Math.Max(_criteria.ProductIonTolerance, mz * 1.5e-5);
 
     private static bool IsClose(double actual, double expected, double tolerance) => Math.Abs(actual - expected) <= tolerance;
@@ -220,29 +236,35 @@ public sealed class InSourceFragmentDetector
             // 2. A fragment does not have more charges than its parent.
             if (charge > Math.Max(parentCharge, 1)) return InSourceFragmentEvidence.Unlikely;
 
-            // 3. The ion is not a molecular ion, and the parent is not an adduct of it.
-            if (IsMolecularIon(fragment) || IsAdductOrLoss(fragment, parent) || HasOwnLibraryRetentionTime(fragment, parent)) {
-                return InSourceFragmentEvidence.MolecularIon;
-            }
-
-            // 4. The difference is the mass of a neutral loss.
-            if (parentCharge <= 1 || charge == 0 || charge == parentCharge) {
-                var z = Math.Max(1, parentCharge);
-                var tolerance = Math.Max(_criteria.NeutralLossTolerance, parentMz * 5e-6);
-                if (!NeutralLossFeasibility.IsFeasible((parentMz - mz) * z, tolerance * z)) return InSourceFragmentEvidence.Unlikely;
-            }
-            else if (parentMz * parentCharge - mz * charge < NeutralLossFeasibility.MinimumMass) {
+            // 3. The ion is not a molecular ion, and this parent is not an adduct or a cluster of it.
+            if (IsMolecularIon(fragment) || HasOwnLibraryRetentionTime(fragment, parent)) return InSourceFragmentEvidence.MolecularIon;
+            if (IsAdductOrLoss(fragment, parent) || IsLowerThanIonWithDimer(parent, fragment) || IsMixedCluster(parent, fragment)) {
                 return InSourceFragmentEvidence.Unlikely;
             }
 
+            // 4. The difference is the mass of a neutral loss.
+            double loss;
+            if (parentCharge <= 1 || charge == 0 || charge == parentCharge) {
+                var z = Math.Max(1, parentCharge);
+                loss = (parentMz - mz) * z;
+                if (!NeutralLossFeasibility.IsFeasible(loss, _parent.LossTolerance(parentMz) * z)) return InSourceFragmentEvidence.Unlikely;
+            }
+            else {
+                loss = parentMz * parentCharge - mz * charge;
+                if (loss < NeutralLossFeasibility.MinimumMass) return InSourceFragmentEvidence.Unlikely;
+            }
+
             // 5. The two ions have the same chromatographic peak.
-            if (!IsCorrelated(fragment, parent)) return InSourceFragmentEvidence.Unlikely;
+            var minimumCorrelation = loss < _criteria.LargeLoss ? _criteria.MinimumPeakShapeCorrelation : _criteria.MinimumPeakShapeCorrelationOfLargeLoss;
+            if (!IsCorrelated(fragment, parent, minimumCorrelation)) return InSourceFragmentEvidence.Unlikely;
 
             // 6. The intensity is what the parent can give.
             var precursorIntensity = spectrum.Where(p => IsClose(p.Mass, parentMz, 2 * _parent.ProductTolerance(parentMz))).Select(p => p.Intensity).DefaultIfEmpty(0d).Max();
-            var ratioInMsms = product.Intensity / Math.Max(precursorIntensity, 0.01 * basePeak);
-            var ratioInMs1 = fragment.PeakFeature.PeakHeightTop / Math.Max(parent.PeakFeature.PeakHeightTop, 1d);
-            return ratioInMs1 <= _criteria.MaximumIntensityExcess * ratioInMsms ? InSourceFragmentEvidence.Likely : InSourceFragmentEvidence.Unlikely;
+            var height = fragment.PeakFeature.PeakHeightTop;
+            var parentHeight = parent.PeakFeature.PeakHeightTop;
+            return height <= _criteria.MaximumHeightRatio * parentHeight
+                && height * precursorIntensity <= _criteria.MaximumIntensityExcess * product.Intensity * parentHeight
+                ? InSourceFragmentEvidence.Likely : InSourceFragmentEvidence.Unlikely;
         }
 
         /// <summary>
@@ -262,31 +284,59 @@ public sealed class InSourceFragmentDetector
             var difference = upperMz - mz;
             if (IsAmbiguous(difference, tolerance)) return false;
             var clusters = _parent._isPositive ? _positiveClusters : _negativeClusters;
-            if (clusters.Any(cluster => IsClose(difference, cluster, tolerance))) return true;
+            if (clusters.Any(cluster => IsClose(difference, cluster, tolerance))) {
+                // Some of them can also be lost from a molecule: HBr, HNO3, H2SO4, CH3CN.
+                return IsHighEnoughForMolecularIonOf(lower, upper) || !NeutralLossFeasibility.IsFeasible(difference, tolerance);
+            }
 
             var ions = _parent._isPositive ? _positiveIons : _negativeIons;
-            foreach (var lowerIon in ions) {
-                foreach (var upperIon in ions) {
-                    if (upperIon > lowerIon && IsClose(difference, upperIon - lowerIon, tolerance)) return true;
-                    for (var k = 2; k <= 3; k++) {
-                        if (IsClose(k * (mz - lowerIon) + upperIon, upperMz, tolerance)) {
-                            return IsHighEnoughForMolecularIonOf(lower, upper)
-                                && _getSpectrum(upper) is { Count: > 0 } spectrum && IsNoncovalentMultimer(mz, upperMz, spectrum);
-                        }
-                    }
-                }
-            }
-            return false;
+            if (ions.Any(lowerIon => ions.Any(upperIon => upperIon > lowerIon && IsClose(difference, upperIon - lowerIon, tolerance)))) return true;
+            return IsMultimerMass(mz, upperMz) && IsHighEnoughForMolecularIonOf(lower, upper)
+                && _getSpectrum(upper) is { Count: > 0 } spectrum && IsNoncovalentMultimer(mz, upperMz, spectrum);
         }
 
-        /// <summary>An adduct with NH3, HCOOH or CH3COOH has the mass difference of a common loss.</summary>
+        /// <summary>Whether the heavier m/z is that of a dimer or trimer of the lighter ion, with the same or another cation or anion.</summary>
+        private bool IsMultimerMass(double mz, double upperMz) {
+            var tolerance = _parent.RelationTolerance(upperMz);
+            var ions = _parent._isPositive ? _positiveIons : _negativeIons;
+            return ions.Any(lowerIon => ions.Any(upperIon =>
+                IsClose(2 * (mz - lowerIon) + upperIon, upperMz, tolerance) || IsClose(3 * (mz - lowerIon) + upperIon, upperMz, tolerance)));
+        }
+
+        /// <summary>
+        /// Whether the parent is lower than the ion while the dimer of the ion coelutes, often as this parent. The ion is
+        /// then the molecular ion and the parent one of its clusters. The products of the dimer are not asked, because the
+        /// spectrum of a weak dimer is mostly noise. This holds for the lower parents only: the anhydrohexose ion of an
+        /// oligosaccharide has such "dimers" too (its fragments with two hexoses), but its true parent is higher.
+        /// </summary>
+        private bool IsLowerThanIonWithDimer(ChromatogramPeakFeature parent, ChromatogramPeakFeature ion) {
+            var height = ion.PeakFeature.PeakHeightTop;
+            if (_charges[ion.PeakID] > 1 || _charges[parent.PeakID] > 1 || height < parent.PeakFeature.PeakHeightTop) return false;
+            var mz = ion.PeakFeature.Mass;
+            return IsMultimerMass(mz, parent.PeakFeature.Mass)
+                || FindPartners(ion, 2 * mz - (_parent._isPositive ? PROTON : -PROTON)).Any(dimer => dimer.PeakFeature.PeakHeightTop <= height);
+        }
+
+        /// <summary>
+        /// Whether the parent is a cluster of two molecules: the "neutral loss" coelutes as an ion of its own, and both ions
+        /// are much higher than the parent.
+        /// </summary>
+        private bool IsMixedCluster(ChromatogramPeakFeature parent, ChromatogramPeakFeature ion) {
+            var height = _criteria.MinimumMixedClusterHeightRatio * parent.PeakFeature.PeakHeightTop;
+            if (_charges[ion.PeakID] > 1 || _charges[parent.PeakID] > 1 || ion.PeakFeature.PeakHeightTop < height) return false;
+            var loss = parent.PeakFeature.Mass - ion.PeakFeature.Mass;
+            return (_parent._isPositive ? _positiveIons : _negativeIons)
+                .Any(other => FindPartners(ion, loss + other).Any(partner => partner.PeakFeature.PeakHeightTop >= height));
+        }
+
+        /// <summary>An adduct with NH3, HCl, HCOOH or CH3COOH has the mass difference of a common loss.</summary>
         private bool IsAmbiguous(double difference, double tolerance) => _parent._isPositive
             ? IsClose(difference, AMMONIA, tolerance)
-            : IsClose(difference, FORMIC_ACID, tolerance) || IsClose(difference, ACETIC_ACID, tolerance);
+            : IsClose(difference, HYDROGEN_CHLORIDE, tolerance) || IsClose(difference, FORMIC_ACID, tolerance) || IsClose(difference, ACETIC_ACID, tolerance);
 
         /// <summary>
         /// For an ambiguous difference: is the heavier ion the adduct? A library match of the heavier ion decides.
-        /// Otherwise a formate or acetate adduct is assumed in negative mode. In positive mode [M+H]+ next to [M+NH4]+ is
+        /// Otherwise a chloride, formate or acetate adduct is assumed in negative mode. In positive mode [M+H]+ next to [M+NH4]+ is
         /// high, while the loss of NH3 in the source is small, unless the heavier ion has its own sodium adduct or dimer.
         /// </summary>
         private bool IsAdductOrLoss(ChromatogramPeakFeature lower, ChromatogramPeakFeature upper) {
@@ -297,7 +347,9 @@ public sealed class InSourceFragmentDetector
                 return IsMatchedAs(upper, AMMONIUM)
                     ?? !IsMolecularIon(upper) && IsHighEnoughForMolecularIonOf(lower, upper);
             }
-            return IsClose(difference, FORMIC_ACID, tolerance) ? IsMatchedAs(upper, FORMATE) ?? true : IsAcetateAdduct(upper);
+            return IsClose(difference, HYDROGEN_CHLORIDE, tolerance) ? IsMatchedAs(upper, CHLORIDE) ?? true
+                : IsClose(difference, FORMIC_ACID, tolerance) ? IsMatchedAs(upper, FORMATE) ?? true
+                : IsAcetateAdduct(upper);
         }
 
         /// <summary>
@@ -317,7 +369,8 @@ public sealed class InSourceFragmentDetector
 
         /// <summary>
         /// Whether other ions show that the ion is [M+H]+ or [M-H]- of a molecule and not a fragment: it is the product of
-        /// its own dimer or cluster, or its sodium, potassium, chloride, formate or acetate adduct coelutes.
+        /// its own dimer or cluster, or its sodium, potassium, chloride, formate or acetate adduct coelutes. A library match
+        /// decides about the heavier ion where the adduct has the mass difference of a loss.
         /// </summary>
         private bool IsMolecularIon(ChromatogramPeakFeature peak) {
             if (_molecularIons.TryGetValue(peak.PeakID, out var known)) return known;
@@ -334,13 +387,16 @@ public sealed class InSourceFragmentDetector
                 if (_charges[peak.PeakID] > 1) return false;
                 var mz = peak.PeakFeature.Mass;
                 if (_parent._isPositive) {
-                    return HasAdduct(SODIUM - PROTON) || HasAdduct(POTASSIUM - PROTON);
+                    return HasPartner(SODIUM - PROTON) || HasPartner(POTASSIUM - PROTON)
+                        || FindPartners(peak, mz + AMMONIA).Any(partner => IsMatchedAs(partner, AMMONIUM) == true);
                 }
                 // [M+CH3COO]- of a choline lipid is CH3COOCH3 heavier than its fragment [M-CH3]-.
-                return HasAdduct(CHLORIDE + PROTON) || HasAdduct(SODIUM - PROTON) || HasAdduct(FORMIC_ACID)
-                    || FindPartners(peak, mz + ACETIC_ACID).Any(IsAcetateAdduct) && !HasAdduct(METHYL_ACETATE);
+                return HasPartner(SODIUM - PROTON)
+                    || FindPartners(peak, mz + HYDROGEN_CHLORIDE).Any(partner => IsMatchedAs(partner, CHLORIDE) != false)
+                    || FindPartners(peak, mz + FORMIC_ACID).Any(partner => IsMatchedAs(partner, FORMATE) != false)
+                    || FindPartners(peak, mz + ACETIC_ACID).Any(IsAcetateAdduct) && !HasPartner(METHYL_ACETATE);
 
-                bool HasAdduct(double shift) => FindPartners(peak, mz + shift).Any();
+                bool HasPartner(double shift) => FindPartners(peak, mz + shift).Any();
             }
         }
 
@@ -358,7 +414,8 @@ public sealed class InSourceFragmentDetector
 
         /// <summary>
         /// A noncovalent multimer falls apart into the monomer. If the products heavier than the monomer outweigh it, the
-        /// heavier ion is a molecule that contains the lighter one twice, for example an oligosaccharide.
+        /// heavier ion is a molecule that contains the lighter one twice, for example an oligosaccharide. Only products that
+        /// a neutral loss explains count: the spectrum of a weak multimer has noise and fragments of other ions.
         /// </summary>
         private bool IsNoncovalentMultimer(double monomer, double multimer, IReadOnlyList<SpectrumPeak> spectrum) {
             double monomerIntensity = 0d, heavierIntensity = 0d;
@@ -372,7 +429,8 @@ public sealed class InSourceFragmentDetector
                 else if (difference > 2.5
                     && !IsClose(difference, SODIUM - PROTON, tolerance)
                     && !IsClose(difference, POTASSIUM - PROTON, tolerance)
-                    && !IsClose(difference, AMMONIA, tolerance)) {
+                    && !IsClose(difference, AMMONIA, tolerance)
+                    && NeutralLossFeasibility.IsFeasible(multimer - peak.Mass, _parent.LossTolerance(multimer))) {
                     heavierIntensity += peak.Intensity;
                 }
             }
@@ -387,8 +445,10 @@ public sealed class InSourceFragmentDetector
                 peak.IsReferenceMatched(_parent._evaluator) && peak.MatchResults.Representative.IsRtMatch;
         }
 
-        private bool IsCorrelated(ChromatogramPeakFeature peak, ChromatogramPeakFeature other) =>
-            _correlate(peak, other) is not double correlation || correlation >= _criteria.MinimumPeakShapeCorrelation;
+        private bool IsCorrelated(ChromatogramPeakFeature peak, ChromatogramPeakFeature other) => IsCorrelated(peak, other, _criteria.MinimumPeakShapeCorrelation);
+
+        private bool IsCorrelated(ChromatogramPeakFeature peak, ChromatogramPeakFeature other, double minimum) =>
+            _correlate(peak, other) is not double correlation || correlation >= minimum;
 
         private static SpectrumPeak? Nearest(IReadOnlyList<SpectrumPeak> spectrum, double mz, double minimumIntensity) {
             SpectrumPeak? nearest = null;
