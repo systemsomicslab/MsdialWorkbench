@@ -1347,8 +1347,19 @@ namespace CompMs.MsdialCore.Parameter
         public float MatchRtTolerance { get; set; } = 0.5F;
         [Key(4)]
         public int MinimumAnchorCount { get; set; } = 3;
+        /// <summary>
+        /// Automatic anchors are chosen until there are this many, user anchors included. 6 is what a
+        /// method file without the key and a project saved without this parameter run with, so it stays
+        /// the initialiser; what is made new starts with <see cref="MaximumAnchorCountOfNewProject"/>.
+        /// </summary>
         [Key(5)]
         public int MaximumAnchorCount { get; set; } = 6;
+
+        /// <summary>
+        /// <see cref="MaximumAnchorCount"/> of a new LC-MS project in the GUI and of the Console's
+        /// method-file template.
+        /// </summary>
+        public const int MaximumAnchorCountOfNewProject = 12;
         [Key(6)]
         public float MinimumSampleCoverage { get; set; } = 0.5F;
         [Key(7)]

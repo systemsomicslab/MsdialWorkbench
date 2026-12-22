@@ -349,6 +349,20 @@ public class MethodFileImportTests
         StringAssert.Contains(message.Content, "GCMS");
     }
 
+    /// <summary>An import changes only what the file names, so a new project keeps its 12 anchors where the file does not name them.</summary>
+    [TestMethod]
+    [DataRow("Automatic RT correction maximum anchors: 6", 6)]
+    [DataRow("Automatic RT correction minimum anchors: 4", 12)]
+    public void TextImportChangesTheMaximumAnchorsOnlyWhereTheFileNamesThem(string line, int expected) {
+        var model = CreateModel(new MessageBroker());
+        var correction = ((AlignmentParameterSettingModel)model.AlignmentParameterSettingModel!).AutomaticRtCorrection;
+        correction.MaximumAnchorCount = 12;
+
+        WithTextFile(new[] { line }, model.LoadParameterFile);
+
+        Assert.AreEqual(expected, correction.MaximumAnchorCount);
+    }
+
     private static MethodSettingModel CreateModel(IMessageBroker broker, bool includeSecondFile = false) {
         var files = new List<AnalysisFileBean> { new AnalysisFileBean { AnalysisFileId = 0, AnalysisFileName = "sample" } };
         if (includeSecondFile) {

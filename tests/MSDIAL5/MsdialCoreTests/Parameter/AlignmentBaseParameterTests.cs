@@ -51,6 +51,23 @@ namespace CompMs.MsdialCore.Parameter.Tests
             Assert.AreEqual(5, loaded.AutomaticRtCorrection.ReferenceFileId);
         }
 
+        /// <summary>
+        /// A new project asks for 12 anchors at most. One that was saved keeps its number, and one from
+        /// before the correction existed keeps the 6 it has loaded with so far.
+        /// </summary>
+        [TestMethod()]
+        public void ASavedProjectKeepsItsMaximumAnchors() {
+            Assert.AreEqual(12, AutomaticAlignmentRetentionTimeCorrectionParameter.MaximumAnchorCountOfNewProject);
+            foreach (var maximum in new[] { 6, 9, 12 }) {
+                var saved = new AlignmentBaseParameter();
+                saved.AutomaticRtCorrection.MaximumAnchorCount = maximum;
+                Assert.AreEqual(maximum, SaveAndLoadAsProjectsDo<AlignmentBaseParameter, AlignmentBaseParameter>(saved).AutomaticRtCorrection.MaximumAnchorCount);
+            }
+
+            var older = SaveAndLoadAsProjectsDo<ParameterWithoutAutomaticRtCorrection, AlignmentBaseParameter>(new ParameterWithoutAutomaticRtCorrection());
+            Assert.AreEqual(6, older.AutomaticRtCorrection.MaximumAnchorCount);
+        }
+
         [TestMethod()]
         public void SettingNullHandsOutTheDefaults() {
             var parameter = new AlignmentBaseParameter { AutomaticRtCorrection = null, };

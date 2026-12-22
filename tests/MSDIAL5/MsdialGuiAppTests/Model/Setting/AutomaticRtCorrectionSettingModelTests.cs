@@ -1,3 +1,4 @@
+using CompMs.App.Msdial.Model.Core;
 using CompMs.App.Msdial.Model.DataObj;
 using CompMs.App.Msdial.Utility.Tests;
 using CompMs.App.Msdial.View.Setting;
@@ -8,6 +9,7 @@ using CompMs.MsdialCore.Parameter;
 using CompMs.MsdialGcMsApi.Parameter;
 using CompMs.MsdialLcmsApi.Parameter;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Reactive.Bindings.Notifiers;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -86,6 +88,45 @@ public class AutomaticRtCorrectionSettingModelTests
 
         model.Commit();
         CollectionAssert.AreEqual(before, Values(parameter.AlignmentBaseParam.AutomaticRtCorrection));
+    }
+
+    [TestMethod]
+    public void ANewProjectStartsWithTwelveAnchors() {
+        var date = new DateTime(2026, 12, 23);
+        var files = new DatasetFileSettingModel(date);
+        files.SetFiles(new[] { Path.Combine(Path.GetTempPath(), "s0.mzML"), Path.Combine(Path.GetTempPath(), "s1.mzML") });
+        DatasetModel? dataset = null;
+        var wizard = new DatasetParameterSettingModel(date, files, created => dataset = created, new MessageBroker());
+
+        wizard.Prepare();
+
+        var parameter = dataset!.Storage.Parameter;
+        Assert.IsInstanceOfType(parameter, typeof(MsdialLcmsParameter));
+        Assert.AreEqual(12, new AutomaticRtCorrectionSettingModel(parameter, Files(), isReadOnly: false).MaximumAnchorCount);
+        var others = new AutomaticAlignmentRetentionTimeCorrectionParameter { MaximumAnchorCount = 12 };
+        CollectionAssert.AreEqual(Values(others), Values(parameter.AlignmentBaseParam.AutomaticRtCorrection), "nothing else differs");
+    }
+
+    [TestMethod]
+    [DataRow(6)]
+    [DataRow(9)]
+    public void AnExistingProjectKeepsItsMaximum(int saved) {
+        var parameter = new MsdialLcmsParameter();
+        parameter.AlignmentBaseParam.AutomaticRtCorrection.MaximumAnchorCount = saved;
+        var model = new AutomaticRtCorrectionSettingModel(parameter, Files(), isReadOnly: false);
+        Assert.AreEqual(saved, model.MaximumAnchorCount);
+
+        model.Commit();
+
+        Assert.AreEqual(saved, parameter.AlignmentBaseParam.AutomaticRtCorrection.MaximumAnchorCount);
+    }
+
+    [TestMethod]
+    public void AProjectWithoutTheSettingsKeepsSix() {
+        var parameter = new MsdialLcmsParameter();
+        parameter.AlignmentBaseParam.AutomaticRtCorrection = null!; // as MessagePack loads it
+
+        Assert.AreEqual(6, new AutomaticRtCorrectionSettingModel(parameter, Files(), isReadOnly: false).MaximumAnchorCount);
     }
 
     [TestMethod]
