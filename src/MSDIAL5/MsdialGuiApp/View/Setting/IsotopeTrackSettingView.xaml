@@ -9,11 +9,6 @@
              d:Background="White"
              d:DataContext="{d:DesignInstance Type={x:Type vm:IsotopeTrackSettingViewModel}}"
              d:DesignHeight="450" d:DesignWidth="800">
-    <UserControl.CommandBindings>
-        <CommandBinding Command="ApplicationCommands.Open"
-                        Executed="Open_Executed"
-                        CanExecute="Open_CanExecute"/>
-    </UserControl.CommandBindings>
     <UserControl.Resources>
         <ResourceDictionary Source="pack://application:,,,/Msdial;component/View/MainWindowStyle.xaml"/>
     </UserControl.Resources>
@@ -23,9 +18,6 @@
                 <Setter Property="Height" Value="30"/>
             </Style>
             <Style TargetType="{x:Type ui:LabeledBar}" BasedOn="{StaticResource AlignedLabeledBar}">
-                <Setter Property="Height" Value="30"/>
-            </Style>
-            <Style TargetType="{x:Type ui:ExecutableBar}" BasedOn="{StaticResource AlignedExecutableBar}">
                 <Setter Property="Height" Value="30"/>
             </Style>
         </StackPanel.Resources>
@@ -63,26 +55,6 @@
                               IsReadOnly="{Binding IsReadOnly, Mode=OneTime}"
                               HorizontalAlignment="Stretch" />
                 </ui:LabeledContent>
-                <ui:ExecutableBar LabelWidth="200"
-                                  ButtonContent="Select"
-                                  Command="ApplicationCommands.Open"
-                                  CommandIsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
-                                  ToolTip="Text file should include a compound list consisting of formula (first column), accurate mass (second column), retention time (third), and adduct type (forth). A row header is considered.">
-                    <ui:ExecutableBar.Label>
-                        <CheckBox x:Name="CheckBox_UseTargetLibrary"
-                                  Content="Use target formula library: " 
-                                  VerticalContentAlignment="Center" 
-                                  IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
-                                  IsChecked="{Binding Path=UseTargetFormulaLibrary.Value}"/>
-                    </ui:ExecutableBar.Label>
-                    <TextBox Name="TextBox_TargetFormulaLibraryFilePath"
-                             Style="{StaticResource ResourceKey=ToolTipErrorStyle}" 
-                             Text="{Binding Path=IsotopeTextDBFilePath.Value, 
-                                            UpdateSourceTrigger=PropertyChanged}" 
-                             HorizontalAlignment="Stretch" VerticalAlignment="Center"
-                             IsEnabled="{Binding Path=UseTargetFormulaLibrary.Value}"
-                             IsReadOnly="{Binding IsReadOnly, Mode=OneTime}"/>
-                </ui:ExecutableBar>
                 <ui:LabeledBar LabelWidth="200">
                     <ui:LabeledBar.Label>
                         <CheckBox Content="Set fully-labeled reference file: " 

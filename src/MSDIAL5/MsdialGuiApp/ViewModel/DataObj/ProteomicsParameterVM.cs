@@ -147,12 +147,12 @@ namespace CompMs.App.Msdial.ViewModel.DataObj
                 .AddTo(Disposables);
 
 
+            // FalseDiscoveryRateForProtein is not shown, so a saved value that it refuses must not stop the page.
             ObserveHasErrors = new[]
             {
                 AndromedaDelta.ObserveHasErrors,
                 AndromedaMaxPeaks.ObserveHasErrors,
                 FalseDiscoveryRateForPeptide.ObserveHasErrors,
-                FalseDiscoveryRateForProtein.ObserveHasErrors,
                 MinPeptideMass.ObserveHasErrors,
                 MaxPeptideMass.ObserveHasErrors,
                 MinMs2Mz.ObserveHasErrors,
