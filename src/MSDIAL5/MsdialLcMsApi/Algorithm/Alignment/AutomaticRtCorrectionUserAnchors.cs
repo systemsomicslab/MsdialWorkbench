@@ -37,6 +37,36 @@ public sealed class AutomaticRtCorrectionUserAnchorObservation {
 }
 
 /// <summary>
+/// The part of a user anchor's raw MS1 extracted ion chromatogram that lies in and just around its
+/// RT window, on the file's original RT axis: what the report draws, for a person to see the peak
+/// that was taken.
+/// </summary>
+public sealed class AutomaticRtCorrectionAnchorChromatogram {
+    // The window is drawn with this share of the RT tolerance beyond each end, so that a peak at
+    // its edge is seen whole.
+    private const double Margin = 0.25d;
+
+    public AutomaticRtCorrectionAnchorChromatogram(IReadOnlyList<float> rts, IReadOnlyList<float> intensities) {
+        Rts = rts ?? throw new ArgumentNullException(nameof(rts));
+        Intensities = intensities ?? throw new ArgumentNullException(nameof(intensities));
+        if (rts.Count != intensities.Count) {
+            throw new ArgumentException("One intensity is needed per retention time.", nameof(intensities));
+        }
+    }
+
+    public IReadOnlyList<float> Rts { get; }
+    public IReadOnlyList<float> Intensities { get; }
+
+    internal static AutomaticRtCorrectionAnchorChromatogram Around(MoleculeMsReference anchor, IEnumerable<(double Rt, double Intensity)> points) {
+        var halfWidth = anchor.RetentionTimeTolerance * (1d + Margin);
+        var inWindow = points.Where(point => Math.Abs(point.Rt - anchor.ChromXs.RT.Value) <= halfWidth).ToList();
+        return new AutomaticRtCorrectionAnchorChromatogram(
+            inWindow.Select(point => (float)point.Rt).ToArray(),
+            inWindow.Select(point => (float)point.Intensity).ToArray());
+    }
+}
+
+/// <summary>
 /// What the automatic RT correction reads from one file's raw data, in one reading: the MS1 scan
 /// times and the peak each user anchor was detected as.
 /// </summary>
@@ -44,13 +74,18 @@ public sealed class AutomaticRtCorrectionRawFileReading {
     public AutomaticRtCorrectionRawFileReading(
         Ms1CycleProfile cycleProfile,
         IReadOnlyList<AutomaticRtCorrectionUserAnchorObservation?> userAnchorObservations,
-        IReadOnlyList<string>? userAnchorDetectionNotes = null) {
+        IReadOnlyList<string>? userAnchorDetectionNotes = null,
+        IReadOnlyList<AutomaticRtCorrectionAnchorChromatogram>? userAnchorChromatograms = null) {
         CycleProfile = cycleProfile ?? Ms1CycleProfile.Empty;
         UserAnchorObservations = userAnchorObservations ?? throw new ArgumentNullException(nameof(userAnchorObservations));
         if (userAnchorDetectionNotes is not null && userAnchorDetectionNotes.Count != userAnchorObservations.Count) {
             throw new ArgumentException("One detection note is needed per user anchor.", nameof(userAnchorDetectionNotes));
         }
+        if (userAnchorChromatograms is not null && userAnchorChromatograms.Count != userAnchorObservations.Count) {
+            throw new ArgumentException("One chromatogram is needed per user anchor.", nameof(userAnchorChromatograms));
+        }
         UserAnchorDetectionNotes = userAnchorDetectionNotes;
+        UserAnchorChromatograms = userAnchorChromatograms;
     }
 
     public Ms1CycleProfile CycleProfile { get; }
@@ -63,6 +98,9 @@ public sealed class AutomaticRtCorrectionRawFileReading {
     /// <see cref="AutomaticRtCorrectionUserAnchorDetection.Notes"/>); null when not recorded.
     /// </summary>
     public IReadOnlyList<string>? UserAnchorDetectionNotes { get; }
+
+    /// <summary>One entry per user anchor, for the report only; null when not recorded.</summary>
+    public IReadOnlyList<AutomaticRtCorrectionAnchorChromatogram>? UserAnchorChromatograms { get; }
 }
 
 /// <summary>
@@ -215,9 +253,11 @@ public static class AutomaticRtCorrectionAnchorLibrary {
 public sealed class AutomaticRtCorrectionUserAnchorDetection {
     public AutomaticRtCorrectionUserAnchorDetection(
         IReadOnlyList<AutomaticRtCorrectionUserAnchorObservation?> observations,
-        IReadOnlyList<string> notes) {
+        IReadOnlyList<string> notes,
+        IReadOnlyList<AutomaticRtCorrectionAnchorChromatogram> chromatograms) {
         Observations = observations ?? throw new ArgumentNullException(nameof(observations));
         Notes = notes ?? throw new ArgumentNullException(nameof(notes));
+        Chromatograms = chromatograms ?? throw new ArgumentNullException(nameof(chromatograms));
     }
 
     /// <summary>The peak each anchor was detected as, in the order given; null when none was taken.</summary>
@@ -228,6 +268,9 @@ public sealed class AutomaticRtCorrectionUserAnchorDetection {
     /// for a reviewer deciding whether to keep an anchor or change its tolerances.
     /// </summary>
     public IReadOnlyList<string> Notes { get; }
+
+    /// <summary>For each anchor, the chromatogram its peak was looked for on, around its RT window.</summary>
+    public IReadOnlyList<AutomaticRtCorrectionAnchorChromatogram> Chromatograms { get; }
 }
 
 /// <summary>
@@ -258,8 +301,9 @@ public static class AutomaticRtCorrectionUserAnchorDetector {
         if (anchors is null) throw new ArgumentNullException(nameof(anchors));
         var observations = new AutomaticRtCorrectionUserAnchorObservation?[anchors.Count];
         var notes = new string[anchors.Count];
+        var chromatograms = new AutomaticRtCorrectionAnchorChromatogram[anchors.Count];
         if (anchors.Count == 0) {
-            return new AutomaticRtCorrectionUserAnchorDetection(observations, notes);
+            return new AutomaticRtCorrectionUserAnchorDetection(observations, notes, chromatograms);
         }
 
         var peakSpotting = new PeakSpottingCore(parameter, applyTailingCleanup: false);
@@ -269,7 +313,9 @@ public static class AutomaticRtCorrectionUserAnchorDetector {
             var anchor = anchors[index];
             var detector = new PeakDetection(parameter.MinimumDatapoints, anchor.MinimumPeakHeight);
             using var chromatogram = rawSpectra.GetMS1ExtractedChromatogram(new MzRange(anchor.PrecursorMz, anchor.MassTolerance), chromatogramRange);
-            var noSignal = chromatogram.IsEmpty || chromatogram.AsPeakArray().All(point => point.Intensity <= 0d);
+            var points = chromatogram.IsEmpty ? new List<(double Rt, double Intensity)>() : chromatogram.AsPeakArray().Select(point => (point.Time, point.Intensity)).ToList();
+            var noSignal = points.All(point => point.Intensity <= 0d);
+            chromatograms[index] = AutomaticRtCorrectionAnchorChromatogram.Around(anchor, points);
             var peaks = peakSpotting.GetChromatogramPeakFeatures_Temp2(provider, detector, chromatogram, file.AcquisitionType);
             var selection = RetentionTimeCorrectionPeakSelector.Select(anchor, peaks, selectionMode, rtWeight);
             if (selection.SelectedPeak is { } peak) {
@@ -286,7 +332,7 @@ public static class AutomaticRtCorrectionUserAnchorDetector {
             var overlapping = inside ?? excludedLists.FirstOrDefault(query => Math.Abs(query.Mass - anchor.PrecursorMz) < query.MassTolerance + anchor.MassTolerance);
             notes[index] = Note(selection, noSignal, inside is not null, overlapping?.Mass);
         }
-        return new AutomaticRtCorrectionUserAnchorDetection(observations, notes);
+        return new AutomaticRtCorrectionUserAnchorDetection(observations, notes, chromatograms);
     }
 
     private static string Note(RetentionTimeCorrectionPeakSelectionResult selection, bool noSignal, bool windowExcluded, double? overlappingExcludedMass) {

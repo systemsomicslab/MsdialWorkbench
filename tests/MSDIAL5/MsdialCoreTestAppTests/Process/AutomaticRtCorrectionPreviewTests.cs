@@ -58,6 +58,10 @@ public sealed class AutomaticRtCorrectionPreviewTests
         Assert.IsFalse(stdout.Contains("Alignment started"), stdout);
         CollectionAssert.AreEqual(before, Directory.GetFiles(input).Select(Path.GetFileName).OrderBy(name => name).ToArray(),
             "no .pai, .dcl or anything else beside the raw data");
+        var report = File.ReadAllText(Path.Combine(output, "automatic_alignment_rt_correction_report.html"));
+        StringAssert.Contains(report, "This was a preview");
+        Assert.AreEqual(4, report.Split(new[] { "<strong>After the correction</strong>" }, StringSplitOptions.None).Length, "each of the 3 anchors' chromatograms, from the raw data");
+        Assert.IsFalse(report.Contains(Path.GetFileName(directory.Path)), "no path of the raw data or the library");
         Assert.AreEqual(0, Directory.GetDirectories(input).Length);
         Assert.AreEqual(0, Directory.GetDirectories(output, "automatic_alignment_rt_correction_preview_peaks*").Length, "the scratch peaks are removed");
         Assert.IsFalse(File.Exists(Path.Combine(output, "automatic_alignment_rt_correction_exclusions.tsv")));
