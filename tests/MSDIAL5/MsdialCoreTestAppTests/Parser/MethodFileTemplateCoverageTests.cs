@@ -119,11 +119,6 @@ public sealed class MethodFileTemplateCoverageTests
         ["corrdec minimum detected rate"] = NotWorkingInConsole,
         ["corrdec minimum ms2 relative intensity"] = NotWorkingInConsole,
         ["corrdec remove peaks larger than precursor"] = NotWorkingInConsole,
-        ["tracking isotope label"] = NotWorkingInConsole,
-        ["set fully labeled reference file"] = NotWorkingInConsole,
-        ["non labeled reference id"] = NotWorkingInConsole,
-        ["fully labeled reference id"] = NotWorkingInConsole,
-        ["isotope tracking dictionary id"] = NotWorkingInConsole,
         ["isotope text db file path"] = NotWorkingInConsole,
         ["compounds library file path for target detection"] = NotWorkingInConsole,
 

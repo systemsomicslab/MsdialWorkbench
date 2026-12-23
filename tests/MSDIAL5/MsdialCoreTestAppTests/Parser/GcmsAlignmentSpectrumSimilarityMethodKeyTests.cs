@@ -278,9 +278,9 @@ public sealed class GcmsAlignmentSpectrumSimilarityMethodKeyTests
     }
 
     [TestMethod]
-    public void TheMs1AlignmentToleranceStaysAppliedWhileIsotopeLabelsAreTracked()
+    public void AskingToTrackIsotopeLabelsIsReportedAsNotUsedAndDoesNotKeepTheMs1AlignmentTolerance()
     {
-        // Isotope label tracking reads "MS1 tolerance for alignment" as its m/z tolerance.
+        // Isotope label tracking reads "MS1 tolerance for alignment" as its m/z tolerance, in LC-MS only.
         var template = MethodFileTemplate.Create(MethodFileMode.Gcms)
             + "\nMS1 tolerance for alignment: 0.015\nMS1 factor for alignment: 0.5\nTracking isotope label: True\n";
         using var directory = new TemporaryDirectory();
@@ -291,10 +291,11 @@ public sealed class GcmsAlignmentSpectrumSimilarityMethodKeyTests
         var record = Record(methodFile);
         var overridden = Keys(record, "overridden");
         var applied = Keys(record, "applied");
-        CollectionAssert.Contains(applied, "MS1 tolerance for alignment");
-        CollectionAssert.DoesNotContain(overridden, "MS1 tolerance for alignment");
+        CollectionAssert.DoesNotContain(applied, "MS1 tolerance for alignment");
+        CollectionAssert.Contains(overridden, "MS1 tolerance for alignment");
         CollectionAssert.Contains(overridden, "MS1 factor for alignment");
-        Assert.IsFalse(output.Contains("'MS1 tolerance for alignment: 0.015' is not used"), output);
+        CollectionAssert.DoesNotContain(applied, "Tracking isotope label");
+        StringAssert.Contains(output, "'Tracking isotope label: True' is not used: only LC-MS alignment tracks isotope labels");
     }
 
     [TestMethod]

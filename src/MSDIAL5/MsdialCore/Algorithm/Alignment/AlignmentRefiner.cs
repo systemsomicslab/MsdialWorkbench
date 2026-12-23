@@ -43,6 +43,12 @@ namespace CompMs.MsdialCore.Algorithm.Alignment
 
         protected virtual bool RemovesIsotopeSpots => false;
 
+        /// <summary>
+        /// Whether the alignment tracks isotope labels. The form with one label more is often the lower peak, so the peak
+        /// detection takes it as an isotope (M + n), and the tracking needs its row.
+        /// </summary>
+        protected bool TracksIsotopeLabels => IsotopeTracking.IsEnabled(_param);
+
         /// <summary>The rows that the last <see cref="Refine"/> removed as ladder noise, or null when that cleanup is off.</summary>
         public IReadOnlyList<RemovedLadderNoiseRow>? RemovedLadderNoiseRows { get; private set; }
 
@@ -129,7 +135,9 @@ namespace CompMs.MsdialCore.Algorithm.Alignment
         protected virtual void Deduplicate(List<AlignmentSpotProperty> alignments) { // TODO: change deduplicate process (msp, textdb, metabolite name...)
             if (_param.OnlyReportTopHitInMspSearch) {
                 var nameDeduplicator = new MatchResultAnnotationDeduplicator(evaluator);
-                nameDeduplicator.Process(alignments);
+                // The tracking removes the annotations of labelled files. None of them may take a name from an unlabelled one before.
+                var unlabeledFiles = TracksIsotopeLabels ? IsotopeTracking.GetUnlabeledFiles(_param) : null;
+                nameDeduplicator.Process(unlabeledFiles is null ? alignments : alignments.Where(spot => unlabeledFiles.Contains(spot.RepresentativeFileID)));
             }
         }
 

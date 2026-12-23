@@ -26,7 +26,6 @@ public class PeakAligner {
     protected IGapFiller Filler { get; }
     protected IAlignmentRefiner Refiner { get; }
     protected ParameterBase Param { get; }
-    protected List<MoleculeMsReference> MspDB { get; } = new List<MoleculeMsReference>();
     public IDataProviderFactory<AnalysisFileBean> ProviderFactory { get; set; }
     private IProgress<int>? Progress { get; set; }
 
@@ -38,7 +37,7 @@ public class PeakAligner {
 
     /// <summary>
     /// The spots the last alignment removed because their representative peak is an isotope and they are not
-    /// reference-matched. Null when this kind of project does not remove isotope spots.
+    /// reference-matched. Null when this kind of project does not remove isotope spots, empty when isotope labels are tracked.
     /// </summary>
     public IReadOnlyList<RemovedIsotopeSpot>? RemovedIsotopeSpots => (Refiner as AlignmentRefiner)?.RemovedIsotopeSpots;
 
@@ -80,6 +79,12 @@ public class PeakAligner {
         IReadOnlyList<AnalysisFileBean> analysisFiles, AlignmentFileBean alignmentFile,
         ChromatogramSerializer<ChromatogramSpotInfo>? spotSerializer) {
 
+        // The Console and the GUI check these settings before they start. This says why instead of failing on an index
+        // once the files are aligned.
+        if (IsotopeTracking.IsEnabled(Param) && Param.IsotopeTrackingProblem(analysisFiles.Count) is { } problem) {
+            throw new InvalidOperationException(problem);
+        }
+
         List<AlignmentSpotProperty> spots;
         using (StageTiming.Measure(null, "alignment join")) {
             spots = Joiner.Join(analysisFiles, Param.AlignmentReferenceFileID, Accessor);
@@ -107,8 +112,8 @@ public class PeakAligner {
 
             var container = PackingSpots(refined);
 
-            if (Param.TrackingIsotopeLabels) {
-                IsotopeTracking.SetIsotopeTrackingID(container, Param, MspDB, null);
+            if (IsotopeTracking.IsEnabled(Param)) {
+                IsotopeTracking.SetIsotopeTrackingID(container, Param, null);
             }
 
             // Hook B of the lipid RT check, shared by the Console and the GUI. It runs after every step that changes the
@@ -167,8 +172,9 @@ public class PeakAligner {
         // from 40 to 80
         var counter = 0;
         ReportProgress reporter = ReportProgress.FromLength(Progress, 40.0, 40.0);
+        var unlabeledFiles = IsotopeTracking.IsEnabled(Param) ? IsotopeTracking.GetUnlabeledFiles(Param) : null;
         foreach (var spot in spots) {
-            SetRepresentativeFileIDs(spot);
+            SetRepresentativeFileIDs(spot, unlabeledFiles);
         }
         // The files are still gap-filled, spilled and reported one after another in order; with a prefetch the next
         // files' spectra are decoded meanwhile. Disposing the prefetch (also when a file fails) cancels and waits for
@@ -387,10 +393,18 @@ public class PeakAligner {
         DataObjConverter.SetRepresentativeProperty(spot);
     }
 
-    private void SetRepresentativeFileIDs(AlignmentSpotProperty spot) {
+    /// <param name="unlabeledFiles">The unlabelled files when isotope labels are tracked, otherwise null.</param>
+    private void SetRepresentativeFileIDs(AlignmentSpotProperty spot, HashSet<int>? unlabeledFiles) {
         foreach (var child in spot.AlignmentDriftSpotFeatures)
-            SetRepresentativeFileIDs(child);
+            SetRepresentativeFileIDs(child, unlabeledFiles);
         DataObjConverter.SetRepresentativeFileID(spot);
+        if (unlabeledFiles is null) return;
+        // The annotation of a labelled sample says nothing about the unlabelled compound, so the unlabelled files represent
+        // every row in which one of them has a peak, even when a labelled file has the better spectrum or annotation.
+        var unlabeledPeaks = spot.AlignedPeakProperties.Where(peak => peak.PeakID >= 0 && unlabeledFiles.Contains(peak.FileID)).ToArray();
+        if (DataObjConverter.GetRepresentativePeak(unlabeledPeaks) is { } peak) {
+            spot.RepresentativeFileID = peak.FileID;
+        }
     }
 
     private void SerializeSpotInfo(

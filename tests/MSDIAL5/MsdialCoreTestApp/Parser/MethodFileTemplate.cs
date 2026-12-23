@@ -11,6 +11,7 @@ using CompMs.MsdialLcImMsApi.Parameter;
 using CompMs.MsdialLcmsApi.Parameter;
 using System;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 
 namespace CompMs.App.MsdialConsole.Parser;
@@ -55,7 +56,7 @@ public enum MethodFileMode
 /// NOT EVERY KEY THE READER ACCEPTS IS WRITTEN. Aliases, lab-internal switches and keys the mode's
 /// processing does not use are left out, so that the template stays a list of settings worth
 /// choosing.
-/// So are the features that do not work from the Console yet - isotope tracking, CorrDec, the
+/// So are the features that do not work from the Console yet - CorrDec, the
 /// isotope text DB - and the target-detection compound list, which is read and then used by no
 /// process. Each library path sits in the section of the annotation that uses it.
 /// Choices are listed only as the reader accepts them: several arms take a subset of their enum and
@@ -195,6 +196,7 @@ public static class MethodFileTemplate
         RefMatchedPeaksOnly(w, p);
         LadderNoiseRows(w, p);
         Filtering(w, p);
+        IsotopeTracking(w, p.IsotopeTrackingBaseParam);
         w.Section("Retention time correction");
         w.Blank("Compounds library file path for RT correction", "Reference compounds whose retention times anchor the correction.");
         w.Blank("RT correction peak selection file path", "Reviewed anchor-peak selection (TSV), the file rtcorrection takes as --selection.");
@@ -570,6 +572,30 @@ public static class MethodFileTemplate
         w.Value("Alignment ladder noise maximum files", I(options.MaxFiles));
         w.Comment("A spot stays when there are fewer such shallow spots at its m/z (3 to 1000)");
         w.Value("Alignment ladder noise minimum rows", I(options.MinRows));
+    }
+
+    private static void IsotopeTracking(Writer w, IsotopeTrackingBaseParameter p) {
+        w.Section("Isotope label tracking");
+        w.Comment("For samples grown or fed with a stable isotope. The alignment table then gives each spot its number of labels (Isotope tracking");
+        w.Comment("weight number) and the ID of the first spot of its group (Isotope tracking parent ID). That is the spot without label or, where");
+        w.Comment("there is one, a low ion one or two mass units below it, numbered -1 or -2.");
+        w.Comment("Natural isotopes are not told apart from labels. One of the spot without label is counted as a label where its mass fits one, and");
+        w.Comment("stays as a spot of its own with 0 labels where it does not, or where the compound is not labeled. A number from 1000 on is a");
+        w.Comment("natural isotope above the fully labeled form.");
+        w.Value("Tracking isotope label", B(p.TrackingIsotopeLabels));
+        w.Comment(string.Join(", ", p.IsotopeTrackingDictionary.IsotopeElements.Select((element, id) => $"{I(id)}: {element.ElementName}")));
+        w.Comment("A label of two or three elements is tracked for identified compounds only: its forms are calculated from the formula. Without a");
+        w.Comment("formula, a spot gets up to 6 labels of 15N and 4 of 34S for each charge.");
+        w.Value("Isotope tracking dictionary ID", I(p.IsotopeTrackingDictionary.SelectedID));
+        w.Comment("File IDs count from 0 in the order of the analysis-files CSV. The files of a raw-data folder come in the order that the disk gives,");
+        w.Comment("so use a CSV. The run names the reference files before it reads them.");
+        w.Comment("Names and MS/MS spectra are taken from the non-labeled reference file and the other files of its class. When the class holds all");
+        w.Comment("samples or the fully labeled reference, only the reference counts: choose the unlabeled file with the best MS/MS spectra.");
+        w.Value("Non labeled reference ID", I(p.NonLabeledReferenceID));
+        w.Comment("With a fully labeled sample, spots that are higher there are not taken as spots without label, and 1000 is added to the number of");
+        w.Comment("a spot above the fully labeled form of an unidentified compound, too. It must be another file.");
+        w.Value("Set fully labeled reference file", B(p.SetFullyLabeledReferenceFile));
+        w.Value("Fully labeled reference ID", I(p.FullyLabeledReferenceID));
     }
 
     private static void MsmsEntropyCleanup(Writer w, ChromDecBaseParameter c) {
