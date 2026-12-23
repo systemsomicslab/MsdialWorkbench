@@ -119,6 +119,19 @@
             <ToolTipService.ToolTip>
                 <ToolTip Content="Double click a alignment file to show the result in alignment viewer" />
             </ToolTipService.ToolTip>
+            <ListBox.Resources>
+                <ContextMenu x:Key="AlignedFileContextMenu">
+                    <MenuItem Header="Open RT correction report" Command="{Binding OpenRtCorrectionReportCommand}"
+                              AutomationProperties.AutomationId="MenuItem_OpenRtCorrectionReport"
+                              ToolTipService.ShowOnDisabled="True"
+                              ToolTip="Opens the report of the automatic RT correction in the web browser. It is written when the alignment runs with that correction."/>
+                </ContextMenu>
+            </ListBox.Resources>
+            <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                    <Setter Property="ContextMenu" Value="{StaticResource AlignedFileContextMenu}"/>
+                </Style>
+            </ListBox.ItemContainerStyle>
         </ListBox>
     </Grid>
 </UserControl>

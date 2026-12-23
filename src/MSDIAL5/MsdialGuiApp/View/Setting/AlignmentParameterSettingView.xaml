@@ -4,6 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
              xmlns:enum="clr-namespace:CompMs.Common.Enum;assembly=Common"
+             xmlns:i="http://schemas.microsoft.com/xaml/behaviors"
              xmlns:ui="clr-namespace:CompMs.Graphics.UI;assembly=ChartDrawing"
              xmlns:vm="clr-namespace:CompMs.App.Msdial.ViewModel.Setting"
              mc:Ignorable="d" 
@@ -46,13 +47,36 @@
                 </ui:LabeledContent>
 
                 <ui:LabeledContent PrependLabel="Reference file:">
-                    <ComboBox ItemsSource="{Binding AnalysisFiles}"
-                              SelectedItem="{Binding ReferenceFile.Value}"
-                              DisplayMemberPath="AnalysisFileName"
-                              SelectedIndex="0"
-                              IsReadOnly="{Binding IsReadOnly, Mode=OneTime}"
-                              Height="24"
-                              VerticalContentAlignment="Center" />
+                    <Grid>
+                        <ComboBox ItemsSource="{Binding AnalysisFiles}"
+                                  SelectedItem="{Binding ReferenceFile.Value}"
+                                  DisplayMemberPath="AnalysisFileName"
+                                  SelectedIndex="0"
+                                  IsReadOnly="{Binding IsReadOnly, Mode=OneTime}"
+                                  Visibility="{Binding IsReferenceFileChosenHere.Value, Converter={StaticResource BooleanToVisibility}}"
+                                  AutomationProperties.AutomationId="ComboBox_AlignmentReferenceFile"
+                                  Height="24"
+                                  VerticalContentAlignment="Center" />
+                        <!-- The correction moves every file onto its own reference file, and the alignment uses the same one. -->
+                        <TextBox Text="{Binding ReferenceFileOfCorrection.Value, Mode=OneWay}"
+                                 ToolTip="The automatic RT correction is on, so the alignment uses the correction's reference file. Name one, or leave the choice to the correction, in its settings below."
+                                 ToolTipService.ShowOnDisabled="True"
+                                 IsEnabled="False"
+                                 AutomationProperties.AutomationId="TextBox_ReferenceFileOfCorrection"
+                                 Height="24"
+                                 VerticalContentAlignment="Center">
+                            <TextBox.Style>
+                                <Style TargetType="TextBox">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsReferenceFileChosenHere.Value}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBox.Style>
+                        </TextBox>
+                    </Grid>
                 </ui:LabeledContent>
 
                 <ItemsControl ItemsSource="{Binding EqualityParameterSettings}">
@@ -97,9 +121,15 @@
                 <Expander Header="Automatic alignment RT correction"
                           DataContext="{Binding AutomaticRtCorrection}"
                           Visibility="{Binding IsAvailable, Mode=OneTime, Converter={StaticResource BooleanToVisibility}}"
-                          IsExpanded="{Binding Execute.Value, Mode=OneTime}"
                           AutomationProperties.AutomationId="Expander_AutomaticRtCorrection"
                           Margin="0,4,0,0">
+                    <!-- Opens when the correction is on, also when a parameter or method file loaded on this page
+                         switches it on. A person can close it again. -->
+                    <i:Interaction.Triggers>
+                        <i:DataTrigger Binding="{Binding Execute.Value}" Value="True">
+                            <i:ChangePropertyAction PropertyName="IsExpanded" Value="True"/>
+                        </i:DataTrigger>
+                    </i:Interaction.Triggers>
                     <StackPanel Margin="16,0">
                         <StackPanel.Resources>
                             <Style TargetType="ui:LabeledContent" BasedOn="{StaticResource AlignedContent}">
@@ -124,9 +154,11 @@
                         <StackPanel IsEnabled="{Binding Execute.Value}">
                             <ui:LabeledContent PrependLabel="Anchor mode:">
                                 <ComboBox ItemsSource="{Binding AnchorModes, Mode=OneTime}"
-                                          SelectedItem="{Binding AnchorMode.Value}"
+                                          SelectedValue="{Binding AnchorMode.Value}"
+                                          DisplayMemberPath="Label" SelectedValuePath="Value"
+                                          AutomationProperties.AutomationId="ComboBox_AutomaticRtCorrectionAnchorMode"
                                           IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
-                                          ToolTip="Automatic: anchors chosen from the detected peaks. UserOnly: only the library's True rows. Hybrid: the True rows, automatic anchors filling the RT bins they leave empty, and the False rows kept out."
+                                          ToolTip="Automatic: anchors chosen from the detected peaks. User only: only the library's True rows. Hybrid: the True rows, automatic anchors filling the RT bins they leave empty, and the False rows kept out."
                                           Height="24" VerticalContentAlignment="Center"/>
                             </ui:LabeledContent>
 
@@ -139,14 +171,16 @@
                                             DockPanel.Dock="Right" Width="72" Height="24" Margin="4,0,0,0"/>
                                     <TextBox Text="{Binding AnchorLibraryFilePath.Value}"
                                              HorizontalContentAlignment="Left"
-                                             ToolTip="The seven-column anchor library (Name, RT, RT tol., m/z, m/z tol., minimum height, True/False), read strictly. Used in UserOnly and Hybrid mode."/>
+                                             ToolTip="The seven-column anchor library (Name, RT, RT tol., m/z, m/z tol., minimum height, True/False), read strictly. Used in User only and Hybrid mode."/>
                                 </DockPanel>
                             </ui:LabeledContent>
 
                             <ui:LabeledContent PrependLabel="User anchor peak selection:"
                                                IsEnabled="{Binding UsesLibrary.Value}">
                                 <ComboBox ItemsSource="{Binding PeakSelectionModes, Mode=OneTime}"
-                                          SelectedItem="{Binding AnchorPeakSelectionMode.Value}"
+                                          SelectedValue="{Binding AnchorPeakSelectionMode.Value}"
+                                          DisplayMemberPath="Label" SelectedValuePath="Value"
+                                          AutomationProperties.AutomationId="ComboBox_AutomaticRtCorrectionPeakSelection"
                                           IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
                                           ToolTip="How a user anchor's peak is chosen when its m/z and RT window holds more than one peak."
                                           Height="24" VerticalContentAlignment="Center"/>
@@ -168,7 +202,7 @@
                                           SelectedItem="{Binding Reference.Value}"
                                           DisplayMemberPath="Label"
                                           IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
-                                          ToolTip="Automatic lets the correction choose the reference file (in UserOnly and Hybrid: the most user anchors, then the closest to the library RTs)."
+                                          ToolTip="Automatic lets the correction choose the reference file (in User only and Hybrid: the most user anchors, then the closest to the library RTs)."
                                           Height="24" VerticalContentAlignment="Center"/>
                             </ui:LabeledContent>
 
@@ -185,7 +219,8 @@
                             <Expander Header="Advanced" Margin="0,4,0,0">
                                 <StackPanel Margin="16,0">
                                     <ui:LabeledContent PrependLabel="Maximum anchors:">
-                                        <TextBox Text="{Binding MaximumAnchorCount.Value}"/>
+                                        <TextBox Text="{Binding MaximumAnchorCount.Value}"
+                                                 ToolTip="Automatic anchors, spread over the run, are chosen until there are this many; user anchors count and are always used. More anchors follow a drift that changes within the run more closely. A new project starts with 12; an existing one keeps its value. A method file that switches the correction on without this setting sets 6, which it runs with in the Console."/>
                                     </ui:LabeledContent>
                                     <ui:LabeledContent PrependLabel="RT bin width:" AppendLabel="min">
                                         <TextBox Text="{Binding RtBinWidth.Value}"/>
@@ -220,6 +255,7 @@
                                     <ui:LabeledContent PrependLabel="Interpolate Blanks by analytical order:">
                                         <CheckBox IsChecked="{Binding InterpolateBlankByAnalyticalOrder.Value}"
                                                   IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
+                                                  ToolTip="A Blank in which two or more of the library's anchors are found is corrected with them, whether this is on or off. Every other Blank is moved as the files next to it in the analytical order of the file settings when this is on, and keeps its measured RT when it is off."
                                                   VerticalContentAlignment="Center"/>
                                     </ui:LabeledContent>
                                 </StackPanel>

@@ -714,6 +714,100 @@ public class AutomaticAlignmentRetentionTimeCorrectionTests {
         Assert.AreEqual(24d / fileCount, reference[2].SampleCoverage, 1e-12);
     }
 
+    // The strongest peak of its RT bin is a shoulder: 0.9 of its height at one edge. Its top lies
+    // 0.03 min off in every file, which the test against the file's few anchors lets through.
+    [TestMethod]
+    public void Build_APeakWithoutAClearTop_IsNoAnchorAndTheNextBestTakesItsPlace() {
+        var result = BuildWithEdges(edgeShare: (_, _) => 0.9d);
+
+        Assert.IsFalse(result.Anchors.Any(anchor => anchor.Mass == 350d));
+        Assert.IsTrue(AnchorsOf(result, 1).All(anchor => anchor.Used));
+        CollectionAssert.AreEqual(new[] { 100d, 200d, 300d }, AnchorsOf(result, 1).Select(anchor => anchor.Mass).ToArray());
+        Assert.AreEqual(9.3d, result.Correction.Correct(1, 9.3d), 1e-8, "the shoulder's shift moves nothing");
+        Assert.AreEqual(0, result.Warnings.Count);
+    }
+
+    [TestMethod]
+    [DataRow(0.5d, 0d, true, DisplayName = "falls to half its height")]
+    [DataRow(0.51d, 0d, false, DisplayName = "does not")]
+    [DataRow(0.9d, 0.1d, true, DisplayName = "a shoulder in the reference file only")]
+    public void Build_TheClearTopIsJudgedOverTheFiles(double inReference, double inOthers, bool isAnchor) {
+        var result = BuildWithEdges((file, _) => file == 0 ? inReference : Math.Max(inOthers, inReference == 0.9d ? 0d : inReference));
+
+        Assert.AreEqual(isAnchor, result.Anchors.Any(anchor => anchor.Mass == 350d));
+    }
+
+    [TestMethod]
+    public void Build_WithTooFewClearTops_UsesTheOthersAndSaysSo() {
+        var result = BuildWithEdges(edgeShare: (_, _) => 0.9d, all: true);
+
+        Assert.AreEqual(3, result.Anchors.Count(anchor => anchor.FileId == 1 && anchor.Used));
+        StringAssert.Contains(result.Warnings.Single(), "Too few automatic anchor candidates have a peak with a clear top");
+    }
+
+    // Peaks at 1, 5 and 9 min, and a stronger one at 9.3 min that is 0.03 min off in every file but
+    // the reference; edgeShare gives a file's signal at its edge as a share of its top.
+    private static AutomaticAlignmentRetentionTimeCorrectionResult BuildWithEdges(Func<int, double, double> edgeShare, bool all = false) {
+        var parameter = AllCandidatesAsAnchors();
+        parameter.MaximumAnchorCount = 3;
+        return AutomaticAlignmentRetentionTimeCorrection.Build(
+            Enumerable.Range(0, 4).Select(id => File(id, "file" + id, AnalysisFileType.Sample, id + 1)).ToArray(),
+            parameter,
+            0.01d,
+            file => {
+                var peaks = Peaks(0d);
+                peaks.Add(Peak(3, 350d, 9.3d + (file.AnalysisFileId == 0 ? 0d : 0.03d), 30000d));
+                foreach (var peak in peaks.Where(peak => all || peak.PrecursorMz == 350d)) {
+                    peak.PeakFeature.PeakHeightRight = peak.PeakFeature.PeakHeightTop * edgeShare(file.AnalysisFileId, peak.PrecursorMz);
+                }
+                return peaks;
+            },
+            Ms1Cycle(0.01d));
+    }
+
+    // Offsets that grow by 0.02 min from one anchor to the next make the scale of the test against
+    // the file's anchors wide enough for one that is 0.08 min off the drift.
+    [TestMethod]
+    [DataRow(1, "OffBothSides", DisplayName = "in one file: refused there")]
+    [DataRow(2, null, DisplayName = "in two of three files: no anchor of the run")]
+    public void Build_AnAnchorOffTheCompoundsOnBothSides_IsRefused(int filesOff, string? status) {
+        var result = BuildDrift((file, anchor) => anchor == 3 && file <= filesOff ? 0.08d : 0d);
+
+        var ofFile1 = AnchorsOf(result, 1).SingleOrDefault(anchor => anchor.Mass == 400d);
+        if (status is null) {
+            Assert.IsNull(ofFile1);
+        }
+        else {
+            Assert.AreEqual(status, ofFile1!.Status);
+            Assert.AreEqual("BothSides", ofFile1.OutlierTest);
+            Assert.AreEqual(0.1d, ofFile1.ExpectedOffset!.Value, 1e-9, "the median of the three compounds after it");
+            Assert.AreEqual(0.01d, ofFile1.OutlierScale!.Value, 1e-9);
+            Assert.IsTrue(AnchorsOf(result, 3).Single(anchor => anchor.Mass == 400d).Used);
+        }
+        Assert.IsTrue(result.Anchors.Where(anchor => anchor.Mass != 400d).All(anchor => anchor.Used));
+        Assert.AreEqual(8d, result.Correction.Correct(1, 8d - 0.06d), 1e-9, "the drift at the refused anchor is that of its neighbours");
+    }
+
+    [TestMethod]
+    public void Build_ADriftThatGrowsWithTheRt_IsNotOffBothSides() {
+        var result = BuildDrift((_, _) => 0d);
+
+        Assert.IsTrue(result.Anchors.All(anchor => anchor.Used));
+    }
+
+    // Seven anchors 2 min apart from 2 min on, in the reference and three files whose offset grows
+    // by 0.02 min from each anchor to the next.
+    private static AutomaticAlignmentRetentionTimeCorrectionResult BuildDrift(Func<int, int, double> extra) {
+        return AutomaticAlignmentRetentionTimeCorrection.Build(
+            Enumerable.Range(0, 4).Select(id => File(id, "file" + id, AnalysisFileType.Sample, id + 1)).ToArray(),
+            AllCandidatesAsAnchors(),
+            0.01d,
+            file => Enumerable.Range(0, 7)
+                .Select(anchor => Peak(anchor, 100d * (anchor + 1), 2d * (anchor + 1) - (file.AnalysisFileId == 0 ? 0d : 0.02d * anchor + extra(file.AnalysisFileId, anchor)), 10000d))
+                .ToList(),
+            Ms1Cycle(0.01d));
+    }
+
     private static List<AutomaticRtCorrectionAnchorAudit> AnchorsOf(AutomaticAlignmentRetentionTimeCorrectionResult result, int fileId) {
         return result.Anchors.Where(anchor => anchor.FileId == fileId).OrderBy(anchor => anchor.ReferenceRt).ToList();
     }

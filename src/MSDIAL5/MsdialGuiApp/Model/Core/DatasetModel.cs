@@ -79,13 +79,16 @@ namespace CompMs.App.Msdial.Model.Core
         }
         private MethodSettingModel alignmentProcessMethodSettingModel;
 
-        private Task HandlerAsync(MethodSettingModel setting, IMethodModel model, CancellationToken token) {
+        internal async Task HandlerAsync(MethodSettingModel setting, IMethodModel model, CancellationToken token) {
             Method = model;
             AllProcessMethodSettingModel = new MethodSettingModel(ProcessOption.All, _analysisFileBeanModelCollection, _alignmentFileBeanModelCollection, Storage, HandlerAsync, _projectBaseParameter, StudyContext, _broker);
             IdentificationProcessMethodSettingModel = new MethodSettingModel(ProcessOption.IdentificationPlusAlignment, _analysisFileBeanModelCollection, _alignmentFileBeanModelCollection, Storage, HandlerAsync, _projectBaseParameter, StudyContext, _broker);
             AlignmentProcessMethodSettingModel = new MethodSettingModel(ProcessOption.Alignment, _analysisFileBeanModelCollection, _alignmentFileBeanModelCollection, Storage, HandlerAsync, _projectBaseParameter, StudyContext, _broker);
             _analysisFileBeanModelCollection.ReleaseMSDecLoaders();
-            return Method.RunAsync(setting.Option, token);
+            await Method.RunAsync(setting.Option, token);
+            foreach (var next in new[] { AllProcessMethodSettingModel, IdentificationProcessMethodSettingModel, AlignmentProcessMethodSettingModel, }) {
+                (next.AlignmentParameterSettingModel as AlignmentParameterSettingModel)?.UpdateReferenceFile();
+            }
         }
 
         public AnalysisFilePropertyResetModel AnalysisFilePropertyResetModel { get; }
