@@ -60,6 +60,13 @@ namespace CompMs.MsdialIntegrate.Parser
         public const string MinimumPeakHeight = "minimum peak height";
         public const string RemoveTailingPeakArtifacts = "remove tailing peak artifacts";
         public const string TailingPeakCleanupStrength = "tailing peak cleanup strength";
+        // Each of these wins over the strength's own number, wherever the lines stand in the file.
+        public const string TailingPeakMaximumDistance = "tailing peak maximum distance";
+        public const string TailingPeakMaximumHeight = "tailing peak maximum height";
+        public const string TailingPeakMaximumProminence = "tailing peak maximum prominence";
+        public const string TailingPeakMaximumWidth = "tailing peak maximum width";
+        public const string TailingPeakMinimumDecline = "tailing peak minimum decline";
+        public const string TailingPeakMinimumRawSupport = "tailing peak minimum raw support";
         public const string MinimumPeakWidth = "minimum peak width";
         public const string MsMsEntropyCleanup = "ms/ms entropy cleanup";
         public const string MsMsEntropyCleanupProtectedPercentOfBasePeak = "ms/ms entropy cleanup protected percent of base peak";

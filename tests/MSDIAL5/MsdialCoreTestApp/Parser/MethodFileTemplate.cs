@@ -334,10 +334,17 @@ public static class MethodFileTemplate
         w.Value("Minimum peak width", D(p.MinimumDatapoints));
         w.Value("Minimum peak height", D(p.MinimumAmplitude));
         if (p is not MsdialDimsParameter) {
-            w.Comment("Experimental post-detection tail-spike cleanup; off preserves historical peak lists. May remove weak coeluting peaks.");
+            w.Comment("LC-MS: remove small spike peaks on the unresolved tail of a larger peak. Off keeps every detected peak. May remove weak coeluting peaks.");
             w.Value("Remove tailing peak artifacts", B(p.RemoveTailingPeakArtifacts));
-            w.Comment("LC-MS final-feature cleanup strength: Conservative, Balanced, Strong. Strong can reject more weak coeluting peaks. Ignored when cleanup is off.");
+            w.Comment("Preset of the limits below: Conservative, Balanced or Strong. Ignored when the cleanup is off.");
             w.Value("Tailing peak cleanup strength", p.TailingPeakCleanupStrength.ToString());
+            w.Comment("The limits, all of which a removed peak meets. Blank uses the preset's number, given as Conservative / Balanced / Strong; a number here wins over it.");
+            w.Blank("Tailing peak maximum height", "% of the larger peak's height: 20 / 30 / 50");
+            w.Blank("Tailing peak maximum prominence", "rise above the valley, % of the spike's own height: 20 / 40 / 60");
+            w.Blank("Tailing peak maximum width", "at half of its rise, % of the larger peak's half-height width: 50 / 100 / 150");
+            w.Blank("Tailing peak maximum distance", "from the larger peak's top, in its half-height widths: 6 / 8 / 10");
+            w.Blank("Tailing peak minimum decline", "fall of the tail before the spike, % of the spike's height: 10 / 8 / 4");
+            w.Blank("Tailing peak minimum raw support", "a spike whose raw signal stands out by this many times the noise is kept: 3 / 3 / 3");
         }
         w.Value("Average peak width", F(p.AveragePeakWidth));
         w.Value("Mass slice width", F(p.MassSliceWidth));

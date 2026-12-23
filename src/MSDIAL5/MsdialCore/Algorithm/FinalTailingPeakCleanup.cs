@@ -20,7 +20,12 @@ internal static class FinalTailingPeakCleanup
         }
 
         var tolerance = parameter.CentroidMs1Tolerance;
-        var envelope = TailingPeakCleanupOptions.ForStrength(TailingPeakCleanupStrength.Strong);
+        var options = parameter.PeakPickBaseParam.GetTailingPeakCleanupOptions();
+        // Which earlier peaks are looked at also sets how much of the chromatogram is read as evidence. That is the range
+        // of the strongest preset for every setting up to it, so the presets differ in their limits only.
+        var strongest = TailingPeakCleanupOptions.ForStrength(TailingPeakCleanupStrength.Strong);
+        var maxDistance = Math.Max(strongest.MaxDistance, options.MaxDistance);
+        var maxHeightRatio = Math.Max(strongest.MaxHeightPercent, options.MaxHeightPercent) / 100d;
         RawSpectra spectra = null;
         (double[] Times, double Interval) sampling = default;
         var retained = new List<ChromatogramPeakFeature>(features.Count);
@@ -33,10 +38,10 @@ internal static class FinalTailingPeakCleanup
             for (int j = first; j < features.Count; j++) {
                 var parent = features[j].PeakFeature;
                 if (parent.Mass - peak.Mass > tolerance) break;
-                // Fixed Strong envelope; the measured base width bounds the half-height width.
+                // The measured base width bounds the half-height width.
                 var distance = peak.ChromXsTop.Value - parent.ChromXsTop.Value;
-                if (distance > 0d && distance <= envelope.MaxDistanceInParentWidths * (parent.ChromXsRight.Value - parent.ChromXsLeft.Value)
-                    && peak.PeakHeightTop > 0d && peak.PeakHeightTop <= envelope.MaxHeightRatio * parent.PeakHeightTop
+                if (distance > 0d && distance <= maxDistance * (parent.ChromXsRight.Value - parent.ChromXsLeft.Value)
+                    && peak.PeakHeightTop > 0d && peak.PeakHeightTop <= maxHeightRatio * parent.PeakHeightTop
                     && peak.ChromXsTop.Unit == parent.ChromXsTop.Unit) {
                     parents.Add(features[j]);
                 }
@@ -51,7 +56,7 @@ internal static class FinalTailingPeakCleanup
                     if (times.Length < 3) return features;
                     sampling = (times, (times[times.Length - 1] - times[0]) / (times.Length - 1));
                 }
-                if (IsArtifact(candidate, parents, spectra, sampling, parameter)) continue;
+                if (IsArtifact(candidate, parents, spectra, sampling, parameter, options)) continue;
             }
             retained.Add(candidate);
         }
@@ -87,7 +92,7 @@ internal static class FinalTailingPeakCleanup
     }
 
     private static bool IsArtifact(ChromatogramPeakFeature candidate, List<ChromatogramPeakFeature> parents,
-        RawSpectra spectra, (double[] Times, double Interval) sampling, ParameterBase parameter) {
+        RawSpectra spectra, (double[] Times, double Interval) sampling, ParameterBase parameter, TailingPeakCleanupOptions options) {
         var peak = candidate.PeakFeature;
         var range = EvidenceRange(candidate, parents, sampling, parameter);
         using var raw = spectra.GetMS1ExtractedChromatogram(new MzRange(peak.Mass, parameter.CentroidMs1Tolerance), range);
@@ -109,7 +114,7 @@ internal static class FinalTailingPeakCleanup
         if (paired.Count == 0) return false;
         paired.Add(target);
         // Only the candidate is judged at its own final mass. Never transfer a parent's verdict.
-        return !TailingPeakCleanup.RemoveArtifacts(paired, smoothed, parameter.TailingPeakCleanupStrength, raw).Contains(target);
+        return !TailingPeakCleanup.RemoveArtifacts(paired, smoothed, options, raw).Contains(target);
     }
 
     private static bool ValidateParent(PeakDetectionResult mapped, Chromatogram trace, int level) {

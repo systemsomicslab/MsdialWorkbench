@@ -648,6 +648,13 @@ namespace CompMs.MsdialCore.Parameter
             pStrings.Add(String.Join(": ", new string[] { "Minimum peak width", MinimumDatapoints.ToString() }));
             pStrings.Add(String.Join(": ", new string[] { "Remove tailing peak artifacts", RemoveTailingPeakArtifacts.ToString() }));
             pStrings.Add(String.Join(": ", new string[] { "Tailing peak cleanup strength", TailingPeakCleanupStrength.ToString() }));
+            var tailingPeakCleanup = PeakPickBaseParam.GetTailingPeakCleanupOptions();
+            pStrings.Add(FormattableString.Invariant($"Tailing peak maximum height: {tailingPeakCleanup.MaxHeightPercent}"));
+            pStrings.Add(FormattableString.Invariant($"Tailing peak maximum prominence: {tailingPeakCleanup.MaxProminencePercent}"));
+            pStrings.Add(FormattableString.Invariant($"Tailing peak maximum width: {tailingPeakCleanup.MaxWidthPercent}"));
+            pStrings.Add(FormattableString.Invariant($"Tailing peak maximum distance: {tailingPeakCleanup.MaxDistance}"));
+            pStrings.Add(FormattableString.Invariant($"Tailing peak minimum decline: {tailingPeakCleanup.MinDeclinePercent}"));
+            pStrings.Add(FormattableString.Invariant($"Tailing peak minimum raw support: {tailingPeakCleanup.MinRawSupport}"));
             pStrings.Add(String.Join(": ", new string[] { "Average peak width", AveragePeakWidth.ToString() }));
             pStrings.Add(String.Join(": ", new string[] { "Mass slice width", MassSliceWidth.ToString() }));
             pStrings.Add(String.Join(": ", new string[] { "Retention time begin", RetentionTimeBegin.ToString() }));
@@ -1278,6 +1285,34 @@ namespace CompMs.MsdialCore.Parameter
         public bool RemoveTailingPeakArtifacts { get; set; } = false;
         [Key(18)]
         public TailingPeakCleanupStrength TailingPeakCleanupStrength { get; set; } = TailingPeakCleanupStrength.Conservative;
+
+        // The limits of the tail cleanup, each on its own; TailingPeakCleanupOptions says what they mean. A limit nobody
+        // set is null and is the one of the strength above. It is null in every project and method file made before the
+        // limits could be set, so those keep the peak list their strength gives.
+        [Key(19)]
+        public double? TailingPeakMaxHeightPercent { get; set; }
+        [Key(20)]
+        public double? TailingPeakMaxProminencePercent { get; set; }
+        [Key(21)]
+        public double? TailingPeakMaxWidthPercent { get; set; }
+        [Key(22)]
+        public double? TailingPeakMaxDistance { get; set; }
+        [Key(23)]
+        public double? TailingPeakMinDeclinePercent { get; set; }
+        [Key(24)]
+        public double? TailingPeakMinRawSupport { get; set; }
+
+        /// <summary>The limits the tail cleanup uses: those set above, the others from the strength.</summary>
+        public TailingPeakCleanupOptions GetTailingPeakCleanupOptions() {
+            var preset = TailingPeakCleanupOptions.ForStrength(TailingPeakCleanupStrength);
+            return new TailingPeakCleanupOptions(
+                TailingPeakMaxHeightPercent ?? preset.MaxHeightPercent,
+                TailingPeakMaxProminencePercent ?? preset.MaxProminencePercent,
+                TailingPeakMaxWidthPercent ?? preset.MaxWidthPercent,
+                TailingPeakMaxDistance ?? preset.MaxDistance,
+                TailingPeakMinDeclinePercent ?? preset.MinDeclinePercent,
+                TailingPeakMinRawSupport ?? preset.MinRawSupport);
+        }
 
         public bool ShouldExclude(double mass) {
             foreach (var query in ExcludedMassList) {
