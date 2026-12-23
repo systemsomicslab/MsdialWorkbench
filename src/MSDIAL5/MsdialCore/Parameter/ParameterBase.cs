@@ -743,6 +743,12 @@ namespace CompMs.MsdialCore.Parameter
             pStrings.Add("\r\n");
             pStrings.Add("# Alignment parameters");
             pStrings.Add(String.Join(": ", new string[] { "Alignment reference file ID", AlignmentReferenceFileID.ToString() }));
+            // A comment for the reader: a method file is read without it.
+            if (AlignmentBaseParam.AutomaticRtCorrection.Execute) {
+                pStrings.Add(AlignmentBaseParam.AutomaticRtCorrection.ReferenceFileId >= 0
+                    ? "# The automatic RT correction is on: aligning sets the alignment reference file to the one the correction names below."
+                    : "# The automatic RT correction is on: aligning sets the alignment reference file to the one the correction chooses.");
+            }
             pStrings.Add(String.Join(": ", new string[] { "Retention time tolerance for alignment", RetentionTimeAlignmentTolerance.ToString() }));
             pStrings.Add(String.Join(": ", new string[] { "Retention time factor for alignment", RetentionTimeAlignmentFactor.ToString() }));
             pStrings.Add(String.Join(": ", new string[] { "Spectrum similarity tolerance for alignment", SpectrumSimilarityAlignmentTolerance.ToString() }));
@@ -1421,8 +1427,19 @@ namespace CompMs.MsdialCore.Parameter
         public float MatchRtTolerance { get; set; } = 0.5F;
         [Key(4)]
         public int MinimumAnchorCount { get; set; } = 3;
+        /// <summary>
+        /// Automatic anchors are chosen until there are this many, user anchors included. 6 is what a
+        /// method file without the key (in the Console and imported in the GUI) and a project saved without
+        /// this parameter run with, so it stays the initialiser; what is made new starts with <see cref="MaximumAnchorCountOfNewProject"/>.
+        /// </summary>
         [Key(5)]
         public int MaximumAnchorCount { get; set; } = 6;
+
+        /// <summary>
+        /// <see cref="MaximumAnchorCount"/> of a new LC-MS project in the GUI and of the Console's
+        /// method-file template.
+        /// </summary>
+        public const int MaximumAnchorCountOfNewProject = 12;
         [Key(6)]
         public float MinimumSampleCoverage { get; set; } = 0.5F;
         [Key(7)]

@@ -48,6 +48,10 @@ public enum MethodFileMode
 /// with no adducts, and PeakCharacterEstimator falls back to [M+H]+ or [M-H]- when it finds none, so
 /// writing the fallback out states what the run would do and gives the analyst a line to extend.
 ///
+/// ONE VALUE IS NOT THE BUILT-IN DEFAULT. The automatic RT correction starts with 12 anchors at most in
+/// a new method file, as in a new project of the GUI. A file without the line keeps 6, so that the
+/// method files written before run as they did; the template says so at the line.
+///
 /// NOT EVERY KEY THE READER ACCEPTS IS WRITTEN. Aliases, lab-internal switches and keys the mode's
 /// processing does not use are left out, so that the template stays a list of settings worth
 /// choosing.
@@ -203,6 +207,12 @@ public static class MethodFileTemplate
         w.Choice("RT correction peak selection mode", p.RetentionTimeCorrectionCommon.RetentionTimeCorrectionParam.PeakSelectionMode.ToString(), Enum.GetNames(typeof(RetentionTimeCorrectionPeakSelectionMode)));
         w.Comment("Between 0 and 1.");
         w.Value("RT correction peak selection RT weight", D(p.RetentionTimeCorrectionCommon.RetentionTimeCorrectionParam.PeakSelectionRtWeight));
+        w.Section("Automatic retention time correction for alignment");
+        w.Comment("Learned from the detected peaks and used by the alignment only. Not together with Execute RT correction.");
+        w.Value("Execute automatic RT correction for alignment", B(p.AlignmentBaseParam.AutomaticRtCorrection.Execute));
+        w.Comment("Automatic anchors, spread over the run, are chosen until there are this many; anchors you name count and are always used.");
+        w.Comment("12 is the value of a new method file; a file without this line uses 6.");
+        w.Value("Automatic RT correction maximum anchors", I(AutomaticAlignmentRetentionTimeCorrectionParameter.MaximumAnchorCountOfNewProject));
         LipidRtCheck(w, p.LipidRtCheckParam);
         w.Section("Console output");
         w.Value("Alignment light mode", "False");
@@ -634,7 +644,7 @@ public static class MethodFileTemplate
 
         public void Header(MethodFileMode mode) {
             Comment($"MS-DIAL console method file for the '{CommandName(mode)}' command.");
-            Comment($"Written by MS-DIAL {MsdialBuildIdentity.DisplayVersion}. Every value below is the built-in default.");
+            Comment($"Written by MS-DIAL {MsdialBuildIdentity.DisplayVersion}. Every value below is the built-in default{(mode == MethodFileMode.Lcms ? ", unless a comment says otherwise" : string.Empty)}.");
             Comment("One 'Key: value' per line. Keys are not case-sensitive, and lines starting with # are ignored.");
             Comment("A comment must be on its own line: text after a value is read as part of the value.");
             Comment("A key left blank, or deleted, keeps its built-in default.");

@@ -99,7 +99,7 @@ public sealed class AutomaticRtCorrectionSharedPathTests
         Assert.AreEqual(consoleCorrection.ReferenceFileId, parameter.AlignmentReferenceFileID, "the GUI makes the correction's reference the alignment reference");
         Assert.AreEqual(consoleMap, File.ReadAllText(maps[0]), "the GUI writes the same map, byte for byte");
         var auditFolder = AutomaticAlignmentRtCorrectionWorkflow.AuditFolderFor(alignmentFile);
-        foreach (var name in new[] { AutomaticAlignmentRetentionTimeCorrectionResult.SummaryFileName, AutomaticAlignmentRetentionTimeCorrectionResult.AnchorsFileName }) {
+        foreach (var name in new[] { AutomaticAlignmentRetentionTimeCorrectionResult.SummaryFileName, AutomaticAlignmentRetentionTimeCorrectionResult.AnchorsFileName, AutomaticAlignmentRetentionTimeCorrectionResult.ReportFileName }) {
             Assert.AreEqual(File.ReadAllText(Path.Combine(output, name)), File.ReadAllText(Path.Combine(auditFolder, name)), name);
         }
 
