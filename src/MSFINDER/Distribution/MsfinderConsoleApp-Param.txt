@@ -11,7 +11,8 @@
 
 # ---- Molecular formula ----
 LewisAndSeniorCheck=True
-# Ms1Tolerance and Ms2Tolerance are both in the unit MassToleranceType names, Da or Ppm.
+# Ms1Tolerance and Ms2Tolerance are both in the unit MassToleranceType names, Da or Ppm. With Ppm, an
+# Ms2Tolerance of 0.01 is 0.01 ppm, and almost no fragment is assigned.
 MassToleranceType=Da
 Ms1Tolerance=0.01
 IsotopicAbundanceTolerance=20
@@ -91,6 +92,7 @@ MassRangeMax=2000
 ScoreCutOffForSpectralMatch=80
 
 # ---- Run ----
+# False, together with FormulaFinder=False: predict uses the formula results (.fgt) already beside the input.
 AllProcess=True
 # Time limit of one spectrum in minutes; -1 is none.
 FormulaPredictionTimeOut=-1
