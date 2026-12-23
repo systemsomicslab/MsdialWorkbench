@@ -69,8 +69,7 @@ namespace CompMs.App.Msdial.UiTests.Infrastructure
                 session.ById(wizard, id, WizardTitle).AsRadioButton().IsChecked = true;
             }
             onMeasurementPage?.Invoke(wizard);
-            Next(session, wizard); // Data collection
-            Next(session, wizard); // Peak detection
+            Next(session, wizard); // Basic settings
 
             session.ById(wizard, "TextBox_MinimumPeakHeight", WizardTitle).AsTextBox().Enter(dataset.MinimumPeakHeight.ToString());
             beforeRun?.Invoke(wizard);

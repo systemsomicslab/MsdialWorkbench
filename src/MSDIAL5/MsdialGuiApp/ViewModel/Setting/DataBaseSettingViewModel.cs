@@ -204,6 +204,7 @@ namespace CompMs.App.Msdial.ViewModel.Setting
         private static readonly string LbmExtension = "Lbm file(*.lbm)|*.lbm?";
         private static readonly string FastaExtension = "FASTA file(*.fasta)|*.fasta";
         private static readonly string TextExtension = "Text library(*.txt)|*.txt";
+        internal static string FileFilter { get; } = string.Join("|", MspExtension, LbmExtension, FastaExtension, TextExtension, "All(*)|*");
         private List<string> OrderingExtensions() {
             var filters = new List<string>
             {

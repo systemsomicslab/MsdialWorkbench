@@ -6,6 +6,7 @@ using Reactive.Bindings;
 using Reactive.Bindings.Extensions;
 using Reactive.Bindings.Notifiers;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reactive.Linq;
 using System.Threading.Tasks;
@@ -362,6 +363,39 @@ namespace CompMs.App.Msdial.ViewModel.Setting
         public ReadOnlyReactivePropertySlim<bool> ObserveHasErrors { get; }
 
         public ReadOnlyReactivePropertySlim<bool> ObserveChangeAfterDecide { get; }
+
+        /// <summary>
+        /// The pages with a value that has to be corrected, once the run can be started: a person can press "Run" without
+        /// having opened them. The page that is shown marks its errors itself.
+        /// </summary>
+        public ReadOnlyReactivePropertySlim<SettingPageLink[]> PagesToCorrect => _pagesToCorrect ??= ObservePagesToCorrect().ToReadOnlyReactivePropertySlim([]).AddTo(Disposables);
+        private ReadOnlyReactivePropertySlim<SettingPageLink[]>? _pagesToCorrect;
+
+        /// <summary>Shows one of the pages.</summary>
+        public DelegateCommand<ISettingViewModel> ShowPageCommand => _showPageCommand ??= new DelegateCommand<ISettingViewModel>(page => SelectedSettingViewModel.Value = page);
+        private DelegateCommand<ISettingViewModel>? _showPageCommand;
+
+        private IObservable<SettingPageLink[]> ObservePagesToCorrect() {
+            // CombineLatest waits for every source, and a property whose source has ended says nothing: each gets a first value.
+            var pagesWithError = Observable.CombineLatest(
+                    ProjectSettingViewModel.StartWith(ProjectSettingViewModel.Value),
+                    DatasetSettingViewModel.StartWith(DatasetSettingViewModel.Value),
+                    MethodSettingViewModel.StartWith(MethodSettingViewModel.Value), FindPages)
+                .SelectSwitch(pages => pages.Select(page => page.ObserveHasErrors.StartWith(false).Select(hasError => hasError ? page : null)).CombineLatest());
+            return pagesWithError.CombineLatest(SelectedSettingViewModel, (pages, shown) =>
+                shown is null || !(MethodSettingViewModel.Value?.SettingViewModels.Contains(shown) ?? false)
+                    ? []
+                    : pages.OfType<ISettingViewModel>().Where(page => page != shown).Select(page => new SettingPageLink(page)).ToArray());
+        }
+
+        // Without the basic settings, which are on the other pages, too, and without the pages that are read-only after a run.
+        private static IEnumerable<ISettingViewModel> FindPages(ProjectSettingViewModel? project, DatasetSettingViewModel? dataset, MethodSettingViewModel? method) =>
+            new IEnumerable<ISettingViewModel>?[]
+            {
+                project is null || project.IsReadOnly.Value ? null : project.SettingViewModels,
+                dataset is null || dataset.IsReadOnly ? null : dataset.SettingViewModels,
+                method?.SettingViewModels.Where(page => page != method.BasicSetting),
+            }.OfType<IEnumerable<ISettingViewModel>>().SelectMany(pages => pages);
 
         private IObservable<ISettingViewModel?> ToParentSettingViewModel(ISettingViewModel? selected) {
             if (selected is null) {

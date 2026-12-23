@@ -46,7 +46,9 @@ namespace CompMs.App.Msdial.ViewModel.Setting
                     model.IsotopeTrackSettingModel, isEnabled,
                     (model.AlignmentParameterSettingModel as AlignmentParameterSettingModel)?.ObserveProperty(m => m.UseRefMatchedPeaksOnly)).AddTo(Disposables),
             };
-            SettingViewModels = new ObservableCollection<ISettingViewModel>(vms.OfType<ISettingViewModel>());
+            var pages = vms.OfType<ISettingViewModel>().ToArray();
+            BasicSetting = BasicSettingViewModel.Create(model.Storage.Parameter, pages, isEnabled)?.AddTo(Disposables);
+            SettingViewModels = new ObservableCollection<ISettingViewModel>(BasicSetting is null ? pages : [BasicSetting, .. pages]);
 
             IsReadOnlyPeakPickParameter = model.IsReadOnlyPeakPickParameter;
             IsReadOnlyAnnotationParameter = model.IsReadOnlyAnnotationParameter;
@@ -71,7 +73,11 @@ namespace CompMs.App.Msdial.ViewModel.Setting
 
         public ReactivePropertySlim<ProcessOption> Option { get; }
 
+        /// <summary>The pages in their order: the basic settings first, when the project has them, then those with every setting.</summary>
         public ObservableCollection<ISettingViewModel> SettingViewModels { get; }
+
+        /// <summary>The page with the few settings that are normally needed; null when this kind of project has none.</summary>
+        public BasicSettingViewModel? BasicSetting { get; }
 
         public ReadOnlyReactivePropertySlim<bool> ObserveHasErrors { get; }
 
