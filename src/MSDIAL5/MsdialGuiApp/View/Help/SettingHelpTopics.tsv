@@ -1,0 +1,154 @@
+slug	page	label	sentence
+ionization-type	measurement-parameters	Ionization type	Soft ionization starts an LC-MS, direct-infusion or ion-mobility project, hard ionization a GC-MS project with its own pages.
+separation-type	measurement-parameters	Separation type	Together with the ionization type this decides the kind of project, which cannot be changed later.
+collision-type	measurement-parameters	Collision type	How the ions were broken: it chooses the fragment rules for lipids, and changes nothing in metabolomics with an MSP library.
+data-type-ms1	measurement-parameters	Data type (MS1)	Tells whether the MS1 spectra in the files are profile, which MS-DIAL centroids first, or already centroid.
+data-type-ms2	measurement-parameters	Data type (MS/MS)	Tells whether the MS/MS spectra in the files are profile, which MS-DIAL centroids first, or already centroid.
+ion-mode	measurement-parameters	Ion mode	Only scans, library records and adducts of this polarity are used, so a project has one polarity.
+target-omics	measurement-parameters	Target omics	Chooses how names are given: by library spectra, by lipid fragment rules or by a peptide search.
+ms1-tolerance	data-collection	MS1 tolerance	MS1 ions within this distance of a peak's m/z are summed into its chromatogram and used for its isotopes and adducts.
+ms2-tolerance	data-collection	MS2 tolerance	Decides which MS/MS scan belongs to a peak in DDA, and how wide a product-ion chromatogram is in DIA.
+ms1-selection-method	data-collection	MS1 selection method	How the MS1 scans of a file become the one spectrum in which peaks are searched.
+ms1-scan-time-range	data-collection	MS1 scan time range	Only the MS1 scans in this time range are used.
+ms1-average-mz-width	data-collection	Width of m/z to average	Ions of all scans are added up in m/z bins of this width.
+ms1-average-drift-width	data-collection	Width of drift time to average	Mobility frames are averaged in bins of this width.
+retention-time-begin	data-collection	Retention time begin	Peaks are searched only after this time.
+retention-time-end	data-collection	Retention time range end	Peaks are searched only up to this time.
+accumulated-rt-range	data-collection	Accumulation retention time range	The mobility trace of a peak is the sum of the frames in this time range around its top.
+drift-time-begin	data-collection	Drift time begin	Peaks are searched only above this mobility value; the range is not used in LC-IM-MS.
+drift-time-end	data-collection	Drift time end	Peaks are searched only up to this mobility value; the range is not used in LC-IM-MS.
+ms1-mass-range-begin	data-collection	MS1 mass range begin	Peaks are searched only above this m/z.
+ms1-mass-range-end	data-collection	MS1 mass range end	Peaks are searched only up to this m/z.
+ms2-mass-range-begin	data-collection	MS/MS mass range begin	MS/MS ions below this m/z are not read.
+ms2-mass-range-end	data-collection	MS/MS mass range end	MS/MS ions above this m/z are not read.
+execute-rt-correction	data-collection	Execute retention time corrections	Shifts the retention times of every file before peak detection, with standards that you list in a table.
+max-isotopes-ms1	data-collection	Maximum number of isotopes	How many isotope peaks are written into the isotope pattern of a peak.
+max-charge-number	data-collection	Maximum charged number	Isotope patterns are tested for charges from 1 up to this number.
+consider-cl-br	data-collection	Consider Cl and Br elements	When on, a high M+2 peak, as chlorine and bromine give, is still taken as an isotope.
+number-of-threads	data-collection	Number of threads	How many processor threads the run may use; only the run time changes, not the result.
+rt-standards-table	data-collection	Ref file	The table of the standards that are searched in every file to measure the shift.
+rt-interpolation-method	data-collection	Interpolation method	How the shift is estimated between two standards.
+rt-extrapolation-begin	data-collection	Extrapolation method to RT begin	How the shift is estimated before the first standard.
+rt-intercept	data-collection	Intercepts at 0 min (sample - reference)	The shift at 0 min that is used when the method above is the user setting.
+rt-extrapolation-end	data-collection	Extrapolation method to RT end	How the shift is estimated after the last standard.
+rt-diff-calculation	data-collection	Calculation method of RT difference	Whether the shift is measured against the average of all files or against the table.
+rt-correction-smoothing	data-collection	Smoothing (simple moving average, 50 datapoints)	Smooths the curve of the shift over the run.
+rt-correction-skip-confirmation	data-collection	Do not confirm the RT correction result	Continues without showing the corrected chromatograms first.
+minimum-peak-height	peak-detection	Minimum peak height	A peak is kept when it rises at least this much above its edges; a larger value gives fewer peaks.
+mass-slice-width	peak-detection	Mass slice width	The step in m/z at which chromatograms are cut out to search for peaks.
+smoothing-method	peak-detection	Smoothing method	How each chromatogram is smoothed before peaks are searched; heights are read from the smoothed trace.
+smoothing-level	peak-detection	Smoothing level	How many scans on each side are averaged; a larger value gives smoother but lower and wider peaks.
+minimum-peak-width	peak-detection	Minimum peak width	A peak needs at least this many MS1 scans between its edges.
+remove-tail-spikes	peak-detection	Remove small spike peaks on unresolved tails	Removes small spikes on the falling tail of a larger peak that meet all the limits below.
+tail-spike-preset	peak-detection	Preset	Fills the six numbers below at once, from careful to strong.
+tail-spike-max-height	peak-detection	Maximum height (of the larger peak)	Only spikes up to this share of the larger peak's height are removed.
+tail-spike-max-prominence	peak-detection	Maximum prominence (of the spike's height)	Only spikes that rise above their valley by up to this share of their own height are removed.
+tail-spike-max-width	peak-detection	Maximum width (of the larger peak's width)	Only spikes up to this share of the larger peak's width are removed.
+tail-spike-max-distance	peak-detection	Maximum distance (from the larger peak)	Only spikes within this distance after the larger peak are removed.
+tail-spike-min-decline	peak-detection	Minimum decline before the spike (of its height)	A spike is removed only when the signal falls by this much before it.
+tail-spike-min-raw-support	peak-detection	Keep when the raw signal stands out by	A spike that stands out of the unsmoothed signal by this many times the noise is kept.
+remove-ladder-noise	peak-detection	Remove ladder noise (many small peaks at one m/z)	Removes a peak when several others of about its size surround it at the same m/z.
+ladder-min-ripple-ratio	peak-detection	Keep when larger than the ripples by	A peak that stands out this many times more than the ripples around it is kept.
+ladder-max-prominence	peak-detection	Maximum prominence (of the peak's height)	A peak that rises above its valleys by more than this share of its height is not taken as a ripple.
+ladder-ripple-window	peak-detection	Ripple window (on each side)	How far from a peak, in MS1 scans, ripples are looked for.
+ladder-min-ripples	peak-detection	Minimum number of ripples	With fewer ripples around it, a peak is kept.
+remove-regular-ladders	peak-detection	Also remove regular ladders (equally spaced peaks)	Also removes long runs of peaks that follow each other at equal distances.
+regular-ladder-min-peaks	peak-detection	Minimum number of peaks in the run	Shorter runs of equally spaced peaks are kept.
+regular-ladder-max-spacing-variation	peak-detection	Maximum spacing variation	A run counts as equally spaced when its distances vary by less than this.
+exclusion-mass-list	peak-detection	Exclusion mass list	Peaks at these m/z values are dropped at any retention time; direct infusion does not use the list.
+sigma-window-value	spectrum-deconvolution	Sigma window value	How finely overlapping compounds are separated in DIA and GC-MS data; it has no effect on DDA files.
+msms-abundance-cutoff	spectrum-deconvolution	MS/MS abundance cut off	MS/MS ions up to this intensity are taken as noise and left out.
+msms-relative-abundance-cutoff	spectrum-deconvolution	MS/MS relative abundance cut off	MS/MS ions up to this share of the strongest ion are taken as noise and left out.
+exclude-after-precursor	spectrum-deconvolution	Exclude after precursor ion	Removes the MS/MS ions above the precursor and its isotopes.
+keep-isotopes-until	spectrum-deconvolution	Keep the isotopic ions until	MS/MS ions up to this distance above the precursor m/z are kept.
+keep-isotopes-without-ms2dec	spectrum-deconvolution	Keep the isotopic ions w/o MS2Dec	In DIA, keeps the precursor's isotope ions as they are in the raw spectrum; it has no effect on DDA files.
+msms-entropy-cleanup	spectrum-deconvolution	MS/MS entropy cleanup	Drops the weakest MS/MS ions one after another until the spectrum is simple enough.
+msms-max-entropy	spectrum-deconvolution	Maximum spectral entropy	The entropy a spectrum may keep; a smaller value drops more ions.
+msms-entropy-protected-percent	spectrum-deconvolution	Never drop ions above	Ions above this share of the strongest ion are never dropped.
+annotation-method-list	identification	Annotation method setting	The libraries that are searched: a reference match goes before a suggested name, and between two of the same kind the method higher in the list wins.
+database-type	identification	Database type	What kind of library the file is, which decides how it is read and searched.
+database-path	identification	Database path	The library file that is searched for names.
+database-name	identification	Database name	The name of the library in the result tables.
+annotation-method-name	identification	Annotation method name	The name of this search in the result tables.
+lipid-solvent-type	identification	Solvent type	The salt of the mobile phase, which decides the lipid adducts that are searched in negative ion mode.
+lipid-classes-and-adducts	identification	Lipid classes and adducts	Only the checked lipid classes and adducts are searched; leave out what your sample cannot contain.
+identification-ms1-tolerance	identification	Accurate mass tolerance (MS1)	Library entries within this distance of the measured precursor m/z are compared.
+identification-ms2-tolerance	identification	Accurate mass tolerance (MS2)	A measured and a library fragment within this distance count as the same.
+identification-rt-tolerance	identification	Retention time tolerance	How far the retention time may be from the library's; it acts only when a retention time box below is checked.
+identification-ccs-tolerance	identification	Collision cross section tolerance	How far the CCS may be from the library's; it acts only when a CCS box below is checked.
+identification-relative-amplitude-cutoff	identification	Spectrum amplitude cutoff (relative)	MS/MS ions up to this share of the strongest ion are left out before the comparison.
+identification-absolute-amplitude-cutoff	identification	Spectrum amplitude cutoff (absolute)	MS/MS ions up to this intensity are left out before the comparison.
+identification-mass-range-begin	identification	Mass range begin	Fragments below this m/z are not compared.
+identification-mass-range-end	identification	Mass range end	Fragments above this m/z are not compared.
+dot-product-cutoff	identification	Dot product score	The lowest similarity of the two spectra, from 0 to 1000, without a weight for m/z; for lipids in LC-MS one of the three dot products is enough.
+weighted-dot-product-cutoff	identification	Weighted dot product score	The lowest similarity of the two spectra, from 0 to 1000, in which large fragments count more; for lipids in LC-MS one of the three dot products is enough.
+reverse-dot-product-cutoff	identification	Reverse dot product score	The lowest similarity, from 0 to 1000, in which only the ions of the library spectrum are compared; for lipids in LC-MS one of the three dot products is enough.
+matched-spectrum-percentage	identification	Matched spectrum percentage	The share of the library's fragments that must be found; it is not used for lipids in LC-MS.
+minimum-matched-spectrum	identification	Minimum number of matched spectrum	How many of the library's fragments must be found; it is not used for lipids in LC-MS.
+use-rt-for-scoring	identification	Use retention time for scoring	Lets the distance from the library's retention time change the score and the certainty of a name.
+use-rt-for-filtering	identification	Use retention time for filtering	Leaves out library entries whose retention time is outside the tolerance.
+use-ccs-for-scoring	identification	Use collision cross section for scoring	Lets the distance from the library's CCS change the score and the certainty of a name.
+use-ccs-for-filtering	identification	Use collision cross section for filtering	Leaves out library entries whose CCS is outside the tolerance.
+andromeda-delta	identification	Andromeda delta	The spectrum is cut into windows of this width, and only the strongest ions of each are kept.
+andromeda-max-peaks	identification	Andromeda max peaks	How many of the strongest ions are kept in each window.
+peptide-fdr	identification	False discovery rate for peptide	The share of false peptides, estimated with decoys, up to which matches are accepted.
+peptide-min-mass	identification	Minimum peptide mass	Lighter peptides are not searched.
+peptide-max-mass	identification	Max peptide mass	Heavier peptides are not searched.
+peptide-min-length	identification	Minimum peptide length	Shorter peptides, counted in amino acids, are not searched.
+peptide-ms2-mass-begin	identification	MS2 mass range begin	The lowest fragment m/z in the calculated peptide spectra.
+peptide-ms2-mass-end	identification	MS2 mass range end	The highest fragment m/z in the calculated peptide spectra.
+digestion-enzymes	identification	Enzyme setting	The enzymes that decide where proteins are cut into peptides.
+max-missed-cleavage	identification	Max missed cleavage	How many cutting sites the enzyme may miss within one peptide.
+peptide-modifications	identification	Modification setting	The modifications that every peptide has, or may have, in the search.
+max-modifications-per-peptide	identification	Max number of modifications per peptide	How many modifications one peptide may have.
+mass-recalibration	mass-recalibration	Recalibrate MS1 and MS2 m/z	Measures the m/z error of each file with its own safe annotations and corrects it when that helps.
+mass-recalibration-search-window	mass-recalibration	Search window	How far from the expected m/z ions are searched to measure the error.
+mass-recalibration-minimum-correction	mass-recalibration	Minimum correction	A smaller m/z error than this is not corrected.
+searched-adducts	adduct-ion	Adduct ion setting	Peaks at the same time are linked as one compound when their m/z fit two of the checked adducts.
+run-alignment	alignment-parameters	Alignment parameters setting	When off, each file is processed by itself and no table of all files is made.
+alignment-result-name	alignment-parameters	Result name	The name of the table that joins all files.
+alignment-reference-file	alignment-parameters	Reference file	The peaks of this file start the table, and the other files add what it lacks.
+alignment-rt-tolerance	alignment-parameters	Retention time tolerance	Peaks of different files may be joined when their retention times differ by up to this value.
+alignment-drift-tolerance	alignment-parameters	Drift time tolerance	Peaks of different files may be joined when their mobility differs by up to this value.
+alignment-ms1-tolerance	alignment-parameters	MS1 tolerance	Peaks of different files may be joined when their m/z differ by up to this value.
+auto-rt-correction	alignment-parameters	Execute for alignment	Brings the retention times of all files onto one reference file, for the alignment only.
+auto-rt-anchor-mode	alignment-parameters	Anchor mode	Whether the anchors are found by MS-DIAL, taken from your list, or both.
+auto-rt-anchor-library	alignment-parameters	Anchor library	Your list of anchor compounds with their m/z and retention time.
+auto-rt-anchor-peak-selection	alignment-parameters	User anchor peak selection	Which peak is taken when more than one fits an anchor of your list.
+auto-rt-anchor-rt-weight	alignment-parameters	RT weight (Weighted selection)	How much the nearness in time counts against the height when an anchor's peak is chosen.
+auto-rt-reference-file	alignment-parameters	Reference file of the automatic RT correction	The file whose retention times the others are brought to; it also becomes the reference of the alignment.
+auto-rt-local-support-window	alignment-parameters	Local support window	An anchor is compared with the other anchors within this time to find outliers.
+auto-rt-minimum-anchors	alignment-parameters	Minimum anchors	A file with fewer anchors is not corrected; with anchors of your list, 2 are enough.
+auto-rt-maximum-anchors	alignment-parameters	Maximum anchors	Automatic anchors are added until there are this many.
+auto-rt-bin-width	alignment-parameters	RT bin width	The run is cut into pieces of this length, so that the anchors are spread over it.
+auto-rt-match-tolerance	alignment-parameters	Match RT tolerance	How far from its time an anchor is looked for in the other files.
+auto-rt-minimum-coverage	alignment-parameters	Minimum sample coverage	An automatic anchor must be found in at least this share of the files.
+auto-rt-intensity-quantile	alignment-parameters	Intensity quantile	Only peaks above this quantile of the heights of a file can be automatic anchors.
+auto-rt-maximum-width-quantile	alignment-parameters	Maximum peak width quantile	Only peaks up to this quantile of the widths of a file can be automatic anchors.
+auto-rt-minimum-sn	alignment-parameters	Minimum S/N	The signal-to-noise ratio that an automatic anchor needs.
+auto-rt-minimum-gaussian	alignment-parameters	Minimum Gaussian similarity	How much an automatic anchor must look like an ideal peak.
+auto-rt-minimum-ideal-slope	alignment-parameters	Minimum ideal slope	How steadily an automatic anchor must rise and fall.
+auto-rt-outlier-mad	alignment-parameters	Outlier MAD threshold	An anchor whose shift is farther from its neighbours than this is dropped.
+auto-rt-centrality-weight	alignment-parameters	Reference centrality weight	How much a retention time in the middle of the files counts when the reference file is chosen.
+auto-rt-interpolate-blanks	alignment-parameters	Interpolate Blanks by analytical order	Blanks without enough anchors are moved like the files next to them in the measurement order.
+alignment-rt-factor	alignment-parameters	Retention time factor	How much the retention time counts against the m/z when two peaks could join a row.
+alignment-drift-factor	alignment-parameters	Drift time factor	How much the mobility counts when two peaks could join a row.
+alignment-ms1-factor	alignment-parameters	MS1 factor	How much the m/z counts against the retention time when two peaks could join a row.
+peak-count-filter	alignment-parameters	Peak count filter	A row is kept when at least this share of all files has the peak.
+n-percent-in-one-group	alignment-parameters	N% detected in at least one group	A row is kept when at least one class has the peak in this share of its files.
+blank-filter	alignment-parameters	Remove features based on blank information	Marks the rows that are not clearly higher in the samples than in the blanks; they are deleted only when the box to keep removable features is off.
+blank-filter-criterion	alignment-parameters	Blank filter criterion	Whether the highest sample or the mean of the samples is compared with the mean of the blanks.
+blank-filter-fold-change	alignment-parameters	Fold change	How many times higher than the blanks the samples must be.
+keep-reference-matched	alignment-parameters	Keep 'reference matched' metabolite features	Rows with a library match stay, even when the blanks are as high.
+keep-suggested	alignment-parameters	Keep 'suggested (w/o MS2)' metabolite features	Rows with a suggested name stay, even when the blanks are as high.
+keep-removable-features	alignment-parameters	Keep removable features and assign the tag	When on, rows that fail the blank filter are only tagged; when off, they are deleted.
+gap-filling-by-compulsion	alignment-parameters	Gap filling by compulsion	When a file has no peak for a row, the signal at the expected place is measured instead of writing 0.
+align-reference-matched-only	alignment-parameters	Do alignment for ref.matched peaks only	Only peaks with a library match start a row, so the table holds matched compounds only (LC-MS and GC-MS).
+remove-ladder-noise-at-alignment	alignment-parameters	Remove shallow rows that only a few files show (many at one m/z)	Removes shallow rows that only a few files show when there are many of them at one m/z.
+ladder-row-max-rise	alignment-parameters	Maximum rise (of the peak's height)	Only rows whose peaks rise by less than this share of their height are removed.
+ladder-row-max-files	alignment-parameters	Maximum number of files with the peak	Only rows that are found in up to this many files are removed.
+ladder-row-min-rows	alignment-parameters	Minimum number of shallow rows at the m/z	With fewer shallow rows at its m/z, a row is kept.
+isotope-tracking	isotope-tracking	Tracking of isotope labels	For labelling experiments: groups the labelled forms of each compound after the alignment.
+isotope-label-element	isotope-tracking	Labeled element	The element of the label, which sets the mass difference that is looked for.
+isotope-non-labeled-file	isotope-tracking	Non-labeled reference file	The file of the unlabelled sample, which shows which ion is the unlabelled one.
+isotope-fully-labeled-file	isotope-tracking	Set fully-labeled reference file	A file of the fully labelled sample, used as a second check for the unlabelled ion.
