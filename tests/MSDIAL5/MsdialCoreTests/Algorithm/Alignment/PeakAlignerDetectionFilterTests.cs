@@ -135,23 +135,57 @@ namespace CompMs.MsdialCore.Algorithm.Alignment.Tests
             CollectionAssert.AreEqual(new[] { "spot 0", "spot 1", "spot 2", }, container.AlignmentSpotProperties.Select(spot => spot.Name).ToArray());
         }
 
-        private static List<AnalysisFileBean> AnalysisFiles() {
-            return Enumerable.Range(0, 4)
+        /// <summary>
+        /// A spot detected in exactly the asked percentage of the files, or of the files of a group, has "at least" that
+        /// percentage: 4 of 5 files pass 80%, 3 of 5 do not.
+        /// </summary>
+        [TestMethod()]
+        public void ASpotDetectedInExactlyTheAskedPercentageIsKept() {
+            var wrong = new List<string>();
+            foreach (var fileCount in new[] { 5, 10, 25, }) {
+                for (var percent = 1; percent <= 100; percent++) {
+                    if (percent * fileCount % 100 != 0) {
+                        continue;
+                    }
+                    var enough = percent * fileCount / 100;
+                    foreach (var isPeakCount in new[] { true, false, }) {
+                        var parameter = CreateParameter(peakCountFilter: isPeakCount ? percent : 0f, fileCount);
+                        parameter.NPercentDetectedInOneGroup = isPeakCount ? 0f : percent;
+                        var spots = new[]
+                        {
+                            CreateSpot(id: 0, joinedFiles: Enumerable.Range(0, enough).ToArray(), fileCount),
+                            CreateSpot(id: 1, joinedFiles: Enumerable.Range(0, enough - 1).ToArray(), fileCount),
+                        };
+                        var aligner = CreateAligner(parameter, spots, demoted: Array.Empty<(int, int)>());
+
+                        var container = aligner.Alignment(AnalysisFiles(fileCount), new AlignmentFileBean { FileID = 0 }, null);
+
+                        if (string.Join(",", container.AlignmentSpotProperties.Select(spot => spot.Name)) != "spot 0") {
+                            wrong.Add($"{(isPeakCount ? "peak count" : "one group")} {percent}% of {fileCount}");
+                        }
+                    }
+                }
+            }
+            Assert.AreEqual(string.Empty, string.Join(", ", wrong));
+        }
+
+        private static List<AnalysisFileBean> AnalysisFiles(int fileCount = 4) {
+            return Enumerable.Range(0, fileCount)
                 .Select(id => new AnalysisFileBean { AnalysisFileId = id, AnalysisFileName = $"file{id}", AnalysisFileClass = "A", AnalysisFileType = AnalysisFileType.Sample, })
                 .ToList();
         }
 
-        private static MockParameter CreateParameter(float peakCountFilter) {
+        private static MockParameter CreateParameter(float peakCountFilter, int fileCount = 4) {
             return new MockParameter
             {
-                FileID_ClassName = Enumerable.Range(0, 4).ToDictionary(id => id, _ => "A"),
-                FileID_AnalysisFileType = Enumerable.Range(0, 4).ToDictionary(id => id, _ => AnalysisFileType.Sample),
+                FileID_ClassName = Enumerable.Range(0, fileCount).ToDictionary(id => id, _ => "A"),
+                FileID_AnalysisFileType = Enumerable.Range(0, fileCount).ToDictionary(id => id, _ => AnalysisFileType.Sample),
                 PeakCountFilter = peakCountFilter,
             };
         }
 
-        private static AlignmentSpotProperty CreateSpot(int id, int[] joinedFiles) {
-            var peaks = Enumerable.Range(0, 4)
+        private static AlignmentSpotProperty CreateSpot(int id, int[] joinedFiles, int fileCount = 4) {
+            var peaks = Enumerable.Range(0, fileCount)
                 .Select(fileID => {
                     var joined = joinedFiles.Contains(fileID);
                     return new AlignmentChromPeakFeature

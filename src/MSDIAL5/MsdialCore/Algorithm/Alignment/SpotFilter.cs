@@ -62,9 +62,13 @@ namespace CompMs.MsdialCore.Algorithm.Alignment
     {
         private readonly IReadOnlyDictionary<int, string> FileID_ClassName;
         private readonly IReadOnlyDictionary<string, double> Group_Threshold;
-        public DetectedNumberFilter(IReadOnlyDictionary<int, string> FileID_ClassName, double threshold) {
+        /// <param name="percent">
+        /// From 0 to 100. It is divided last: 80 / 100 is not exact in binary, so 5 * (80 / 100) came out above 4 and a spot
+        /// detected in 4 of 5 files failed 80%.
+        /// </param>
+        public DetectedNumberFilter(IReadOnlyDictionary<int, string> FileID_ClassName, float percent) {
             this.FileID_ClassName = FileID_ClassName;
-            Group_Threshold = FileID_ClassName.Values.GroupBy(v => v).ToDictionary(group => group.Key, group => (group.Count() * threshold));
+            Group_Threshold = FileID_ClassName.Values.GroupBy(v => v).ToDictionary(group => group.Key, group => (double)(group.Count() * percent / 100));
         }
 
         public IEnumerable<AlignmentSpotProperty> Filter(IEnumerable<AlignmentSpotProperty> spots) {
