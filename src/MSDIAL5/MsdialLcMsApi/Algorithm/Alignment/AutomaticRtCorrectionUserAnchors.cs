@@ -129,7 +129,7 @@ public static class AutomaticRtCorrectionAnchorLibrary {
     /// <summary>Every row of the library, True and False, in file order; refused with the line at fault.</summary>
     public static List<MoleculeMsReference> Load(string path) {
         if (path.IsEmptyOrNull()) {
-            throw new InvalidDataException("Automatic RT correction anchor library file path is required when the anchor mode is UserOnly or Hybrid.");
+            throw new InvalidDataException("Automatic RT correction anchor library file path is required when the anchor mode is User only or Hybrid.");
         }
         if (!File.Exists(path)) {
             throw new FileNotFoundException("The automatic RT correction anchor library was not found.", path);
@@ -214,7 +214,7 @@ public static class AutomaticRtCorrectionAnchorLibrary {
                 var anchorCount = rows.Count(row => row.IsTargetMolecule);
                 if (anchorCount < parameter.MinimumAnchorCount) {
                     throw new InvalidDataException(
-                        $"The anchor library has {anchorCount} True row(s); UserOnly needs at least the minimum anchor count, {parameter.MinimumAnchorCount}.");
+                        $"The anchor library has {anchorCount} True row(s); User only needs at least the minimum anchor count, {parameter.MinimumAnchorCount}.");
                 }
                 break;
             case AutomaticRtCorrectionAnchorMode.Hybrid:
