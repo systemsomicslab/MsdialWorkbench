@@ -1,6 +1,8 @@
 using CompMs.App.MsdialConsole;
 using CompMs.App.MsdialConsole.Process;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System;
+using System.Collections.Generic;
 using System.CommandLine;
 using System.CommandLine.Invocation;
 using System.IO;
@@ -43,6 +45,47 @@ public sealed class MainProcessCommandTests
         Assert.IsNull(root.Subcommands.SingleOrDefault(command => command.Name == "info"));
         Assert.IsTrue(root.Parse(["capabilities"]).Errors.Count > 0);
         Assert.IsTrue(root.Parse(["info"]).Errors.Count > 0);
+    }
+
+    [TestMethod]
+    [DataRow("", "-i", "")]
+    [DataRow("--stage pick", "-i -t --acquisitiontype", "")]
+    [DataRow("--stage annotate", "--resume", "")]
+    [DataRow("--stage align -p", "--resume", "")]
+    [DataRow("", "", "Option '--input' is required.")]
+    [DataRow("--stage pick", "", "Option '--input' is required.")]
+    [DataRow("", "-i --resume", "--resume continues a project with --stage annotate or --stage align.")]
+    [DataRow("--stage pick", "-i --resume", "--resume continues a project with --stage annotate or --stage align.")]
+    [DataRow("--stage annotate", "", "--stage annotate needs --resume with the .mdproject file that --stage pick wrote.")]
+    [DataRow("--stage align", "-i --resume", "--input is not used with --resume: the project has it from --stage pick.")]
+    [DataRow("--stage align", "--resume -t", "--target is not used with --resume: the project has it from --stage pick.")]
+    [DataRow("--stage annotate", "--resume --acquisitiontype", "--acquisitiontype is not used with --resume: the project has it from --stage pick.")]
+    [DataRow("--stage annotate", "missing", "The project file of --resume does not exist.")]
+    public void Lcms_AcceptsTheOptionsOfEachStage(string stage, string options, string error) {
+        var file = typeof(MainProcessCommandTests).Assembly.Location;
+        var arguments = new List<string> { "lcms", "-o", Path.GetDirectoryName(file)!, "-m", file };
+        arguments.AddRange(stage.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        foreach (var option in options.Split(' ', StringSplitOptions.RemoveEmptyEntries)) {
+            arguments.AddRange(option switch {
+                "-i" => new[] { option, Path.GetDirectoryName(file)! },
+                "-t" => [option, "200.1"],
+                "--acquisitiontype" => [option, "DDA"],
+                "missing" => ["--resume", file + ".missing"],
+                _ => [option, file],
+            });
+        }
+
+        var errors = BuildRoot().Parse(arguments).Errors.Select(e => e.Message).ToArray();
+
+        CollectionAssert.AreEqual(error.Length == 0 ? Array.Empty<string>() : [error], errors, string.Join("\n", errors));
+    }
+
+    [TestMethod]
+    public void Lcms_RefusesAnUnknownStageAndHelpNeedsNoOptions() {
+        var file = typeof(MainProcessCommandTests).Assembly.Location;
+
+        Assert.IsTrue(BuildRoot().Parse(["lcms", "--stage", "normalize", "-i", Path.GetDirectoryName(file)!, "-o", Path.GetDirectoryName(file)!, "-m", file]).Errors.Count > 0);
+        Assert.AreEqual(0, BuildRoot().Parse(["lcms", "--help"]).Errors.Count);
     }
 
     [TestMethod]
@@ -216,6 +259,7 @@ public sealed class MainProcessCommandTests
 
     private static RootCommand BuildRoot() {
         var root = new RootCommand("test");
+        MainProcess.SetLcmsCommand(root);
         MainProcess.SetEicCommand(root);
         MainProcess.SetRtCorrectionCommand(root);
         MainProcess.SetMsnCommand(root);
