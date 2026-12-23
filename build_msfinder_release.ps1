@@ -318,10 +318,14 @@ $handlerHash = Get-Sha256 (Join-Path $stage "$handlerId.dll")
 if ($feedHashes -notcontains $handlerHash) { throw "$handlerId.dll is not the one in $handlerPackage." }
 
 # Run the packaged console once on the example. It must finish, and it writes the caches and LipidQueries.INI
-# the package ships.
+# the package ships. MINEs is switched on for this, so that the console reads it and writes its cache too.
 $trial = Join-Path $work 'trial run'
 Copy-Item -LiteralPath (Join-Path $stage 'Example') -Destination $trial -Recurse
-& (Join-Path $stage 'MsfinderConsoleApp.exe') predict -i $trial -m (Join-Path $stage 'MsfinderConsoleApp-Param.txt') -o (Join-Path $trial 'result')
+$trialMethod = Join-Path $work 'trial method.txt'
+$settings = [IO.File]::ReadAllText((Join-Path $stage 'MsfinderConsoleApp-Param.txt'))
+$settings = $settings.Replace('MinesNeverUse=True', 'MinesNeverUse=False').Replace('MinesOnlyUseForNecessary=False', 'MinesOnlyUseForNecessary=True')
+[IO.File]::WriteAllText($trialMethod, $settings)
+& (Join-Path $stage 'MsfinderConsoleApp.exe') predict -i $trial -m $trialMethod -o (Join-Path $trial 'result')
 if ($LASTEXITCODE -ne 1) { throw "MsfinderConsoleApp.exe ended with $LASTEXITCODE on the example; 1 means finished." }
 $structures = @(Get-ChildItem -LiteralPath (Join-Path $trial 'result') -Filter 'Structure result-*.txt')
 if ($structures.Count -ne 1 -or @([IO.File]::ReadAllLines($structures[0].FullName)).Count -lt 2) { throw 'MsfinderConsoleApp.exe found no structure for the example.' }
