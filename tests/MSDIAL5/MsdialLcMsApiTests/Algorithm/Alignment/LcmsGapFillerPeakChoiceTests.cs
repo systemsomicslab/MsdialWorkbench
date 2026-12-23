@@ -112,6 +112,40 @@ public class LcmsGapFillerPeakChoiceTests
         Assert.AreEqual(-1, filled.ChromScanIdTop);
     }
 
+    // A window of one to four scans, as with a slow scan cycle, is too short for a peak top. "Force insert" then takes the
+    // scan nearest to the center, also when it is the first or the last one or lies outside the tolerance. Here the
+    // shared GapFiller takes the middle of the window instead.
+    [TestMethod]
+    [DataRow(1, 4.80, 0)]
+    [DataRow(2, 4.96, 0)]
+    [DataRow(2, 5.12, 0)]
+    [DataRow(3, 4.71, 2)]
+    [DataRow(4, 4.84, 1)]
+    public void WindowOfOneToFourScans_ForcedTakesTheScanNearestToTheCenter(int scans, double first, int nearest) {
+        var filled = Cell();
+
+        Filler(isForceInsert: true, smoothingLevel: 0).GapFill(SlowScans(first, scans), filled, At(Time(Center), Mz), peakWidth: 0.1, estimatedNoise: 1f);
+
+        Assert.AreEqual(nearest, filled.ChromScanIdTop);
+        Assert.AreEqual(first + 0.15 * nearest, filled.ChromXsTop.RT.Value, 1e-9);
+        Assert.AreEqual(1000d * (first + 0.15 * nearest), filled.PeakHeightTop, 1e-6);
+        Assert.IsTrue(0 <= filled.ChromScanIdLeft && filled.ChromScanIdLeft <= nearest && nearest <= filled.ChromScanIdRight && filled.ChromScanIdRight < scans);
+    }
+
+    [TestMethod]
+    [DataRow(1)]
+    [DataRow(2)]
+    [DataRow(3)]
+    [DataRow(4)]
+    public void WindowOfOneToFourScans_NotForcedFindsNoPeak(int scans) {
+        var filled = Cell();
+
+        Filler(isForceInsert: false, smoothingLevel: 0).GapFill(SlowScans(4.84, scans), filled, At(Time(Center), Mz), peakWidth: 0.1, estimatedNoise: 1f);
+
+        Assert.AreEqual(-1, filled.ChromScanIdTop);
+        Assert.AreEqual(0d, filled.PeakHeightTop);
+    }
+
     // Two equal points on a falling flank are a step, not a top.
     [TestMethod]
     public void StepOnAFallingFlank_IsNoPeakTop() {
@@ -200,6 +234,9 @@ public class LcmsGapFillerPeakChoiceTests
         filler.GapFill(Spectra(intensities), null!, null!, spot, fileID: 1);
         return cell;
     }
+
+    // One scan every 0.15 min; every scan has another intensity.
+    private static Ms1Spectra SlowScans(double first, int scans) => Spectra(first, 0.15, scans, Mz, rt => 1000d * rt);
 
     private static Ms1Spectra Spectra(double[] intensities) {
         return Spectra(4.5, 0.01, intensities.Length, Mz, rt => intensities[(int)Math.Round((rt - 4.5) / 0.01)]);
