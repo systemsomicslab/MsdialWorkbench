@@ -34,15 +34,15 @@ namespace CompMs.App.Msdial.ViewModel.Setting
             EiEqualityParameterSetting = PeakEqualityParameterSettingViewModelFactory.Create(model.EiEqualityParameter)?.AddTo(Disposables);
             PeakCountFilter = model.ToReactivePropertyAsSynchronized(
                 m => m.PeakCountFilter,
-                m => (m * 100).ToString(),
-                vm => float.Parse(vm) / 100,
+                m => m.ToString(),
+                vm => float.Parse(vm),
                 ignoreValidationErrorValue: true)
                 .SetValidateAttribute(() => PeakCountFilter)
                 .AddTo(Disposables);
             NPercentDetectedInOneGroup = model.ToReactivePropertyAsSynchronized(
                 m => m.NPercentDetectedInOneGroup,
-                m => (m * 100).ToString(),
-                vm => float.Parse(vm) / 100,
+                m => m.ToString(),
+                vm => float.Parse(vm),
                 ignoreValidationErrorValue: true)
                 .SetValidateAttribute(() => NPercentDetectedInOneGroup)
                 .AddTo(Disposables);
