@@ -110,7 +110,6 @@ namespace CompMs.App.Msdial.ViewModel.Lcms
                 ProteomicsParameterVM.AndromedaDelta.ObserveHasErrors,
                 ProteomicsParameterVM.AndromedaMaxPeaks.ObserveHasErrors,
                 ProteomicsParameterVM.FalseDiscoveryRateForPeptide.ObserveHasErrors,
-                ProteomicsParameterVM.FalseDiscoveryRateForProtein.ObserveHasErrors,
                 ProteomicsParameterVM.MinPeptideMass.ObserveHasErrors,
                 ProteomicsParameterVM.MaxPeptideMass.ObserveHasErrors,
                 ProteomicsParameterVM.MinMs2Mz.ObserveHasErrors,

@@ -1086,6 +1086,7 @@ namespace CompMs.MsdialCore.Parameter
         public CollisionType CollisionType { get; set; } = CollisionType.HCD;
         [Key(8)]
         public float FalseDiscoveryRateForPeptide { get; set; } = 1.0F; //%
+        /// <summary>Stored only: no limit is applied to proteins, so no settings page shows it.</summary>
         [Key(9)]
         public float FalseDiscoveryRateForProtein { get; set; } = 1.0F; //%
         [Key(10)]
@@ -1655,6 +1656,10 @@ namespace CompMs.MsdialCore.Parameter
         public double TargetCE { get; set; } = 0; // used for AIF deconvolution. Zero means that min CE is used for MS1 
         [Key(9)]
         public float RelativeAmplitudeCutoff { get; set; } = 0;
+        /// <summary>
+        /// Stored only: no algorithm reads it, so no settings page shows it. The acquisition type of a file decides
+        /// (<see cref="DataObj.AnalysisFileBean.IsDoMs2ChromDeconvolution"/>).
+        /// </summary>
         [Key(10)]
         public bool ExecuteChromDeconvolution { get; set; } = true;
 
@@ -1834,6 +1839,10 @@ namespace CompMs.MsdialCore.Parameter
     public class IsotopeTrackingBaseParameter {
         [Key(0)]
         public bool TrackingIsotopeLabels { get; set; } = false;
+        /// <summary>
+        /// Stored only: the isotope tracking searches all compounds and does not read this or
+        /// <see cref="ReferenceBaseParameter.IsotopeTextDBFilePath"/>, so no settings page shows them.
+        /// </summary>
         [Key(1)]
         public bool UseTargetFormulaLibrary { get; set; } = false;
         [Key(2)]

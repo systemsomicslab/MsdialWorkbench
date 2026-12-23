@@ -122,10 +122,6 @@
                                AppendLabel="%">
                 <TextBox Text="{Binding FalseDiscoveryRateForPeptide.Value}"/>
             </ui:LabeledContent>
-            <ui:LabeledContent PrependLabel="False discovery rate for protein:"
-                               AppendLabel="%">
-                <TextBox Text="{Binding FalseDiscoveryRateForProtein.Value}"/>
-            </ui:LabeledContent>
 
         </StackPanel>
     </DataTemplate>
