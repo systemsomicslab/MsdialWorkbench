@@ -13,6 +13,10 @@ public enum PeakCleanupKind
 {
     /// <summary>A small spike on the tail of a larger peak ("Remove tailing peak artifacts").</summary>
     TailSpike,
+    /// <summary>A shallow peak no larger than the ripples around it ("Remove ladder noise").</summary>
+    LadderRipple,
+    /// <summary>One of a long run of equally spaced peaks ("Remove regular ladders").</summary>
+    RegularLadder,
 }
 
 /// <summary>
@@ -51,6 +55,12 @@ public sealed class RemovedPeak
     public double? DeclinePercent { get; private set; }
     public double? RawSupport { get; private set; }
 
+    /// <summary>What <see cref="LadderNoiseCleanupOptions"/> limits, in its units, and the spacing of the most regular run.</summary>
+    public double? RippleRatio { get; private set; }
+    public int? Ripples { get; private set; }
+    public double? LadderSpacing { get; private set; }
+    public double? LadderSpacingVariationPercent { get; private set; }
+
     internal static RemovedPeak OnTail(ChromatogramPeakFeature peak, ChromatogramPeakFeature largerPeak, TailingPeakEvidence evidence) =>
         new(PeakCleanupKind.TailSpike, peak) {
             ProminencePercent = evidence.ProminencePercent,
@@ -61,6 +71,15 @@ public sealed class RemovedPeak
             DistanceInLargerPeakWidths = evidence.Distance,
             DeclinePercent = evidence.DeclinePercent,
             RawSupport = evidence.RawSupport,
+        };
+
+    internal static RemovedPeak OnLadder(ChromatogramPeakFeature peak, LadderNoiseEvidence evidence) =>
+        new(evidence.Verdict == LadderNoiseVerdict.RegularLadder ? PeakCleanupKind.RegularLadder : PeakCleanupKind.LadderRipple, peak) {
+            ProminencePercent = evidence.ProminencePercent,
+            RippleRatio = evidence.RippleRatio,
+            Ripples = evidence.Ripples,
+            LadderSpacing = evidence.Spacing,
+            LadderSpacingVariationPercent = evidence.SpacingVariationPercent,
         };
 }
 
@@ -109,6 +128,7 @@ public static class RemovedPeakWriter
             "Cleanup", "Rt(min)", "m/z", "Rt left(min)", "Rt right(min)", "Height", "Prominence (% of height)",
             "Larger peak Rt(min)", "Larger peak height", "Height (% of larger peak)", "Width (% of larger peak's width)",
             "Distance (larger peak widths)", "Decline before the spike (% of height)", "Raw signal support (x noise)",
+            "Prominence (x ripples)", "Ripples in the window", "Ladder spacing(min)", "Ladder spacing variation (%)",
         }));
         foreach (var peak in peaks.OrderBy(peak => peak.Mz).ThenBy(peak => peak.Rt)) {
             writer.WriteLine(string.Join("\t", new[] {
@@ -117,12 +137,15 @@ public static class RemovedPeakWriter
                 Format(peak.LargerPeakRt, "F3"), Format(peak.LargerPeakHeight, "F0"), Format(peak.HeightPercentOfLargerPeak, "F1"),
                 Format(peak.WidthPercentOfLargerPeak, "F0"), Format(peak.DistanceInLargerPeakWidths, "F1"),
                 Format(peak.DeclinePercent, "F1"), Format(peak.RawSupport, "F1"),
+                Format(peak.RippleRatio, "F2"), Format(peak.Ripples, "F0"), Format(peak.LadderSpacing, "F3"), Format(peak.LadderSpacingVariationPercent, "F1"),
             }));
         }
     }
 
     internal static string Label(PeakCleanupKind kind) => kind switch {
         PeakCleanupKind.TailSpike => "tail spikes",
+        PeakCleanupKind.LadderRipple => "ladder noise",
+        PeakCleanupKind.RegularLadder => "regular ladders",
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 

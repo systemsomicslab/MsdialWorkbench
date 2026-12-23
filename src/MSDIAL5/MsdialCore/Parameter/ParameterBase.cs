@@ -655,6 +655,15 @@ namespace CompMs.MsdialCore.Parameter
             pStrings.Add(FormattableString.Invariant($"Tailing peak maximum distance: {tailingPeakCleanup.MaxDistance}"));
             pStrings.Add(FormattableString.Invariant($"Tailing peak minimum decline: {tailingPeakCleanup.MinDeclinePercent}"));
             pStrings.Add(FormattableString.Invariant($"Tailing peak minimum raw support: {tailingPeakCleanup.MinRawSupport}"));
+            var ladderNoiseCleanup = PeakPickBaseParam.GetLadderNoiseCleanupOptions();
+            pStrings.Add($"Remove ladder noise: {PeakPickBaseParam.RemoveLadderNoise}");
+            pStrings.Add(FormattableString.Invariant($"Ladder noise minimum ratio to ripples: {ladderNoiseCleanup.MinRippleRatio}"));
+            pStrings.Add(FormattableString.Invariant($"Ladder noise maximum prominence: {ladderNoiseCleanup.MaxProminencePercent}"));
+            pStrings.Add(FormattableString.Invariant($"Ladder noise ripple window: {ladderNoiseCleanup.RippleWindow}"));
+            pStrings.Add(FormattableString.Invariant($"Ladder noise minimum ripples: {ladderNoiseCleanup.MinRipples}"));
+            pStrings.Add($"Remove regular ladders: {ladderNoiseCleanup.RemoveRegularLadders}");
+            pStrings.Add(FormattableString.Invariant($"Regular ladder minimum peaks: {ladderNoiseCleanup.MinRegularPeaks}"));
+            pStrings.Add(FormattableString.Invariant($"Regular ladder maximum spacing variation: {ladderNoiseCleanup.MaxSpacingVariationPercent}"));
             pStrings.Add(String.Join(": ", new string[] { "Average peak width", AveragePeakWidth.ToString() }));
             pStrings.Add(String.Join(": ", new string[] { "Mass slice width", MassSliceWidth.ToString() }));
             pStrings.Add(String.Join(": ", new string[] { "Retention time begin", RetentionTimeBegin.ToString() }));
@@ -1313,6 +1322,36 @@ namespace CompMs.MsdialCore.Parameter
                 TailingPeakMinDeclinePercent ?? preset.MinDeclinePercent,
                 TailingPeakMinRawSupport ?? preset.MinRawSupport);
         }
+
+        // The cleanup of ladder noise, small peaks repeated at one m/z. Off in every project and method file that does not
+        // mention it. A setting is null in a project made before it existed and then has the default, as a new one has.
+        // LadderNoiseCleanupOptions says what each means.
+        [Key(25)]
+        public bool RemoveLadderNoise { get; set; }
+        [Key(26)]
+        public double? LadderNoiseMinRippleRatio { get; set; } = LadderNoiseCleanupOptions.DefaultMinRippleRatio;
+        [Key(27)]
+        public double? LadderNoiseMaxProminencePercent { get; set; } = LadderNoiseCleanupOptions.DefaultMaxProminencePercent;
+        [Key(28)]
+        public int? LadderNoiseRippleWindow { get; set; } = LadderNoiseCleanupOptions.DefaultRippleWindow;
+        [Key(29)]
+        public int? LadderNoiseMinRipples { get; set; } = LadderNoiseCleanupOptions.DefaultMinRipples;
+        [Key(30)]
+        public bool? RemoveRegularLadders { get; set; } = true;
+        [Key(31)]
+        public int? RegularLadderMinPeaks { get; set; } = LadderNoiseCleanupOptions.DefaultMinRegularPeaks;
+        [Key(32)]
+        public double? RegularLadderMaxSpacingVariationPercent { get; set; } = LadderNoiseCleanupOptions.DefaultMaxSpacingVariationPercent;
+
+        /// <summary>The settings the ladder noise cleanup uses: those set above, the others by default.</summary>
+        public LadderNoiseCleanupOptions GetLadderNoiseCleanupOptions() => new(
+            LadderNoiseMinRippleRatio ?? LadderNoiseCleanupOptions.DefaultMinRippleRatio,
+            LadderNoiseMaxProminencePercent ?? LadderNoiseCleanupOptions.DefaultMaxProminencePercent,
+            LadderNoiseRippleWindow ?? LadderNoiseCleanupOptions.DefaultRippleWindow,
+            LadderNoiseMinRipples ?? LadderNoiseCleanupOptions.DefaultMinRipples,
+            RemoveRegularLadders ?? true,
+            RegularLadderMinPeaks ?? LadderNoiseCleanupOptions.DefaultMinRegularPeaks,
+            RegularLadderMaxSpacingVariationPercent ?? LadderNoiseCleanupOptions.DefaultMaxSpacingVariationPercent);
 
         public bool ShouldExclude(double mass) {
             foreach (var query in ExcludedMassList) {

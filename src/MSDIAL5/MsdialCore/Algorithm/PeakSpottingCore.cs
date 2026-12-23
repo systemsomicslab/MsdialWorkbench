@@ -24,6 +24,10 @@ namespace CompMs.MsdialCore.Algorithm {
         public PeakSpottingCore(ParameterBase parameter) : this(parameter, applyTailingCleanup: true) {
         }
 
+        /// <param name="applyTailingCleanup">
+        /// Whether the peak cleanups that the parameter asks for, the tail spike and the ladder noise cleanup, run. False
+        /// where a given ion is looked for, such as an RT anchor.
+        /// </param>
         public PeakSpottingCore(ParameterBase parameter, bool applyTailingCleanup) {
             _parameter = parameter;
             _applyTailingCleanup = applyTailingCleanup;
@@ -63,16 +67,23 @@ namespace CompMs.MsdialCore.Algorithm {
             }
         }
 
-        public List<ChromatogramPeakFeature> GetCombinedChromPeakFeatures(List<List<ChromatogramPeakFeature>> featuresList, IDataProvider provider, AcquisitionType type) {
+        public List<ChromatogramPeakFeature> GetCombinedChromPeakFeatures(List<List<ChromatogramPeakFeature>> featuresList, IDataProvider provider, AcquisitionType type, int numThreads = 1) {
             var cmbinedFeatures = GetCombinedChromPeakFeatures(featuresList);
             cmbinedFeatures = GetRecalculatedChromPeakFeaturesByMs1MsTolerance(cmbinedFeatures, provider, type);
 
             // test
             cmbinedFeatures = cmbinedFeatures.OrderBy(n => n.PeakFeature.Mass).ThenBy(n => n.PeakFeature.ChromXsTop.Value).ToList();
             cmbinedFeatures = GetFurtherCleanupedChromPeakFeatures(cmbinedFeatures);
-            if (_applyTailingCleanup && _parameter.RemoveTailingPeakArtifacts && _parameter.MachineCategory == MachineCategory.LCMS) {
-                var removedPeaks = new List<RemovedPeak>();
-                cmbinedFeatures = FinalTailingPeakCleanup.Filter(cmbinedFeatures, provider, type, _parameter, removedPeaks);
+            if (_applyTailingCleanup && _parameter.MachineCategory == MachineCategory.LCMS) {
+                // A targeted compound's peak stays however it looks; the detection was asked for it.
+                var removeLadderNoise = _parameter.PeakPickBaseParam.RemoveLadderNoise && _parameter.CompoundListInTargetMode.IsEmptyOrNull();
+                var removedPeaks = _parameter.RemoveTailingPeakArtifacts || removeLadderNoise ? new List<RemovedPeak>() : null;
+                if (_parameter.RemoveTailingPeakArtifacts) {
+                    cmbinedFeatures = FinalTailingPeakCleanup.Filter(cmbinedFeatures, provider, type, _parameter, removedPeaks);
+                }
+                if (removeLadderNoise) {
+                    cmbinedFeatures = FinalLadderNoiseCleanup.Filter(cmbinedFeatures, provider, type, _parameter, numThreads, removedPeaks);
+                }
                 RemovedPeaks = removedPeaks;
             }
             cmbinedFeatures = GetOtherChromPeakFeatureProperties(cmbinedFeatures);
@@ -120,7 +131,7 @@ namespace CompMs.MsdialCore.Algorithm {
             }
 
             // finalization
-            return FinalizePeakSpottingResult(chromPeakFeaturesArray, massStep, provider, file.AcquisitionType);
+            return FinalizePeakSpottingResult(chromPeakFeaturesArray, massStep, provider, file.AcquisitionType, numThreads);
         }
 
         private Task ProduceChromatogramAsync(BlockingCollection<(ExtractedIonChromatogram, int)> bc, RawSpectra rawSpectra, ChromatogramRange range, IEnumerable<double> targetMasses, CancellationToken token) {
@@ -145,7 +156,7 @@ namespace CompMs.MsdialCore.Algorithm {
             });
         }
 
-        public List<ChromatogramPeakFeature> FinalizePeakSpottingResult(List<ChromatogramPeakFeature>[] chromPeakFeaturesArray, float massStep, IDataProvider provider, AcquisitionType type) {
+        public List<ChromatogramPeakFeature> FinalizePeakSpottingResult(List<ChromatogramPeakFeature>[] chromPeakFeaturesArray, float massStep, IDataProvider provider, AcquisitionType type, int numThreads = 1) {
             var chromPeakFeaturesList = new List<List<ChromatogramPeakFeature>>();
             foreach (var features in chromPeakFeaturesArray.OrEmptyIfNull()) {
                 if (features.IsEmptyOrNull()) {
@@ -158,7 +169,7 @@ namespace CompMs.MsdialCore.Algorithm {
                 }
                 chromPeakFeaturesList.Add(filteredFeatures);
             }
-            return GetCombinedChromPeakFeatures(chromPeakFeaturesList, provider, type);
+            return GetCombinedChromPeakFeatures(chromPeakFeaturesList, provider, type, numThreads);
         }
 
         /// <summary>

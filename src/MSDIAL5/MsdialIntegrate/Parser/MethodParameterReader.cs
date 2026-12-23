@@ -121,11 +121,21 @@ namespace CompMs.MsdialIntegrate.Parser
         }
 
         /// <summary>
-        /// Read a number from zero to an upper bound; any other number is unusable.
+        /// Read a number between two bounds, both included; any other number is unusable.
         /// </summary>
-        private static MethodKeyOutcome NumberUpTo(double upperBound, string text, Action<double> assign) {
+        private static MethodKeyOutcome NumberFrom(double lowerBound, double upperBound, string text, Action<double> assign) {
             return Number(text, v => {
-                if (!(v >= 0d && v <= upperBound)) throw new FormatException($"The value must be from 0 to {upperBound}, not {v}.");
+                if (!(v >= lowerBound && v <= upperBound)) throw new FormatException($"The value must be from {lowerBound} to {upperBound}, not {v}.");
+                assign(v);
+            });
+        }
+
+        /// <summary>
+        /// Read a whole number between two bounds, both included; any other number is unusable.
+        /// </summary>
+        private static MethodKeyOutcome CountFrom(int lowerBound, int upperBound, string text, Action<int> assign) {
+            return Count(text, v => {
+                if (v < lowerBound || v > upperBound) throw new FormatException($"The value must be from {lowerBound} to {upperBound}, not {v}.");
                 assign(v);
             });
         }
@@ -868,12 +878,20 @@ namespace CompMs.MsdialIntegrate.Parser
                 case MethodParameterKeys.RemoveTailingPeakArtifacts: return TrueOrFalse(valueLower, v => param.RemoveTailingPeakArtifacts = v);
                 case MethodParameterKeys.TailingPeakCleanupStrength:
                     return Named<TailingPeakCleanupStrength>(value, v => param.TailingPeakCleanupStrength = v);
-                case MethodParameterKeys.TailingPeakMaximumHeight: return NumberUpTo(TailingPeakCleanupOptions.PercentUpperBound, valueLower, v => param.PeakPickBaseParam.TailingPeakMaxHeightPercent = v);
-                case MethodParameterKeys.TailingPeakMaximumProminence: return NumberUpTo(TailingPeakCleanupOptions.PercentUpperBound, valueLower, v => param.PeakPickBaseParam.TailingPeakMaxProminencePercent = v);
-                case MethodParameterKeys.TailingPeakMaximumWidth: return NumberUpTo(TailingPeakCleanupOptions.WidthPercentUpperBound, valueLower, v => param.PeakPickBaseParam.TailingPeakMaxWidthPercent = v);
-                case MethodParameterKeys.TailingPeakMaximumDistance: return NumberUpTo(TailingPeakCleanupOptions.DistanceUpperBound, valueLower, v => param.PeakPickBaseParam.TailingPeakMaxDistance = v);
-                case MethodParameterKeys.TailingPeakMinimumDecline: return NumberUpTo(TailingPeakCleanupOptions.PercentUpperBound, valueLower, v => param.PeakPickBaseParam.TailingPeakMinDeclinePercent = v);
-                case MethodParameterKeys.TailingPeakMinimumRawSupport: return NumberUpTo(TailingPeakCleanupOptions.RawSupportUpperBound, valueLower, v => param.PeakPickBaseParam.TailingPeakMinRawSupport = v);
+                case MethodParameterKeys.TailingPeakMaximumHeight: return NumberFrom(0d, TailingPeakCleanupOptions.PercentUpperBound, valueLower, v => param.PeakPickBaseParam.TailingPeakMaxHeightPercent = v);
+                case MethodParameterKeys.TailingPeakMaximumProminence: return NumberFrom(0d, TailingPeakCleanupOptions.PercentUpperBound, valueLower, v => param.PeakPickBaseParam.TailingPeakMaxProminencePercent = v);
+                case MethodParameterKeys.TailingPeakMaximumWidth: return NumberFrom(0d, TailingPeakCleanupOptions.WidthPercentUpperBound, valueLower, v => param.PeakPickBaseParam.TailingPeakMaxWidthPercent = v);
+                case MethodParameterKeys.TailingPeakMaximumDistance: return NumberFrom(0d, TailingPeakCleanupOptions.DistanceUpperBound, valueLower, v => param.PeakPickBaseParam.TailingPeakMaxDistance = v);
+                case MethodParameterKeys.TailingPeakMinimumDecline: return NumberFrom(0d, TailingPeakCleanupOptions.PercentUpperBound, valueLower, v => param.PeakPickBaseParam.TailingPeakMinDeclinePercent = v);
+                case MethodParameterKeys.TailingPeakMinimumRawSupport: return NumberFrom(0d, TailingPeakCleanupOptions.RawSupportUpperBound, valueLower, v => param.PeakPickBaseParam.TailingPeakMinRawSupport = v);
+                case MethodParameterKeys.RemoveLadderNoise: return TrueOrFalse(valueLower, v => param.PeakPickBaseParam.RemoveLadderNoise = v);
+                case MethodParameterKeys.LadderNoiseMinimumRatioToRipples: return NumberFrom(LadderNoiseCleanupOptions.MinRippleRatioLowerBound, LadderNoiseCleanupOptions.MinRippleRatioUpperBound, valueLower, v => param.PeakPickBaseParam.LadderNoiseMinRippleRatio = v);
+                case MethodParameterKeys.LadderNoiseMaximumProminence: return NumberFrom(LadderNoiseCleanupOptions.MaxProminencePercentLowerBound, LadderNoiseCleanupOptions.MaxProminencePercentUpperBound, valueLower, v => param.PeakPickBaseParam.LadderNoiseMaxProminencePercent = v);
+                case MethodParameterKeys.LadderNoiseRippleWindow: return CountFrom(LadderNoiseCleanupOptions.RippleWindowLowerBound, LadderNoiseCleanupOptions.RippleWindowUpperBound, valueLower, v => param.PeakPickBaseParam.LadderNoiseRippleWindow = v);
+                case MethodParameterKeys.LadderNoiseMinimumRipples: return CountFrom(LadderNoiseCleanupOptions.MinRipplesLowerBound, LadderNoiseCleanupOptions.MinRipplesUpperBound, valueLower, v => param.PeakPickBaseParam.LadderNoiseMinRipples = v);
+                case MethodParameterKeys.RemoveRegularLadders: return TrueOrFalse(valueLower, v => param.PeakPickBaseParam.RemoveRegularLadders = v);
+                case MethodParameterKeys.RegularLadderMinimumPeaks: return CountFrom(LadderNoiseCleanupOptions.MinRegularPeaksLowerBound, LadderNoiseCleanupOptions.MinRegularPeaksUpperBound, valueLower, v => param.PeakPickBaseParam.RegularLadderMinPeaks = v);
+                case MethodParameterKeys.RegularLadderMaximumSpacingVariation: return NumberFrom(LadderNoiseCleanupOptions.MaxSpacingVariationPercentLowerBound, LadderNoiseCleanupOptions.MaxSpacingVariationPercentUpperBound, valueLower, v => param.PeakPickBaseParam.RegularLadderMaxSpacingVariationPercent = v);
                 case MethodParameterKeys.MassSliceWidth: return Number(valueLower, v => param.MassSliceWidth = (float)v);
                 case MethodParameterKeys.MaxChargeNumber: return Count(valueLower, v => param.MaxChargeNumber = v);
                 case MethodParameterKeys.SearchedAdductIons: return SearchedAdductIons(value, adducts => param.SearchedAdductIons = adducts);

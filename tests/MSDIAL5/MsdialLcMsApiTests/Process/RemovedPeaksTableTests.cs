@@ -91,11 +91,28 @@ public sealed class RemovedPeaksTableTests
             var row = reader.ReadLine()!.Split('\t');
             Assert.AreEqual(header.Length, row.Length);
             CollectionAssert.AreEqual(new[] { "tail spikes", "5.125", "300.12346", "5.000", "5.250", "1200" }, row[..6]);
+            CollectionAssert.AreEqual(new[] { "", "", "", "" }, row[^4..], "The columns of the other cleanup are empty.");
             Assert.AreEqual("4.500", row[Array.IndexOf(header, "Larger peak Rt(min)")]);
         }
         finally {
             CultureInfo.CurrentCulture = culture;
         }
+    }
+
+    [TestMethod]
+    public void ALadderRowLeavesTheColumnsOfTheTailCleanupEmpty() {
+        var ladder = RemovedPeak.OnLadder(Peak(6d, 1500), new LadderNoiseEvidence());
+        using var stream = new MemoryStream();
+        RemovedPeakWriter.Write(stream, [Removed(), ladder]);
+        stream.Position = 0;
+        using var reader = new StreamReader(stream);
+        var header = reader.ReadLine()!.Split('\t');
+        reader.ReadLine();
+        var row = reader.ReadLine()!.Split('\t');
+        Assert.AreEqual(header.Length, row.Length);
+        CollectionAssert.AreEqual(new[] { "ladder noise", "6.000", "300.12346" }, row[..3]);
+        CollectionAssert.AreEqual(new[] { "", "", "", "", "", "", "" }, row[7..14]);
+        Assert.AreEqual("2 of 11 detected peaks removed (tail spikes: 1, ladder noise: 1)", new PeakCleanupSummary("sample", 9, [ladder, Removed()], "", null).Describe());
     }
 
     private static RemovedPeak Removed() => RemovedPeak.OnTail(Peak(5.125, 1200), Peak(4.5, 10000), new TailingPeakEvidence());

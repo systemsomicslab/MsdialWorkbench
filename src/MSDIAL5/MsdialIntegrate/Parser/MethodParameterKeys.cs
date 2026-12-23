@@ -67,6 +67,14 @@ namespace CompMs.MsdialIntegrate.Parser
         public const string TailingPeakMaximumWidth = "tailing peak maximum width";
         public const string TailingPeakMinimumDecline = "tailing peak minimum decline";
         public const string TailingPeakMinimumRawSupport = "tailing peak minimum raw support";
+        public const string RemoveLadderNoise = "remove ladder noise";
+        public const string LadderNoiseMinimumRatioToRipples = "ladder noise minimum ratio to ripples";
+        public const string LadderNoiseMaximumProminence = "ladder noise maximum prominence";
+        public const string LadderNoiseRippleWindow = "ladder noise ripple window";
+        public const string LadderNoiseMinimumRipples = "ladder noise minimum ripples";
+        public const string RemoveRegularLadders = "remove regular ladders";
+        public const string RegularLadderMinimumPeaks = "regular ladder minimum peaks";
+        public const string RegularLadderMaximumSpacingVariation = "regular ladder maximum spacing variation";
         public const string MinimumPeakWidth = "minimum peak width";
         public const string MsMsEntropyCleanup = "ms/ms entropy cleanup";
         public const string MsMsEntropyCleanupProtectedPercentOfBasePeak = "ms/ms entropy cleanup protected percent of base peak";

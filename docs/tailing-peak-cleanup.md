@@ -57,7 +57,9 @@ A run without the cleanup writes no table and removes the one an earlier run of
 the same file left. A table that is open in another program, such as a
 spreadsheet, cannot be replaced: the application and the Console say so before
 anything is processed, so close it and run again. One opened during the run does
-not stop it; the run reports the table it could not write.
+not stop it; the run reports the table it could not write. The
+[ladder noise cleanup](ladder-noise-cleanup.md), which runs after this one, lists
+its peaks in the same table.
 
 ## Decision and preservation
 

@@ -346,6 +346,27 @@ public static class MethodFileTemplate
             w.Blank("Tailing peak minimum decline", "fall of the tail before the spike, % of the spike's height: 10 / 8 / 4");
             w.Blank("Tailing peak minimum raw support", "a spike whose raw signal stands out by this many times the noise is kept: 3 / 3 / 3");
         }
+        if (p is MsdialLcmsParameter and not MsdialLcImMsParameter) {
+            var ladder = p.PeakPickBaseParam.GetLadderNoiseCleanupOptions();
+            w.Comment("LC-MS: remove ladder noise, small peaks repeated at one m/z by the fluctuation of a persistent ion. Off keeps every detected peak.");
+            w.Value("Remove ladder noise", B(p.PeakPickBaseParam.RemoveLadderNoise));
+            w.Comment("A peak rises above the higher of its valleys by its prominence. The reference ripple is the Nth most prominent of the");
+            w.Comment("other shallow maxima in the window, N being the minimum number of ripples. With fewer ripples every peak stays.");
+            w.Comment("A shallow peak less prominent than this many times the reference ripple is removed (1 to 10)");
+            w.Value("Ladder noise minimum ratio to ripples", D(ladder.MinRippleRatio));
+            w.Comment("A peak at least this prominent, in % of its height, always stays, except in a regular ladder (5 to 80)");
+            w.Value("Ladder noise maximum prominence", D(ladder.MaxProminencePercent));
+            w.Comment("Window in MS1 scans on each side of the peak (30 to 1000)");
+            w.Value("Ladder noise ripple window", I(ladder.RippleWindow));
+            w.Comment("Minimum number of ripples in the window (3 to 20)");
+            w.Value("Ladder noise minimum ripples", I(ladder.MinRipples));
+            w.Comment("Also remove deeper peaks that belong to a long run of equally spaced peaks (a pulsation of the pump or the spray)");
+            w.Value("Remove regular ladders", B(ladder.RemoveRegularLadders));
+            w.Comment("Minimum number of peaks in the run (6 to 50)");
+            w.Value("Regular ladder minimum peaks", I(ladder.MinRegularPeaks));
+            w.Comment("Largest standard deviation of their distances, in % of the mean distance (1 to 30)");
+            w.Value("Regular ladder maximum spacing variation", D(ladder.MaxSpacingVariationPercent));
+        }
         w.Value("Average peak width", F(p.AveragePeakWidth));
         w.Value("Mass slice width", F(p.MassSliceWidth));
     }
