@@ -511,10 +511,21 @@ namespace CompMs.MsdialCore.Algorithm {
             SetMS2RawSpectrumIDs2ChromatogramPeakFeature(feature, provider, feature.MS1RawSpectrumIdLeft, feature.MS1RawSpectrumIdTop, feature.MS1RawSpectrumIdRight, type);
         }
 
+        /// <summary>
+        /// Links the product-ion scans of the peak to <paramref name="feature"/>: every scan that fits is kept in
+        /// <see cref="ChromatogramPeakFeature.MS2RawSpectrumID2CE"/>, and one is the representative,
+        /// <see cref="ChromatogramPeakFeature.MS2RawSpectrumID"/>.
+        /// </summary>
+        /// <remarks>
+        /// The representative is the scan nearest the peak top. In DDA a scan whose isolation window holds the peak's m/z
+        /// comes before one that was isolated on an isotope of it only (see <see cref="IsIsolated"/>), which represents the
+        /// peak when there is no other.
+        /// </remarks>
         public void SetMS2RawSpectrumIDs2ChromatogramPeakFeature(ChromatogramPeakFeature feature, IDataProvider provider, int scanBegin, int scanTop, int scanEnd, AcquisitionType type) {
 
             var mass = feature.PeakFeature.Mass;
             var minDiff = int.MaxValue;
+            var isRepresentativeIsolated = false;
             var msSpectrumList = provider.LoadMsSpectrums();
             var ms2SpectrumList = provider.LoadMsNSpectrums(level:2);
             var ce2MinDiff = new Dictionary<double, double>(); // ce to diff
@@ -553,8 +564,11 @@ namespace CompMs.MsdialCore.Algorithm {
                             feature.MS2RawSpectrumID2CE[spec.Index] = ce;
                         }
 
-                        if (minDiff > Math.Abs(spec.Index - ms1TopIndex)) {
-                            minDiff = Math.Abs(spec.Index - ms1TopIndex);
+                        var diff = Math.Abs(spec.Index - ms1TopIndex);
+                        var isIsolated = type != AcquisitionType.DDA || IsIsolated(mass, spec.Precursor, ms2Tol);
+                        if (isIsolated == isRepresentativeIsolated ? diff < minDiff : isIsolated) {
+                            minDiff = diff;
+                            isRepresentativeIsolated = isIsolated;
                             feature.MS2RawSpectrumID = spec.Index;
                         }
                     }
@@ -990,6 +1004,25 @@ namespace CompMs.MsdialCore.Algorithm {
             return chromPeakFeatures.OrderBy(n => n.MasterPeakID).ToList();
         }
         #endregion
+
+        /// <summary>
+        /// Whether the ion of m/z <paramref name="mass"/> itself was isolated for a DDA scan that names it as its selected ion.
+        /// </summary>
+        /// <remarks>
+        /// The selected ion of an mzML scan can be the monoisotopic m/z the instrument worked out, while it isolated M+1 or
+        /// M+2. When the isolation window leaves the monoisotopic ion out, the fragments carry the heavy atoms and are
+        /// shifted or doubled. The readers of the vendor formats give the isolation target as the selected ion, so there the
+        /// answer is always yes, and it is yes when the target is not recorded. An ion at the very edge of the window, within
+        /// the tolerance, counts as left out: a window of +/- 1.0 on M+1 ends 0.003 above M.
+        /// </remarks>
+        private static bool IsIsolated(double mass, RawPrecursorIon precursor, double ms2Tol) {
+            var target = precursor.IsolationTargetMz;
+            if (target <= 0d || Math.Abs(target - mass) < ms2Tol) {
+                return true;
+            }
+            return target - precursor.IsolationWindowLowerOffset + ms2Tol <= mass
+                && mass <= target + precursor.IsolationWindowUpperOffset - ms2Tol;
+        }
 
         private static bool IsInMassWindow(double mass, RawSpectrum spec, double ms2Tol, AcquisitionType type) {
             var specPrecMz = spec.Precursor.SelectedIonMz;
