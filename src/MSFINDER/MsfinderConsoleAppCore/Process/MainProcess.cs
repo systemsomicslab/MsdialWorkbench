@@ -143,8 +143,8 @@ namespace Riken.Metabolomics.MsfinderConsoleApp.Process {
                 "  <input>        a folder with .mat or .msp files, one spectrum per file, or a text file that lists such folders",
                 "  <method file>  Key=Value lines, the format of the MSFINDER.INI that MSFINDER.exe writes",
                 "",
-                "Exit code: 1 when predict, mssearch, annotate or generate finished, 0 when diagrules finished,",
-                "-1 when the program stopped with a message.",
+                "Exit code: 1 when predict, mssearch, annotate or generate finished, 0 when diagrules finished.",
+                "Every other code is a failure: -1 when the program stopped with a message.",
             });
         }
 

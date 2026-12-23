@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
+using CompMs.Common.Utility;
 using Rfx.Riken.OsakaUniv;
 using Riken.Metabolomics.MsfinderCommon.DiagnosticRules;
 
@@ -9,47 +12,61 @@ namespace Riken.Metabolomics.MsfinderCommon.Utility
 {
     /// <summary>
     /// Finds what <see cref="MsFinderIniParcer.Read"/> passes over without a word in a settings file: a line
-    /// whose key it does not know, and a true or false in small letters, which it takes for the opposite in
-    /// many keys. The console asks this before a run, so that a typing error stops it instead of leaving a
-    /// default in place.
+    /// whose key it does not know, a value it cannot read, and a structure library that is not there. The
+    /// console asks this before a run, so that a typing error stops it instead of leaving a default in place.
     /// </summary>
     public static class MethodFileCheck
     {
-        /// <summary>
-        /// The keys <see cref="MsFinderIniParcer"/> reads or writes, without the DiagnosticRule keys, which
-        /// check themselves. CanExcuteMS1AdductSearch is written but has no effect.
-        /// </summary>
-        private static readonly HashSet<string> KnownKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
-            "LewisAndSeniorCheck", "Ms1Tolerance", "IsotopicAbundanceTolerance", "MassToleranceType", "CommonRange",
-            "ExtendedRange", "ExtremeRange", "ElementProbabilityCheck", "Ocheck", "Ncheck", "Pcheck", "Scheck",
-            "Fcheck", "ClCheck", "BrCheck", "Icheck", "SiCheck", "IsTmsMeoxDerivative", "MinimumTmsCount",
-            "MinimumMeoxCount", "CanExcuteMS1AdductSearch", "CanExcuteMS2AdductSearch", "MS2PositiveAdductIonList",
-            "MS2NegativeAdductIonList", "MS1PositiveAdductIonList", "MS1NegativeAdductIonList",
-            "FormulaMaximumReportNumber", "TreeDepth", "Ms2Tolerance", "RelativeAbundanceCutOff",
-            "StructureMaximumReportNumber", "IsUseEiFragmentDB", "StructureScoreCutOff", "MinesNeverUse",
+        // The keys MsFinderIniParcer reads or writes, by what it expects of the value, without the DiagnosticRule
+        // keys, which check themselves. CanExcuteMS1AdductSearch is written but has no effect.
+        private static readonly HashSet<string> SwitchKeys = KeySet(
+            "LewisAndSeniorCheck", "CommonRange", "ExtendedRange", "ExtremeRange", "ElementProbabilityCheck", "Ocheck",
+            "Ncheck", "Pcheck", "Scheck", "Fcheck", "ClCheck", "BrCheck", "Icheck", "SiCheck", "IsTmsMeoxDerivative",
+            "CanExcuteMS1AdductSearch", "CanExcuteMS2AdductSearch", "IsUseEiFragmentDB", "MinesNeverUse",
             "MinesOnlyUseForNecessary", "MinesAllways", "PubChemNeverUse", "PubChemOnlyUseForNecessary",
             "PubChemAllways", "HMDB", "YMDB", "PubChem", "SMPDB", "UNPD", "ChEBI", "PlantCyc", "KNApSAcK", "BMDB",
             "FooDB", "ECMDB", "DrugBank", "T3DB", "STOFF", "NANPDB", "LipidMAPS", "Urine", "Saliva", "Feces", "Serum",
-            "Csf", "BLEXP", "NPA", "COCONUT", "IsUserDefinedDB", "UserDefinedDbFilePath", "IsRunSpectralDbSearch",
+            "Csf", "BLEXP", "NPA", "COCONUT", UserDefinedDbKey, "IsRunSpectralDbSearch",
             "IsRunInSilicoFragmenterSearch", "IsPrecursorOrientedSearch", "IsUseInternalExperimentalSpectralDb",
-            "IsUseInSilicoSpectralDbForLipids", "IsUseUserDefinedSpectralDb", "UserDefinedSpectralDbFilePath",
-            "SolventType", "MassRangeMin", "MassRangeMax", "ScoreCutOffForSpectralMatch",
-            "IsUsePredictedRtForStructureElucidation", "IsUseRtInchikeyLibrary", "IsUseXlogpPrediction",
-            "RtInChIKeyDictionaryFilepath", "RtSmilesDictionaryFilepath", "Coeff_RtPrediction",
-            "Intercept_RtPrediction", "RtToleranceForStructureElucidation", "RtPredictionSummaryReport",
-            "IsUseRtForFilteringCandidates", "IsUseExperimentalRtForSpectralSearching", "RetentionType",
-            "RtToleranceForSpectralSearching", "CcsToleranceForStructureElucidation",
-            "IsUsePredictedCcsForStructureElucidation", "IsUseCcsInchikeyAdductLibrary",
-            "CcsAdductInChIKeyDictionaryFilepath", "IsUseExperimentalCcsForSpectralSearching",
-            "CcsToleranceForSpectralSearching", "IsUseCcsForFilteringCandidates", "AllProcess", "FormulaFinder",
-            "StructureFinder", "TryTopNMolecularFormulaSearch", "FseaRelativeAbundanceCutOff", "FseanonsignificantDef",
-            "FseaPvalueCutOff", "IsMmnLocalCytoscape", "IsMmnMsdialOutput", "IsMmnFormulaBioreaction",
-            "IsMmnRetentionRestrictionUsed", "IsMmnOntologySimilarityUsed", "MmnMassTolerance", "MmnRelativeCutoff",
-            "MmnMassSimilarityCutOff", "MmnRtTolerance", "MmnOntologySimilarityCutOff", "MmnOutputFolderPath",
-            "FormulaPredictionTimeOut", "StructurePredictionTimeOut",
-        };
+            "IsUseInSilicoSpectralDbForLipids", "IsUseUserDefinedSpectralDb", "IsUsePredictedRtForStructureElucidation",
+            "IsUseRtInchikeyLibrary", "IsUseXlogpPrediction", "IsUseRtForFilteringCandidates",
+            "IsUseExperimentalRtForSpectralSearching", "IsUsePredictedCcsForStructureElucidation",
+            "IsUseCcsInchikeyAdductLibrary", "IsUseExperimentalCcsForSpectralSearching",
+            "IsUseCcsForFilteringCandidates", "AllProcess", "FormulaFinder", "StructureFinder", "IsMmnLocalCytoscape",
+            "IsMmnMsdialOutput", "IsMmnFormulaBioreaction", "IsMmnRetentionRestrictionUsed",
+            "IsMmnOntologySimilarityUsed");
 
-        public static IReadOnlyCollection<string> Keys => KnownKeys;
+        private static readonly HashSet<string> NumberKeys = KeySet(
+            "Ms1Tolerance", "IsotopicAbundanceTolerance", "Ms2Tolerance", "RelativeAbundanceCutOff",
+            "StructureScoreCutOff", "MassRangeMin", "MassRangeMax", "ScoreCutOffForSpectralMatch",
+            "Coeff_RtPrediction", "Intercept_RtPrediction", "RtToleranceForStructureElucidation",
+            "RtToleranceForSpectralSearching", "CcsToleranceForStructureElucidation", "CcsToleranceForSpectralSearching",
+            "FseaRelativeAbundanceCutOff", "FseaPvalueCutOff", "MmnMassTolerance", "MmnRelativeCutoff",
+            "MmnMassSimilarityCutOff", "MmnRtTolerance", "MmnOntologySimilarityCutOff", "FormulaPredictionTimeOut",
+            "StructurePredictionTimeOut");
+
+        private static readonly HashSet<string> WholeNumberKeys = KeySet(
+            "MinimumTmsCount", "MinimumMeoxCount", "FormulaMaximumReportNumber", "TreeDepth",
+            "StructureMaximumReportNumber", "TryTopNMolecularFormulaSearch");
+
+        private static readonly HashSet<string> TextKeys = KeySet(
+            ToleranceUnitKey, "MS2PositiveAdductIonList", "MS2NegativeAdductIonList", "MS1PositiveAdductIonList",
+            "MS1NegativeAdductIonList", UserDefinedDbPathKey, "UserDefinedSpectralDbFilePath", "SolventType",
+            "RtInChIKeyDictionaryFilepath", "RtSmilesDictionaryFilepath", "RtPredictionSummaryReport", "RetentionType",
+            "CcsAdductInChIKeyDictionaryFilepath", "FseanonsignificantDef", "MmnOutputFolderPath");
+
+        private const string ToleranceUnitKey = "MassToleranceType";
+        private const string UserDefinedDbKey = "IsUserDefinedDB";
+        private const string UserDefinedDbPathKey = "UserDefinedDbFilePath";
+
+        public static IReadOnlyCollection<string> Switches => SwitchKeys;
+        public static IReadOnlyCollection<string> Numbers => NumberKeys;
+        public static IReadOnlyCollection<string> WholeNumbers => WholeNumberKeys;
+        public static IReadOnlyCollection<string> Texts => TextKeys;
+
+        private static readonly string[] KnownKeys = SwitchKeys.Concat(NumberKeys).Concat(WholeNumberKeys).Concat(TextKeys).ToArray();
+
+        private static HashSet<string> KeySet(params string[] keys) => new HashSet<string>(keys, StringComparer.OrdinalIgnoreCase);
 
         /// <summary>Every problem of the file, one line of text each; empty when there is none.</summary>
         public static List<string> Problems(string path) {
@@ -58,7 +75,10 @@ namespace Riken.Metabolomics.MsfinderCommon.Utility
             }
             var problems = new List<string>();
             var number = 0;
-            foreach (var line in File.ReadLines(path)) {
+            var isUserDefinedDb = false;
+            var userDefinedDbPath = string.Empty;
+            // In the encoding of the reader, so that a path is checked as the program will see it.
+            foreach (var line in File.ReadLines(path, Encoding.ASCII)) {
                 number++;
                 // The reader takes only a line that starts with '#' for a comment.
                 if (string.IsNullOrWhiteSpace(line) || line[0] == '#') {
@@ -74,14 +94,49 @@ namespace Riken.Metabolomics.MsfinderCommon.Utility
                 if (DiagnosticRuleIni.TryRead(line, new MsfinderDiagnosticRuleSettings())) {
                     continue;
                 }
-                if (!KnownKeys.Contains(key)) {
-                    problems.Add($"line {number} has an unknown key '{key}'{Suggestion(key)}");
+                var problem = ProblemOf(key, value);
+                if (problem != null) {
+                    problems.Add($"line {number}{problem}");
                 }
-                else if (value.Equals("true", StringComparison.Ordinal) || value.Equals("false", StringComparison.Ordinal)) {
-                    problems.Add($"line {number}: write {key}={(value == "true" ? "True" : "False")}, with a capital letter");
+                if (key.Equals(UserDefinedDbKey, StringComparison.OrdinalIgnoreCase)) {
+                    isUserDefinedDb = value.Equals("True", StringComparison.OrdinalIgnoreCase);
+                }
+                else if (key.Equals(UserDefinedDbPathKey, StringComparison.OrdinalIgnoreCase)) {
+                    userDefinedDbPath = value;
                 }
             }
+            // The program would leave the library out and say nothing. The GUI refuses the same settings.
+            if (isUserDefinedDb && userDefinedDbPath.Length == 0) {
+                problems.Add($"{UserDefinedDbKey}=True needs the file of your structure library in {UserDefinedDbPathKey}");
+            }
+            else if (isUserDefinedDb && !File.Exists(userDefinedDbPath)) {
+                problems.Add($"the structure library of {UserDefinedDbPathKey} does not exist: {userDefinedDbPath}"
+                    + (userDefinedDbPath.Contains("?") ? "; a path with other than English letters is only read from a method file saved as UTF-8 with BOM" : string.Empty));
+            }
             return problems;
+        }
+
+        /// <summary>What is wrong with one setting, to be put after the line number; null when nothing is.</summary>
+        private static string ProblemOf(string key, string value) {
+            if (SwitchKeys.Contains(key)) {
+                if (value.Equals("true", StringComparison.Ordinal) || value.Equals("false", StringComparison.Ordinal)) {
+                    return $": write {key}={(value == "true" ? "True" : "False")}, with a capital letter";
+                }
+                return value.Equals("True", StringComparison.OrdinalIgnoreCase) || value.Equals("False", StringComparison.OrdinalIgnoreCase)
+                    ? null : $": {key} is True or False, not '{value}'";
+            }
+            if (NumberKeys.Contains(key)) {
+                return DecimalText.TryParse(value, out double _) ? null : $": {key} is a number, not '{value}'";
+            }
+            if (WholeNumberKeys.Contains(key)) {
+                return int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out _) ? null : $": {key} is a whole number, not '{value}'";
+            }
+            if (!TextKeys.Contains(key)) {
+                return $" has an unknown key '{key}'{Suggestion(key)}";
+            }
+            // The reader takes everything without "Da" for Ppm, also "da".
+            return key.Equals(ToleranceUnitKey, StringComparison.OrdinalIgnoreCase) && value != "Da" && !value.Equals("Ppm", StringComparison.OrdinalIgnoreCase)
+                ? $": {key} is Da or Ppm, not '{value}'" : null;
         }
 
         private static string Suggestion(string key) {
