@@ -124,9 +124,11 @@
                         <StackPanel IsEnabled="{Binding Execute.Value}">
                             <ui:LabeledContent PrependLabel="Anchor mode:">
                                 <ComboBox ItemsSource="{Binding AnchorModes, Mode=OneTime}"
-                                          SelectedItem="{Binding AnchorMode.Value}"
+                                          SelectedValue="{Binding AnchorMode.Value}"
+                                          DisplayMemberPath="Label" SelectedValuePath="Value"
+                                          AutomationProperties.AutomationId="ComboBox_AutomaticRtCorrectionAnchorMode"
                                           IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
-                                          ToolTip="Automatic: anchors chosen from the detected peaks. UserOnly: only the library's True rows. Hybrid: the True rows, automatic anchors filling the RT bins they leave empty, and the False rows kept out."
+                                          ToolTip="Automatic: anchors chosen from the detected peaks. User only: only the library's True rows. Hybrid: the True rows, automatic anchors filling the RT bins they leave empty, and the False rows kept out."
                                           Height="24" VerticalContentAlignment="Center"/>
                             </ui:LabeledContent>
 
@@ -139,14 +141,16 @@
                                             DockPanel.Dock="Right" Width="72" Height="24" Margin="4,0,0,0"/>
                                     <TextBox Text="{Binding AnchorLibraryFilePath.Value}"
                                              HorizontalContentAlignment="Left"
-                                             ToolTip="The seven-column anchor library (Name, RT, RT tol., m/z, m/z tol., minimum height, True/False), read strictly. Used in UserOnly and Hybrid mode."/>
+                                             ToolTip="The seven-column anchor library (Name, RT, RT tol., m/z, m/z tol., minimum height, True/False), read strictly. Used in User only and Hybrid mode."/>
                                 </DockPanel>
                             </ui:LabeledContent>
 
                             <ui:LabeledContent PrependLabel="User anchor peak selection:"
                                                IsEnabled="{Binding UsesLibrary.Value}">
                                 <ComboBox ItemsSource="{Binding PeakSelectionModes, Mode=OneTime}"
-                                          SelectedItem="{Binding AnchorPeakSelectionMode.Value}"
+                                          SelectedValue="{Binding AnchorPeakSelectionMode.Value}"
+                                          DisplayMemberPath="Label" SelectedValuePath="Value"
+                                          AutomationProperties.AutomationId="ComboBox_AutomaticRtCorrectionPeakSelection"
                                           IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
                                           ToolTip="How a user anchor's peak is chosen when its m/z and RT window holds more than one peak."
                                           Height="24" VerticalContentAlignment="Center"/>
@@ -168,7 +172,7 @@
                                           SelectedItem="{Binding Reference.Value}"
                                           DisplayMemberPath="Label"
                                           IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
-                                          ToolTip="Automatic lets the correction choose the reference file (in UserOnly and Hybrid: the most user anchors, then the closest to the library RTs)."
+                                          ToolTip="Automatic lets the correction choose the reference file (in User only and Hybrid: the most user anchors, then the closest to the library RTs)."
                                           Height="24" VerticalContentAlignment="Center"/>
                             </ui:LabeledContent>
 

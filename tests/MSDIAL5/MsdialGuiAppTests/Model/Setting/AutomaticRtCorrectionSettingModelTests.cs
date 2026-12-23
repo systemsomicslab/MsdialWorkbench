@@ -160,6 +160,18 @@ public class AutomaticRtCorrectionSettingModelTests
                 view.UpdateLayout();
                 var execute = Descendants(view).OfType<CheckBox>().Distinct().Single(c => AutomationProperties.GetAutomationId(c) == "CheckBox_ExecuteAutomaticRtCorrection");
                 Assert.AreEqual(true, execute.IsChecked);
+
+                ComboBox Choices(string id) => Descendants(view).OfType<ComboBox>().Distinct().Single(c => AutomationProperties.GetAutomationId(c) == id);
+                var modes = Choices("ComboBox_AutomaticRtCorrectionAnchorMode");
+                Assert.AreEqual("Hybrid", modes.Text);
+                CollectionAssert.AreEqual(new[] { "Automatic", "User only", "Hybrid" }, vm.AutomaticRtCorrection.AnchorModes.Select(choice => choice.Label).ToArray());
+                modes.SelectedIndex = 1;
+                Assert.AreEqual(AutomaticRtCorrectionAnchorMode.UserOnly, model.AutomaticRtCorrection.AnchorMode, "the choice reaches the setting");
+                var selections = Choices("ComboBox_AutomaticRtCorrectionPeakSelection");
+                Assert.AreEqual("Weighted (intensity and RT)", selections.Text);
+                CollectionAssert.AreEqual(new[] { "Highest intensity", "Closest to the library RT", "Weighted (intensity and RT)" }, vm.AutomaticRtCorrection.PeakSelectionModes.Select(choice => choice.Label).ToArray());
+                selections.SelectedIndex = 0;
+                Assert.AreEqual(RetentionTimeCorrectionPeakSelectionMode.HighestIntensity, model.AutomaticRtCorrection.AnchorPeakSelectionMode);
             });
             Assert.AreEqual(0, errors.Count, string.Join(Environment.NewLine, errors));
             Assert.AreEqual("0.7", vm.AutomaticRtCorrection.AnchorPeakSelectionRtWeight.Value);

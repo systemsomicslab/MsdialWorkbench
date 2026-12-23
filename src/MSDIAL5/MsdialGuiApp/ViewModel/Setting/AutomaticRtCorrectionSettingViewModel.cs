@@ -100,11 +100,15 @@ namespace CompMs.App.Msdial.ViewModel.Setting
         public bool IsReadOnly { get; }
 
         public ReactivePropertySlim<bool> Execute { get; }
-        public IReadOnlyList<AutomaticRtCorrectionAnchorMode> AnchorModes { get; } = new[] { AutomaticRtCorrectionAnchorMode.Automatic, AutomaticRtCorrectionAnchorMode.UserOnly, AutomaticRtCorrectionAnchorMode.Hybrid };
+        public IReadOnlyList<LabeledChoice<AutomaticRtCorrectionAnchorMode>> AnchorModes { get; } = LabeledChoice.Create(
+            mode => mode.ToLabel(),
+            AutomaticRtCorrectionAnchorMode.Automatic, AutomaticRtCorrectionAnchorMode.UserOnly, AutomaticRtCorrectionAnchorMode.Hybrid);
         public ReactivePropertySlim<AutomaticRtCorrectionAnchorMode> AnchorMode { get; }
         public ReactivePropertySlim<string> AnchorLibraryFilePath { get; }
         public ReactiveCommand BrowseAnchorLibraryCommand { get; }
-        public IReadOnlyList<RetentionTimeCorrectionPeakSelectionMode> PeakSelectionModes { get; } = new[] { RetentionTimeCorrectionPeakSelectionMode.HighestIntensity, RetentionTimeCorrectionPeakSelectionMode.ClosestToReferenceRt, RetentionTimeCorrectionPeakSelectionMode.Weighted };
+        public IReadOnlyList<LabeledChoice<RetentionTimeCorrectionPeakSelectionMode>> PeakSelectionModes { get; } = LabeledChoice.Create(
+            mode => mode.ToLabel(),
+            RetentionTimeCorrectionPeakSelectionMode.HighestIntensity, RetentionTimeCorrectionPeakSelectionMode.ClosestToReferenceRt, RetentionTimeCorrectionPeakSelectionMode.Weighted);
         public ReactivePropertySlim<RetentionTimeCorrectionPeakSelectionMode> AnchorPeakSelectionMode { get; }
         public ReactiveProperty<string> AnchorPeakSelectionRtWeight { get; }
         public ReadOnlyCollection<AutomaticRtCorrectionReferenceChoice> ReferenceChoices { get; }
