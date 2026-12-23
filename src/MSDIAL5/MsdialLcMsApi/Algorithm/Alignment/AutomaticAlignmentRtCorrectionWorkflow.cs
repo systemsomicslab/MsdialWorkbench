@@ -331,6 +331,15 @@ public static class AutomaticAlignmentRtCorrectionWorkflow {
                 + string.Join(", ", uncorrected.Select(file => $"{file.FileName} ({file.MatchedAnchorCount} matched)"))
                 + ". They are aligned uncorrected.");
         }
+        var blanks = result.Files.Where(file => file.FileType == AnalysisFileType.Blank).ToList();
+        if (blanks.Count > 0 && result.AnchorMode != AutomaticRtCorrectionAnchorMode.Automatic) {
+            var corrected = blanks.Where(file => file.ModelSource == AutomaticRtCorrectionModelSource.DetectedAnchors).ToList();
+            reporter.Info($"Blank files corrected with their own user anchors: {corrected.Count} of {blanks.Count}.");
+            // One in which no user anchor was found, a solvent Blank, is no surprise; the summary's note says it.
+            foreach (var blank in blanks.Except(corrected).Where(file => file.UserAnchorsDetected > 0)) {
+                reporter.Info($"Blank {blank.FileName}: {blank.Note}");
+            }
+        }
         if (reference is not null) {
             foreach (var anchor in result.Anchors.Where(anchor => anchor.FileId == reference.FileId && anchor.Status is "MissingInReference" or "Duplicate")) {
                 reporter.Info(anchor.Status == "Duplicate"

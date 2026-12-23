@@ -14,7 +14,8 @@ namespace CompMs.MsdialLcMsApi.Algorithm.Alignment.Tests;
 /// <summary>
 /// A Blank's RT map, interpolated from the injections next to it by analytical order, within its
 /// analysis batch (decision 2 of the final review of the automatic alignment RT correction:
-/// CONF-20, CONF-60, CONF-63).
+/// CONF-20, CONF-60, CONF-63). The Blanks here carry none of the anchors; one that does is
+/// corrected with them (<see cref="AutomaticRtCorrectionBlankOwnAnchorTests"/>).
 /// </summary>
 [TestClass]
 public class AutomaticRtCorrectionBlankInterpolationTests {
@@ -43,10 +44,10 @@ public class AutomaticRtCorrectionBlankInterpolationTests {
 
         var b1 = result.Files.Single(file => file.FileId == 1);
         Assert.AreEqual(AutomaticRtCorrectionModelSource.InterpolatedBlank, b1.ModelSource);
-        Assert.AreEqual("Interpolated from file IDs 0 and 2 (analysis batch 1).", b1.Note);
+        Assert.AreEqual("Interpolated from file IDs 0 and 2 (analysis batch 1)." + NoOwnAnchor, b1.Note);
         Assert.AreEqual(6d, result.Correction.Correct(1, 6.1d), 1e-9, "half way between S1 (0) and S2 (+0.2)");
         var b2 = result.Files.Single(file => file.FileId == 4);
-        Assert.AreEqual("Interpolated from file IDs 3 and 5 (analysis batch 2).", b2.Note);
+        Assert.AreEqual("Interpolated from file IDs 3 and 5 (analysis batch 2)." + NoOwnAnchor, b2.Note);
         Assert.AreEqual(6d, result.Correction.Correct(4, 6.5d), 1e-9, "half way between S3 (+0.4) and S4 (+0.6)");
         Assert.AreEqual(0, result.Warnings.Count);
 
@@ -79,7 +80,7 @@ public class AutomaticRtCorrectionBlankInterpolationTests {
 
         var blank = result.Files.Single(file => file.FileId == 2);
         Assert.AreEqual(AutomaticRtCorrectionModelSource.NearestBlank, blank.ModelSource);
-        Assert.AreEqual("Used nearest non-Blank model from file ID 1 (analysis batch 1).", blank.Note, "not file 3, the next order but another batch");
+        Assert.AreEqual("Used nearest non-Blank model from file ID 1 (analysis batch 1)." + NoOwnAnchor, blank.Note, "not file 3, the next order but another batch");
         Assert.AreEqual(6d, result.Correction.Correct(2, 6.2d), 1e-9);
         Assert.AreEqual(0, result.Warnings.Count);
     }
@@ -118,7 +119,7 @@ public class AutomaticRtCorrectionBlankInterpolationTests {
 
         var blank = result.Files.Single(file => file.FileId == 2);
         Assert.AreEqual(AutomaticRtCorrectionModelSource.Uncorrected, blank.ModelSource);
-        Assert.AreEqual("Not interpolated: its analytical order 5 in analysis batch 1 is also that of file ID(s) 0, 1; original RT is retained.", blank.Note);
+        Assert.AreEqual("Not interpolated: its analytical order 5 in analysis batch 1 is also that of file ID(s) 0, 1; original RT is retained." + NoOwnAnchor, blank.Note);
         Assert.IsFalse(result.Correction.Models.ContainsKey(2));
         StringAssert.Contains(result.Warnings.Single(), "Blank B (file ID 2) is not interpolated");
     }
@@ -158,11 +159,13 @@ public class AutomaticRtCorrectionBlankInterpolationTests {
         foreach (var id in new[] { 1, 3 }) {
             var blank = result.Files.Single(file => file.FileId == id);
             Assert.AreEqual(AutomaticRtCorrectionModelSource.Uncorrected, blank.ModelSource);
-            Assert.AreEqual("Not interpolated: its analytical order 0 is not an injection position (1 or more); original RT is retained.", blank.Note);
+            Assert.AreEqual("Not interpolated: its analytical order 0 is not an injection position (1 or more); original RT is retained." + NoOwnAnchor, blank.Note);
         }
         Assert.AreEqual(2, result.Warnings.Count);
         Assert.AreEqual(3, result.Correction.Models.Count, "the three samples are corrected as before");
     }
+
+    private const string NoOwnAnchor = " Its own user anchors were not used: 0 of 3 detected; 0 usable, and a map needs 2.";
 
     private static AutomaticAlignmentRetentionTimeCorrectionResult Build(IReadOnlyList<AnalysisFileBean> files, IReadOnlyDictionary<int, double> shifts) {
         var parameter = new AutomaticAlignmentRetentionTimeCorrectionParameter {
@@ -181,8 +184,9 @@ public class AutomaticRtCorrectionBlankInterpolationTests {
             Library,
             (file, anchors) => new AutomaticRtCorrectionRawFileReading(
                 EveryHundredthMinute,
-                anchors.Select(anchor => (AutomaticRtCorrectionUserAnchorObservation?)new AutomaticRtCorrectionUserAnchorObservation(
-                    anchor.ChromXs.RT.Value + shifts[file.AnalysisFileId], anchor.PrecursorMz, 50000d)).ToArray()));
+                anchors.Select(anchor => file.AnalysisFileType == AnalysisFileType.Blank
+                    ? null
+                    : new AutomaticRtCorrectionUserAnchorObservation(anchor.ChromXs.RT.Value + shifts[file.AnalysisFileId], anchor.PrecursorMz, 50000d)).ToArray()));
     }
 
     private static readonly Ms1CycleProfile EveryHundredthMinute = new Ms1CycleProfile(Enumerable.Range(0, 2001).Select(scan => scan * 0.01d));

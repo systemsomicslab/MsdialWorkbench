@@ -92,7 +92,7 @@ public sealed class AutomaticRtCorrectionAnchorAudit {
     public double SampleCoverage { get; internal set; }
     public bool Used { get; internal set; }
     public string Status { get; internal set; } = string.Empty;
-    /// <summary>"Local", "Global", or empty when the anchor was not judged (unmatched, reference, Blank).</summary>
+    /// <summary>"Local", "Global", or empty when the anchor was not judged: unmatched, in the reference file, or in a Blank, where only its own user anchors are.</summary>
     public string OutlierTest { get; internal set; } = string.Empty;
     /// <summary>
     /// The compounds matched in the file within the local support window of the anchor, other
@@ -517,6 +517,12 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
     // Hybrid when at least one of them is a user anchor. A Hybrid file with automatic anchors
     // only needs the minimum anchor count, as in Automatic mode.
     private const int MinimumUserModeAnchorsPerFile = 2;
+    // A Blank's own user anchor counts only when its peak is at least this share of the anchor's
+    // median height over the non-Blank files. A Blank prepared with the internal standards shows
+    // them at the height the samples do; a Blank without them shows noise or carry-over in the
+    // anchor's window, which a low minimum height lets through and whose RT says nothing about
+    // the file's drift. The Blank then takes its neighbours' map.
+    private const double MinimumBlankAnchorHeightShare = 0.1d;
 
     /// <param name="ms1CycleProfileLoader">
     /// A file's MS1 scan times (<see cref="Ms1CycleProfile.FromSpectra(IEnumerable{RawSpectrum}, IonMode)"/>).
@@ -606,6 +612,14 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
     /// mode. A Hybrid file in which no user anchor was found and kept rests on automatic anchors
     /// alone, so it is held to the bar automatic anchors are held to everywhere else (decided by
     /// the author, 2026-11-10).
+    /// </para>
+    /// <para>
+    /// A Blank in which the user anchors themselves were detected is corrected with them, checked
+    /// as a sample's are and drawn through as few as a sample's (two), whether or not Blanks are
+    /// interpolated: a Blank that carries the internal standards says itself how its RT drifted. A
+    /// user anchor lower than a tenth of its median height over the non-Blank files is noise or
+    /// carry-over and is not used. Automatic anchors never correct a Blank. Every other Blank is
+    /// treated as follows.
     /// </para>
     /// <para>
     /// A Blank's model, when Blanks are interpolated, comes from the corrected non-Blank files
@@ -876,6 +890,43 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
         var models = new Dictionary<int, IAlignmentRetentionTimeCorrectionModel>();
         var fileAudits = new List<AutomaticRtCorrectionFileAudit>();
         var anchorAudits = new List<AutomaticRtCorrectionAnchorAudit>();
+
+        // The anchors matched in the file that the outlier test and the RT order leave.
+        List<AnchorMatch> Check(AnalysisFileBean file, List<AnchorMatch> matches, IReadOnlyList<AnchorMatch> support) => RejectOutliersAndNonMonotonic(
+            matches,
+            support,
+            parameter.OutlierMadThreshold,
+            parameter.LocalSupportRtWindow,
+            cycleProfiles[file.AnalysisFileId],
+            cycleProfiles[reference.File.AnalysisFileId]);
+
+        // Draws the file's map through the accepted anchors when they lie at enough distinct RTs.
+        // Two automatic anchors can still share an original RT, and the model keeps one of them:
+        // the anchors a file has are the RTs the map is drawn through.
+        bool DrawMap(AnalysisFileBean file, AutomaticRtCorrectionFileAudit fileAudit, IReadOnlyList<AnchorMatch> accepted) {
+            var distinctRts = DistinctRts(accepted);
+            if (distinctRts < MinimumAnchorsFor(accepted) || distinctRts < 2) {
+                return false;
+            }
+            foreach (var match in accepted) {
+                match.Status = "Used";
+                match.Used = true;
+            }
+            var model = new PiecewiseLinearAlignmentRetentionTimeCorrectionModel(accepted.Select(ToControlPoint));
+            MarkPointsTheModelDropped(accepted, model);
+            models[file.AnalysisFileId] = model;
+            SetAuditFromPoints(fileAudit, model.ControlPoints, AutomaticRtCorrectionModelSource.DetectedAnchors, sortedPeakRts[file.AnalysisFileId]);
+            return true;
+        }
+
+        var medianUserHeights = userReferences.ToDictionary(point => point, point => Median(files
+            .Where(file => file.AnalysisFileType != AnalysisFileType.Blank)
+            .Select(file => readings[file.AnalysisFileId].UserAnchorObservations[point.UserIndex])
+            .Where(observation => observation is not null)
+            .Select(observation => observation!.Height)));
+        // For a Blank not corrected with its own user anchors, why not; said after where its map
+        // comes from.
+        var ownAnchorNotes = new Dictionary<int, string>();
         foreach (var summary in summaries) {
             var file = summary.File;
             var relevantMatches = matchesByFile[file.AnalysisFileId]
@@ -922,46 +973,49 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
                 var support = matchesByFile[file.AnalysisFileId]
                     .Where(match => match.Peak is not null && supportReferences.Contains(match.Reference))
                     .ToList();
-                var accepted = RejectOutliersAndNonMonotonic(
-                    relevantMatches,
-                    support,
-                    parameter.OutlierMadThreshold,
-                    parameter.LocalSupportRtWindow,
-                    cycleProfiles[file.AnalysisFileId],
-                    cycleProfiles[reference.File.AnalysisFileId]);
-                // Two automatic anchors can still share an original RT, and the model keeps one of
-                // them: the anchors a file has are the RTs the map is drawn through.
-                var distinctRts = accepted.Select(match => match.Peak!.Rt).Distinct().Count();
-                var minimumAnchorsPerFile = MinimumAnchorsFor(accepted);
-                if (distinctRts >= minimumAnchorsPerFile && distinctRts >= 2) {
-                    foreach (var match in accepted) {
-                        match.Status = "Used";
-                        match.Used = true;
-                    }
-                    var model = new PiecewiseLinearAlignmentRetentionTimeCorrectionModel(accepted.Select(ToControlPoint));
-                    MarkPointsTheModelDropped(accepted, model);
-                    models[file.AnalysisFileId] = model;
-                    SetAuditFromPoints(fileAudit, model.ControlPoints, AutomaticRtCorrectionModelSource.DetectedAnchors, sortedPeakRts[file.AnalysisFileId]);
-                }
-                else {
+                var accepted = Check(file, relevantMatches, support);
+                if (!DrawMap(file, fileAudit, accepted)) {
                     foreach (var match in accepted) {
                         match.Status = "InsufficientAnchors";
                         match.Used = false;
                     }
+                    var distinctRts = DistinctRts(accepted);
                     fileAudit.Note = mode == AutomaticRtCorrectionAnchorMode.Hybrid && !accepted.Any(match => match.Reference.IsUser)
                         ? $"Only {distinctRts} usable anchor(s), none of them a user anchor, so the minimum anchor count of {parameter.MinimumAnchorCount} applies as in Automatic mode; original RT is retained."
                         : $"Only {distinctRts} usable anchor(s); original RT is retained.";
                 }
             }
             else {
-                foreach (var match in relevantMatches.Where(match => match.Peak is not null)) {
-                    match.Status = parameter.InterpolateBlankByAnalyticalOrder
-                        ? "BlankInterpolateByOrder"
-                        : "BlankNotCorrected";
+                // A Blank that carries the anchors a person named, its internal standards, is
+                // corrected with them; its automatic anchors never are its own evidence, because
+                // what a Blank shares with the samples is carry-over and background.
+                var ownAnchors = relevantMatches
+                    .Where(match => match.Reference.IsUser && match.Peak is not null)
+                    .ToList();
+                var tooLow = ownAnchors
+                    .Where(match => match.Peak!.Height < MinimumBlankAnchorHeightShare * medianUserHeights[match.Reference])
+                    .ToList();
+                var support = matchesByFile[file.AnalysisFileId]
+                    .Where(match => match.Peak is not null && supportReferences.Contains(match.Reference) && !tooLow.Contains(match))
+                    .ToList();
+                var accepted = Check(file, ownAnchors.Except(tooLow).ToList(), support);
+                var corrected = DrawMap(file, fileAudit, accepted);
+                foreach (var match in tooLow) {
+                    match.Status = "BlankAnchorTooLow";
                 }
-                fileAudit.Note = parameter.InterpolateBlankByAnalyticalOrder
-                    ? "Blank model is estimated from neighboring non-Blank injections."
-                    : "Blank interpolation by analytical order is disabled; original RT is retained.";
+                // The anchors nothing was wrong with: "Matched" is what no check has changed.
+                foreach (var match in relevantMatches.Where(match => match.Status == "Matched")) {
+                    match.Status = corrected ? "BlankAutomaticNotUsed"
+                        : parameter.InterpolateBlankByAnalyticalOrder ? "BlankInterpolateByOrder" : "BlankNotCorrected";
+                }
+                fileAudit.Note = corrected
+                    ? $"Corrected with its own user anchors: {ownAnchors.Count} detected, {fileAudit.UsedAnchorCount} used."
+                    : parameter.InterpolateBlankByAnalyticalOrder
+                        ? "Blank model is estimated from neighboring non-Blank injections."
+                        : "Blank interpolation by analytical order is disabled; original RT is retained.";
+                if (!corrected && mode != AutomaticRtCorrectionAnchorMode.Automatic && userReferences.Count > 0) {
+                    ownAnchorNotes[file.AnalysisFileId] = OwnAnchorNote(userReferences.Count, ownAnchors.Count, tooLow.Count, accepted);
+                }
             }
 
             foreach (var match in unusedUserByFile[file.AnalysisFileId]) {
@@ -984,6 +1038,15 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
         var warnings = new List<string>();
         if (parameter.InterpolateBlankByAnalyticalOrder) {
             InterpolateBlankModels(files, models, fileAudits, warnings);
+            // A Blank whose order places it nowhere takes no neighbour's map, and its anchors say so.
+            foreach (var anchor in anchorAudits.Where(anchor => anchor.Status == "BlankInterpolateByOrder" && !models.ContainsKey(anchor.FileId))) {
+                anchor.Status = "BlankNotCorrected";
+            }
+        }
+        foreach (var audit in fileAudits) {
+            if (ownAnchorNotes.TryGetValue(audit.FileId, out var note)) {
+                audit.Note = $"{audit.Note} {note}";
+            }
         }
 
         return new AutomaticAlignmentRetentionTimeCorrectionResult(
@@ -994,6 +1057,18 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
             exclusionAudits,
             referenceSelection,
             warnings);
+    }
+
+    private static int DistinctRts(IReadOnlyList<AnchorMatch> accepted) => accepted.Select(match => match.Peak!.Rt).Distinct().Count();
+
+    // Why a Blank was not corrected with its own user anchors, for a person who sees them listed
+    // as detected but not used.
+    private static string OwnAnchorNote(int userAnchors, int detected, int tooLow, IReadOnlyList<AnchorMatch> accepted) {
+        var note = $"Its own user anchors were not used: {detected} of {userAnchors} detected";
+        if (tooLow > 0) {
+            note += $", {tooLow} of them lower than a tenth of the anchor's median height in the non-Blank files (noise or carry-over)";
+        }
+        return $"{note}; {DistinctRts(accepted)} usable, and a map needs {MinimumUserModeAnchorsPerFile}.";
     }
 
     // What was read before the correction failed, for the person to see why: every file's row,
@@ -1848,8 +1923,8 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
     }
 
     /// <summary>
-    /// Gives each Blank the model of the injections around it, by analytical order within its
-    /// analysis batch.
+    /// Gives each Blank that was not corrected with its own user anchors the model of the
+    /// injections around it, by analytical order within its analysis batch.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -1885,7 +1960,7 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
         static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
         static string Ids(IEnumerable<AnalysisFileBean> group) => string.Join(", ", group.Select(file => Number(file.AnalysisFileId)));
 
-        foreach (var blank in files.Where(file => file.AnalysisFileType == AnalysisFileType.Blank)) {
+        foreach (var blank in files.Where(file => file.AnalysisFileType == AnalysisFileType.Blank && !models.ContainsKey(file.AnalysisFileId)).ToList()) {
             var audit = audits.First(item => item.FileId == blank.AnalysisFileId);
             var batch = blank.AnalysisBatch;
             var order = blank.AnalysisFileAnalyticalOrder;
