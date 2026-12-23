@@ -349,6 +349,49 @@ public class MethodFileImportTests
         StringAssert.Contains(message.Content, "GCMS");
     }
 
+    /// <summary>
+    /// A file that switches the correction on without a maximum runs with 6 anchors, as in the Console,
+    /// whatever the box showed: 12 in a new project. Any other file changes the box only by naming it.
+    /// </summary>
+    [TestMethod]
+    [DataRow(12, 6, "Execute automatic RT correction for alignment: True")]
+    [DataRow(9, 6, "Execute automatic RT correction for alignment: True", "Automatic RT correction minimum anchors: 4")]
+    [DataRow(12, 6, "Execute automatic RT correction for alignment: True", "Automatic RT correction maximum anchors:")]
+    [DataRow(12, 6, "Execute automatic RT correction for alignment: True", "Automatic RT correction maximum anchors: many")]
+    [DataRow(12, 9, "Execute automatic RT correction for alignment: True", "Automatic RT correction maximum anchors: 9")]
+    [DataRow(12, 9, "Automatic RT correction maximum anchors: 9", "Execute automatic RT correction for alignment: True")]
+    [DataRow(12, 9, "Automatic RT correction maximum anchors: 9")]
+    [DataRow(12, 12, "Execute automatic RT correction for alignment: False")]
+    [DataRow(12, 12, "Execute automatic RT correction for alignment: True", "Execute automatic RT correction for alignment: False")]
+    [DataRow(12, 12, "Automatic RT correction minimum anchors: 4")]
+    [DataRow(12, 12, "Minimum peak height: 600")]
+    [DataRow(6, 6, "Execute automatic RT correction for alignment: True")]
+    public void TextImportThatSwitchesTheCorrectionOnRunsAsInTheConsole(int shown, int expected, params string[] lines) {
+        var broker = new MessageBroker();
+        var details = string.Empty;
+        using var subscription = broker.Subscribe<MessageRequest>(request => details += request.Details);
+        var model = CreateModel(broker);
+        var correction = ((AlignmentParameterSettingModel)model.AlignmentParameterSettingModel!).AutomaticRtCorrection;
+        correction.MaximumAnchorCount = shown;
+        var others = Others(correction);
+
+        WithTextFile(lines, model.LoadParameterFile);
+
+        Assert.AreEqual(expected, correction.MaximumAnchorCount);
+        var isNumberNamed = lines.Any(line => line.EndsWith("anchors: 9", StringComparison.Ordinal));
+        Assert.AreEqual(shown != expected && !isNumberNamed, details.Contains($"the {shown} shown was not kept"), details);
+        if (!lines.Any(line => line.StartsWith("Automatic RT correction minimum", StringComparison.Ordinal))) {
+            CollectionAssert.AreEqual(others, Others(correction), "no other setting of the correction changes");
+        }
+
+        static object?[] Others(AutomaticRtCorrectionSettingModel correction) {
+            var values = correction.ToParameter();
+            return values.GetType().GetProperties()
+                .Where(property => property.Name is not (nameof(values.Execute) or nameof(values.MaximumAnchorCount)))
+                .Select(property => property.GetValue(values)).ToArray();
+        }
+    }
+
     private static MethodSettingModel CreateModel(IMessageBroker broker, bool includeSecondFile = false) {
         var files = new List<AnalysisFileBean> { new AnalysisFileBean { AnalysisFileId = 0, AnalysisFileName = "sample" } };
         if (includeSecondFile) {

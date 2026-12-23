@@ -95,16 +95,16 @@ public sealed class AutomaticRtCorrectionAnchorAudit {
     public double SampleCoverage { get; internal set; }
     public bool Used { get; internal set; }
     public string Status { get; internal set; } = string.Empty;
-    /// <summary>"Local", "Global", or empty when the anchor was not judged: unmatched, in the reference file, or in a Blank, where only its own user anchors are.</summary>
+    /// <summary>"Local", "Global", "BothSides" when the compounds before and after the anchor refused it, or empty when the anchor was not judged: unmatched, in the reference file, or in a Blank, where only its own user anchors are.</summary>
     public string OutlierTest { get; internal set; } = string.Empty;
     /// <summary>
     /// The compounds matched in the file within the local support window of the anchor, other
     /// than the anchor's own: co-eluting candidates (isotope peaks, adducts) count once.
     /// </summary>
     public int LocalSupportCount { get; internal set; }
-    /// <summary>Offset the anchor was judged against: the local support median, or the file's anchor median.</summary>
+    /// <summary>Offset the anchor was judged against: the local support median, the file's anchor median, or the nearer end of what the compounds on both sides show.</summary>
     public double? ExpectedOffset { get; internal set; }
-    /// <summary>Robust scale of the test, max(1.4826 MAD, <see cref="Ms1CycleTime"/>), in minutes.</summary>
+    /// <summary>Robust scale of the test, max(1.4826 MAD, <see cref="Ms1CycleTime"/>), in minutes; the MS1 cycle alone for "BothSides".</summary>
     public double? OutlierScale { get; internal set; }
     /// <summary>
     /// The file's MS1 cycle time (min) around the anchor's original RT, the floor of the outlier
@@ -546,6 +546,18 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
     // anchor's window, which a low minimum height lets through and whose RT says nothing about
     // the file's drift. The Blank then takes its neighbours' map.
     private const double MinimumBlankAnchorHeightShare = 0.1d;
+    // An automatic anchor's peak has a clear top when its signal falls to this share of the top or
+    // lower on both sides. The top of a shoulder, a plateau or one tooth of a noisy ladder does
+    // not: its RT moves with the noise by several scans, and in another file the neighbouring
+    // tooth is taken for it. Being the only peak at its m/z does not protect: that peak is alone
+    // also when the others were not detected, or a cleanup removed them.
+    private const double MaximumEdgeShareOfClearTop = 0.5d;
+    // How many compounds before and after an anchor, each side, say what its shift should be.
+    private const int NeighboursPerSide = 3;
+    // An anchor that lies off its neighbours on both sides is refused for the whole run when it
+    // does so in at least this many files and in at least this share of those it could be judged in.
+    private const int MinimumFilesOffBothSides = 2;
+    private const double MinimumShareOffBothSides = 0.5d;
 
     /// <param name="ms1CycleProfileLoader">
     /// A file's MS1 scan times (<see cref="Ms1CycleProfile.FromSpectra(IEnumerable{RawSpectrum}, IonMode)"/>).
@@ -864,26 +876,49 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
         // a compound that does co-elute with the anchor there as the anchor's own group.
         var coElutingCandidates = new HashSet<PeakPoint>(coveredCandidates.Where(candidate => !ownPeakCandidates.Contains(candidate)
             && userAnchorPoints.Any(user => SameScan(candidate.Rt, user.Rt, referenceReading.CycleProfile))));
-        var supportPool = coveredCandidates
+        var allowedCandidates = coveredCandidates
             .Where(candidate => !excludedCandidates.Contains(candidate) && !ownPeakCandidates.Contains(candidate))
             .ToList();
-        var automaticPool = supportPool.Where(candidate => !coElutingCandidates.Contains(candidate)).ToList();
-        if (mode == AutomaticRtCorrectionAnchorMode.Hybrid) {
-            // Beside user anchors, two automatic candidates on one peak top (an ion and its
-            // isotope) are one anchor too; the better is offered. Automatic mode keeps its
-            // selection as it always was.
-            automaticPool = OnePerPeakTop(automaticPool, referenceReading.CycleProfile);
+        List<PeakPoint> Select(IReadOnlyList<PeakPoint> pool) {
+            var automaticPool = pool.Where(candidate => !coElutingCandidates.Contains(candidate)).ToList();
+            if (mode == AutomaticRtCorrectionAnchorMode.Hybrid) {
+                // Beside user anchors, two automatic candidates on one peak top (an ion and its
+                // isotope) are one anchor too; the better is offered. Automatic mode keeps its
+                // selection as it always was.
+                automaticPool = OnePerPeakTop(automaticPool, referenceReading.CycleProfile);
+            }
+            return mode switch {
+                AutomaticRtCorrectionAnchorMode.UserOnly => userReferences.OrderBy(point => point.Rt).ToList(),
+                AutomaticRtCorrectionAnchorMode.Hybrid => SelectDistributedAnchors(automaticPool, parameter.MaximumAnchorCount, parameter.MinimumAnchorCount, userReferences),
+                _ => SelectDistributedAnchors(automaticPool, parameter.MaximumAnchorCount),
+            };
         }
-        var selectedAnchors = mode switch {
-            AutomaticRtCorrectionAnchorMode.UserOnly => userReferences.OrderBy(point => point.Rt).ToList(),
-            AutomaticRtCorrectionAnchorMode.Hybrid => SelectDistributedAnchors(automaticPool, parameter.MaximumAnchorCount, parameter.MinimumAnchorCount, userReferences),
-            _ => SelectDistributedAnchors(automaticPool, parameter.MaximumAnchorCount),
-        };
         // With anchors a person named, the reference needs the minimum count of distinct RTs, the
         // points its map is drawn through; Automatic mode counts its anchors as it always did.
-        var selectedCount = mode == AutomaticRtCorrectionAnchorMode.Automatic
-            ? selectedAnchors.Count
-            : selectedAnchors.Select(point => point.Rt).Distinct().Count();
+        int CountSelected(IReadOnlyList<PeakPoint> anchors) => mode == AutomaticRtCorrectionAnchorMode.Automatic
+            ? anchors.Count
+            : anchors.Select(point => point.Rt).Distinct().Count();
+
+        // A shift is read off a peak top, so only a peak with a clear one is an anchor or evidence
+        // about another, and only while the compounds around it do not contradict it. A run with
+        // too few of those keeps every candidate, and says so.
+        var supportPool = WithoutContradicted(
+            allowedCandidates.Where(candidate => HasClearTop(candidate, matchesByFile, files)).ToList(),
+            userReferences,
+            files.Where(file => file.AnalysisFileType != AnalysisFileType.Blank && file.AnalysisFileId != reference.File.AnalysisFileId)
+                .Select(file => (matchesByFile[file.AnalysisFileId], cycleProfiles[file.AnalysisFileId]))
+                .ToList(),
+            referenceReading.CycleProfile,
+            parameter.OutlierMadThreshold);
+        var selectedAnchors = Select(supportPool);
+        var selectedCount = CountSelected(selectedAnchors);
+        var warnings = new List<string>();
+        if (selectedCount < parameter.MinimumAnchorCount && supportPool.Count < allowedCandidates.Count) {
+            supportPool = allowedCandidates;
+            selectedAnchors = Select(supportPool);
+            selectedCount = CountSelected(selectedAnchors);
+            warnings.Add("Too few automatic anchor candidates have a peak with a clear top whose shift agrees with the compounds before and after it, so the others were used as well. An anchor on a shoulder or in noise can move a file the wrong way: check the automatic anchors, or name anchors of your own.");
+        }
         if (selectedCount < parameter.MinimumAnchorCount) {
             var atUserPeaks = ownPeakCandidates.Count + coElutingCandidates.Count(candidate => !excludedCandidates.Contains(candidate));
             var message = mode switch {
@@ -1072,7 +1107,6 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
                 .Select(match => ToAudit(file, match, readings[file.AnalysisFileId])));
         }
 
-        var warnings = new List<string>();
         if (parameter.InterpolateBlankByAnalyticalOrder) {
             InterpolateBlankModels(files, models, fileAudits, warnings);
             // A Blank whose order places it nowhere takes no neighbour's map, and its anchors say so.
@@ -1207,6 +1241,82 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
             anchorAudits,
             mode,
             exclusions);
+    }
+
+    // Judged over the files the candidate was found in, the reference included: a shoulder in one
+    // file is often a peak of its own in the next, and the reference alone would decide by chance.
+    private static bool HasClearTop(PeakPoint candidate, IReadOnlyDictionary<int, List<AnchorMatch>> matchesByFile, IReadOnlyList<AnalysisFileBean> files) {
+        return Median(files
+            .Where(file => file.AnalysisFileType != AnalysisFileType.Blank)
+            .Select(file => matchesByFile[file.AnalysisFileId].FirstOrDefault(match => ReferenceEquals(match.Reference, candidate))?.Peak)
+            .Where(peak => peak is not null)
+            .Select(peak => peak!.EdgeShare)) <= MaximumEdgeShareOfClearTop;
+    }
+
+    /// <summary>
+    /// The candidates without those whose shift lies outside what the compounds before and the
+    /// compounds after them show (<see cref="CyclesOffBothSides"/>) in at least
+    /// <see cref="MinimumFilesOffBothSides"/> files and at least <see cref="MinimumShareOffBothSides"/>
+    /// of the files where both sides had something to say. The outlier test looks at one file at a
+    /// time and cannot see that; and a candidate wrong in the reference file is off in every file.
+    /// </summary>
+    private static List<PeakPoint> WithoutContradicted(
+        List<PeakPoint> candidates,
+        IReadOnlyList<PeakPoint> userReferences,
+        IReadOnlyList<(List<AnchorMatch> Matches, Ms1CycleProfile CycleProfile)> files,
+        Ms1CycleProfile referenceCycleProfile,
+        double limit) {
+        if (limit <= 0d || candidates.Count == 0) return candidates;
+        var judged = candidates.ToDictionary(candidate => candidate, _ => 0);
+        var off = candidates.ToDictionary(candidate => candidate, _ => 0);
+        var references = new HashSet<PeakPoint>(candidates.Concat(userReferences));
+        foreach (var (matches, cycleProfile) in files) {
+            var support = matches.Where(match => match.Peak is not null && references.Contains(match.Reference)).ToList();
+            var groups = GroupCoElutingSupport(support, cycleProfile, referenceCycleProfile);
+            foreach (var match in support.Where(match => !match.Reference.IsUser)) {
+                if (CyclesOffBothSides(match, support, groups, cycleProfile, out _) is not { } cycles) continue;
+                judged[match.Reference]++;
+                if (cycles > limit) off[match.Reference]++;
+            }
+        }
+        return candidates
+            .Where(candidate => off[candidate] < Math.Max(MinimumFilesOffBothSides, MinimumShareOffBothSides * judged[candidate]))
+            .ToList();
+    }
+
+    /// <summary>
+    /// How far, in the file's MS1 cycles, a match's offset lies outside the range between the
+    /// median offset of the <see cref="NeighboursPerSide"/> nearest compounds before it and that
+    /// of those after it; 0 inside the range, null when one side has no compound or the cycle is
+    /// unknown. A drift puts an offset between the two sides however steep it is, so this needs no
+    /// window, and the disagreement of the two sides widens the range by itself.
+    /// </summary>
+    /// <param name="nearest">The end of the range the offset lies nearest to: the offset the neighbours suggest.</param>
+    private static double? CyclesOffBothSides(
+        AnchorMatch match,
+        IReadOnlyList<AnchorMatch> support,
+        IReadOnlyDictionary<AnchorMatch, int> groups,
+        Ms1CycleProfile cycleProfile,
+        out double nearest) {
+        nearest = double.NaN;
+        var rt = match.Peak!.Rt;
+        var cycle = cycleProfile.CycleTimeAt(rt);
+        if (!(cycle > 0d)) return null;
+        var ownGroup = groups.TryGetValue(match, out var group) ? group : -1;
+        double? Side(Func<AnchorMatch, bool> isOnSide) {
+            var compounds = support
+                .Where(other => !ReferenceEquals(other.Reference, match.Reference) && groups[other] != ownGroup && isOnSide(other))
+                .GroupBy(other => groups[other])
+                .OrderBy(members => members.Min(other => Math.Abs(other.Peak!.Rt - rt)))
+                .Take(NeighboursPerSide)
+                .Select(members => Median(members.Select(Offset)))
+                .ToList();
+            return compounds.Count == 0 ? null : Median(compounds);
+        }
+        if (Side(other => other.Peak!.Rt < rt) is not { } before || Side(other => other.Peak!.Rt > rt) is not { } after) return null;
+        var offset = Offset(match);
+        nearest = Math.Max(Math.Min(before, after), Math.Min(Math.Max(before, after), offset));
+        return Math.Abs(offset - nearest) / cycle;
     }
 
     // Of candidates whose peak tops lie within CoElutionScans MS1 scans of each other, the one of
@@ -1346,6 +1456,9 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
                 Rt = feature.ChromXs.RT.Value,
                 Width = feature.PeakWidth(ChromXType.RT),
                 Height = feature.PeakFeature.PeakHeightTop,
+                EdgeShare = feature.PeakFeature.PeakHeightTop > 0d
+                    ? Math.Max(feature.PeakFeature.PeakHeightLeft, feature.PeakFeature.PeakHeightRight) / feature.PeakFeature.PeakHeightTop
+                    : 0d,
                 SignalToNoise = feature.PeakShape.SignalToNoise,
                 GaussianSimilarity = feature.PeakShape.GaussianSimilarityValue,
                 IdealSlope = feature.PeakShape.IdealSlopeValue,
@@ -1728,7 +1841,12 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
     /// cycle of MS1-only stretches and would again reject one-scan offsets in the gradient.
     /// </para>
     /// <para>
-    /// A user anchor is judged the same way but never rejected (<see cref="Reject"/>), and wins
+    /// An automatic anchor that passes is held against the compounds next to it on both sides as
+    /// well (<see cref="CyclesOffBothSides"/>): neighbours that scatter, or few anchors on a
+    /// drift, make either scale wide.
+    /// </para>
+    /// <para>
+    /// A user anchor is judged by the first two but never rejected (<see cref="Reject"/>), and wins
     /// an RT-order conflict with an automatic anchor (<see cref="NonMonotonicLoser"/>).
     /// </para>
     /// </summary>
@@ -1742,9 +1860,7 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
         var accepted = matches.Where(match => match.Peak is not null).ToList();
         var offsets = accepted.Select(Offset).ToList();
         if (offsets.Count > 0 && madThreshold > 0d) {
-            var groups = localWindow > 0d
-                ? GroupCoElutingSupport(support, cycleProfile, referenceCycleProfile)
-                : new Dictionary<AnchorMatch, int>();
+            var groups = GroupCoElutingSupport(support, cycleProfile, referenceCycleProfile);
             var globalMedian = Median(offsets);
             var globalMad = 1.4826d * Median(offsets.Select(value => Math.Abs(value - globalMedian)));
             var rejected = new List<AnchorMatch>();
@@ -1787,6 +1903,13 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
                         // user anchor is marked only when more offsets than that judged it.
                         Reject(match, "MadOutlier", rejected, flagUserAnchor: offsets.Count >= MinimumOffsetsToFlagUserAnchor);
                     }
+                }
+                if (!match.Reference.IsUser && match.Status == "Matched"
+                    && CyclesOffBothSides(match, support, groups, cycleProfile, out var suggested) > madThreshold) {
+                    match.OutlierTest = "BothSides";
+                    match.ExpectedOffset = suggested;
+                    match.OutlierScale = scaleFloor;
+                    Reject(match, "OffBothSides", rejected);
                 }
             }
             foreach (var match in rejected) {
@@ -2114,6 +2237,8 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
         public double Rt { get; set; }
         public double Width { get; set; }
         public double Height { get; set; }
+        /// <summary>The signal at the higher of the peak's two edges as a share of the top's; 0 when the peak list has no edge heights.</summary>
+        public double EdgeShare { get; set; }
         public double SignalToNoise { get; set; }
         public double GaussianSimilarity { get; set; }
         public double IdealSlope { get; set; }

@@ -4,6 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
              xmlns:enum="clr-namespace:CompMs.Common.Enum;assembly=Common"
+             xmlns:i="http://schemas.microsoft.com/xaml/behaviors"
              xmlns:ui="clr-namespace:CompMs.Graphics.UI;assembly=ChartDrawing"
              xmlns:vm="clr-namespace:CompMs.App.Msdial.ViewModel.Setting"
              mc:Ignorable="d" 
@@ -120,9 +121,15 @@
                 <Expander Header="Automatic alignment RT correction"
                           DataContext="{Binding AutomaticRtCorrection}"
                           Visibility="{Binding IsAvailable, Mode=OneTime, Converter={StaticResource BooleanToVisibility}}"
-                          IsExpanded="{Binding Execute.Value, Mode=OneTime}"
                           AutomationProperties.AutomationId="Expander_AutomaticRtCorrection"
                           Margin="0,4,0,0">
+                    <!-- Opens when the correction is on, also when a parameter or method file loaded on this page
+                         switches it on. A person can close it again. -->
+                    <i:Interaction.Triggers>
+                        <i:DataTrigger Binding="{Binding Execute.Value}" Value="True">
+                            <i:ChangePropertyAction PropertyName="IsExpanded" Value="True"/>
+                        </i:DataTrigger>
+                    </i:Interaction.Triggers>
                     <StackPanel Margin="16,0">
                         <StackPanel.Resources>
                             <Style TargetType="ui:LabeledContent" BasedOn="{StaticResource AlignedContent}">
@@ -212,7 +219,8 @@
                             <Expander Header="Advanced" Margin="0,4,0,0">
                                 <StackPanel Margin="16,0">
                                     <ui:LabeledContent PrependLabel="Maximum anchors:">
-                                        <TextBox Text="{Binding MaximumAnchorCount.Value}"/>
+                                        <TextBox Text="{Binding MaximumAnchorCount.Value}"
+                                                 ToolTip="Automatic anchors, spread over the run, are chosen until there are this many; user anchors count and are always used. More anchors follow a drift that changes within the run more closely. A new project starts with 12; an existing one keeps its value. A method file that switches the correction on without this setting sets 6, which it runs with in the Console."/>
                                     </ui:LabeledContent>
                                     <ui:LabeledContent PrependLabel="RT bin width:" AppendLabel="min">
                                         <TextBox Text="{Binding RtBinWidth.Value}"/>

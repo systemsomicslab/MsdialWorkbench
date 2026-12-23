@@ -285,6 +285,20 @@ public class AutomaticRtCorrectionHtmlReportTests {
         StringAssert.Contains(first, ">Note</span><span>" + label + (there.IndexOf("issing", StringComparison.Ordinal) > 0 ? missing : string.Empty) + (there.StartsWith("None", StringComparison.Ordinal) ? string.Empty : more) + "</span>");
     }
 
+    // In S3 the shifts lie so far apart that the anchor at 7 min passes the outlier test, but not
+    // the one against the compounds before and after it. The clear peaks around it have its shift.
+    [TestMethod]
+    public void AnAnchorRefusedByTheCompoundsOnBothSides_WasFound() {
+        var parameter = Hybrid(AutomaticRtCorrectionAnchorMode.Automatic);
+        parameter.IntensityQuantile = 0.95f;
+        var result = BuildBetween(parameter, new[] { 1d, 2.5d, 4d, 7d, 10d, 11.5d, 13d }, (_, rt) => rt < 4.5d ? 0.1d : rt < 9.3d ? 0d : 0.2d, 3);
+        Assert.AreEqual("OffBothSides", result.Anchors.Single(anchor => anchor.FileId == 3 && !anchor.Used).Status);
+
+        var first = Between(Render(result, parameter), "Check these first", "</section>");
+
+        StringAssert.Contains(first, "The anchor m/z 400.000 at 7.00 min, which lies in the stretch, was found in this file but not used, because the compounds around it do not share its shift, although the clear peaks closest to it do. ");
+    }
+
     // The peaks of S3 between 4.5 and 9.3 min lie 0.1 min early, but the one taken for the anchor at
     // 7 min lies 0.2 min late.
     [TestMethod]
@@ -628,6 +642,7 @@ public class AutomaticRtCorrectionHtmlReportTests {
     [DataRow("Ambiguous")]
     [DataRow("LocalOutlier")]
     [DataRow("MadOutlier")]
+    [DataRow("OffBothSides")]
     [DataRow("NonMonotonic")]
     [DataRow("SameOriginalRt")]
     [DataRow("InsufficientAnchors")]

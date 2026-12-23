@@ -83,6 +83,10 @@ public sealed class MethodFileTemplateTests
         Assert.AreEqual(ionMode, parsed.IonMode);
         defaults.IonMode = ionMode;
         defaults.IsExportedAsMzTabM = true; // Console default, not the GUI default.
+        if (mode == MethodFileMode.Lcms) {
+            // A new method file asks for more anchors than one without the line runs with.
+            defaults.AlignmentBaseParam.AutomaticRtCorrection.MaximumAnchorCount = 12;
+        }
         if (mode != MethodFileMode.Gcms) {
 #pragma warning disable CS0618 // Type or member is obsolete
             // The template no longer writes Acquisition type, and the Console reads none from it.
@@ -101,6 +105,29 @@ public sealed class MethodFileTemplateTests
         var differences = Differences(expected, Snapshot(parsed), "").ToList();
 
         Assert.AreEqual(0, differences.Count, string.Join(Environment.NewLine, differences));
+    }
+
+    /// <summary>
+    /// A new method file has 12 anchors at most; one written before, with or without the line, runs as it did.
+    /// </summary>
+    [TestMethod]
+    [DataRow(null, 12)]
+    [DataRow("Automatic RT correction maximum anchors: 6\n", 6)]
+    [DataRow("Automatic RT correction maximum anchors: 9\n", 9)]
+    [DataRow("Automatic RT correction maximum anchors:\n", 6)]
+    [DataRow("", 6)]
+    public void LcmsTemplate_StartsWithTwelveAnchorsAndAFileWithoutTheLineKeepsSix(string? line, int expected)
+    {
+        const string written = "Automatic RT correction maximum anchors: 12\n";
+        using var directory = new TemporaryDirectory();
+        var template = MethodFileTemplate.Create(MethodFileMode.Lcms);
+        StringAssert.Contains(template, written);
+        var method = directory.CreateFile("method.txt", template.Replace(written, line ?? written));
+
+        var (parsed, _) = Read(MethodFileMode.Lcms, method);
+
+        Assert.AreEqual(expected, parsed.AlignmentBaseParam.AutomaticRtCorrection.MaximumAnchorCount);
+        Assert.IsFalse(parsed.AlignmentBaseParam.AutomaticRtCorrection.Execute);
     }
 
     /// <summary>

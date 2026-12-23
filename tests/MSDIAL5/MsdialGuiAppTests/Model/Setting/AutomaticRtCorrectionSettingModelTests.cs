@@ -1,3 +1,4 @@
+using CompMs.App.Msdial.Model.Core;
 using CompMs.App.Msdial.Model.DataObj;
 using CompMs.App.Msdial.Utility.Tests;
 using CompMs.App.Msdial.View.Setting;
@@ -9,6 +10,7 @@ using CompMs.MsdialGcMsApi.Parameter;
 using CompMs.MsdialLcmsApi.Parameter;
 using CompMs.MsdialLcMsApi.Algorithm.Alignment;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Reactive.Bindings.Notifiers;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -88,6 +90,45 @@ public class AutomaticRtCorrectionSettingModelTests
 
         model.Commit();
         CollectionAssert.AreEqual(before, Values(parameter.AlignmentBaseParam.AutomaticRtCorrection));
+    }
+
+    [TestMethod]
+    public void ANewProjectStartsWithTwelveAnchors() {
+        var date = new DateTime(2026, 12, 23);
+        var files = new DatasetFileSettingModel(date);
+        files.SetFiles(new[] { Path.Combine(Path.GetTempPath(), "s0.mzML"), Path.Combine(Path.GetTempPath(), "s1.mzML") });
+        DatasetModel? dataset = null;
+        var wizard = new DatasetParameterSettingModel(date, files, created => dataset = created, new MessageBroker());
+
+        wizard.Prepare();
+
+        var parameter = dataset!.Storage.Parameter;
+        Assert.IsInstanceOfType(parameter, typeof(MsdialLcmsParameter));
+        Assert.AreEqual(12, new AutomaticRtCorrectionSettingModel(parameter, Files(), isReadOnly: false).MaximumAnchorCount);
+        var others = new AutomaticAlignmentRetentionTimeCorrectionParameter { MaximumAnchorCount = 12 };
+        CollectionAssert.AreEqual(Values(others), Values(parameter.AlignmentBaseParam.AutomaticRtCorrection), "nothing else differs");
+    }
+
+    [TestMethod]
+    [DataRow(6)]
+    [DataRow(9)]
+    public void AnExistingProjectKeepsItsMaximum(int saved) {
+        var parameter = new MsdialLcmsParameter();
+        parameter.AlignmentBaseParam.AutomaticRtCorrection.MaximumAnchorCount = saved;
+        var model = new AutomaticRtCorrectionSettingModel(parameter, Files(), isReadOnly: false);
+        Assert.AreEqual(saved, model.MaximumAnchorCount);
+
+        model.Commit();
+
+        Assert.AreEqual(saved, parameter.AlignmentBaseParam.AutomaticRtCorrection.MaximumAnchorCount);
+    }
+
+    [TestMethod]
+    public void AProjectWithoutTheSettingsKeepsSix() {
+        var parameter = new MsdialLcmsParameter();
+        parameter.AlignmentBaseParam.AutomaticRtCorrection = null!; // as MessagePack loads it
+
+        Assert.AreEqual(6, new AutomaticRtCorrectionSettingModel(parameter, Files(), isReadOnly: false).MaximumAnchorCount);
     }
 
     [TestMethod]
@@ -242,6 +283,30 @@ public class AutomaticRtCorrectionSettingModelTests
         finally {
             Directory.Delete(folder, true);
         }
+    }
+
+    [TestMethod]
+    public void ThePanelOpensWhenTheCorrectionIsSwitchedOnWhileThePageIsShown() {
+        TestApplication.Ensure();
+        Application.Current.Dispatcher.Invoke(() => {
+            var files = Files();
+            var alignments = new AlignmentFileBeanModelCollection(new List<AlignmentFileBean>(), files);
+            var model = new AlignmentParameterSettingModel(new MsdialLcmsParameter(), DateTime.Now, files, alignments, ProcessOption.All);
+            using var vm = new AlignmentParameterSettingViewModel(model, Observable.Return(true));
+            var view = new AlignmentParameterSettingView { DataContext = vm, };
+            view.Measure(new Size(800, 2000));
+            view.Arrange(new Rect(0, 0, 800, 2000));
+            view.UpdateLayout();
+            var expander = Descendants(view).OfType<Expander>().Distinct().Single(e => AutomationProperties.GetAutomationId(e) == "Expander_AutomaticRtCorrection");
+            Assert.IsFalse(expander.IsExpanded);
+
+            model.AutomaticRtCorrection.Execute = true; // as a loaded parameter or method file sets it
+            Assert.IsTrue(expander.IsExpanded);
+
+            model.AutomaticRtCorrection.Execute = false;
+            Assert.IsTrue(expander.IsExpanded, "only the person closes it");
+        });
+        TestApplication.WaitForBackgroundWork();
     }
 
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root) {
