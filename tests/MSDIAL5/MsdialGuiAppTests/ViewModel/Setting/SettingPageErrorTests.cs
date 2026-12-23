@@ -3,6 +3,7 @@ using CompMs.App.Msdial.Model.Setting;
 using CompMs.Common.Enum;
 using CompMs.MsdialCore.DataObj;
 using CompMs.MsdialGcMsApi.Parameter;
+using CompMs.MsdialLcImMsApi.Parameter;
 using CompMs.MsdialLcmsApi.Parameter;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Reactive.Bindings;
@@ -27,6 +28,30 @@ public class SettingPageErrorTests
         using var viewModel = new DataCollectionSettingViewModel(model, Observable.Return(true));
 
         AssertCounted(viewModel.MaxIsotopesDetectedInMs1Spectrum, viewModel.ObserveHasErrors, "0", "ten", string.Empty);
+    }
+
+    [TestMethod]
+    public void AnUnusableRangeIsAnErrorOfTheDataCollectionPageAndTheRangeTypedAfterItIsStored() {
+        var parameter = new MsdialLcImMsParameter();
+        var model = new DataCollectionSettingModel(parameter, new PeakPickBaseParameterModel(parameter.PeakPickBaseParam), new AnalysisFileBean[0], ProcessOption.All);
+        using var viewModel = new DataCollectionSettingViewModel(model, Observable.Return(true));
+
+        foreach (var range in viewModel.DataCollectionRangeSettings) {
+            AssertCounted(range!.Begin, viewModel.ObserveHasErrors, "ten", "-3", string.Empty);
+            AssertCounted(range.End, viewModel.ObserveHasErrors, "ten", "-3", string.Empty);
+            range.Begin.Value = "2";
+            range.End.Value = "30";
+        }
+        var retentionTime = viewModel.DataCollectionRangeSettings[0]!;
+        AssertCounted(retentionTime.AccumulatedRange, viewModel.ObserveHasErrors, "ten", "0", string.Empty);
+        retentionTime.AccumulatedRange.Value = "0.4";
+
+        Assert.IsTrue(model.TryCommit());
+        Assert.AreEqual((2f, 30f), (parameter.RetentionTimeBegin, parameter.RetentionTimeEnd));
+        Assert.AreEqual((2f, 30f), (parameter.DriftTimeBegin, parameter.DriftTimeEnd));
+        Assert.AreEqual((2f, 30f), (parameter.MassRangeBegin, parameter.MassRangeEnd));
+        Assert.AreEqual((2f, 30f), (parameter.Ms2MassRangeBegin, parameter.Ms2MassRangeEnd));
+        Assert.AreEqual(0.4f, parameter.AccumulatedRtRange);
     }
 
     /// <summary>The accumulated range is 0 where it is not used, which its box, not shown there, would refuse.</summary>

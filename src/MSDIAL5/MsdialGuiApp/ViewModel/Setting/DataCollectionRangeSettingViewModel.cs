@@ -17,13 +17,15 @@ namespace CompMs.App.Msdial.ViewModel.Setting
             Begin = model.ToReactivePropertyAsSynchronized(
                 m => m.Begin,
                 m => m.ToString(),
-                vm => float.Parse(vm)
+                vm => float.Parse(vm),
+                ignoreValidationErrorValue: true
             ).SetValidateAttribute(() => Begin).AddTo(Disposables);
 
             End = model.ToReactivePropertyAsSynchronized(
                 m => m.End,
                 m => m.ToString(),
-                vm => float.Parse(vm)
+                vm => float.Parse(vm),
+                ignoreValidationErrorValue: true
             ).SetValidateAttribute(() => End).AddTo(Disposables);
 
             NeedAccumulation = model.NeedAccumulation;
@@ -31,7 +33,8 @@ namespace CompMs.App.Msdial.ViewModel.Setting
             AccumulatedRange = model.ToReactivePropertyAsSynchronized(
                 m => m.AccumulatedRange,
                 m => m.ToString(),
-                vm => float.Parse(vm)
+                vm => float.Parse(vm),
+                ignoreValidationErrorValue: true
             ).SetValidateAttribute(() => AccumulatedRange).AddTo(Disposables);
 
             ObserveHasErrors = new[]
