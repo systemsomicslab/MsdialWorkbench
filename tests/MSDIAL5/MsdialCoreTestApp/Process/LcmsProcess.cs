@@ -949,12 +949,7 @@ public sealed class LcmsProcess
     // the file named, when one is open elsewhere (an audit under review in a spreadsheet), in
     // which case nothing is removed.
     private static bool RemoveEarlierAudit(string outputFolder) {
-        var names = new[] {
-            AutomaticAlignmentRetentionTimeCorrectionResult.SummaryFileName,
-            AutomaticAlignmentRetentionTimeCorrectionResult.AnchorsFileName,
-            AutomaticAlignmentRetentionTimeCorrectionResult.ExclusionsFileName,
-        };
-        foreach (var path in names.Select(name => Path.Combine(outputFolder, name)).Where(File.Exists)) {
+        foreach (var path in AutomaticAlignmentRetentionTimeCorrectionResult.AuditFileNames.Select(name => Path.Combine(outputFolder, name)).Where(File.Exists)) {
             try {
                 using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) {
                 }
@@ -1083,7 +1078,8 @@ public sealed class LcmsProcess
                         }
                     },
                     "Run",
-                    ConsoleRtCorrectionReporter.Instance);
+                    ConsoleRtCorrectionReporter.Instance,
+                    storage.AlignmentFiles.First().FileName);
             }
             if (automaticRtCorrectionResult is null) {
                 return -1;

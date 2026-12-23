@@ -29,7 +29,7 @@ namespace CompMs.MsdialLcMsApi.Algorithm.Alignment.Tests
             var high = BuildUnannotatedSpot(3, 270, 21, 0, 21, 500);
             var lowerFile = low.AlignedPeakProperties[0].PeakCharacter;
             var upperFile = high.AlignedPeakProperties[0].PeakCharacter;
-            lowerFile.PeakLinks.Add(new LinkedPeakFeature { LinkedPeakID = 21, Character = PeakLinkFeatureEnum.FoundInUpperMsMs });
+            lowerFile.PeakLinks.Add(new LinkedPeakFeature { LinkedPeakID = 21, Character = PeakLinkFeatureEnum.FoundInUpperMsMs, InSourceFragment = InSourceFragmentEvidence.Likely });
             upperFile.PeakLinks.Add(new LinkedPeakFeature { LinkedPeakID = 47, Character = PeakLinkFeatureEnum.FoundInUpperMsMs });
             low.PeakCharacter = lowerFile;
             high.PeakCharacter.PeakLinks = upperFile.PeakLinks;

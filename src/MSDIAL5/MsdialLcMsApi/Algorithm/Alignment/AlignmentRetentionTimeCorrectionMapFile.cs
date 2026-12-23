@@ -112,6 +112,33 @@ public static class AlignmentRetentionTimeCorrectionMapFile {
         ]));
     }
 
+    /// <summary>
+    /// The reference file of the correction an alignment result was made with, read from the header
+    /// of its map file; null when the result has no map file, or one that does not say.
+    /// </summary>
+    public static int? ReferenceFileIdOf(AlignmentFileBean alignmentFile) {
+        if (alignmentFile is null) throw new ArgumentNullException(nameof(alignmentFile));
+        if (string.IsNullOrEmpty(alignmentFile.FilePath)) {
+            return null;
+        }
+        try {
+            var path = PathFor(alignmentFile);
+            if (!File.Exists(path)) {
+                return null;
+            }
+            foreach (var line in File.ReadLines(path).TakeWhile(line => line.StartsWith("#", StringComparison.Ordinal))) {
+                var cells = line.Split('\t');
+                if (cells.Length >= 2 && cells[0] == ReferenceKey) {
+                    return int.TryParse(cells[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) ? id : null;
+                }
+            }
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) {
+            return null;
+        }
+    }
+
     /// <summary>Reads a map file; throws <see cref="InvalidDataException"/> when it cannot be used.</summary>
     public static AlignmentRetentionTimeCorrectionCollection Read(string path) {
         using var stream = File.OpenRead(path);

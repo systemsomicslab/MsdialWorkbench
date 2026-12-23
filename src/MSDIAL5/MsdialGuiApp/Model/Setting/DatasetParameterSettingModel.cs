@@ -248,8 +248,11 @@ namespace CompMs.App.Msdial.Model.Setting
                 // MsdialGcmsParameter starts at 0.5 (MsdialGcmsParameter.DefaultSpectrumSimilarityAlignmentTolerance).
                 return parameter;
             }
-            if (Ionization == Ionization.ESI && SeparationType == SeparationType.Chromatography)
-                return new MsdialLcmsParameter(GlobalResources.Instance.IsLabPrivate);
+            if (Ionization == Ionization.ESI && SeparationType == SeparationType.Chromatography) {
+                var parameter = new MsdialLcmsParameter(GlobalResources.Instance.IsLabPrivate);
+                parameter.AlignmentBaseParam.AutomaticRtCorrection.MaximumAnchorCount = AutomaticAlignmentRetentionTimeCorrectionParameter.MaximumAnchorCountOfNewProject;
+                return parameter;
+            }
             if (Ionization == Ionization.ESI && SeparationType == (SeparationType.Chromatography | SeparationType.IonMobility))
                 return new MsdialLcImMsParameter(GlobalResources.Instance.IsLabPrivate);
             if (Ionization == Ionization.ESI && SeparationType == SeparationType.Infusion)

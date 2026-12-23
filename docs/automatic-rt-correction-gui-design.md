@@ -96,28 +96,116 @@ one before an uncorrected alignment into the same name.
 2. In the progress task: `Build` with peaks from each file's `.pai2` and raw readings from the
    GUI's data provider (`StandardDataProviderFactory`, the same reader the Console uses),
    `run = "Run"`. The audit goes to `<project folder>/<alignment file name>_automatic_rt_correction/`
-   (the Console's three file names, so the readers that read the Console's audit read it).
+   (the Console's file names, so the readers that read the Console's audit read it).
 3. `AlignmentReferenceFileID` is set to the correction's reference, as the Console does.
 4. `LcmsAlignmentProcessFactory.AlignmentRtCorrection` = the correction.
 5. The map is written beside the alignment result.
 6. The report lines (reference, uncorrected files, unused anchors, exclusions that matched
-   nothing) are shown once processing ends, as a warning when any line is a warning.
+   nothing) are shown once processing ends, as a warning when any line is a warning, with the
+   question whether to open the report page. The page can be opened later from the alignment
+   result's right-click menu in the navigator ("Open RT correction report").
 
 A failed correction stops the alignment and says why; the partial audit is written as the
 Console writes it. The `_param_` file the GUI saves after processing now describes what ran.
+
+### Report page
+
+`automatic_alignment_rt_correction_report.html`, beside the audit TSVs, is the same audit as a page
+for a person (`AutomaticRtCorrectionHtmlReport`): what to check first, the reference file and why
+it was chosen, each file's shift against RT with its anchors, the user anchors' extracted ion
+chromatograms before and after, and for every file and anchor whether it was found and used, and
+why. The Console and the GUI write it through the same code. It is one file without script or
+anything loaded from elsewhere, and names the anchor library by file name and SHA-256 only. The
+chromatograms are the raw data the correction reads anyway to detect the user anchors; automatic
+anchors come from the peak lists and have none. Overlays draw at most 100 files. A page that
+cannot be written is a warning, not a failed run.
+
+A correction is right at its anchors whatever lies between them, so the page holds it against
+peaks that take no part in it (`AutomaticRtCorrectionPeakShifts.cs`): the peaks that are clear in
+both the file and the reference (monoisotopic, low at both edges, the only one of their m/z near),
+one shift per co-eluting group. The page names the files and the RT range, before the first anchor
+and after the last one too, where the median of nine neighbouring ones
+
+- lies off the reference after the correction by more than the rounding of two peak tops to MS1
+  scans, three standard errors and two fifths of the alignment's RT tolerance, and
+- lies farther off than before the correction, by more than the rounding of one peak top and a
+  fifth of that tolerance.
+
+A smaller shift is not named, because it hardly changes what the alignment finds: at two fifths of
+the tolerance about one in a hundred compounds leaves it, at six tenths two to four, at eight
+tenths six to ten, and at the whole tolerance three to four in ten.
+For the same reason a jump of the shift at an anchor below two fifths is not named. Neither is one
+the peaks near the anchor confirm; where fewer than five lie within 0.5 min, those within 1 min can
+confirm it, but not contradict it.
+
+Between two used anchors the shift is drawn as a straight line; before the first one and after the
+last it stays as it is at that anchor. The page says which of these holds in the stretch, and names the
+files whose stretch reaches beyond the outermost anchor when others share the warning.
+
+What the page says can help depends on the file's anchors between the two used ones around the
+stretch. An anchor in the stretch itself counts before one that lies between it and a used anchor,
+which is said to lie before or after the stretch.
+
+| There | What the page says | Advice |
+| --- | --- | --- |
+| found, but refused as an outlier among the file's anchors | its shift differs from that at the file's other anchors | name a compound there: it is used even when its shift differs |
+| found, but refused as out of RT order | so | name a compound there |
+| found, but refused because the compounds around it do not have its shift | so, and that it may be another peak | name a compound there |
+| the same, but the clear peaks closest to it do have its shift | both | as in the first row |
+| not found | so | name a compound there that the file has |
+| more than one peak fits | so | name a compound there that the file has |
+| none, and as many anchors in use as "Maximum anchors" allows | | raise it, or name a compound there |
+| none, and fewer in use; or before the first or after the last used anchor | | name a compound there |
+
+The reason is the one the page's table of the file's anchors gives; only the clear peaks closest to a
+refused anchor are not in that table. The name of an automatic anchor holds its RT in the reference
+file, while a stretch is in the RT of the file itself, so the page adds the RT at which the anchor was
+measured where that is another. Files can share a warning. An anchor that was missing or refused in
+only some of them, or that lies in the stretch of one and before or after that of another, is named
+with those files.
+
+One note below the warnings says once what holds for all of them: which RT an anchor's name holds; that
+a compound farther away than the match RT tolerance (for a named one, the tolerance of its library row)
+is not found either, so that a large drift is possible where an anchor was not found; and that more
+automatic anchors rarely help where one was not found or not used.
+
+More automatic anchors rarely help in those cases. Of the stretches found on ten sets with six
+anchors, these stay with twelve: 19 of 26 with a refused anchor, 32 of 38 with one that is missing
+or not clear, 49 of 52 with none beyond the outermost anchor, but only 13 of 41 with none between
+two anchors. (Counted under lower limits than the present ones, to have enough of them.) In the mode
+with user anchors only, the page suggests the Hybrid mode where no anchor lies there.
+
+One more named compound can change which reference file is chosen automatically, and with it every
+shift. Where the page advises to name one, it therefore says how to keep the present file: the
+setting "Reference file", or `Automatic RT correction reference file ID` in a method file.
+
+Known limits: on a slow MS1 cycle the rounding of the peak tops can be larger than two fifths of the
+tolerance, so a stretch that matters can stay unnamed. The limits hold for each window of nine peaks,
+not for the stretch as a whole. A drift beyond the match RT tolerance is not seen at all, because no
+peak is matched there.
 
 ## 5. GUI settings
 
 A new section "Automatic alignment RT correction" in the alignment settings page, shown for
 LC-MS projects only (`AutomaticRtCorrectionSettingModel` / `...ViewModel`):
 
-- Execute; anchor mode (Automatic, UserOnly, Hybrid); anchor library (text box and Browse...);
-  user anchor peak selection mode (HighestIntensity, ClosestToReferenceRt, Weighted) and RT
+- Execute; anchor mode (Automatic, User only, Hybrid); anchor library (text box and Browse...);
+  user anchor peak selection mode (highest intensity, closest to the library RT, weighted) and RT
   weight; reference file (Automatic, or one file); local support window; minimum anchors.
 - Advanced (expander): RT bin width, match RT tolerance, maximum anchors, minimum sample
   coverage, intensity quantile, maximum peak width quantile, minimum S/N, minimum Gaussian
   similarity, minimum ideal slope, outlier MAD threshold, reference centrality weight, Blank
   interpolation by analytical order.
+
+A new LC-MS project and a method file from `template lcms` start with at most 12 anchors
+(`MaximumAnchorCountOfNewProject`). Six leave longer gaps between them, and most stretches that do not
+fit between two anchors go with twelve (section "Report page"). What existed before keeps its value,
+and 6 where it has none: a project saved without the correction's settings, and a method file without
+a value for `Automatic RT correction maximum anchors`. So that such a file gives the same result in both
+programs, importing it in the GUI sets the box to 6 when it switches the correction on, whatever the box
+showed, and a message says so when that changes the number. It is the one setting an import changes
+without a line for it. A file that does not switch the correction on, by naming no key of it or by
+saying False, leaves the box as it is.
 
 Validation on commit uses the library code the Console uses: `ValidateParameter`, the strict
 seven-column `AutomaticRtCorrectionAnchorLibrary.Load` + `Check` for UserOnly and Hybrid, and

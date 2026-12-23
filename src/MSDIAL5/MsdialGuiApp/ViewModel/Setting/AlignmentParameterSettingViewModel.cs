@@ -78,6 +78,16 @@ namespace CompMs.App.Msdial.ViewModel.Setting
 
             IsEnabled = isEnabled.ToReadOnlyReactivePropertySlim().AddTo(Disposables);
             AutomaticRtCorrection = new AutomaticRtCorrectionSettingViewModel(model.AutomaticRtCorrection).AddTo(Disposables);
+            IsReferenceFileChosenHere = AutomaticRtCorrection.Execute.Select(execute => !(execute && AutomaticRtCorrection.IsAvailable))
+                .ToReadOnlyReactivePropertySlim()
+                .AddTo(Disposables);
+            ReferenceFileOfCorrection = AutomaticRtCorrection.Reference
+                .CombineLatest(model.ObserveProperty(m => m.LastCorrectionReferenceFile), (reference, last) =>
+                    reference.FileId >= 0 ? $"{reference.Label} (named in the automatic RT correction below)"
+                    : last is null ? "Set by the automatic RT correction"
+                    : $"Set by the automatic RT correction (last time: {last.AnalysisFileName})")
+                .ToReadOnlyReactivePropertySlim(string.Empty)
+                .AddTo(Disposables);
 
             ObserveHasErrors = new[]
             {
@@ -136,6 +146,12 @@ namespace CompMs.App.Msdial.ViewModel.Setting
 
         [Required(ErrorMessage = "Reference file is required.")]
         public ReactiveProperty<AnalysisFileBean> ReferenceFile { get; }
+
+        /// <summary>False while the automatic RT correction, which brings its own reference file, is on.</summary>
+        public ReadOnlyReactivePropertySlim<bool> IsReferenceFileChosenHere { get; }
+
+        /// <summary>What stands in the place of the reference file's list while the automatic RT correction is on.</summary>
+        public ReadOnlyReactivePropertySlim<string> ReferenceFileOfCorrection { get; }
 
         public ReadOnlyReactiveCollection<PeakEqualityParameterSettingViewModel?> EqualityParameterSettings { get; }
 

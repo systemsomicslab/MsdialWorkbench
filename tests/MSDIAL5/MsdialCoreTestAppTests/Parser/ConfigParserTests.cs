@@ -1237,7 +1237,7 @@ public sealed class ConfigParserTests
 
         var (_, output, _) = RunLcms(directory, methodFile);
 
-        StringAssert.Contains(output, "anchor mode UserOnly: 3 user anchor(s) and 0 exclusion(s)");
+        StringAssert.Contains(output, "anchor mode User only: 3 user anchor(s) and 0 exclusion(s)");
         using (var sha = System.Security.Cryptography.SHA256.Create()) {
             var checksum = string.Concat(sha.ComputeHash(File.ReadAllBytes(library)).Select(value => value.ToString("x2")));
             StringAssert.Contains(output, $"(SHA-256 {checksum})");
