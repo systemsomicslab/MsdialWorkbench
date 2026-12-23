@@ -483,6 +483,28 @@ namespace CompMs.MsdialCore.Algorithm.Alignment.Tests
             Assert.AreEqual(isFiltered ? 0 : 1, kept.Count());
         }
 
+        // One signal and empty blanks. The value of the samples is exactly the limit, so rounding must not filter the row.
+        [TestMethod]
+        [DataRow(BlankFiltering.SampleMaxOverBlankAve, 10f, 1, DisplayName = "max, 10: signal in the only sample")]
+        [DataRow(BlankFiltering.SampleMaxOverBlankAve, 10f, 3, DisplayName = "max, 10: signal in one of three samples")]
+        [DataRow(BlankFiltering.SampleAveOverBlankAve, 10f, 1, DisplayName = "average, 10: signal in the only sample")]
+        [DataRow(BlankFiltering.SampleAveOverBlankAve, 5f, 2, DisplayName = "average, 5: signal in one of two samples")]
+        [DataRow(BlankFiltering.SampleAveOverBlankAve, 2f, 5, DisplayName = "average, 2: signal in one of five samples")]
+        [DataRow(BlankFiltering.SampleAveOverBlankAve, 1f, 10, DisplayName = "average, 1: signal in one of ten samples")]
+        public void BlankFilterKeepsARowWhoseSampleValueEqualsTheLimitTest(BlankFiltering blankFiltering, float foldChange, int samples) {
+            var fileId2analysisType = Enumerable.Range(0, samples + 1).ToDictionary(id => id, id => id == 0 ? AnalysisFileType.Blank : AnalysisFileType.Sample);
+            var heights = Enumerable.Range(0, 2000).Select(i => i % 2 == 0 ? 1000d + i : 1000d + i * 1.7).ToArray();
+            var spots = heights.Select(height => new AlignmentSpotProperty
+            {
+                AlignedPeakProperties = Enumerable.Range(0, samples + 1)
+                    .Select(id => new AlignmentChromPeakFeature { FileID = id, PeakHeightTop = id == 1 ? height : 0d }).ToList(),
+            }).ToArray();
+
+            var kept = new BlankFilter(fileId2analysisType, foldChange, blankFiltering, false, false, false, new FacadeMatchResultEvaluator()).Filter(spots);
+
+            Assert.AreEqual(heights.Length, kept.Count());
+        }
+
         class MockFilter : ISpotFilter
         {
             public int X { get; set; }
