@@ -150,6 +150,23 @@ public class LcmsGapFillerPeakChoiceTests
         }
     }
 
+    // Issue #1061: the chromatogram lies in a pooled array that can be longer than the chromatogram. The points behind it
+    // are left over from the file filled before, and one of them lies closer to the center than every scan of this file.
+    [TestMethod]
+    public void PointsLeftInThePooledArrayByAnotherFile_AreNotUsed() {
+        var filler = Filler(isForceInsert: true, smoothingLevel: 3);
+        var before = Spectra(first: 4.000, interval: 0.010, count: 200, mz: 900d, _ => 1d);
+        // The signal only rises, so there is no peak top and the scan nearest to the center is taken.
+        var file = Spectra(first: 4.007, interval: 0.015, count: 140, mz: 600d, rt => 100000d * rt);
+
+        filler.GapFill(before, Cell(), At(5.00, 500d), peakWidth: 0.1, estimatedNoise: 1f);
+        var filled = Cell();
+        filler.GapFill(file, filled, At(5.20, 600d), peakWidth: 0.1, estimatedNoise: 1f);
+
+        Assert.AreEqual(5.207, filled.ChromXsTop.RT.Value, 1e-9, "a scan of the file itself");
+        Assert.AreEqual(520700d, filled.PeakHeightTop, 1d);
+    }
+
     // The window read around the center is 1.5 times the least width of 0.2 min on each side: scans 20 to 80.
     private const int FirstScanOfTheWindow = 20;
 
