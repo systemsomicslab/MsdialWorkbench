@@ -42,6 +42,9 @@ public class PeakAligner {
     /// </summary>
     public IReadOnlyList<RemovedIsotopeSpot>? RemovedIsotopeSpots => (Refiner as AlignmentRefiner)?.RemovedIsotopeSpots;
 
+    /// <summary>The rows the last alignment removed as ladder noise. Null when that cleanup is off.</summary>
+    public IReadOnlyList<RemovedLadderNoiseRow>? RemovedLadderNoiseRows => (Refiner as AlignmentRefiner)?.RemovedLadderNoiseRows;
+
     /// <summary>
     /// The annotators that search a library of predicted spectra, whose matches the lipid RT check does not evaluate
     /// (<see cref="LipidRtInputBuilder.PredictedLibraryAnnotators"/>). Null when the factory does not know them.
@@ -62,6 +65,7 @@ public class PeakAligner {
     protected virtual bool SupportsSpectraPrefetch => true;
 
     private SpectraPrefetchRun? _prefetch;
+    private LadderNoiseRowMeter? _ladderNoiseRowMeter;
 
     public PeakAligner(AlignmentProcessFactory factory, IProgress<int>? progress) {
         Accessor = factory.CreateDataAccessor();
@@ -83,6 +87,7 @@ public class PeakAligner {
         }
 
         var chromPeakInfoSerializer = spotSerializer is null ? null : ChromatogramSerializerFactory.CreatePeakSerializer("CPSTMP");
+        _ladderNoiseRowMeter = StartLadderNoiseRowMeter(spots);
         // One chromatogram spill per analysis file, read back to write the EIC file. They are created beside that file
         // (AlignmentTemporaryFile), not in %TEMP%, and inside the try so that a failure part way through creating them
         // deletes the ones already made.
@@ -128,6 +133,7 @@ public class PeakAligner {
             return container;
         }
         finally {
+            StopLadderNoiseRowMeter();
             foreach (var f in files) {
                 if (f is not null && File.Exists(f)) {
                     File.Delete(f);
@@ -232,8 +238,33 @@ public class PeakAligner {
                 return Accessor.AccumulateChromatogram(peak, spot, ms1Spectra, Param.PeakPickBaseParam.CentroidMs1Tolerance);
             }).ToList();
 
+        // Every detected peak is read as it is, so it makes no difference that the gaps are filled by now.
+        _ladderNoiseRowMeter?.Measure(analysisFile.AnalysisFileId, ms1Spectra, spectra, Param.NumThreads);
+
         serializer?.SerializeAllToFile(tempFile, peakInfos);
         return tempFile;
+    }
+
+    /// <summary>
+    /// Null when the cleanup of ladder noise is off. The refiner gets the same one, and with it what the collect step
+    /// measures on each file.
+    /// </summary>
+    private LadderNoiseRowMeter? StartLadderNoiseRowMeter(IReadOnlyList<AlignmentSpotProperty> spots) {
+        if (Refiner is not AlignmentRefiner refiner) return null;
+        if (!LadderNoiseRowCleanup.IsEnabled(Param)) return null;
+        var meter = new LadderNoiseRowMeter(Param);
+        foreach (var spot in spots) {
+            foreach (var peak in spot.AlignedPeakProperties) {
+                meter.Add(spot, peak);
+            }
+        }
+        return refiner.LadderNoiseRowMeter = meter;
+    }
+
+    // It holds every spot and the refiner outlives the alignment.
+    private void StopLadderNoiseRowMeter() {
+        _ladderNoiseRowMeter = null;
+        if (Refiner is AlignmentRefiner refiner) refiner.LadderNoiseRowMeter = null;
     }
 
     /// <summary>

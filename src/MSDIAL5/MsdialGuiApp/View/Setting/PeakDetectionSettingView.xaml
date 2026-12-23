@@ -163,8 +163,14 @@
                             <CheckBox Content="Remove ladder noise (many small peaks at one m/z)"
                                       Margin="0,8,0,0"
                                       IsChecked="{Binding RemoveLadderNoise.Value}"
-                                      ToolTip="A persistent ion gives many small peaks at one m/z, which are fluctuations of its signal. A detected peak is removed when several other fluctuations around it on the same chromatogram are about as large. The remaining peaks keep their heights, areas and edges. A weak compound on a fluctuating background, and the shallowest of many isomers that are not resolved from each other, can be removed as well. The removed peaks of each file are listed in [file].mdremovedpeaks.tsv in the project folder."
+                                      ToolTip="A persistent ion gives many small peaks at one m/z, which are fluctuations of its signal. A detected peak is removed when several other fluctuations around it on the same chromatogram are about as large. The remaining peaks keep their heights, areas and edges. A weak compound on a fluctuating background, and the shallowest of many isomers that are not resolved from each other, can be removed as well. The removed peaks of each file are listed in [file].mdremovedpeaks.tsv in the project folder. Switching this on or off also switches the second step, which removes such rows after the alignment and can be set by itself on the Alignment parameters page."
                                       AutomationProperties.AutomationId="CheckBox_RemoveLadderNoise"/>
+                            <TextBlock Text="{Binding LadderNoiseHint.Value}"
+                                       TextWrapping="Wrap"
+                                       HorizontalAlignment="Left"
+                                       MaxWidth="560"
+                                       Margin="16,2,0,2"
+                                       AutomationProperties.AutomationId="TextBlock_LadderNoiseHint"/>
                             <StackPanel IsEnabled="{Binding RemoveLadderNoise.Value}" Margin="16,0,0,0">
                                 <ui:LabeledContent PrependLabel="Keep when larger than the ripples by:"
                                                    AppendLabel="x"

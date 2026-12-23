@@ -57,6 +57,8 @@ namespace CompMs.App.Msdial.Model.Setting
             IsKeepRemovableFeaturesAndAssignedTagForChecking = parameter.PostProcessBaseParam.IsKeepRemovableFeaturesAndAssignedTagForChecking;
             IsForceInsertForGapFilling = parameter.PostProcessBaseParam.IsForceInsertForGapFilling;
             UseRefMatchedPeaksOnly = parameter.AlignmentBaseParam.UseRefMatchedPeaksOnly;
+            SupportsLadderNoiseCleanup = parameter is MsdialLcmsParameter and not MsdialLcImMsParameter;
+            LoadLadderNoiseCleanup(parameter.AlignmentBaseParam);
             ShouldRunAlignment = AnalysisFiles.Count > 1 && !IsReadOnly;
             this.parameter = parameter;
             AutomaticRtCorrection = new AutomaticRtCorrectionSettingModel(parameter, files, IsReadOnly);
@@ -174,6 +176,50 @@ namespace CompMs.App.Msdial.Model.Setting
         }
         private bool _useRefMatchedPeaksOnly;
 
+        /// <summary>Whether the rows of ladder noise can be removed: LC-MS only.</summary>
+        public bool SupportsLadderNoiseCleanup { get; }
+
+        public bool RemoveLadderNoise {
+            get => _removeLadderNoise;
+            set => SetProperty(ref _removeLadderNoise, value);
+        }
+        private bool _removeLadderNoise;
+
+        public double LadderNoiseMaxRisePercent {
+            get => _ladderNoiseMaxRisePercent;
+            set => SetProperty(ref _ladderNoiseMaxRisePercent, value);
+        }
+        private double _ladderNoiseMaxRisePercent;
+
+        public int LadderNoiseMaxFiles {
+            get => _ladderNoiseMaxFiles;
+            set => SetProperty(ref _ladderNoiseMaxFiles, value);
+        }
+        private int _ladderNoiseMaxFiles;
+
+        public int LadderNoiseMinRows {
+            get => _ladderNoiseMinRows;
+            set => SetProperty(ref _ladderNoiseMinRows, value);
+        }
+        private int _ladderNoiseMinRows;
+
+        private void LoadLadderNoiseCleanup(AlignmentBaseParameter parameter) {
+            var options = parameter.GetLadderNoiseRowCleanupOptions();
+            RemoveLadderNoise = parameter.RemoveLadderNoise;
+            LadderNoiseMaxRisePercent = options.MaxRisePercent;
+            LadderNoiseMaxFiles = options.MaxFiles;
+            LadderNoiseMinRows = options.MinRows;
+        }
+
+        private void CommitLadderNoiseCleanup() {
+            if (SupportsLadderNoiseCleanup) {
+                parameter.AlignmentBaseParam.RemoveLadderNoise = RemoveLadderNoise;
+                parameter.AlignmentBaseParam.LadderNoiseMaxRisePercent = LadderNoiseMaxRisePercent;
+                parameter.AlignmentBaseParam.LadderNoiseMaxFiles = LadderNoiseMaxFiles;
+                parameter.AlignmentBaseParam.LadderNoiseMinRows = LadderNoiseMinRows;
+            }
+        }
+
         public bool ShouldRunAlignment {
             get => shouldRunAlignment;
             set => SetProperty(ref shouldRunAlignment, value);
@@ -188,6 +234,8 @@ namespace CompMs.App.Msdial.Model.Setting
 
         public bool TryCommit() {
             if (!ShouldRunAlignment) {
+                // The switch at peak detection may have set it, and the peak lists of this run can be aligned later.
+                CommitLadderNoiseCleanup();
                 parameter.ProcessBaseParam.ProcessOption &= ~ProcessOption.Alignment;
                 return true;
             }
@@ -231,6 +279,7 @@ namespace CompMs.App.Msdial.Model.Setting
             });
             parameter.AlignmentBaseParam.AlignmentReferenceFileID = ReferenceFile.AnalysisFileId;
             parameter.AlignmentBaseParam.UseRefMatchedPeaksOnly = UseRefMatchedPeaksOnly;
+            CommitLadderNoiseCleanup();
             var postProcessParameter = parameter.PostProcessBaseParam;
             postProcessParameter.PeakCountFilter = PeakCountFilter;
             postProcessParameter.NPercentDetectedInOneGroup = NPercentDetectedInOneGroup;
@@ -266,6 +315,7 @@ namespace CompMs.App.Msdial.Model.Setting
             IsKeepRemovableFeaturesAndAssignedTagForChecking = parameter.PostProcessBaseParam.IsKeepRemovableFeaturesAndAssignedTagForChecking;
             IsForceInsertForGapFilling = parameter.PostProcessBaseParam.IsForceInsertForGapFilling;
             UseRefMatchedPeaksOnly = parameter.AlignmentBaseParam.UseRefMatchedPeaksOnly;
+            LoadLadderNoiseCleanup(parameter.AlignmentBaseParam);
             AutomaticRtCorrection.LoadParameter(parameter, preserveReference: true);
         }
 

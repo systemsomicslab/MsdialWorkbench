@@ -20,7 +20,8 @@ namespace CompMs.App.Msdial.ViewModel.Setting
 {
     public class PeakDetectionSettingViewModel : ViewModelBase, ISettingViewModel
     {
-        public PeakDetectionSettingViewModel(PeakDetectionSettingModel model, IObservable<bool> isEnabled) {
+        /// <param name="ladderNoiseHint">What to say of the two steps of the ladder noise cleanup, <see cref="LadderNoiseStepsHint"/>.</param>
+        public PeakDetectionSettingViewModel(PeakDetectionSettingModel model, IObservable<bool> isEnabled, IObservable<string>? ladderNoiseHint = null) {
             Model = model;
             IsReadOnly = model.IsReadOnly;
             SupportsPeakCleanup = model.SupportsPeakCleanup;
@@ -76,6 +77,7 @@ namespace CompMs.App.Msdial.ViewModel.Setting
 
             RemoveLadderNoise = Model.PeakPickSettingModel
                 .ToReactivePropertySlimAsSynchronized(m => m.RemoveLadderNoise).AddTo(Disposables);
+            LadderNoiseHint = (ladderNoiseHint ?? Observable.Return(string.Empty)).ToReadOnlyReactivePropertySlim(string.Empty).AddTo(Disposables);
             LadderNoiseMinRippleRatio = ToLimitProperty(m => m.LadderNoiseMinRippleRatio).SetValidateAttribute(() => LadderNoiseMinRippleRatio).AddTo(Disposables);
             LadderNoiseMaxProminence = ToLimitProperty(m => m.LadderNoiseMaxProminencePercent).SetValidateAttribute(() => LadderNoiseMaxProminence).AddTo(Disposables);
             LadderNoiseRippleWindow = ToCountProperty(m => m.LadderNoiseRippleWindow).SetValidateAttribute(() => LadderNoiseRippleWindow).AddTo(Disposables);
@@ -241,6 +243,8 @@ namespace CompMs.App.Msdial.ViewModel.Setting
         public ReactiveProperty<string> TailingPeakMinRawSupport { get; }
 
         public ReactivePropertySlim<bool> RemoveLadderNoise { get; }
+
+        public ReadOnlyReactivePropertySlim<string> LadderNoiseHint { get; }
 
         [Required(ErrorMessage = "Minimum ratio to the ripples is required.")]
         [RegularExpression(NumberPattern, ErrorMessage = "Invalid character entered.")]

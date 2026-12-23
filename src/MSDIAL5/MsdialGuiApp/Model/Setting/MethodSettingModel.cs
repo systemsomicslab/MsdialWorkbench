@@ -34,6 +34,7 @@ namespace CompMs.App.Msdial.Model.Setting
             MobilitySettingModel = settingModelFactory.CreateMobilitySetting();
             IsotopeTrackSettingModel = settingModelFactory.CreateIsotopeTrackSetting();
             MassRecalibrationSettingModel = settingModelFactory.CreateMassRecalibrationSetting();
+            LinkLadderNoiseSteps();
 
             Option = option;
             IsReadOnlyPeakPickParameter = !option.HasFlag(ProcessOption.PeakSpotting);
@@ -71,6 +72,26 @@ namespace CompMs.App.Msdial.Model.Setting
 
         /// <summary>The mass recalibration step; LC-MS only, null for the other methods.</summary>
         public MassRecalibrationSettingModel? MassRecalibrationSettingModel { get; }
+
+        /// <summary>
+        /// The two steps of the ladder noise cleanup have their switches on two pages. Switching the first one, at peak
+        /// detection, sets the second one, at alignment, as well; that one can then be changed by itself. A project, a
+        /// parameter file or a method file sets each as it has it, so that a method file means here what it means in the
+        /// Console.
+        /// </summary>
+        private void LinkLadderNoiseSteps() {
+            if (PeakDetectionSettingModel is not PeakDetectionSettingModel { SupportsPeakCleanup: true, IsReadOnly: false } peakDetection
+                || AlignmentParameterSettingModel is not AlignmentParameterSettingModel { SupportsLadderNoiseCleanup: true, IsReadOnly: false } alignment) {
+                return;
+            }
+            var peakPick = peakDetection.PeakPickSettingModel;
+            peakPick.PropertyChanged += (_, e) => {
+                if (e.PropertyName == nameof(peakPick.RemoveLadderNoise) && !_isLoadingParameterFile) {
+                    alignment.RemoveLadderNoise = peakPick.RemoveLadderNoise;
+                }
+            };
+        }
+        private bool _isLoadingParameterFile;
 
         public bool IsReadOnlyPeakPickParameter { get; }
 
@@ -142,6 +163,7 @@ namespace CompMs.App.Msdial.Model.Setting
         }
 
         internal void LoadParameterFile(string file) {
+            _isLoadingParameterFile = true;
             try {
                 if (BinaryAnalysisParameterFile.HasExtension(file)) {
                     using var stream = File.OpenRead(file);
@@ -224,6 +246,9 @@ namespace CompMs.App.Msdial.Model.Setting
                     Content = ex.Message,
                     Severity = MessageSeverity.Error,
                 });
+            }
+            finally {
+                _isLoadingParameterFile = false;
             }
         }
     }

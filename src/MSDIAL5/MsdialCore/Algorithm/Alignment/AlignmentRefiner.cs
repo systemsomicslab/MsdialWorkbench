@@ -43,6 +43,15 @@ namespace CompMs.MsdialCore.Algorithm.Alignment
 
         protected virtual bool RemovesIsotopeSpots => false;
 
+        /// <summary>The rows that the last <see cref="Refine"/> removed as ladder noise, or null when that cleanup is off.</summary>
+        public IReadOnlyList<RemovedLadderNoiseRow>? RemovedLadderNoiseRows { get; private set; }
+
+        /// <summary>
+        /// What the aligner measured on the detected peaks while it read each file, for the cleanup of ladder noise.
+        /// Without it that cleanup cannot judge a row and keeps them all.
+        /// </summary>
+        public LadderNoiseRowMeter? LadderNoiseRowMeter { get; set; }
+
         /// <summary>Called by <see cref="GetCleanedSpots"/> for every spot it leaves out because it is an isotope.</summary>
         protected void RecordRemovedAsIsotope(AlignmentSpotProperty spot) {
             _removedAsIsotopes.Add(spot);
@@ -67,6 +76,12 @@ namespace CompMs.MsdialCore.Algorithm.Alignment
                     spots.SelectMany(spot => spot.AlignedPeakProperties ?? Enumerable.Empty<AlignmentChromPeakFeature>()))
                 : null;
             _removedAsIsotopes.Clear();
+            RemovedLadderNoiseRows = null;
+            if (LadderNoiseRowCleanup.IsEnabled(_param)) {
+                using (StageTiming.Measure(null, "alignment ladder noise")) {
+                    cleaned = RemoveLadderNoise(cleaned);
+                }
+            }
             List<AlignmentSpotProperty> filtered;
             using (StageTiming.Measure(null, "alignment blank filter")) {
                 filtered = FilterByBlank(cleaned);
@@ -90,6 +105,25 @@ namespace CompMs.MsdialCore.Algorithm.Alignment
             }
 
             return (filtered, ids);
+        }
+
+        private List<AlignmentSpotProperty> RemoveLadderNoise(List<AlignmentSpotProperty> spots) {
+            var rows = spots.Select(spot => new LadderNoiseRow(
+                spot.MassCenter, spot.AlignedPeakProperties.Count(peak => peak.PeakID >= 0), LadderNoiseRowMeter?.RisePercent(spot) ?? 100d)).ToArray();
+            var fileCount = spots.Count == 0 ? 0 : spots[0].AlignedPeakProperties.Count;
+            var counts = LadderNoiseRowCleanup.Select(rows, fileCount, LadderNoiseRowCleanup.MassTolerance(_param), _param.AlignmentBaseParam.GetLadderNoiseRowCleanupOptions());
+            var retained = new List<AlignmentSpotProperty>(spots.Count);
+            var removed = new List<RemovedLadderNoiseRow>();
+            for (int i = 0; i < spots.Count; i++) {
+                if (counts[i] is int count && !LadderNoiseRowCleanup.IsIdentifiedWithRetentionTime(spots[i], evaluator)) {
+                    removed.Add(new RemovedLadderNoiseRow(spots[i], rows[i], count, RemovedIsotopeSpot.RepresentativeAmongAlignedPeaks(spots[i])?.FileName));
+                }
+                else {
+                    retained.Add(spots[i]);
+                }
+            }
+            RemovedLadderNoiseRows = removed;
+            return retained;
         }
 
         protected virtual void Deduplicate(List<AlignmentSpotProperty> alignments) { // TODO: change deduplicate process (msp, textdb, metabolite name...)

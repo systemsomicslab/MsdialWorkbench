@@ -11,6 +11,7 @@ using CompMs.Common.Components;
 using CompMs.Common.Enum;
 using CompMs.Graphics.UI.ProgressBar;
 using CompMs.MsdialCore.Algorithm;
+using CompMs.MsdialCore.Algorithm.Alignment;
 using CompMs.MsdialCore.Algorithm.Annotation;
 using CompMs.MsdialCore.Algorithm.Annotation.LipidRt;
 using CompMs.MsdialCore.Algorithm.MassCalibration;
@@ -277,7 +278,8 @@ namespace CompMs.App.Msdial.Model.Lcms
             var stopwatch = Stopwatch.StartNew();
             var lipidRtRuns = new List<(string Unit, LipidRtUnitRun? Run)>();
             string? recalibrationNotice = null;
-            MessageRequest? cleanupNotice = null;
+            IReadOnlyList<PeakCleanupSummary> cleanups = [];
+            (int Count, AlignmentFileBeanModel File)? removedRows = null;
 
             // Run Identification
             if (processOption.HasFlag(ProcessOption.Identification)) {
@@ -315,7 +317,7 @@ namespace CompMs.App.Msdial.Model.Lcms
                     return;
                 }
                 lipidRtRuns.AddRange(processor.LipidRtFailures.Select(failure => (failure.File, (LipidRtUnitRun?)failure.Run)));
-                cleanupNotice = CreatePeakCleanupNotice(processor.PeakCleanups);
+                cleanups = processor.PeakCleanups;
                 if (recalibration is not null) {
                     recalibrationNotice = WriteRecalibrationAudit(parameter.ProjectFolderPath, recalibration);
                 }
@@ -329,7 +331,7 @@ namespace CompMs.App.Msdial.Model.Lcms
             
             // Run Alignment
             if (processOption.HasFlag(ProcessOption.Alignment)) {
-                if (!ProcessAlignment(_storage, lipidRtRuns))
+                if (!ProcessAlignment(_storage, lipidRtRuns, out removedRows))
                     return;
             }
             stopwatch.Stop();
@@ -344,7 +346,7 @@ namespace CompMs.App.Msdial.Model.Lcms
             if (recalibrationNotice is not null) {
                 _broker.Publish(new ShortMessageRequest(recalibrationNotice));
             }
-            if (cleanupNotice is not null) {
+            if (CreatePeakCleanupNotice(cleanups, removedRows) is { } cleanupNotice) {
                 _broker.Publish(cleanupNotice);
             }
 
@@ -353,18 +355,26 @@ namespace CompMs.App.Msdial.Model.Lcms
 
         /// <summary>
         /// What to tell the person after a run with a peak cleanup: how many peaks it removed, in all and from each file,
-        /// and where they are listed. Null when no cleanup ran.
+        /// how many alignment rows the second step of the ladder noise cleanup removed, and where both are listed. Null
+        /// when no cleanup ran.
         /// </summary>
-        internal static MessageRequest? CreatePeakCleanupNotice(IReadOnlyList<PeakCleanupSummary> cleanups) {
-            if (cleanups.Count == 0) {
+        /// <param name="removedRows">The rows removed from the alignment in the file; null when that step did not run.</param>
+        internal static MessageRequest? CreatePeakCleanupNotice(IReadOnlyList<PeakCleanupSummary> cleanups, (int Count, AlignmentFileBeanModel File)? removedRows) {
+            var content = new List<string>();
+            if (cleanups.Count > 0) {
+                content.Add($"{PeakCleanupSummary.Describe(cleanups)}. Each file's removed peaks are listed with the reason in [file]{RemovedPeakWriter.FileSuffix} in {Path.GetDirectoryName(cleanups[0].TablePath)}.");
+            }
+            if (removedRows is var (count, alignment)) {
+                content.Add($"Alignment rows removed as ladder noise: {count}. The removed rows are listed in {alignment.FileName}{RemovedLadderNoiseRowWriter.FileSuffix} in {Path.GetDirectoryName(alignment.FilePath)}.");
+            }
+            if (content.Count == 0) {
                 return null;
             }
-            var folder = Path.GetDirectoryName(cleanups[0].TablePath);
             return new MessageRequest
             {
                 Caption = "Peak cleanup",
-                Content = $"{PeakCleanupSummary.Describe(cleanups)}. Each file's removed peaks are listed with the reason in [file]{RemovedPeakWriter.FileSuffix} in {folder}.",
-                Details = string.Join(Environment.NewLine, cleanups.Select(file => $"{file.FileName}: {file.Describe()}"
+                Content = string.Join(Environment.NewLine, content),
+                Details = cleanups.Count == 0 ? null : string.Join(Environment.NewLine, cleanups.Select(file => $"{file.FileName}: {file.Describe()}"
                     + (file.TableError is null ? string.Empty : $"; the list could not be written: {file.TableError}"))),
                 Severity = cleanups.Any(file => file.TableError is not null) ? MessageSeverity.Warning : MessageSeverity.Information,
             };
@@ -440,12 +450,15 @@ namespace CompMs.App.Msdial.Model.Lcms
         }
 
         public bool ProcessAlignment(IMsdialDataStorage<MsdialLcmsParameter> storage) {
-            return ProcessAlignment(storage, null);
+            return ProcessAlignment(storage, null, out _);
         }
 
         /// <param name="lipidRtRuns">Receives what the lipid RT check did on the alignment (hook B), when not null.</param>
-        private bool ProcessAlignment(IMsdialDataStorage<MsdialLcmsParameter> storage, List<(string Unit, LipidRtUnitRun? Run)>? lipidRtRuns) {
+        /// <param name="removedRows">The rows that the ladder noise cleanup removed from the alignment; null when it did not run.</param>
+        private bool ProcessAlignment(IMsdialDataStorage<MsdialLcmsParameter> storage, List<(string Unit, LipidRtUnitRun? Run)>? lipidRtRuns, out (int Count, AlignmentFileBeanModel File)? removedRows) {
+            removedRows = null;
             (string Unit, LipidRtUnitRun? Run)? lipidRtRun = null;
+            (int, AlignmentFileBeanModel)? removed = null;
             // The automatic alignment RT correction is made here as the Console makes it, by the same
             // library code: its settings and anchor library are checked before anything is read, and a
             // run that cannot apply it stops rather than aligning without it.
@@ -498,6 +511,7 @@ namespace CompMs.App.Msdial.Model.Lcms
 
                     var result = await Task.Run(() => alignmentFileModel.RunAlignment(aligner, CHROMATOGRAM_SPOT_SERIALIZER)).ConfigureAwait(false);
                     lipidRtRun = (alignmentFileModel.FileName, aligner.LipidRtRun);
+                    removed = aligner.RemovedLadderNoiseRows is { } rows ? (rows.Count, alignmentFileModel) : null;
 
                     if (storage.DataBases.ProteomicsDataBases.Any()) {
                         new ProteomeDataAnnotator().MappingToProteinDatabase(
@@ -517,6 +531,7 @@ namespace CompMs.App.Msdial.Model.Lcms
                     await Task.WhenAll(tasks).ConfigureAwait(false);
                 });
             _broker.Publish(request);
+            removedRows = removed;
             if (lipidRtRun.HasValue) {
                 lipidRtRuns?.Add(lipidRtRun.Value);
             }

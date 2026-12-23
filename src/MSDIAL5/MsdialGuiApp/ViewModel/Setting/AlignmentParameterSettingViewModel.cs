@@ -2,13 +2,16 @@
 using CompMs.App.Msdial.Utility;
 using CompMs.Common.Enum;
 using CompMs.CommonMVVM;
+using CompMs.MsdialCore.Algorithm.Alignment;
 using CompMs.MsdialCore.DataObj;
 using Reactive.Bindings;
 using Reactive.Bindings.Extensions;
 using System;
 using System.Collections.ObjectModel;
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Reactive;
 using System.Reactive.Linq;
 using System.Reactive.Subjects;
@@ -17,7 +20,8 @@ namespace CompMs.App.Msdial.ViewModel.Setting
 {
     public class AlignmentParameterSettingViewModel : ViewModelBase, ISettingViewModel
     {
-        public AlignmentParameterSettingViewModel(AlignmentParameterSettingModel model, IObservable<bool> isEnabled) {
+        /// <param name="ladderNoiseHint">What to say of the two steps of the ladder noise cleanup, <see cref="LadderNoiseStepsHint"/>.</param>
+        public AlignmentParameterSettingViewModel(AlignmentParameterSettingModel model, IObservable<bool> isEnabled, IObservable<string>? ladderNoiseHint = null) {
             Model = model;
             IsReadOnly = model.IsReadOnly;
 
@@ -58,6 +62,18 @@ namespace CompMs.App.Msdial.ViewModel.Setting
             IsKeepRemovableFeaturesAndAssignedTagForChecking = Model.ToReactivePropertySlimAsSynchronized(m => m.IsKeepRemovableFeaturesAndAssignedTagForChecking).AddTo(Disposables);
             IsForceInsertForGapFilling = Model.ToReactivePropertySlimAsSynchronized(m => m.IsForceInsertForGapFilling).AddTo(Disposables);
             UseRefMatchedPeaksOnly = model.ToReactivePropertySlimAsSynchronized(m => m.UseRefMatchedPeaksOnly).AddTo(Disposables);
+            RemoveLadderNoise = Model.ToReactivePropertySlimAsSynchronized(m => m.RemoveLadderNoise).AddTo(Disposables);
+            LadderNoiseHint = (ladderNoiseHint ?? Observable.Return(string.Empty)).ToReadOnlyReactivePropertySlim(string.Empty).AddTo(Disposables);
+            LadderNoiseMaxRise = Model.ToReactivePropertyAsSynchronized(
+                m => m.LadderNoiseMaxRisePercent,
+                m => m.ToString(CultureInfo.InvariantCulture),
+                vm => double.Parse(vm, CultureInfo.InvariantCulture),
+                ignoreValidationErrorValue: true)
+                .SetValidateAttribute(() => LadderNoiseMaxRise)
+                .AddTo(Disposables);
+            LadderNoiseMaxFiles = ToCountProperty(m => m.LadderNoiseMaxFiles).SetValidateAttribute(() => LadderNoiseMaxFiles).AddTo(Disposables);
+            LadderNoiseMinRows = ToCountProperty(m => m.LadderNoiseMinRows).SetValidateAttribute(() => LadderNoiseMinRows).AddTo(Disposables);
+            var ladderNoiseLimits = new[] { LadderNoiseMaxRise, LadderNoiseMaxFiles, LadderNoiseMinRows, };
             ShouldRunAlignment = Model.ToReactivePropertySlimAsSynchronized(m => m.ShouldRunAlignment).AddTo(Disposables);
 
             IsEnabled = isEnabled.ToReadOnlyReactivePropertySlim().AddTo(Disposables);
@@ -82,6 +98,8 @@ namespace CompMs.App.Msdial.ViewModel.Setting
                 NPercentDetectedInOneGroup.ObserveHasErrors,
                 FoldChangeForBlankFiltering.ObserveHasErrors,
                 AutomaticRtCorrection.ObserveHasErrors,
+                // A number that cannot be edited because the cleanup is off does not stop the run.
+                ladderNoiseLimits.Select(limit => limit.ObserveHasErrors).CombineLatestValuesAreAnyTrue().CombineLatest(RemoveLadderNoise, (error, on) => error && on),
             }.CombineLatestValuesAreAnyTrue()
             .ToReadOnlyReactivePropertySlim()
             .AddTo(Disposables);
@@ -101,6 +119,8 @@ namespace CompMs.App.Msdial.ViewModel.Setting
                 IsKeepRemovableFeaturesAndAssignedTagForChecking.ToUnit(),
                 IsForceInsertForGapFilling.ToUnit(),
                 UseRefMatchedPeaksOnly.ToUnit(),
+                RemoveLadderNoise.ToUnit(),
+                ladderNoiseLimits.Select(limit => limit.ToUnit()).Merge(),
                 AutomaticRtCorrection.ObserveChanges,
             }.Merge();
 
@@ -163,6 +183,35 @@ namespace CompMs.App.Msdial.ViewModel.Setting
         public ReactivePropertySlim<bool> IsForceInsertForGapFilling { get; }
 
         public ReactivePropertySlim<bool> UseRefMatchedPeaksOnly { get; }
+
+        public bool SupportsLadderNoiseCleanup => Model.SupportsLadderNoiseCleanup;
+
+        public ReactivePropertySlim<bool> RemoveLadderNoise { get; }
+
+        public ReadOnlyReactivePropertySlim<string> LadderNoiseHint { get; }
+
+        [Required(ErrorMessage = "Maximum rise required.")]
+        [RegularExpression(@"\d*\.?\d+", ErrorMessage = "Invalid format.")]
+        [Range(LadderNoiseRowCleanupOptions.MaxRisePercentLowerBound, LadderNoiseRowCleanupOptions.MaxRisePercentUpperBound, ErrorMessage = "Maximum rise should be between 5 and 80 %.")]
+        public ReactiveProperty<string> LadderNoiseMaxRise { get; }
+
+        // The bounds are doubles: a RangeAttribute of integers throws on a number that does not fit one.
+        [Required(ErrorMessage = "Maximum number of files required.")]
+        [RegularExpression(@"\d+", ErrorMessage = "Invalid format.")]
+        [Range((double)LadderNoiseRowCleanupOptions.MaxFilesLowerBound, LadderNoiseRowCleanupOptions.MaxFilesUpperBound, ErrorMessage = "Maximum number of files should be between 1 and 100.")]
+        public ReactiveProperty<string> LadderNoiseMaxFiles { get; }
+
+        [Required(ErrorMessage = "Minimum number of rows required.")]
+        [RegularExpression(@"\d+", ErrorMessage = "Invalid format.")]
+        [Range((double)LadderNoiseRowCleanupOptions.MinRowsLowerBound, LadderNoiseRowCleanupOptions.MinRowsUpperBound, ErrorMessage = "Minimum number of rows should be between 3 and 1000.")]
+        public ReactiveProperty<string> LadderNoiseMinRows { get; }
+
+        private ReactiveProperty<string> ToCountProperty(Expression<Func<AlignmentParameterSettingModel, int>> count) =>
+            Model.ToReactivePropertyAsSynchronized(
+                count,
+                m => m.ToString(CultureInfo.InvariantCulture),
+                vm => int.Parse(vm, CultureInfo.InvariantCulture),
+                ignoreValidationErrorValue: true);
 
         public ReactivePropertySlim<bool> ShouldRunAlignment { get; }
 

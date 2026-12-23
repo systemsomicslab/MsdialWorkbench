@@ -3,6 +3,10 @@ namespace CompMs.MsdialIntegrate.Parser
     public static class MethodParameterKeys
     {
         public const string UseReferenceMatchedPeaksOnlyForAlignment = "use reference matched peaks only for alignment";
+        public const string RemoveLadderNoiseAtAlignment = "remove ladder noise at alignment";
+        public const string AlignmentLadderNoiseMaximumRise = "alignment ladder noise maximum rise";
+        public const string AlignmentLadderNoiseMaximumFiles = "alignment ladder noise maximum files";
+        public const string AlignmentLadderNoiseMinimumRows = "alignment ladder noise minimum rows";
         public const string AccumulatedRtRange = "accumulated rt range";
         public const string AccuracyType = "accuracy type";
         public const string AlignmentIndexType = "alignment index type";

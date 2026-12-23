@@ -193,6 +193,7 @@ public static class MethodFileTemplate
         w.Section("Alignment");
         LiquidAlignment(w, p, retention: true);
         RefMatchedPeaksOnly(w, p);
+        LadderNoiseRows(w, p);
         Filtering(w, p);
         w.Section("Retention time correction");
         w.Blank("Compounds library file path for RT correction", "Reference compounds whose retention times anchor the correction.");
@@ -349,6 +350,7 @@ public static class MethodFileTemplate
         if (p is MsdialLcmsParameter and not MsdialLcImMsParameter) {
             var ladder = p.PeakPickBaseParam.GetLadderNoiseCleanupOptions();
             w.Comment("LC-MS: remove ladder noise, small peaks repeated at one m/z by the fluctuation of a persistent ion. Off keeps every detected peak.");
+            w.Comment("This is the first of two steps and does not switch on the second one: see Remove ladder noise at alignment.");
             w.Value("Remove ladder noise", B(p.PeakPickBaseParam.RemoveLadderNoise));
             w.Comment("A peak rises above the higher of its valleys by its prominence. The reference ripple is the Nth most prominent of the");
             w.Comment("other shallow maxima in the window, N being the minimum number of ripples. With fewer ripples every peak stays.");
@@ -554,6 +556,20 @@ public static class MethodFileTemplate
         w.Comment("True: only peaks matched to a reference spectrum start an aligned spot. Other peaks still join those spots, and gap");
         w.Comment("filling fills the files without one, but a feature matched in no file gets no spot. This keeps a large study small.");
         w.Choice("Use reference matched peaks only for alignment", B(p.AlignmentBaseParam.UseRefMatchedPeaksOnly), "True", "False");
+    }
+
+    private static void LadderNoiseRows(Writer w, ParameterBase p) {
+        var options = p.AlignmentBaseParam.GetLadderNoiseRowCleanupOptions();
+        w.Comment("LC-MS: remove aligned spots that are ladder noise, many shallow ones at one m/z, each found in a few files only.");
+        w.Comment("A weak compound that only one injection shows can be removed too. Needs four files or more. Off keeps every spot.");
+        w.Comment("This is the second step after Remove ladder noise. Each of the two runs only when its own key is True; the application switches them on together.");
+        w.Value("Remove ladder noise at alignment", B(p.AlignmentBaseParam.RemoveLadderNoise));
+        w.Comment("A spot stays when a peak of it rises above the higher of the two valleys beside it by this much, in % of its height (5 to 80)");
+        w.Value("Alignment ladder noise maximum rise", D(options.MaxRisePercent));
+        w.Comment("A spot stays when more files than this have the peak, or more than a quarter of the files (1 to 100). 2 only where every sample was injected three times or more");
+        w.Value("Alignment ladder noise maximum files", I(options.MaxFiles));
+        w.Comment("A spot stays when there are fewer such shallow spots at its m/z (3 to 1000)");
+        w.Value("Alignment ladder noise minimum rows", I(options.MinRows));
     }
 
     private static void MsmsEntropyCleanup(Writer w, ChromDecBaseParameter c) {
