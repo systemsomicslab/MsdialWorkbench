@@ -34,15 +34,15 @@ namespace CompMs.App.Msdial.ViewModel.Setting
             EiEqualityParameterSetting = PeakEqualityParameterSettingViewModelFactory.Create(model.EiEqualityParameter)?.AddTo(Disposables);
             PeakCountFilter = model.ToReactivePropertyAsSynchronized(
                 m => m.PeakCountFilter,
-                m => (m * 100).ToString(),
-                vm => float.Parse(vm) / 100,
+                m => m.ToString(),
+                vm => float.Parse(vm),
                 ignoreValidationErrorValue: true)
                 .SetValidateAttribute(() => PeakCountFilter)
                 .AddTo(Disposables);
             NPercentDetectedInOneGroup = model.ToReactivePropertyAsSynchronized(
                 m => m.NPercentDetectedInOneGroup,
-                m => (m * 100).ToString(),
-                vm => float.Parse(vm) / 100,
+                m => m.ToString(),
+                vm => float.Parse(vm),
                 ignoreValidationErrorValue: true)
                 .SetValidateAttribute(() => NPercentDetectedInOneGroup)
                 .AddTo(Disposables);
@@ -150,12 +150,12 @@ namespace CompMs.App.Msdial.ViewModel.Setting
 
         [Required(ErrorMessage = "Peak count filter required.")]
         [RegularExpression(@"\d*\.?\d+", ErrorMessage = "Invalid format.")]
-        [Range(0, 100, ErrorMessage = "Filter value should be positive value.")]
+        [Range(0d, 100d, ErrorMessage = "Filter value should be positive value.")]
         public ReactiveProperty<string> PeakCountFilter { get; }
 
         [Required(ErrorMessage = "N% detected threshold required.")]
         [RegularExpression(@"\d*\.?\d+", ErrorMessage = "Invalid format.")]
-        [Range(0, 100, ErrorMessage = "Threshold should be positive value.")]
+        [Range(0d, 100d, ErrorMessage = "Threshold should be positive value.")]
         public ReactiveProperty<string> NPercentDetectedInOneGroup { get; }
         public ReactivePropertySlim<bool> IsRemoveFeatureBasedOnBlankPeakHeightFoldChange { get; }
 
