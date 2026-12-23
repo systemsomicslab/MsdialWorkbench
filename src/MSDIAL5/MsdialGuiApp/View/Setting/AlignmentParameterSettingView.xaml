@@ -46,13 +46,36 @@
                 </ui:LabeledContent>
 
                 <ui:LabeledContent PrependLabel="Reference file:">
-                    <ComboBox ItemsSource="{Binding AnalysisFiles}"
-                              SelectedItem="{Binding ReferenceFile.Value}"
-                              DisplayMemberPath="AnalysisFileName"
-                              SelectedIndex="0"
-                              IsReadOnly="{Binding IsReadOnly, Mode=OneTime}"
-                              Height="24"
-                              VerticalContentAlignment="Center" />
+                    <Grid>
+                        <ComboBox ItemsSource="{Binding AnalysisFiles}"
+                                  SelectedItem="{Binding ReferenceFile.Value}"
+                                  DisplayMemberPath="AnalysisFileName"
+                                  SelectedIndex="0"
+                                  IsReadOnly="{Binding IsReadOnly, Mode=OneTime}"
+                                  Visibility="{Binding IsReferenceFileChosenHere.Value, Converter={StaticResource BooleanToVisibility}}"
+                                  AutomationProperties.AutomationId="ComboBox_AlignmentReferenceFile"
+                                  Height="24"
+                                  VerticalContentAlignment="Center" />
+                        <!-- The correction moves every file onto its own reference file, and the alignment uses the same one. -->
+                        <TextBox Text="{Binding ReferenceFileOfCorrection.Value, Mode=OneWay}"
+                                 ToolTip="The automatic RT correction is on, so the alignment uses the correction's reference file. Name one, or leave the choice to the correction, in its settings below."
+                                 ToolTipService.ShowOnDisabled="True"
+                                 IsEnabled="False"
+                                 AutomationProperties.AutomationId="TextBox_ReferenceFileOfCorrection"
+                                 Height="24"
+                                 VerticalContentAlignment="Center">
+                            <TextBox.Style>
+                                <Style TargetType="TextBox">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsReferenceFileChosenHere.Value}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBox.Style>
+                        </TextBox>
+                    </Grid>
                 </ui:LabeledContent>
 
                 <ItemsControl ItemsSource="{Binding EqualityParameterSettings}">
