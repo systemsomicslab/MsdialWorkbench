@@ -134,6 +134,9 @@ namespace CompMs.App.Msdial.ViewModel.Setting
             model.ObserveProperty(m => m.RiTolerance, isPushCurrentValueAtFirst: false)
                 .Subscribe(tolerance => SearchParameter.RiTolerance.Value = tolerance.ToString())
                 .AddTo(Disposables);
+            model.ObserveProperty(m => m.SearchParameter, isPushCurrentValueAtFirst: false)
+                .Subscribe(_ => SearchParameter.Reload())
+                .AddTo(Disposables);
             UseQuantMassesDefinedInMsp = model.ToReactivePropertySlimAsSynchronized(m => m.UseQuantmassDefinedInLibrary).AddTo(Disposables);
             OnlyReportTopHit = model.ToReactivePropertySlimAsSynchronized(m => m.OnlyReportTopHit).AddTo(Disposables);
 
