@@ -56,10 +56,14 @@ namespace Riken.Metabolomics.StructureFinder
             List<FragmentLibrary> fragmentDB, List<FragmentOntology> fragmentOntologies)
         {
             var dbQueries = getDabaseQueries(param.DatabaseQuery);
-            var structures = MoleculeConverter.QueriesToStructures(queries, dbQueries,
-                formulaResult.Formula.TmsCount, formulaResult.Formula.MeoxCount);
-
-            var results = FragmenterResults(structures, rawdata, curatedPeaks, originalPeaks, adduct,
+            // A structure is made from its query just before it is scored and is not kept: a lipid formula above 800 Da
+            // can have more than 700 of them, each with its atom, bond and ring tables.
+            var results = FragmenterResults(queries, query => {
+                var structure = MoleculeConverter.ExistStructureQueryToStructure(query, dbQueries, out var error,
+                    formulaResult.Formula.TmsCount, formulaResult.Formula.MeoxCount);
+                if (error != string.Empty) Debug.WriteLine(error);
+                return structure;
+            }, rawdata, curatedPeaks, originalPeaks, adduct,
                 formulaResult, param, fragmentDB, fragmentOntologies);
             if (results != null && results.Count > 0) {
                 results = results.OrderByDescending(n => n.TotalScore).ToList();
@@ -103,15 +107,30 @@ namespace Riken.Metabolomics.StructureFinder
             AdductIon adduct, FormulaResult formulaResult, AnalysisParamOfMsfinder param, 
             List<FragmentLibrary> fragmentDB, List<FragmentOntology> fragmentOntologies)
         {
-            var results = new List<FragmenterResult>();
+            return FragmenterResults(structures, structure => structure, rawdata, curatedPeaks, originalPeaks,
+                adduct, formulaResult, param, fragmentDB, fragmentOntologies);
+        }
+
+        /// <summary>
+        /// Scores the structures that <paramref name="getStructure"/> makes from <paramref name="sources"/> (null: no
+        /// structure). The results are in the order of the sources, so structures of equal score are ranked the same way
+        /// in every run.
+        /// </summary>
+        private static List<FragmenterResult> FragmenterResults<T>(List<T> sources, Func<T, Property.Structure> getStructure,
+            Rfx.Riken.OsakaUniv.RawData rawdata, List<Peak> curatedPeaks, List<Peak> originalPeaks,
+            AdductIon adduct, FormulaResult formulaResult, AnalysisParamOfMsfinder param,
+            List<FragmentLibrary> fragmentDB, List<FragmentOntology> fragmentOntologies)
+        {
+            var results = new FragmenterResult[sources.Count];
             var cutoff = param.StructureScoreCutOff;
 
             var syncObj = new object();
-            var counter = 0;
             var sw = new Stopwatch();
             sw.Start();
 
-            Parallel.ForEach(structures, (structure, state) => {
+            Parallel.For(0, sources.Count, (i, state) => {
+                var structure = getStructure(sources[i]);
+                if (structure == null) return;
                 var result = GetFragmenterResult(structure, rawdata, curatedPeaks, originalPeaks, adduct,
                     formulaResult, param, fragmentDB, fragmentOntologies);
                 if (result != null && result.TotalScore > cutoff) {
@@ -120,13 +139,12 @@ namespace Riken.Metabolomics.StructureFinder
                         if (param.StructurePredictionTimeOut > 0 && param.StructurePredictionTimeOut < lap) {
                             state.Stop();
                         }
-                        results.Add(result);
-                        counter++;
+                        results[i] = result;
                     }
                 }
             });
             sw.Stop();
-            return results;
+            return results.Where(n => n != null).ToList();
         }
 
         public static FragmenterResult GetFragmenterResult(Property.Structure structure, Rfx.Riken.OsakaUniv.RawData rawdata, List<Peak> curatedPeaks, List<Peak> originalPeaks,
