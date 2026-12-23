@@ -1,6 +1,7 @@
 ﻿<UserControl x:Class="CompMs.App.Msdial.View.Setting.IsotopeTrackSettingView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:help="clr-namespace:CompMs.App.Msdial.View.Help"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
              xmlns:vm="clr-namespace:CompMs.App.Msdial.ViewModel.Setting"
@@ -30,6 +31,7 @@
             </Style>
         </StackPanel.Resources>
         <ui:LabeledContent PrependLabel="Tracking of isotope labels"
+                           help:SettingHelp.Slug="isotope-tracking"
                            Style="{StaticResource AlignedContent}"
                            Grid.ColumnSpan="3">
             <CheckBox Name="CheckBox_TrackingIsotopeLabels" 
@@ -47,7 +49,8 @@
                 Margin="8"
                 Grid.Row="1" Grid.ColumnSpan="3" >
             <StackPanel>
-                <ui:LabeledContent PrependLabel="Labeled element:">
+                <ui:LabeledContent PrependLabel="Labeled element:"
+                                   help:SettingHelp.Slug="isotope-label-element">
                     <ComboBox Name="ComboBox_LabeledElement" 
                               ItemsSource="{Binding IsotopeTrackingDictionary.IsotopeElements}" 
                               DisplayMemberPath="ElementName"
@@ -55,7 +58,8 @@
                               IsReadOnly="{Binding IsReadOnly, Mode=OneTime}"
                               HorizontalAlignment="Stretch" />
                 </ui:LabeledContent>
-                <ui:LabeledContent PrependLabel="Non-labeled reference file:">
+                <ui:LabeledContent PrependLabel="Non-labeled reference file:"
+                                   help:SettingHelp.Slug="isotope-non-labeled-file">
                     <ComboBox Name="ComboBox_NonLabeledReference" 
                               ItemsSource="{Binding AnalysisFiles}"
                               DisplayMemberPath="AnalysisFileName"
@@ -63,17 +67,20 @@
                               IsReadOnly="{Binding IsReadOnly, Mode=OneTime}"
                               HorizontalAlignment="Stretch" />
                 </ui:LabeledContent>
-                <ui:ExecutableBar LabelWidth="200"
+                <ui:ExecutableBar LabelWidth="NaN"
                                   ButtonContent="Select"
                                   Command="ApplicationCommands.Open"
                                   CommandIsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
                                   ToolTip="Text file should include a compound list consisting of formula (first column), accurate mass (second column), retention time (third), and adduct type (forth). A row header is considered.">
                     <ui:ExecutableBar.Label>
-                        <CheckBox x:Name="CheckBox_UseTargetLibrary"
-                                  Content="Use target formula library: " 
-                                  VerticalContentAlignment="Center" 
-                                  IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
-                                  IsChecked="{Binding Path=UseTargetFormulaLibrary.Value}"/>
+                        <StackPanel Orientation="Horizontal">
+                            <CheckBox x:Name="CheckBox_UseTargetLibrary"
+                                      Content="Use target formula library: "
+                                      VerticalContentAlignment="Center"
+                                      IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
+                                      IsChecked="{Binding Path=UseTargetFormulaLibrary.Value}"/>
+                            <help:SettingHelpMark Slug="isotope-target-formula-library" Margin="0,-1,0,0"/>
+                        </StackPanel>
                     </ui:ExecutableBar.Label>
                     <TextBox Name="TextBox_TargetFormulaLibraryFilePath"
                              Style="{StaticResource ResourceKey=ToolTipErrorStyle}" 
@@ -83,12 +90,15 @@
                              IsEnabled="{Binding Path=UseTargetFormulaLibrary.Value}"
                              IsReadOnly="{Binding IsReadOnly, Mode=OneTime}"/>
                 </ui:ExecutableBar>
-                <ui:LabeledBar LabelWidth="200">
+                <ui:LabeledBar LabelWidth="NaN">
                     <ui:LabeledBar.Label>
-                        <CheckBox Content="Set fully-labeled reference file: " 
-                                  VerticalContentAlignment="Center" 
-                                  IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
-                                  IsChecked="{Binding Path=SetFullyLabeledReferenceFile.Value}"/>
+                        <StackPanel Orientation="Horizontal">
+                            <CheckBox Content="Set fully-labeled reference file: "
+                                      VerticalContentAlignment="Center"
+                                      IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
+                                      IsChecked="{Binding Path=SetFullyLabeledReferenceFile.Value}"/>
+                            <help:SettingHelpMark Slug="isotope-fully-labeled-file" Margin="0,-1,0,0"/>
+                        </StackPanel>
                     </ui:LabeledBar.Label>
                     <ComboBox Name="ComboBox_FullyLabeledReference" 
                               ItemsSource="{Binding AnalysisFiles}"

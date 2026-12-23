@@ -1,6 +1,7 @@
 ﻿<UserControl x:Class="CompMs.App.Msdial.View.Setting.DeconvolutionSettingView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:help="clr-namespace:CompMs.App.Msdial.View.Help"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
              xmlns:vm="clr-namespace:CompMs.App.Msdial.ViewModel.Setting"
@@ -32,12 +33,14 @@
             </GroupBox.Header>
             <StackPanel Margin="8,0">
                 <ui:LabeledContent PrependLabel="Sigma window value:"
+                                   help:SettingHelp.Slug="sigma-window-value"
                                    Style="{StaticResource AlignedContent}"
                                    ToolTip="Recommend: 0.1-1.0">
                     <TextBox Text="{Binding SigmaWindowValue.Value}"
                              IsReadOnly="{Binding IsReadOnly, Mode=OneTime}"/>
                 </ui:LabeledContent>
                 <ui:LabeledContent PrependLabel="MS/MS abundance cut off:"
+                                   help:SettingHelp.Slug="msms-abundance-cutoff"
                                    AppendLabel="amplitude"
                                    ToolTip="Recommend: 0-100"
                                    Style="{StaticResource AlignedContent}">
@@ -45,6 +48,7 @@
                              IsReadOnly="{Binding IsReadOnly, Mode=OneTime}"/>
                 </ui:LabeledContent>
                 <ui:LabeledContent PrependLabel="MS/MS relative abundance cut off:"
+                                   help:SettingHelp.Slug="msms-relative-abundance-cutoff"
                                    AppendLabel="%"
                                    ToolTip="Recommend: 0-100"
                                    Style="{StaticResource AlignedContent}">
@@ -60,6 +64,7 @@
 
             <StackPanel Margin="8,0">
                 <ui:LabeledContent PrependLabel="Exclude after precursor ion:"
+                                   help:SettingHelp.Slug="exclude-after-precursor"
                                    Style="{StaticResource AlignedContent}">
                     <CheckBox IsChecked="{Binding Path=RemoveAfterPrecursor.Value}"
                               IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
@@ -67,6 +72,7 @@
                 </ui:LabeledContent>
 
                 <ui:LabeledContent PrependLabel="Keep the isotopic ions until:"
+                                   help:SettingHelp.Slug="keep-isotopes-until"
                                    AppendLabel="Da"
                                    Style="{StaticResource AlignedContent}">
                     <TextBox Text="{Binding KeptIsotopeRange.Value}"
@@ -76,6 +82,7 @@
                 </ui:LabeledContent>
 
                 <ui:LabeledContent PrependLabel="Keep the isotopic ions w/o MS2Dec:"
+                                   help:SettingHelp.Slug="keep-isotopes-without-ms2dec"
                                    Style="{StaticResource AlignedContent}">
                     <CheckBox IsChecked="{Binding Path=KeepOriginalPrecurosrIsotopes.Value}"
                               IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
@@ -83,6 +90,7 @@
                 </ui:LabeledContent>
 
                 <ui:LabeledContent PrependLabel="Run RT deconvolution:"
+                                   help:SettingHelp.Slug="run-rt-deconvolution"
                                    Style="{StaticResource AlignedContent}">
                     <CheckBox IsChecked="{Binding Path=ExecuteChromDeconvolution.Value}"
                               IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}" />
@@ -95,6 +103,7 @@
 
                 <StackPanel Visibility="{Binding SupportsMsmsEntropyCleanup, Mode=OneTime, Converter={StaticResource BooleanToVisibility}}">
                     <ui:LabeledContent PrependLabel="MS/MS entropy cleanup:"
+                                       help:SettingHelp.Slug="msms-entropy-cleanup"
                                        Style="{StaticResource AlignedContent}">
                         <CheckBox IsChecked="{Binding Path=IsDoMsmsEntropyCleanup.Value}"
                                   IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}" />
@@ -110,6 +119,7 @@
                     </ui:LabeledContent>
 
                     <ui:LabeledContent PrependLabel="Maximum spectral entropy:"
+                                       help:SettingHelp.Slug="msms-max-entropy"
                                        Style="{StaticResource AlignedContent}"
                                        ToolTip="Default: 4.5">
                         <TextBox Text="{Binding MsmsMaxSpectralEntropy.Value}"
@@ -118,6 +128,7 @@
                     </ui:LabeledContent>
 
                     <ui:LabeledContent PrependLabel="Never drop ions above:"
+                                       help:SettingHelp.Slug="msms-entropy-protected-percent"
                                        AppendLabel="% of base peak"
                                        Style="{StaticResource AlignedContent}"
                                        ToolTip="0 turns this protection off (default).">
