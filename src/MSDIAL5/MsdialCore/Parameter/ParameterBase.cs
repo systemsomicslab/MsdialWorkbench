@@ -891,18 +891,18 @@ namespace CompMs.MsdialCore.Parameter
     }
 
     [MessagePackObject]
-    public class IsotopeTrackingDictionary {
+    public class IsotopeTrackingDictionary : IMessagePackSerializationCallbackReceiver {
        
         public IsotopeTrackingDictionary() {
             IsotopeElements = new List<IsotopeElement>() {
                 new IsotopeElement() { ElementName = "13C", MassDifference = 1.003354838F },
                 new IsotopeElement() { ElementName = "15N", MassDifference = 0.997034893F },
                 new IsotopeElement() { ElementName = "34S", MassDifference = 1.9957959F },
-                new IsotopeElement() { ElementName = "18O", MassDifference = 1.9979535F },
+                new IsotopeElement() { ElementName = "18O", MassDifference = 2.00424638F },
                 new IsotopeElement() { ElementName = "13C+15N", MassDifference = 2.000389731F },
                 new IsotopeElement() { ElementName = "13C+34S", MassDifference = 2.999150738F },
                 new IsotopeElement() { ElementName = "15N+34S", MassDifference = 2.992830793F },
-                new IsotopeElement() { ElementName = "13C+15S+34S", MassDifference = 3.996185631F },
+                new IsotopeElement() { ElementName = "13C+15N+34S", MassDifference = 3.996185631F },
                 new IsotopeElement() { ElementName = "Deuterium", MassDifference = 1.006276745F }
             };
         }
@@ -911,6 +911,21 @@ namespace CompMs.MsdialCore.Parameter
         public List<IsotopeElement> IsotopeElements { get; set; } = new List<IsotopeElement>();
         [Key(1)]
         public int SelectedID { get; set; } = 0;
+
+        void IMessagePackSerializationCallbackReceiver.OnBeforeSerialize() { }
+
+        // The list is saved with the parameters. Files written before its correction have the 81Br-79Br difference for
+        // 18O and "13C+15S+34S", a name that the label counts and the export do not know.
+        void IMessagePackSerializationCallbackReceiver.OnAfterDeserialize() {
+            foreach (var element in IsotopeElements) {
+                if (element.ElementName == "18O" && element.MassDifference == 1.9979535F) {
+                    element.MassDifference = 2.00424638F;
+                }
+                else if (element.ElementName == "13C+15S+34S") {
+                    element.ElementName = "13C+15N+34S";
+                }
+            }
+        }
     }
 
     [MessagePackObject]
