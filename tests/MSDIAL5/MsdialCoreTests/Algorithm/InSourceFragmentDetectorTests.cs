@@ -59,7 +59,7 @@ public class InSourceFragmentDetectorTests
     // Molecular ions.
 
     [TestMethod]
-    public void AminoAcidIsMolecularIonAndItsFragmentsAreLikely() {
+    public void AminoAcidIsMolecularIonAndItsFragmentsAreTagged() {
         var file = new TestFile();
         var dimer = file.Add(AminoAcidDimer, 1e4, (AminoAcid, 100), (WithoutAmmonia, 30), (WithoutAmmoniaAndFormicAcid, 20));
         var aminoAcid = file.Add(AminoAcid, 1e6, (AminoAcid, 50), (WithoutAmmonia, 100), (WithoutAmmoniaAndFormicAcid, 80));
@@ -72,6 +72,10 @@ public class InSourceFragmentDetectorTests
         Assert.AreEqual(MolecularIon, file.Judge(aminoAcid, peptide));
         Assert.AreEqual(Likely, file.Judge(ammoniaLoss, aminoAcid));
         Assert.AreEqual(Likely, file.Judge(immonium, aminoAcid));
+
+        InSourceFragmentTag.Refresh(file.Peaks);
+        CollectionAssert.AreEquivalent(new[] { ammoniaLoss, immonium },
+            file.Peaks.Where(p => p.TagCollection.IsSelected(PeakSpotTag.SUSPECTED_IN_SOURCE_FRAGMENT)).ToArray());
     }
 
     [TestMethod]
