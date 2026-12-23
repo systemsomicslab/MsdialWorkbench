@@ -119,14 +119,16 @@ namespace CompMs.MsdialCore.Algorithm.Alignment
                     .Where(peak => FileID2AnalysisFileType[peak.FileID] == AnalysisFileType.Blank)
                     .DefaultIfEmpty()
                     .Average(peak => peak?.PeakHeightTop) ?? 0d;
+                var blankThresh = blankAve * FoldChangeForBlankFiltering;
                 if (blankAve == 0) {
                     var nonMinValue = spot.AlignedPeakProperties
-                        .Where(peak => peak.PeakHeightTop < MINIMUM_PEAK_HEIGHT)
+                        .Where(peak => peak.PeakHeightTop > MINIMUM_PEAK_HEIGHT)
                         .DefaultIfEmpty()
                         .Min(peak => peak?.PeakHeightTop);
-                    blankAve = nonMinValue * 0.1 ?? 1.0;
+                    // A tenth of that height stands in for the blanks. With a single division, a sample value that equals the
+                    // limit, such as the only height at a fold change of 10, is not filtered because of rounding.
+                    blankThresh = nonMinValue / (10d / FoldChangeForBlankFiltering) ?? FoldChangeForBlankFiltering;
                 }
-                var blankThresh = blankAve * FoldChangeForBlankFiltering;
 
                 var samplePeaks = spot.AlignedPeakProperties
                     .Where(peak => FileID2AnalysisFileType[peak.FileID] == AnalysisFileType.Sample)
