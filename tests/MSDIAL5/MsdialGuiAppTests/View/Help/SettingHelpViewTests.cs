@@ -171,6 +171,26 @@ public class SettingHelpViewTests
     }
 
     [TestMethod]
+    [TestCategory("UI")]
+    public void InTheRtCorrectionWindowAMarkFollowsItsSettingInTheTabOrder() {
+        var settings = new Dictionary<string, string>();
+        OnWindowsOpenedFromThePages(window => {
+            if (window is not RetentionTimeCorrectionWinLegacy) return;
+            foreach (var mark in Marks(window).Where(mark => mark.Slug != "rt-standards-table")) {
+                // The controls of the window have no tab index, so Tab follows the order of the children.
+                var children = ((Panel)mark.Parent).Children;
+                var before = (FrameworkElement)children[children.IndexOf(mark) - 1];
+                Assert.IsTrue(before is ComboBox or TextBox or CheckBox, $"{mark.Slug} follows a {before.GetType().Name}");
+                Assert.AreEqual(Middle(before), Middle(mark), 5d, $"{mark.Slug} follows the setting of another row, {before.Name}");
+                settings.Add(before.Name, mark.Slug!);
+
+                double Middle(FrameworkElement element) => element.TranslatePoint(new Point(0, element.ActualHeight / 2), window).Y;
+            }
+        });
+        Assert.AreEqual(7, settings.Count);
+    }
+
+    [TestMethod]
     public void ASettingWithoutAnEntryHasNoMark() {
         TestApplication.Ensure();
         Application.Current.Dispatcher.Invoke(() => {

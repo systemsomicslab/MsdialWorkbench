@@ -30,15 +30,6 @@ public partial class SettingHelpMark : Button
         set => SetValue(SlugProperty, value);
     }
 
-    public static readonly DependencyProperty LabelProperty = DependencyProperty.Register(
-        nameof(Label), typeof(string), typeof(SettingHelpMark), new PropertyMetadata(null, OnSettingChanged));
-
-    /// <summary>The label the setting has where the mark stands; the label of the list when it is not given.</summary>
-    public string? Label {
-        get => (string?)GetValue(LabelProperty);
-        set => SetValue(LabelProperty, value);
-    }
-
     private SettingHelpTopic? _topic;
 
     protected override void OnClick() {
@@ -55,8 +46,7 @@ public partial class SettingHelpMark : Button
     private void ShowTopic() {
         _topic = Slug is { } slug && SettingHelp.Topics.TryGetValue(slug, out var topic) ? topic : null;
         if (_topic is not null) {
-            var label = string.IsNullOrWhiteSpace(Label) ? _topic.Label : Label!.Trim().TrimEnd(':');
-            AutomationProperties.SetName(this, "About " + label);
+            AutomationProperties.SetName(this, "About " + _topic.Label);
             AutomationProperties.SetAutomationId(this, "Help_" + _topic.Slug);
             ToolTip = _topic.Sentence;
         }

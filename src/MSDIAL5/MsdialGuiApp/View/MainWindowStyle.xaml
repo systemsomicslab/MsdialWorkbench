@@ -150,7 +150,6 @@
                                    VerticalContentAlignment="Center"
                                    Grid.Column="0"/>
                             <help:SettingHelpMark Slug="{TemplateBinding help:SettingHelp.Slug}"
-                                                  Label="{TemplateBinding PrependLabel}"
                                                   Grid.Column="1"/>
                         </Grid>
                         <Label Content="{TemplateBinding AppendLabel}"
@@ -167,7 +166,6 @@
         <StackPanel Orientation="Horizontal">
             <TextBlock Text="{Binding}"/>
             <help:SettingHelpMark Slug="{Binding Path=(help:SettingHelp.Slug), RelativeSource={RelativeSource AncestorType=GroupBox}}"
-                                  Label="{Binding}"
                                   Margin="4,0,0,0"/>
         </StackPanel>
     </DataTemplate>

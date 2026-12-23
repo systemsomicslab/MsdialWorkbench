@@ -35,6 +35,13 @@ public class SettingHelpTests
     }
 
     [TestMethod]
+    public void NoTwoMarksOfAPageHaveTheSameName() {
+        // A screen reader reads only the name, so two settings with one label need two names.
+        var names = SettingHelp.Topics.Values.Select(topic => $"{topic.Page}: {topic.Label.ToLowerInvariant()}").ToArray();
+        CollectionAssert.AllItemsAreUnique(names);
+    }
+
+    [TestMethod]
     public void EveryPageOfTheProgramIsAPageOfTheTutorial() {
         CollectionAssert.IsSubsetOf(SettingHelp.Pages.Values.Distinct().ToArray(), TutorialPages.Values.Distinct().ToArray());
     }

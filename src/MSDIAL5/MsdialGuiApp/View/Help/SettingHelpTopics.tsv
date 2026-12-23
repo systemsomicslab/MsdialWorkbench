@@ -10,7 +10,7 @@ ms1-tolerance	data-collection	MS1 tolerance	MS1 ions within this distance of a p
 ms2-tolerance	data-collection	MS2 tolerance	Decides which MS/MS scan belongs to a peak in DDA, and how wide a product-ion chromatogram is in DIA.
 ms1-selection-method	data-collection	MS1 selection method	How the MS1 scans of a file become the one spectrum in which peaks are searched.
 ms1-scan-time-range	data-collection	MS1 scan time range	Only the MS1 scans in this time range are used.
-ms1-average-mz-width	data-collection	Width of mz to average	Ions of all scans are added up in m/z bins of this width.
+ms1-average-mz-width	data-collection	Width of m/z to average	Ions of all scans are added up in m/z bins of this width.
 ms1-average-drift-width	data-collection	Width of drift time to average	Mobility frames are averaged in bins of this width.
 retention-time-begin	data-collection	Retention time begin	Peaks are searched only after this time.
 retention-time-end	data-collection	Retention time range end	Peaks are searched only up to this time.
@@ -66,7 +66,7 @@ run-rt-deconvolution	spectrum-deconvolution	Run RT deconvolution	This box change
 msms-entropy-cleanup	spectrum-deconvolution	MS/MS entropy cleanup	Drops the weakest MS/MS ions one after another until the spectrum is simple enough.
 msms-max-entropy	spectrum-deconvolution	Maximum spectral entropy	The entropy a spectrum may keep; a smaller value drops more ions.
 msms-entropy-protected-percent	spectrum-deconvolution	Never drop ions above	Ions above this share of the strongest ion are never dropped.
-annotation-method-list	identification	Annotation method setting	The libraries are searched with these methods, and the result of the method higher in the list wins.
+annotation-method-list	identification	Annotation method setting	The libraries that are searched: a reference match goes before a suggested name, and between two of the same kind the method higher in the list wins.
 database-type	identification	Database type	What kind of library the file is, which decides how it is read and searched.
 database-path	identification	Database path	The library file that is searched for names.
 database-name	identification	Database name	The name of the library in the result tables.
@@ -81,9 +81,9 @@ identification-relative-amplitude-cutoff	identification	Spectrum amplitude cutof
 identification-absolute-amplitude-cutoff	identification	Spectrum amplitude cutoff (absolute)	MS/MS ions up to this intensity are left out before the comparison.
 identification-mass-range-begin	identification	Mass range begin	Fragments below this m/z are not compared.
 identification-mass-range-end	identification	Mass range end	Fragments above this m/z are not compared.
-dot-product-cutoff	identification	Dot product score	The lowest similarity of the two spectra, from 0 to 1000, without a weight for m/z.
-weighted-dot-product-cutoff	identification	Weighted dot product score	The lowest similarity of the two spectra, from 0 to 1000, in which large fragments count more.
-reverse-dot-product-cutoff	identification	Reverse dot product score	The lowest similarity, from 0 to 1000, in which only the ions of the library spectrum are compared.
+dot-product-cutoff	identification	Dot product score	The lowest similarity of the two spectra, from 0 to 1000, without a weight for m/z; for lipids in LC-MS one of the three dot products is enough.
+weighted-dot-product-cutoff	identification	Weighted dot product score	The lowest similarity of the two spectra, from 0 to 1000, in which large fragments count more; for lipids in LC-MS one of the three dot products is enough.
+reverse-dot-product-cutoff	identification	Reverse dot product score	The lowest similarity, from 0 to 1000, in which only the ions of the library spectrum are compared; for lipids in LC-MS one of the three dot products is enough.
 matched-spectrum-percentage	identification	Matched spectrum percentage	The share of the library's fragments that must be found; it is not used for lipids in LC-MS.
 minimum-matched-spectrum	identification	Minimum number of matched spectrum	How many of the library's fragments must be found; it is not used for lipids in LC-MS.
 use-rt-for-scoring	identification	Use retention time for scoring	Lets the distance from the library's retention time change the score and the certainty of a name.
@@ -118,7 +118,7 @@ auto-rt-anchor-mode	alignment-parameters	Anchor mode	Whether the anchors are fou
 auto-rt-anchor-library	alignment-parameters	Anchor library	Your list of anchor compounds with their m/z and retention time.
 auto-rt-anchor-peak-selection	alignment-parameters	User anchor peak selection	Which peak is taken when more than one fits an anchor of your list.
 auto-rt-anchor-rt-weight	alignment-parameters	RT weight (Weighted selection)	How much the nearness in time counts against the height when an anchor's peak is chosen.
-auto-rt-reference-file	alignment-parameters	Reference file	The file whose retention times the others are brought to; it also becomes the reference of the alignment.
+auto-rt-reference-file	alignment-parameters	Reference file of the automatic RT correction	The file whose retention times the others are brought to; it also becomes the reference of the alignment.
 auto-rt-local-support-window	alignment-parameters	Local support window	An anchor is compared with the other anchors within this time to find outliers.
 auto-rt-minimum-anchors	alignment-parameters	Minimum anchors	A file with fewer anchors is not corrected; with anchors of your list, 2 are enough.
 auto-rt-maximum-anchors	alignment-parameters	Maximum anchors	Automatic anchors are added until there are this many.
