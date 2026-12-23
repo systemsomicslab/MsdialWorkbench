@@ -511,6 +511,18 @@ namespace CompMs.MsdialCore.Algorithm {
             SetMS2RawSpectrumIDs2ChromatogramPeakFeature(feature, provider, feature.MS1RawSpectrumIdLeft, feature.MS1RawSpectrumIdTop, feature.MS1RawSpectrumIdRight, type);
         }
 
+        /// <summary>
+        /// Links the product-ion scans of the peak to <paramref name="feature"/>: every scan that fits is kept in
+        /// <see cref="ChromatogramPeakFeature.MS2RawSpectrumID2CE"/>, and one is the representative,
+        /// <see cref="ChromatogramPeakFeature.MS2RawSpectrumID"/>.
+        /// </summary>
+        /// <remarks>
+        /// The representative is the scan nearest the peak top. In DDA a scan whose isolation window holds the peak's m/z
+        /// comes before one that was isolated on an isotope of it only (see <see cref="IsIsolated"/>), which represents the
+        /// peak when there is no other. The peak detection calls this twice, the second time with the final range of the
+        /// peak. A scan linked before that holds the ion stays the representative when the final range has only scans that
+        /// leave it out.
+        /// </remarks>
         public void SetMS2RawSpectrumIDs2ChromatogramPeakFeature(ChromatogramPeakFeature feature, IDataProvider provider, int scanBegin, int scanTop, int scanEnd, AcquisitionType type) {
 
             var mass = feature.PeakFeature.Mass;
@@ -528,6 +540,9 @@ namespace CompMs.MsdialCore.Algorithm {
                 ms2Tol = (float)MolecularFormulaUtility.ConvertPpmToMassAccuracy(mass, ppm);
             }
             #endregion
+
+            var linkedBefore = type == AcquisitionType.DDA ? provider.LoadMsSpectrumFromIndex(feature.MS2RawSpectrumID)?.Precursor : null;
+            var isRepresentativeIsolated = linkedBefore != null && IsIsolated(mass, linkedBefore, ms2Tol);
 
             var ms1Begin = SearchCollection.LowerBound(ms2SpectrumList, provider.LoadMsSpectrumFromIndex(scanBegin), (a, b) => a.Index.CompareTo(b.Index));
             var ms1End = SearchCollection.UpperBound(ms2SpectrumList, provider.LoadMsSpectrumFromIndex(scanEnd), (a, b) => a.Index.CompareTo(b.Index));
@@ -553,8 +568,11 @@ namespace CompMs.MsdialCore.Algorithm {
                             feature.MS2RawSpectrumID2CE[spec.Index] = ce;
                         }
 
-                        if (minDiff > Math.Abs(spec.Index - ms1TopIndex)) {
-                            minDiff = Math.Abs(spec.Index - ms1TopIndex);
+                        var diff = Math.Abs(spec.Index - ms1TopIndex);
+                        var isIsolated = type != AcquisitionType.DDA || IsIsolated(mass, spec.Precursor, ms2Tol);
+                        if (isIsolated == isRepresentativeIsolated ? diff < minDiff : isIsolated) {
+                            minDiff = diff;
+                            isRepresentativeIsolated = isIsolated;
                             feature.MS2RawSpectrumID = spec.Index;
                         }
                     }
@@ -990,6 +1008,31 @@ namespace CompMs.MsdialCore.Algorithm {
             return chromPeakFeatures.OrderBy(n => n.MasterPeakID).ToList();
         }
         #endregion
+
+        /// <summary>
+        /// Whether the ion of m/z <paramref name="mass"/> itself was isolated for a DDA scan that names it as its selected ion.
+        /// </summary>
+        /// <remarks>
+        /// The selected ion of an mzML scan can be the monoisotopic m/z the instrument worked out, while it isolated M+1 or
+        /// M+2. When the isolation window leaves the monoisotopic ion out, the fragments carry the heavy atoms and are
+        /// shifted or doubled. The readers of the vendor formats give the isolation target as the selected ion, so there the
+        /// answer is always yes, and it is yes when the target is not recorded. An ion at the very edge of the window counts
+        /// as left out: a window of +/- 1.0 on M+1 ends 0.003 above M, and the error of the mass would decide. The margin
+        /// for this is the MS2 tolerance, but not more than <see cref="IsolationEdgeMargin"/>, because a wide tolerance for
+        /// fragments says nothing about the isolation.
+        /// </remarks>
+        private static bool IsIsolated(double mass, RawPrecursorIon precursor, double ms2Tol) {
+            var target = precursor.IsolationTargetMz;
+            if (target <= 0d || Math.Abs(target - mass) < ms2Tol) {
+                return true;
+            }
+            var margin = Math.Min(ms2Tol, IsolationEdgeMargin);
+            return target - precursor.IsolationWindowLowerOffset + margin <= mass
+                && mass <= target + precursor.IsolationWindowUpperOffset - margin;
+        }
+
+        /// <summary>The largest margin, in m/z, at the edge of an isolation window; see <see cref="IsIsolated"/>.</summary>
+        private const double IsolationEdgeMargin = 0.05d;
 
         private static bool IsInMassWindow(double mass, RawSpectrum spec, double ms2Tol, AcquisitionType type) {
             var specPrecMz = spec.Precursor.SelectedIonMz;
