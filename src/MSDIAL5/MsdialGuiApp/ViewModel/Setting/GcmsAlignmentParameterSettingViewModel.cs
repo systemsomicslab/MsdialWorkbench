@@ -93,6 +93,7 @@ namespace CompMs.App.Msdial.ViewModel.Setting
                 RiEqualityParameterSetting?.ObserveHasErrors ?? Observable.Return(false),
                 EiEqualityParameterSetting?.ObserveHasErrors ?? Observable.Return(false),
                 PeakCountFilter.ObserveHasErrors,
+                NPercentDetectedInOneGroup.ObserveHasErrors,
                 FoldChangeForBlankFiltering.ObserveHasErrors,
                 SplitSpotJoinWindow.ObserveHasErrors,
             }.CombineLatestValuesAreAnyTrue()
