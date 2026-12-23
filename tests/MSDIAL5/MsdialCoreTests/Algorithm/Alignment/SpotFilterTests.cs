@@ -13,7 +13,7 @@ namespace CompMs.MsdialCore.Algorithm.Alignment.Tests
     {
         [TestMethod()]
         public void PeakCountFilterTest() {
-            ISpotFilter filter = new PeakCountFilter(3);
+            ISpotFilter filter = new PeakCountFilter(75f, 4);
 
             var props = new List<AlignmentSpotProperty>
             {
@@ -149,7 +149,7 @@ namespace CompMs.MsdialCore.Algorithm.Alignment.Tests
                 { 1, "2" }, { 2, "2" },
                 { 3, "3" }, { 4, "3" }, { 5, "3" },
             };
-            var threshold = 0.5;
+            var percent = 50f;
 
             var spots = new List<AlignmentSpotProperty>
             {
@@ -195,7 +195,7 @@ namespace CompMs.MsdialCore.Algorithm.Alignment.Tests
 
             var expected = new List<AlignmentSpotProperty> { spots[0], spots[1] };
 
-            ISpotFilter filter = new DetectedNumberFilter(file2class, threshold);
+            ISpotFilter filter = new DetectedNumberFilter(file2class, percent);
             var actual = filter.Filter(spots).ToList();
 
             Assert.AreEqual(2, actual.Count);
@@ -219,7 +219,7 @@ namespace CompMs.MsdialCore.Algorithm.Alignment.Tests
                 AlignedPeakProperties = new List<AlignmentChromPeakFeature> { Detected(0), Demoted(1), Demoted(2), },
             };
 
-            var actual = new PeakCountFilter(2).Filter(new[] { spot, }).ToList();
+            var actual = new PeakCountFilter(50f, 3).Filter(new[] { spot, }).ToList();
 
             Assert.AreEqual(0, actual.Count);
         }
@@ -249,7 +249,7 @@ namespace CompMs.MsdialCore.Algorithm.Alignment.Tests
                 AlignedPeakProperties = new List<AlignmentChromPeakFeature> { Detected(0), Demoted(1), Demoted(2), Detected(3), },
             };
 
-            var actual = new DetectedNumberFilter(file2class, 0.75).Filter(new[] { spot, }).ToList();
+            var actual = new DetectedNumberFilter(file2class, 75f).Filter(new[] { spot, }).ToList();
 
             Assert.AreEqual(0, actual.Count);
         }

@@ -147,12 +147,12 @@ public class PeakAligner {
 
         var filter = new CompositeFilter();
 
-        filter.Filters.Add(new PeakCountFilter(param.PeakCountFilter / 100 * param.FileID_AnalysisFileType.Count));
+        filter.Filters.Add(new PeakCountFilter(param.PeakCountFilter, param.FileID_AnalysisFileType.Count));
 
         if (param.QcAtLeastFilter)
             filter.Filters.Add(new QcFilter(param.FileID_AnalysisFileType));
 
-        filter.Filters.Add(new DetectedNumberFilter(param.FileID_ClassName, param.NPercentDetectedInOneGroup / 100));
+        filter.Filters.Add(new DetectedNumberFilter(param.FileID_ClassName, param.NPercentDetectedInOneGroup));
 
         return filter.Filter(result).ToList();
     }
