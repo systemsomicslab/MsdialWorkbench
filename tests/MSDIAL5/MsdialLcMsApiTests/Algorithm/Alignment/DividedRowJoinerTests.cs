@@ -6,7 +6,9 @@ using CompMs.Common.Enum;
 using CompMs.MsdialCore.Algorithm.Annotation;
 using CompMs.MsdialCore.DataObj;
 using CompMs.MsdialCore.Parameter;
+using CompMs.MsdialLcmsApi.Parameter;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -16,6 +18,7 @@ namespace CompMs.MsdialLcMsApi.Algorithm.Alignment.Tests;
 public class DividedRowJoinerTests
 {
     // Invented data. The tolerances are 0.1 min and 0.01, so rows join within 0.005 and within half a peak width (0.12 min here).
+    // All files are of one sample class unless a test names the classes.
     private const double Mz = 300d;
 
     [TestMethod]
@@ -39,6 +42,32 @@ public class DividedRowJoinerTests
         Assert.AreEqual(2, Join(files, isOn: true).Count);
     }
 
+    [DataTestMethod]
+    [DataRow("a a a b b b", 2, DisplayName = "Each compound in one sample group only")]
+    [DataRow("a a b a b b", 1, DisplayName = "A group with files of both rows")]
+    [DataRow("a b c d e f", 2, DisplayName = "No two files of one class")]
+    public void RowsJoinOnlyWhenOneSampleClassHasFilesOfBoth(string classes, int rows) {
+        var files = Enumerable.Range(0, 6).Select(i => new[] { Peak(i, Mz, i < 3 ? 5.00 : 5.11) }).ToArray();
+        Assert.AreEqual(rows, Join(files, isOn: true, classes.Split(' ')).Count);
+    }
+
+    [TestMethod]
+    public void AnIonOfTheBlanksStaysApartWithoutClasses() {
+        var files = Enumerable.Range(0, 6).Select(i => new[] { Peak(i, Mz, i < 3 ? 5.00 : 5.11) }).ToArray();
+        var types = Enumerable.Range(0, 6).Select(i => i < 3 ? AnalysisFileType.Sample : AnalysisFileType.Blank).ToArray();
+        Assert.AreEqual(2, Join(files, isOn: true, types: types).Count);
+    }
+
+    [TestMethod]
+    public void PooledSamplesWithBothCompoundsDoNotJoinTwoGroups() {
+        // Ten files each of two groups, and two pools with both compounds. The pools are one sixth of the files of each row.
+        var files = Enumerable.Range(0, 22).Select(i => i < 20
+            ? new[] { Peak(i, Mz, i < 10 ? 5.00 : 5.11) }
+            : new[] { Peak(i, Mz, 5.00), Peak(100 + i, Mz, 5.11) }).ToArray();
+        var classes = Enumerable.Range(0, 22).Select(i => i < 10 ? "control" : i < 20 ? "treated" : "pool").ToArray();
+        Assert.AreEqual(2, Join(files, isOn: true, classes).Count);
+    }
+
     [TestMethod]
     public void OfTwoPeaksInOneFileTheHigherOneStays() {
         // One of the five files of the smaller row has a peak in both: a fifth, which is still allowed.
@@ -48,6 +77,10 @@ public class DividedRowJoinerTests
             new[] { Peak(6, Mz, 5.11) }, new[] { Peak(7, Mz, 5.11) }, new[] { Peak(8, Mz, 5.11) }, new[] { Peak(9, Mz, 5.11) },
         };
         CollectionAssert.AreEqual(new[] { "0 1 2 3 4 15 6 7 8 9" }, Rows(Join(files, isOn: true)));
+
+        var joiner = new DividedRowJoiner(Parameter(isOn: true), Files(files.Length), new ReferenceEvaluator());
+        joiner.Join(Join(files, isOn: false));
+        Assert.AreEqual((1, 1), (joiner.JoinedRows, joiner.LeftOutPeaks));
 
         // Two of six are too many.
         files[4] = new[] { Peak(4, Mz, 5.00), Peak(14, Mz, 5.11) };
@@ -81,6 +114,24 @@ public class DividedRowJoinerTests
     }
 
     [TestMethod]
+    public void RowsMatchedToStereoisomersStayApart() {
+        // The keys differ after the first block, which leaves out the stereochemistry.
+        static ChromatogramPeakFeature[][] Files(string first, string second) =>
+            Enumerable.Range(0, 6).Select(i => new[] { Named(Peak(i, Mz, i < 3 ? 5.00 : 5.11), i < 3 ? "Sugar A" : "Sugar B", i < 3 ? first : second) }).ToArray();
+        Assert.AreEqual(2, Join(Files("AAAAAAAAAAAAAA-BBBBBBBBSA-N", "AAAAAAAAAAAAAA-CCCCCCCCSA-N"), isOn: true).Count);
+        Assert.AreEqual(1, Join(Files("AAAAAAAAAAAAAA-BBBBBBBBSA-N", "AAAAAAAAAAAAAA-BBBBBBBBSA-N"), isOn: true).Count);
+    }
+
+    [TestMethod]
+    public void IonsOfDifferentChargeStayApart() {
+        var files = Enumerable.Range(0, 6).Select(i => new[] { Peak(i, Mz, i < 3 ? 5.00 : 5.11) }).ToArray();
+        foreach (var file in files.Take(3)) {
+            file[0].PeakCharacter.Charge = 2;
+        }
+        Assert.AreEqual(2, Join(files, isOn: true).Count);
+    }
+
+    [TestMethod]
     public void AnIsotopeDoesNotJoinAMonoisotopicIon() {
         var files = Enumerable.Range(0, 6).Select(i => new[] { Peak(i, Mz, i < 3 ? 5.00 : 5.11) }).ToArray();
         foreach (var file in files.Take(3)) {
@@ -101,16 +152,65 @@ public class DividedRowJoinerTests
     }
 
     [TestMethod]
+    public void ThreeEqualPartsOfOneIonBecomeOneRow() {
+        // After the first join the center of the row is 0.165 min from the third part, but its nearest part is 0.11 min away.
+        var files = Enumerable.Range(0, 9).Select(i => new[] { Peak(i, Mz, 5.00 + 0.11 * (i / 3)) }).ToArray();
+        CollectionAssert.AreEqual(new[] { "0 1 2 3 4 5 6 7 8" }, Rows(Join(files, isOn: true)));
+    }
+
+    [TestMethod]
+    public void AChainOfRowsDoesNotGrowBeyondOnePeakWidth() {
+        // Eight parts of 0.11 min each. The peaks are 0.24 min wide, so at most three parts come together.
+        var files = Enumerable.Range(0, 24).Select(i => new[] { Peak(i, Mz, 5.00 + 0.11 * (i / 3)) }).ToArray();
+        foreach (var row in Join(files, isOn: true)) {
+            var times = row.AlignedPeakProperties.Where(peak => peak.PeakID >= 0).Select(peak => peak.ChromXsTop.RT.Value).ToArray();
+            Assert.IsTrue(times.Max() - times.Min() < 0.24, $"{times.Min()} to {times.Max()}");
+        }
+    }
+
+    [DataTestMethod]
+    [DataRow(true, true)]
+    [DataRow(false, true)]
+    [DataRow(true, false)]
+    [DataRow(false, false)]
+    public void AGapOfAJoinedRowIsFilledAsFarAwayAsItsPeaksLie(bool isForceInsert, bool isInFirstPart) {
+        // The ion moved from 5.00 to 5.19 min. In the last file it is at one of the two places, too low for a detected peak,
+        // and more than the tolerance from the center of the joined row when it is at the first one.
+        const int last = 12;
+        var place = isInFirstPart ? 5.00 : 5.19;
+        var files = Enumerable.Range(0, last + 1).Select(i => i == last ? [] : new[] { Peak(i, Mz, i < 3 ? 5.00 : 5.19, halfWidth: 0.2) }).ToArray();
+        var row = Join(files, isOn: true).Single();
+        var spectra = Enumerable.Range(0, 400).Select(i => 4d + 0.005 * i).Select((time, i) => new RawSpectrum {
+            Index = i, ScanNumber = i, ScanStartTime = time, MsLevel = 1, ScanPolarity = ScanPolarity.Positive,
+            Spectrum = [new RawPeakElement { Mz = Mz, Intensity = Math.Round(900d * Math.Exp(-Math.Pow((time - place) / 0.05, 2) / 2d)) }],
+        }).ToArray();
+        var parameter = new MsdialLcmsParameter { AlignmentBaseParam = Parameter(isOn: true) };
+        parameter.IsForceInsertForGapFilling = isForceInsert;
+
+        new LcmsGapFiller(parameter).GapFill(new Ms1Spectra(spectra, IonMode.Positive, AcquisitionType.DDA), row, last);
+
+        var filled = row.AlignedPeakProperties[last];
+        Assert.AreEqual(place, filled.ChromXsTop.RT.Value, 0.006);
+        Assert.IsTrue(filled.PeakHeightTop > 850d, $"height {filled.PeakHeightTop}");
+    }
+
+    [TestMethod]
     public void WithoutADividedRowNothingChanges() {
         var files = Enumerable.Range(0, 4).Select(i => new[] { Peak(i, Mz, 5.00), Peak(10 + i, Mz, 6.00), Peak(20 + i, 350d, 5.00) }).ToArray();
         CollectionAssert.AreEqual(Rows(Join(files, isOn: false)), Rows(Join(files, isOn: true)));
     }
 
-    private static List<AlignmentSpotProperty> Join(ChromatogramPeakFeature[][] peaks, bool isOn) {
-        var parameter = new AlignmentBaseParameter { RetentionTimeAlignmentTolerance = 0.1f, Ms1AlignmentTolerance = 0.01f, JoinDividedRows = isOn };
+    private static AlignmentBaseParameter Parameter(bool isOn) =>
+        new() { RetentionTimeAlignmentTolerance = 0.1f, Ms1AlignmentTolerance = 0.01f, JoinDividedRows = isOn };
+
+    private static List<AnalysisFileBean> Files(int count, string[]? classes = null, AnalysisFileType[]? types = null) =>
+        Enumerable.Range(0, count).Select(i => new AnalysisFileBean {
+            AnalysisFileId = i, AnalysisFileClass = classes?[i] ?? "1", AnalysisFileType = types?[i] ?? AnalysisFileType.Sample,
+        }).ToList();
+
+    private static List<AlignmentSpotProperty> Join(ChromatogramPeakFeature[][] peaks, bool isOn, string[]? classes = null, AnalysisFileType[]? types = null) {
         var accessor = new StubAccessor(peaks.Select(file => file.ToList()).ToList());
-        var files = peaks.Select((_, i) => new AnalysisFileBean { AnalysisFileId = i }).ToList();
-        return new LcmsPeakJoiner(parameter, accessor, new ReferenceEvaluator()).Join(files, 0, accessor);
+        return new LcmsPeakJoiner(Parameter(isOn), accessor, new ReferenceEvaluator()).Join(Files(peaks.Length, classes, types), 0, accessor);
     }
 
     // The peak of each file in each row, by its ID; a dash where there is none.
@@ -128,9 +228,10 @@ public class DividedRowJoinerTests
         };
     }
 
-    private static ChromatogramPeakFeature Named(ChromatogramPeakFeature peak, string? name) {
+    private static ChromatogramPeakFeature Named(ChromatogramPeakFeature peak, string? name, string? key = null) {
         if (name is not null) {
             peak.Name = name;
+            peak.InChIKey = key;
             peak.MatchResults.AddResult(new MsScanMatchResult { Name = name, Source = SourceType.MspDB, IsReferenceMatched = true, TotalScore = 1f });
         }
         return peak;
