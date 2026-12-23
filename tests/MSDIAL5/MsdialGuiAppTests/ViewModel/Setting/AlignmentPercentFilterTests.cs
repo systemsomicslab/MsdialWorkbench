@@ -90,11 +90,50 @@ public class AlignmentPercentFilterTests
 
         Assert.AreEqual("0.5", page.PeakCountFilter.Value);
         Assert.AreEqual("0.75", page.NPercentDetectedInOneGroup.Value);
+        Assert.IsFalse(page.PeakCountFilter.HasErrors);
+        Assert.IsFalse(page.NPercentDetectedInOneGroup.HasErrors);
         Assert.IsTrue(page.Model.TryCommit());
 
         Assert.AreEqual(0.5f, parameter.PeakCountFilter);
         Assert.AreEqual(0.75f, parameter.NPercentDetectedInOneGroup);
         Assert.AreEqual("1 file, 3 files, 4 files, 8 files", RowsAfterAlignment(parameter));
+    }
+
+    /// <summary>"Run" of a GC-MS project waits until no box of any page has an error.</summary>
+    [TestMethod]
+    public void AValueSavedByAnOlderVersionDoesNotStopTheRunOfGcms() {
+        var parameter = CreateParameter(typeof(MsdialGcmsParameter));
+        parameter.PeakCountFilter = 0.5f;
+        parameter.NPercentDetectedInOneGroup = 0.75f;
+        using var method = new MethodSettingViewModel(CreateMethodModel(parameter), Observable.Return(true));
+
+        Assert.IsFalse(method.ObserveHasErrors.Value);
+
+        method.SettingViewModels.OfType<GcmsAlignmentParameterSettingViewModel>().Single().PeakCountFilter.Value = "150";
+        Assert.IsTrue(method.ObserveHasErrors.Value);
+    }
+
+    [TestMethod]
+    [DataRow(typeof(MsdialLcmsParameter))]
+    [DataRow(typeof(MsdialGcmsParameter))]
+    public void TheBoxesTakeEveryPercentageFrom0To100(Type type) {
+        var parameter = CreateParameter(type);
+        using var page = CreatePage(parameter);
+
+        foreach (var box in new[] { page.PeakCountFilter, page.NPercentDetectedInOneGroup, }) {
+            foreach (var wrong in new[] { "100.1", "150", "-1", "half", "", }) {
+                box.Value = wrong;
+                Assert.IsTrue(box.HasErrors, wrong);
+            }
+            foreach (var right in new[] { "0", "100", "33.3", }) {
+                box.Value = right;
+                Assert.IsFalse(box.HasErrors, right);
+            }
+        }
+        Assert.IsTrue(page.Model.TryCommit());
+
+        Assert.AreEqual(33.3f, parameter.PeakCountFilter);
+        Assert.AreEqual(33.3f, parameter.NPercentDetectedInOneGroup);
     }
 
     [TestMethod]
