@@ -74,6 +74,7 @@ public sealed class IsotopeLabelTrackingRunTests
     [DataRow("Set fully labeled reference file: True\n", "must be another file than the non-labeled one", true)]
     [DataRow("Isotope tracking dictionary ID: 9\n", "9 is not the ID of a label", true)]
     [DataRow("Alignment light mode: True\n", "the light mode does not track isotope labels", true)]
+    [DataRow("Use reference matched peaks only for alignment: True\n", "the alignment uses reference-matched peaks only", true)]
     public void SettingsThatCannotBeTrackedAreRefusedBeforeAnyFileIsRead(string lines, string reason, bool isRefusedByValidate) {
         var method = Path.Combine(_scratch, "method.txt");
         File.WriteAllText(method, CommonMethod + "Tracking isotope label: True\n" + lines);

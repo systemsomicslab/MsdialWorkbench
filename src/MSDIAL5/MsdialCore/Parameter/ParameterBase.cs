@@ -469,6 +469,15 @@ namespace CompMs.MsdialCore.Parameter
         [IgnoreMember]
         public int FullyLabeledReferenceID { get => IsotopeTrackingBaseParam.FullyLabeledReferenceID; set => IsotopeTrackingBaseParam.FullyLabeledReferenceID = value; }
 
+        /// <summary>Why the alignment cannot track isotope labels with these settings; null when it can, or is not asked to.</summary>
+        /// <param name="fileCount">The number of analysis files, whose IDs count from zero; null before they are known.</param>
+        public string? IsotopeTrackingProblem(int? fileCount = null) {
+            if (!TrackingIsotopeLabels) {
+                return null;
+            }
+            return AlignmentBaseParam.UseRefMatchedPeaksOnly ? IsotopeTrackingBaseParameter.NeedsEveryPeak : IsotopeTrackingBaseParam.Problem(fileCount);
+        }
+
 
         // others
         [Key(15)]
@@ -1844,6 +1853,9 @@ namespace CompMs.MsdialCore.Parameter
         public bool SetFullyLabeledReferenceFile { get; set; } = false;
         [Key(5)]
         public int FullyLabeledReferenceID { get; set; } = 0;
+
+        /// <summary>Why labels cannot be tracked in an alignment that uses reference-matched peaks only.</summary>
+        public const string NeedsEveryPeak = "Isotope label tracking: the alignment uses reference-matched peaks only, and a labeled form matches no reference, so it would get no spot.";
 
         /// <summary>Why the labels cannot be tracked with these values, or null when they can.</summary>
         /// <param name="fileCount">The number of analysis files, whose IDs count from zero; null before they are known.</param>

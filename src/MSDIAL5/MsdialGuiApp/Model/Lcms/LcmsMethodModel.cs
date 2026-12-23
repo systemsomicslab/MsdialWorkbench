@@ -459,8 +459,7 @@ namespace CompMs.App.Msdial.Model.Lcms
             removedRows = null;
             (string Unit, LipidRtUnitRun? Run)? lipidRtRun = null;
             (int, AlignmentFileBeanModel)? removed = null;
-            var isotopeTracking = storage.Parameter.IsotopeTrackingBaseParam;
-            if (isotopeTracking.TrackingIsotopeLabels && isotopeTracking.Problem(storage.AnalysisFiles.Count) is { } isotopeTrackingProblem) {
+            if (storage.Parameter.IsotopeTrackingProblem(storage.AnalysisFiles.Count) is { } isotopeTrackingProblem) {
                 _broker.Publish(new ShortMessageRequest($"{isotopeTrackingProblem} The files were not aligned."));
                 return false;
             }

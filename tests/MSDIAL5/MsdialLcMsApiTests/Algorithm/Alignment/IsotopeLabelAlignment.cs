@@ -45,6 +45,8 @@ internal sealed record LabelledCompound(string Name, double Mz, double Rt, int L
     public int AnnotatedForm { get; init; }
     /// <summary>False: the annotators only suggest the name (no product-ion spectrum).</summary>
     public bool IsReferenceMatched { get; init; } = true;
+    /// <summary>The files that hold a product-ion spectrum of every form that they detect.</summary>
+    public IReadOnlyList<int> FilesWithMsms { get; init; } = [];
 
     public double MzOf(int labels) => Mz + labels * Spacing;
 }
@@ -58,7 +60,9 @@ internal sealed class IsotopeLabelAlignment
 {
     private readonly LabelledSample[] _samples;
     private readonly LabelledCompound[] _compounds;
-    private readonly List<(double Mz, double Rt, string Name)> _others = [];
+    private readonly List<(double Mz, double Rt, string Name, bool IsInFullyLabelled)> _others = [];
+    private readonly List<FormulaCompound> _formulas = [];
+    private Random _random;
 
     public IsotopeLabelAlignment(LabelledSample[] samples, params LabelledCompound[] compounds) {
         _samples = samples;
@@ -86,9 +90,39 @@ internal sealed class IsotopeLabelAlignment
     }
 
     /// <summary>Adds an ion of its own, detected in every file, and annotated in them when it has a name.</summary>
-    public IsotopeLabelAlignment WithOtherIon(double mz, double rt, string name = null) {
-        _others.Add((mz, rt, name));
+    public IsotopeLabelAlignment WithOtherIon(double mz, double rt, string name = null, bool isInFullyLabelled = true) {
+        _others.Add((mz, rt, name, isInFullyLabelled));
         return this;
+    }
+
+    /// <summary>
+    /// Adds compounds whose peaks are calculated from their formulas, with small errors of m/z, retention time and height.
+    /// In a partly labelled file half of the atoms of the label are heavy, in a fully labelled one 99 %.
+    /// </summary>
+    public IsotopeLabelAlignment WithCompounds(int seed, params FormulaCompound[] compounds) {
+        _random = new Random(seed);
+        _formulas.AddRange(compounds);
+        return this;
+    }
+
+    public string Label => Parameter.IsotopeTrackingDictionary.IsotopeElements[Parameter.IsotopeTrackingDictionary.SelectedID].ElementName;
+
+    /// <summary>The row nearest to an ion of a compound added by <see cref="WithCompounds"/>, or null when there is none.</summary>
+    public AlignmentSpotProperty Nearest(FormulaCompound compound, double mz) => Result.AlignmentSpotProperties
+        .Where(spot => Math.Abs(spot.MassCenter - mz) < .012 && Math.Abs(spot.TimesCenter.Value - compound.Rt) < .05)
+        .OrderBy(spot => Math.Abs(spot.MassCenter - mz)).FirstOrDefault();
+
+    /// <summary>The number of labels that the fully labelled form has in the table, when its parent is the unlabelled ion.</summary>
+    public string FullyLabelled(FormulaCompound compound) => Labels(compound, compound.FullyLabelledMz(Label));
+
+    public string Labels(FormulaCompound compound, double mz) {
+        var (row, unlabelled) = (Nearest(compound, mz), Nearest(compound, compound.Mz));
+        if (row is null || unlabelled is null) {
+            return row is null ? "no row" : "no unlabelled row";
+        }
+        var parent = Result.AlignmentSpotProperties[row.PeakCharacter.IsotopeParentPeakID];
+        return ReferenceEquals(parent, unlabelled) ? $"{row.PeakCharacter.IsotopeWeightNumber}"
+            : ReferenceEquals(parent, row) ? "own parent" : FormattableString.Invariant($"{row.PeakCharacter.IsotopeWeightNumber} of {parent.MassCenter:F3}");
     }
 
     public IsotopeLabelAlignment Align() {
@@ -144,18 +178,58 @@ internal sealed class IsotopeLabelAlignment
                     while (fallingSince > 0 && Height(_samples[file], compound, fallingSince - 1) > Height(_samples[file], compound, fallingSince)) fallingSince--;
                     cell.PeakCharacter.IsotopeWeightNumber = isIsotope ? labels - fallingSince : 0;
                     cell.PeakCharacter.IsotopeParentPeakID = parents[file];
+                    if (heights[file] > 0 && compound.FilesWithMsms.Contains(file)) cell.MS2RawSpectrumID2CE = new Dictionary<int, double> { [cell.PeakID] = 20d, };
                     if (labels == compound.AnnotatedForm && heights[file] > 0 && compound.Annotated.TryGetValue(file, out var score)) Annotate(cell, compound, score);
                     cells.Add(cell);
                 }
                 rows.Add(Joined(rows.Count, cells));
             }
         }
-        foreach (var (mz, rt, name) in _others) {
-            var cells = _samples.Select((_, file) => Cell(file, mz, rt, 3e4, peakIds)).ToList();
+        foreach (var (mz, rt, name, isInFullyLabelled) in _others) {
+            var cells = _samples.Select((sample, file) => Cell(file, mz, rt, isInFullyLabelled || sample != LabelledSample.FullyLabelled ? 3e4 : 0, peakIds)).ToList();
             if (name is not null) cells.ForEach(cell => Annotate(cell, new LabelledCompound(name, mz, rt, 0, new Formula(5, 9, 1, 3, 0, 0, 0, 0, 0, 0, 0)), .8f));
             rows.Add(Joined(rows.Count, cells));
         }
+        foreach (var row in JoinPeaks(_formulas.SelectMany(PeaksOf), peakIds)) {
+            rows.Add(Joined(rows.Count, row));
+        }
         return rows;
+    }
+
+    private IEnumerable<(int File, double Mz, double Rt, double Height, FormulaCompound Compound)> PeaksOf(FormulaCompound compound) {
+        for (int file = 0; file < _samples.Length; file++) {
+            var enrichment = _samples[file] switch { LabelledSample.Unlabelled => 0, LabelledSample.PartlyLabelled => .5, _ => .99, };
+            var rt = compound.Rt + Error(.005);
+            foreach (var (mz, height) in compound.Peaks(Label, enrichment)) {
+                yield return (file, mz * (1 + Error(1.5e-6)), rt + Error(.003), height * (1 + Error(.05)), compound);
+            }
+        }
+    }
+
+    private double Error(double standardDeviation) {
+        return standardDeviation * Math.Sqrt(-2 * Math.Log(1 - _random.NextDouble())) * Math.Cos(2 * Math.PI * _random.NextDouble());
+    }
+
+    /// <summary>Puts each peak in the row of the highest peak within the tolerances of the alignment.</summary>
+    private List<List<AlignmentChromPeakFeature>> JoinPeaks(IEnumerable<(int File, double Mz, double Rt, double Height, FormulaCompound Compound)> peaks, int[] peakIds) {
+        var rows = new List<(double Mz, double Rt, AlignmentChromPeakFeature[] Cells)>();
+        foreach (var peak in peaks.OrderByDescending(peak => peak.Height)) {
+            var row = rows
+                .Where(r => Math.Abs(r.Mz - peak.Mz) < Parameter.Ms1AlignmentTolerance && Math.Abs(r.Rt - peak.Rt) < Parameter.RetentionTimeAlignmentTolerance && r.Cells[peak.File] is null)
+                .OrderBy(r => Math.Abs(r.Mz - peak.Mz)).FirstOrDefault();
+            if (row.Cells is null) {
+                row = (peak.Mz, peak.Rt, new AlignmentChromPeakFeature[_samples.Length]);
+                rows.Add(row);
+            }
+            var cell = Cell(peak.File, peak.Mz, peak.Rt, peak.Height, peakIds);
+            cell.PeakCharacter.IsotopeWeightNumber = 0;
+            cell.PeakCharacter.IsotopeParentPeakID = cell.PeakID;
+            if (peak.Compound.IsIdentified && _samples[peak.File] == LabelledSample.Unlabelled && Math.Abs(peak.Mz - peak.Compound.Mz) < .005) {
+                Annotate(cell, new LabelledCompound(peak.Compound.Name, peak.Mz, peak.Rt, 0, peak.Compound.Formula) { Adduct = peak.Compound.Adduct, }, .8f);
+            }
+            row.Cells[peak.File] = cell;
+        }
+        return rows.Select(row => row.Cells.Select((cell, file) => cell ?? Cell(file, row.Mz, row.Rt, 0, peakIds)).ToList()).ToList();
     }
 
     private static double Height(LabelledSample sample, LabelledCompound compound, int labels) {

@@ -495,15 +495,14 @@ public sealed class LcmsProcess
     /// </summary>
     /// <param name="fileCount">The number of analysis files; null before they are listed.</param>
     internal static string? RefuseIsotopeTracking(MsdialLcmsParameter param, bool isAlignmentLightMode, int? fileCount = null) {
-        var tracking = param.IsotopeTrackingBaseParam;
-        if (!tracking.TrackingIsotopeLabels || !param.TogetherWithAlignment) {
+        if (!param.TrackingIsotopeLabels || !param.TogetherWithAlignment) {
             return null;
         }
         const string refused = " The run is refused rather than aligned without tracking.";
         if (isAlignmentLightMode) {
             return "'Tracking isotope label' and 'Alignment light mode' are both True, but the light mode does not track isotope labels." + refused + " Set one of them to False.";
         }
-        return tracking.Problem(fileCount) is { } problem ? problem + refused : null;
+        return param.IsotopeTrackingProblem(fileCount) is { } problem ? problem + refused : null;
     }
 
     /// <summary>The label and the names of the reference files, which the method file gives as IDs; null when no labels are tracked.</summary>

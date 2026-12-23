@@ -81,7 +81,7 @@ public class PeakAligner {
 
         // The Console and the GUI check these settings before they start. This says why instead of failing on an index
         // once the files are aligned.
-        if (IsotopeTracking.IsEnabled(Param) && Param.IsotopeTrackingBaseParam.Problem(analysisFiles.Count) is { } problem) {
+        if (IsotopeTracking.IsEnabled(Param) && Param.IsotopeTrackingProblem(analysisFiles.Count) is { } problem) {
             throw new InvalidOperationException(problem);
         }
 
@@ -172,8 +172,9 @@ public class PeakAligner {
         // from 40 to 80
         var counter = 0;
         ReportProgress reporter = ReportProgress.FromLength(Progress, 40.0, 40.0);
+        var unlabeledFiles = IsotopeTracking.IsEnabled(Param) ? IsotopeTracking.GetUnlabeledFiles(Param) : null;
         foreach (var spot in spots) {
-            SetRepresentativeFileIDs(spot);
+            SetRepresentativeFileIDs(spot, unlabeledFiles);
         }
         // The files are still gap-filled, spilled and reported one after another in order; with a prefetch the next
         // files' spectra are decoded meanwhile. Disposing the prefetch (also when a file fails) cancels and waits for
@@ -392,14 +393,17 @@ public class PeakAligner {
         DataObjConverter.SetRepresentativeProperty(spot);
     }
 
-    private void SetRepresentativeFileIDs(AlignmentSpotProperty spot) {
+    /// <param name="unlabeledFiles">The unlabelled files when isotope labels are tracked, otherwise null.</param>
+    private void SetRepresentativeFileIDs(AlignmentSpotProperty spot, HashSet<int>? unlabeledFiles) {
         foreach (var child in spot.AlignmentDriftSpotFeatures)
-            SetRepresentativeFileIDs(child);
+            SetRepresentativeFileIDs(child, unlabeledFiles);
         DataObjConverter.SetRepresentativeFileID(spot);
-        // The annotation of a labelled sample says nothing about the unlabelled compound, so the unlabelled reference
-        // represents every row in which it has a peak, even when another file has the better spectrum or annotation.
-        if (IsotopeTracking.IsEnabled(Param) && spot.AlignedPeakProperties[Param.NonLabeledReferenceID].PeakID >= 0) {
-            spot.RepresentativeFileID = Param.NonLabeledReferenceID;
+        if (unlabeledFiles is null) return;
+        // The annotation of a labelled sample says nothing about the unlabelled compound, so the unlabelled files represent
+        // every row in which one of them has a peak, even when a labelled file has the better spectrum or annotation.
+        var unlabeledPeaks = spot.AlignedPeakProperties.Where(peak => peak.PeakID >= 0 && unlabeledFiles.Contains(peak.FileID)).ToArray();
+        if (DataObjConverter.GetRepresentativePeak(unlabeledPeaks) is { } peak) {
+            spot.RepresentativeFileID = peak.FileID;
         }
     }
 

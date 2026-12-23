@@ -42,7 +42,9 @@ namespace CompMs.App.Msdial.ViewModel.Setting
                 model.AdductIonSettingModel is null ? null : new AdductIonSettingViewModel(model.AdductIonSettingModel, isEnabled)?.AddTo(Disposables),
                 CreateAlignmentParameterSettingViewModel(model.AlignmentParameterSettingModel, isEnabled, ladderNoiseHintAtAlignment)?.AddTo(Disposables),
                 model.MobilitySettingModel is null ? null : new MobilitySettingViewModel(model.MobilitySettingModel, isEnabled).AddTo(Disposables),
-                model.IsotopeTrackSettingModel is null ? null : new IsotopeTrackSettingViewModel(model.IsotopeTrackSettingModel, isEnabled).AddTo(Disposables),
+                model.IsotopeTrackSettingModel is null ? null : new IsotopeTrackSettingViewModel(
+                    model.IsotopeTrackSettingModel, isEnabled,
+                    (model.AlignmentParameterSettingModel as AlignmentParameterSettingModel)?.ObserveProperty(m => m.UseRefMatchedPeaksOnly)).AddTo(Disposables),
             };
             SettingViewModels = new ObservableCollection<ISettingViewModel>(vms.OfType<ISettingViewModel>());
 

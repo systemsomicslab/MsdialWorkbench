@@ -135,7 +135,9 @@ namespace CompMs.MsdialCore.Algorithm.Alignment
         protected virtual void Deduplicate(List<AlignmentSpotProperty> alignments) { // TODO: change deduplicate process (msp, textdb, metabolite name...)
             if (_param.OnlyReportTopHitInMspSearch) {
                 var nameDeduplicator = new MatchResultAnnotationDeduplicator(evaluator);
-                nameDeduplicator.Process(alignments);
+                // The tracking removes the annotations of labelled files. None of them may take a name from an unlabelled one before.
+                var unlabeledFiles = TracksIsotopeLabels ? IsotopeTracking.GetUnlabeledFiles(_param) : null;
+                nameDeduplicator.Process(unlabeledFiles is null ? alignments : alignments.Where(spot => unlabeledFiles.Contains(spot.RepresentativeFileID)));
             }
         }
 

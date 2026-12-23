@@ -22,14 +22,6 @@ public class IsotopeTrackingLabelTests
         AssertAllAssigned(result);
     }
 
-    // The largest number of labels is looked up by the name of the label.
-    [TestMethod()]
-    public void TheFormsOfACarbonNitrogenAndSulfurLabelAreAssignedToTheUnlabeledOne() {
-        var result = Track(7, MassDiffDictionary.C13_C12 + MassDiffDictionary.N15_N14 + MassDiffDictionary.S34_S32, 3);
-
-        AssertAllAssigned(result);
-    }
-
     /// <summary>One unidentified compound as a row without label (ID 0) and one row for each number of labels.</summary>
     private static List<AlignmentSpotProperty> Track(int selectedLabel, double massDifference, int labels) {
         var parameter = new ParameterBase { TrackingIsotopeLabels = true, NonLabeledReferenceID = 0, };

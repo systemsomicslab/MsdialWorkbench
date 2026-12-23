@@ -42,6 +42,18 @@ public class IsotopeTrackingBaseParameterTests
         StringAssert.EndsWith(parameter.Problem(), ", 8 (Deuterium).");
     }
 
+    [TestMethod]
+    public void AnAlignmentOfReferenceMatchedPeaksOnlyIsAProblemOnlyWhileLabelsAreTracked() {
+        var parameter = new ParameterBase { IsotopeTrackingBaseParam = Parameter(0, false, 0), };
+        Assert.IsNull(parameter.IsotopeTrackingProblem(3));
+        parameter.NonLabeledReferenceID = 3;
+        StringAssert.Contains(parameter.IsotopeTrackingProblem(3), "is not the ID of an analysis file (0 to 2)");
+        parameter.AlignmentBaseParam.UseRefMatchedPeaksOnly = true;
+        StringAssert.Contains(parameter.IsotopeTrackingProblem(3), "reference-matched peaks only");
+        parameter.TrackingIsotopeLabels = false;
+        Assert.IsNull(parameter.IsotopeTrackingProblem(3));
+    }
+
     private static IsotopeTrackingBaseParameter Parameter(int unlabelled, bool hasFullyLabelled, int fullyLabelled) => new() {
         TrackingIsotopeLabels = true,
         NonLabeledReferenceID = unlabelled,
