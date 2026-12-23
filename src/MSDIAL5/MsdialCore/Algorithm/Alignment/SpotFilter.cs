@@ -121,7 +121,7 @@ namespace CompMs.MsdialCore.Algorithm.Alignment
                     .Average(peak => peak?.PeakHeightTop) ?? 0d;
                 if (blankAve == 0) {
                     var nonMinValue = spot.AlignedPeakProperties
-                        .Where(peak => peak.PeakHeightTop < MINIMUM_PEAK_HEIGHT)
+                        .Where(peak => peak.PeakHeightTop > MINIMUM_PEAK_HEIGHT)
                         .DefaultIfEmpty()
                         .Min(peak => peak?.PeakHeightTop);
                     blankAve = nonMinValue * 0.1 ?? 1.0;

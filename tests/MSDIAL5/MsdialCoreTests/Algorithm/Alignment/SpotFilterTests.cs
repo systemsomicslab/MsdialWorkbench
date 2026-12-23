@@ -456,6 +456,33 @@ namespace CompMs.MsdialCore.Algorithm.Alignment.Tests
             CollectionAssert.AreEquivalent(expected, actual);
         }
 
+        // The blanks are 0 in every row, so a tenth of the smallest height above 0 stands in for their average.
+        [TestMethod]
+        [DataRow(BlankFiltering.SampleMaxOverBlankAve, 5f, 0d, new[] { 1000d, 1000d, 1000d, 1000d }, false, DisplayName = "max, 5: signal in every sample, limit 500")]
+        [DataRow(BlankFiltering.SampleMaxOverBlankAve, 5f, 0d, new[] { 0d, 0d, 0d, 1000d }, false, DisplayName = "max, 5: signal in one sample, limit 500")]
+        [DataRow(BlankFiltering.SampleMaxOverBlankAve, 5f, 1000d, new[] { 0d, 0d, 0d, 0d }, true, DisplayName = "max, 5: signal in the QC only, limit 500")]
+        [DataRow(BlankFiltering.SampleMaxOverBlankAve, 5f, 0d, new[] { 0d, 0d, 0d, 0d }, true, DisplayName = "max, 5: no signal anywhere, limit 5")]
+        [DataRow(BlankFiltering.SampleMaxOverBlankAve, 20f, 0d, new[] { 0d, 0d, 1000d, 1500d }, true, DisplayName = "max, 20: maximum 1500, limit 2000")]
+        [DataRow(BlankFiltering.SampleMaxOverBlankAve, 20f, 0d, new[] { 0d, 0d, 1000d, 2500d }, false, DisplayName = "max, 20: maximum 2500, limit 2000")]
+        [DataRow(BlankFiltering.SampleAveOverBlankAve, 5f, 0d, new[] { 1000d, 1000d, 1000d, 1000d }, false, DisplayName = "average, 5: average 1000, limit 500")]
+        [DataRow(BlankFiltering.SampleAveOverBlankAve, 5f, 0d, new[] { 0d, 0d, 1000d, 1000d }, false, DisplayName = "average, 5: average 500, limit 500")]
+        [DataRow(BlankFiltering.SampleAveOverBlankAve, 5f, 0d, new[] { 0d, 0d, 0d, 1000d }, true, DisplayName = "average, 5: average 250, limit 500")]
+        public void BlankFilterWithEmptyBlanksTest(BlankFiltering blankFiltering, float foldChange, double qcHeight, double[] sampleHeights, bool isFiltered) {
+            var fileTypes = new[] { AnalysisFileType.Blank, AnalysisFileType.Blank, AnalysisFileType.QC }.Concat(sampleHeights.Select(_ => AnalysisFileType.Sample));
+            var fileId2analysisType = fileTypes.Select((type, id) => (type, id)).ToDictionary(pair => pair.id, pair => pair.type);
+            var spot = new AlignmentSpotProperty
+            {
+                AlignedPeakProperties = new[] { 0d, 0d, qcHeight }.Concat(sampleHeights)
+                    .Select((height, id) => new AlignmentChromPeakFeature { FileID = id, PeakHeightTop = height }).ToList(),
+            };
+
+            var tagged = new BlankFilter(fileId2analysisType, foldChange, blankFiltering, false, false, true, new FacadeMatchResultEvaluator()).Filter(new[] { spot }).Single();
+            Assert.AreEqual(isFiltered, tagged.FeatureFilterStatus.IsBlankFiltered);
+
+            var kept = new BlankFilter(fileId2analysisType, foldChange, blankFiltering, false, false, false, new FacadeMatchResultEvaluator()).Filter(new[] { spot });
+            Assert.AreEqual(isFiltered ? 0 : 1, kept.Count());
+        }
+
         class MockFilter : ISpotFilter
         {
             public int X { get; set; }
