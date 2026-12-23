@@ -70,7 +70,15 @@ public class ReleasePackageTests
             Verify(withSecrets: false).Except(placeholders).ToList());
 
         File.Delete(Path.Combine(_package, "MsfinderConsoleApp.exe"));
-        File.WriteAllText(Path.Combine(_package, "Resources", "laboratory.msp"), "NAME: private");
+        var foreign = new[] {
+            "Resources/laboratory.msp", "laboratory.txt", "laboratory.etm", "lib/Shimadzu/laboratory.xml", "lib/Shimadzu/x64/.svn/entries",
+            "lib/Shimadzu/x64/.svn/text-base/IoModule.dll.svn-base", "x64/laboratory.esd", "Common.pdb", "MSFINDER.INI", "NuGet.Config",
+        };
+        foreach (var name in foreign.Concat(new[] { "Another.dll", "lib/Shimadzu/x64/IoModule.dll" })) {
+            var path = Path.Combine(_package, name);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, "content");
+        }
         File.WriteAllBytes(Path.Combine(_package, "Common.dll"), Encoding.Unicode.GetBytes("text " + Secret + " text"));
         File.WriteAllText(Path.Combine(_package, "StructureFinder.dll"), new string('A', 80) + "|");
         WriteChecksums();
@@ -79,12 +87,10 @@ public class ReleasePackageTests
         CollectionAssert.AreEquivalent(
             new[] {
                 "missing: MsfinderConsoleApp.exe",
-                "not a file of the package: Resources/laboratory.msp",
-                "must not be distributed: Resources/laboratory.msp",
                 "readable forbidden string (line 2 of the private file): Common.dll",
                 "text that looks like a license key: StructureFinder.dll",
                 "differs from SHA256SUMS.txt: README.txt",
-            },
+            }.Concat(foreign.Select(name => "not a file of the package: " + name)).ToList(),
             Verify().Except(placeholders).ToList());
     }
 

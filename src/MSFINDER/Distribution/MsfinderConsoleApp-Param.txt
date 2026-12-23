@@ -11,8 +11,9 @@
 
 # ---- Molecular formula ----
 LewisAndSeniorCheck=True
-# Ms1Tolerance and Ms2Tolerance are both in the unit MassToleranceType names, Da or Ppm. With Ppm, an
-# Ms2Tolerance of 0.01 is 0.01 ppm, and almost no fragment is assigned.
+# Ms1Tolerance and Ms2Tolerance are both in the unit MassToleranceType names, Da or Ppm. Write it exactly so:
+# anything without "Da" is read as Ppm. With Ppm, an Ms2Tolerance of 0.01 is 0.01 ppm, and almost no fragment is
+# assigned.
 MassToleranceType=Da
 Ms1Tolerance=0.01
 IsotopicAbundanceTolerance=20

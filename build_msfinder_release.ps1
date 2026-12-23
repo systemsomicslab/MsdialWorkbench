@@ -9,8 +9,9 @@
 # The console project is not referenced by the GUI project, so building the GUI does not build it. The archives
 # of v3.72 to v3.74 were made from the GUI output alone and had no console. This script builds both, and it
 # fails, naming everything that is wrong, when the package lacks the console, a database or the README, when a
-# database is not the published file, when RawDataHandler.dll is not the one of the given feed, or when a file
-# holds a readable vendor license key. The same checks run on any unpacked package with
+# database is not the published file, when there is a file that does not belong in a package, when
+# RawDataHandler.dll is not the one of the given feed, or when a file holds a readable vendor license key.
+# The same checks run on any unpacked package, except the one against the feed, with
 #   ./build_msfinder_release.ps1 -VerifyPackage <folder> -ForbiddenStringsFile <file>
 #
 # Four databases are too large for git. LibraryPath is a folder that has them; they are published at
@@ -86,8 +87,13 @@ $resources = [ordered]@{
 # have to write there: two consoles started together on a fresh folder would both try to.
 $caches = @('MsfinderFormulaDB-VS13_bin.efd', 'MsfinderStructureDB-VS15_bin.esd', 'MINEs-StructureDB-vs1_bin.msd')
 
-# Never part of a package: spectral libraries, debugging symbols, a developer's settings, NuGet configuration.
-$forbiddenFiles = @('*.msp', '*.lbm', '*.lbm2', '*.pdb', 'MSFINDER.INI', 'NuGet.Config', '*.nupkg')
+# What else may be in a package, outside Resources. Any other file is refused: somebody's spectral or structure
+# library, debugging symbols, a developer's settings or NuGet configuration, version control data.
+$otherFiles = @(
+    '[^/]+\.dll(\.config)?', 'NCDK\.Display\.xml', 'x64/[^/]+\.dll',
+    'lib/.+\.dll', 'lib/Shimadzu/(readme\.txt|setting\.xml|Newtonsoft\.Json\.xml|System\.ValueTuple\.xml)',
+    'CytoscapeLocal/(elements|style)\.json', 'CytoscapeLocal/assembly/.+\.(js|css|map|png)'
+)
 
 # What the vendors' keys look like, for a key the private file does not know: a long run of hex digits ended by
 # '|', and a <license_key> element; each as single-byte and as UTF-16 text.
@@ -98,7 +104,15 @@ $keyPatterns = @(
 
 $latin1 = [Text.Encoding]::GetEncoding(28591)
 
-function Get-Sha256([string]$Path) { (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() }
+# Not Get-FileHash: Windows PowerShell does not find it when it is started from PowerShell 7, whose module path it
+# inherits.
+function Get-StreamSha256([IO.Stream]$Stream) {
+    $sha256 = [Security.Cryptography.SHA256]::Create()
+    try { [BitConverter]::ToString($sha256.ComputeHash($Stream)).Replace('-', '').ToLowerInvariant() }
+    finally { $sha256.Dispose(); $Stream.Dispose() }
+}
+
+function Get-Sha256([string]$Path) { Get-StreamSha256 ([IO.File]::OpenRead($Path)) }
 
 function Get-RelativeFiles([string]$Folder) {
     $root = (Resolve-Path -LiteralPath $Folder).ProviderPath.TrimEnd('\', '/')
@@ -140,10 +154,9 @@ function Get-PackageProblems([string]$Folder, [string]$ForbiddenStrings) {
             "not the published file (checksum): Resources/$name"
         }
     }
+    $allowed = "^($($otherFiles -join '|'))$"
     foreach ($name in $files) {
-        if ($name -like 'Resources/*' -and $needed -notcontains $name) { "not a file of the package: $name" }
-        $leaf = Split-Path $name -Leaf
-        if (@($forbiddenFiles | Where-Object { $leaf -like $_ }).Count -gt 0) { "must not be distributed: $name" }
+        if ($needed -notcontains $name -and $name -notmatch $allowed) { "not a file of the package: $name" }
     }
 
     if ($files -contains 'SHA256SUMS.txt') {
@@ -256,7 +269,8 @@ foreach ($program in $projects.Keys) {
     if (-not (Test-Path -LiteralPath (Join-Path $built $program))) { throw "The build of $($projects[$program]) has no $program." }
 
     foreach ($name in Get-RelativeFiles $built) {
-        if ($name -like '*.pdb') { continue }
+        # The Shimadzu folders of RawDataHandler come with the .svn folders of their checkout.
+        if ($name -like '*.pdb' -or $name -like '*/.svn/*') { continue }
         $source = Join-Path $built $name
         $target = Join-Path $stage $name
         if (Test-Path -LiteralPath $target) {
@@ -297,11 +311,7 @@ $handlerPackage = Join-Path $feed "$handlerId.$handlerVersion.nupkg"
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $archive = [IO.Compression.ZipFile]::OpenRead($handlerPackage)
 try {
-    $feedHashes = @($archive.Entries | Where-Object { $_.FullName -like "lib/*/$handlerId.dll" } | ForEach-Object {
-        $stream = $_.Open()
-        try { [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($stream)).Replace('-', '').ToLowerInvariant() }
-        finally { $stream.Dispose() }
-    })
+    $feedHashes = @($archive.Entries | Where-Object { $_.FullName -like "lib/*/$handlerId.dll" } | ForEach-Object { Get-StreamSha256 $_.Open() })
 }
 finally { $archive.Dispose() }
 $handlerHash = Get-Sha256 (Join-Path $stage "$handlerId.dll")

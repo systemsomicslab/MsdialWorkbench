@@ -40,8 +40,9 @@ Put a path with spaces in quotation marks. Do not end a quoted path with a backs
 predict writes "Formula result-<number>.txt" and "Structure result-<number>.txt" into the output folder, and
 one .fgt file and one folder of .sfd files per spectrum beside the input files.
 
-predict, mssearch, annotate and generate end with the exit code 1 when they finished and -1 when they stopped
-with a message. diagrules ends with 0 when it finished.
+predict, mssearch, annotate and generate end with the exit code 1 when they finished. Every other code is a
+failure: -1 when they stopped with a message, another number when the program broke off with an error.
+diagrules ends with 0 when it finished.
 
 
 Citation
