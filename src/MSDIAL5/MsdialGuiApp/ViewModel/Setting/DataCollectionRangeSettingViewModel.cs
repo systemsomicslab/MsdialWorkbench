@@ -26,7 +26,7 @@ namespace CompMs.App.Msdial.ViewModel.Setting
                 vm => float.Parse(vm)
             ).SetValidateAttribute(() => End).AddTo(Disposables);
 
-            NeedAccumulation = new ReadOnlyReactivePropertySlim<bool>(Observable.Return(model.NeedAccumulation)).AddTo(Disposables);
+            NeedAccumulation = model.NeedAccumulation;
 
             AccumulatedRange = model.ToReactivePropertyAsSynchronized(
                 m => m.AccumulatedRange,
@@ -38,11 +38,7 @@ namespace CompMs.App.Msdial.ViewModel.Setting
             {
                 Begin.ObserveHasErrors,
                 End.ObserveHasErrors,
-                new[]
-                {
-                    NeedAccumulation,
-                    AccumulatedRange.ObserveHasErrors,
-                }.CombineLatestValuesAreAllTrue()
+                NeedAccumulation ? AccumulatedRange.ObserveHasErrors : Observable.Return(false),
             }.CombineLatestValuesAreAllFalse()
             .Inverse()
             .ToReadOnlyReactivePropertySlim()
@@ -59,7 +55,7 @@ namespace CompMs.App.Msdial.ViewModel.Setting
         [Range(0, float.MaxValue, ErrorMessage = "Range should end positive value.")]
         public ReactiveProperty<string> End { get; }
 
-        public ReadOnlyReactivePropertySlim<bool> NeedAccumulation { get; }
+        public bool NeedAccumulation { get; }
 
         [Required(ErrorMessage = "Accumulation range is required.")]
         [RegularExpression(@"\d*\.?\d+", ErrorMessage = "Invalid character entered.")]

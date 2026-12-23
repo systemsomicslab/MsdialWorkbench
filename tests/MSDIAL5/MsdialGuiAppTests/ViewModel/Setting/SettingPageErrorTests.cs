@@ -29,6 +29,17 @@ public class SettingPageErrorTests
         AssertCounted(viewModel.MaxIsotopesDetectedInMs1Spectrum, viewModel.ObserveHasErrors, "0", "ten", string.Empty);
     }
 
+    /// <summary>The accumulated range is 0 where it is not used, which its box, not shown there, would refuse.</summary>
+    [TestMethod]
+    public void TheAccumulatedRangeIsNoErrorWhereItIsNotUsed() {
+        var parameter = new MsdialLcmsParameter();
+        var model = new DataCollectionSettingModel(parameter, new PeakPickBaseParameterModel(parameter.PeakPickBaseParam), new AnalysisFileBean[0], ProcessOption.All);
+        using var viewModel = new DataCollectionSettingViewModel(model, Observable.Return(true));
+
+        Assert.IsTrue(viewModel.DataCollectionRangeSettings[0]!.AccumulatedRange.HasErrors);
+        Assert.IsFalse(viewModel.ObserveHasErrors.Value);
+    }
+
     [TestMethod]
     public void AnUnusableShareOfOneGroupIsAnErrorOfTheGcmsAlignmentPage() {
         var files = new List<AnalysisFileBean>
