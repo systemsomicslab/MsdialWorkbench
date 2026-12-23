@@ -1,7 +1,9 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Text;
+using Riken.Metabolomics.MsfinderCommon.Utility;
 
 namespace Riken.Metabolomics.MsfinderConsoleApp.Process {
 
@@ -9,6 +11,14 @@ namespace Riken.Metabolomics.MsfinderConsoleApp.Process {
         private MainProcess() { }
 
         public static int Run(string[] args) {
+            if (args.Length == 1 && (args[0] == "--version" || args[0] == "-v")) {
+                Console.WriteLine(version());
+                return 0;
+            }
+            if (args.Length == 1 && (args[0] == "--help" || args[0] == "-h" || args[0] == "help")) {
+                Console.WriteLine(usage());
+                return 0;
+            }
             if (args.Length == 5) return annotatorRun(args);
             if (args.Length == 0) return argsError();
             if (args.Length != 7) return argsError();
@@ -26,16 +36,18 @@ namespace Riken.Metabolomics.MsfinderConsoleApp.Process {
                 return argsError();
 
             var analysisType = args[0];
+            if (analysisType != "predict" && analysisType != "mssearch" && analysisType != "diagrules") {
+                Console.Error.WriteLine("'" + analysisType + "' does not take -i, -o and -m; predict, mssearch and diagrules do.");
+                return -1;
+            }
+            if (!isMethodFileAccepted(methodFile)) return -1;
             switch (analysisType) {
                 case "predict":
                     return predictProcess(inputFolder, methodFile, outputFolder);
                 case "mssearch":
                     return mssearchProcess(inputFolder, methodFile, outputFolder);
-                case "diagrules":
-                    return new DiagrulesProcess().Run(inputFolder, methodFile, outputFolder);
                 default:
-                    Console.WriteLine("Invalid analysis type. Valid options are: 'predict', 'mssearch'");
-                    return -1;
+                    return new DiagrulesProcess().Run(inputFolder, methodFile, outputFolder);
             }
         }
 
@@ -43,8 +55,7 @@ namespace Riken.Metabolomics.MsfinderConsoleApp.Process {
        
         private static int annotatorRun(string[] args) {
             if (args[0] != "generate" && args[0] != "annotate") {
-                Console.Error.WriteLine("error message: the first word must be 'generate' or 'annotate'");
-                return -1;
+                return argsError();
             }
             var method = args[0];
             if (method == "generate") {
@@ -80,6 +91,7 @@ namespace Riken.Metabolomics.MsfinderConsoleApp.Process {
             }
             if (inputFolder == string.Empty || methodFile == string.Empty)
                 return argsAnnotatorError();
+            if (!isMethodFileAccepted(methodFile)) return -1;
             return new AnnotateProcess().Run(inputFolder, methodFile);
         }
 
@@ -93,31 +105,55 @@ namespace Riken.Metabolomics.MsfinderConsoleApp.Process {
         }
 
         /// <summary>
+        /// Lists what is wrong with the method file and returns false, so that a typing error in it does not
+        /// leave a default in place unnoticed.
+        /// </summary>
+        private static bool isMethodFileAccepted(string methodFile) {
+            var problems = MethodFileCheck.Problems(methodFile);
+            foreach (var problem in problems) {
+                Console.Error.WriteLine("Method file: " + problem);
+            }
+            return problems.Count == 0;
+        }
+
+        /// <summary>The version the GUI shows and the source commit.</summary>
+        private static string version() {
+            var assembly = typeof(MainProcess).Assembly;
+            var number = assembly.GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(n => n.Key == "MsfinderVersion")?.Value;
+            var commit = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+').Skip(1).FirstOrDefault();
+            return (number ?? "MS-FINDER") + " console" + (commit is null ? string.Empty : ", commit " + commit);
+        }
+
+        private static string usage() {
+            return string.Join(Environment.NewLine, new[] {
+                version(),
+                "",
+                "  MsfinderConsoleApp.exe predict   -i <input> -o <output folder> -m <method file>",
+                "      molecular formula and structure prediction",
+                "  MsfinderConsoleApp.exe mssearch  -i <input> -o <output folder> -m <method file>",
+                "      search in the spectral library; the output folder must exist",
+                "  MsfinderConsoleApp.exe annotate  -i <input> -m <method file>",
+                "      fragment annotation of spectra whose structure is known",
+                "  MsfinderConsoleApp.exe generate  -i <file with one SMILES per line> -o <output file>",
+                "      in silico fragments",
+                "  MsfinderConsoleApp.exe diagrules -i <msp file or folder> -o <output folder> -m <method file>",
+                "      evaluation of the diagnostic-ion rules (experimental)",
+                "  MsfinderConsoleApp.exe --version | --help",
+                "",
+                "  <input>        a folder with .mat or .msp files, one spectrum per file, or a text file that lists such folders",
+                "  <method file>  Key=Value lines, the format of the MSFINDER.INI that MSFINDER.exe writes",
+                "",
+                "Exit code: 1 when predict, mssearch, annotate or generate finished, 0 when diagrules finished,",
+                "-1 when the program stopped with a message.",
+            });
+        }
+
+        /// <summary>
         /// Shows console application usage help
         /// </summary>
         /// <returns>error code -1</returns>
         private static int argsError() {
-            var error = @"Msfinder Console App requires the following args:" + "\r\n" +
-                        @"          MsfinderConsoleApp.exe <analysisType> -i <input folder> -o <output folder> -m <method file>" + "\r\n" +
-                        @"                      Where: <analysisType> is one of mssearch, predict, annotate, generate	(required)" + "\r\n" +
-                        @"                             options for mssearch and predict are below." + "\r\n" +
-                        @"                             <input folder/input file> is the folder containing the mat/msp files to be processed," + "\r\n" +
-                        @"                             or it should be the file path containing the folder pathes which contain the mat/msp files (required)" + "\r\n" +
-                        @"                             <method file>	is a file holding processing properties	(required)" + "\r\n" +
-                        @"                             <output folder>  is the folder to save results	(required)" + "\r\n" + "\r\n" +
-                        @"                             options for annotate are below." + "\r\n" +
-                        @"                             <input folder/input file> is the folder containing the mat/msp files to be processed," + "\r\n" +
-                        @"                             or it should be the file path containing the folder pathes which contain the mat/msp files (required)" + "\r\n" +
-                        @"                             <method file>	is a file holding processing properties	(required)" + "\r\n" + 
-                        @"                             example: MsfinderConsoleApp.exe annotate -i <input folder> -m <method file>" + "\r\n" + "\r\n" +
-                        @"                             options for generate are below." + "\r\n" +
-                        @"                             <input file> is the file containing SMILES codes in each line," + "\r\n" +
-                        @"                             <output file>  is the file to save results	(required)" + "\r\n" +
-                        @"                             example: MsfinderConsoleApp.exe generate -i <input file> -o <output file>";
-
-            ;
-
-            Console.Error.WriteLine(error);
+            Console.Error.WriteLine(usage());
 
             return -1;
         }
