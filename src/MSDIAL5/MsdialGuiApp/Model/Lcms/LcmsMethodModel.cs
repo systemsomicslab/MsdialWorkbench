@@ -520,15 +520,16 @@ namespace CompMs.App.Msdial.Model.Lcms
             if (lipidRtRun.HasValue) {
                 lipidRtRuns?.Add(lipidRtRun.Value);
             }
+            var alignmentFile = AlignmentFiles.Files.Last().AlignmentFileBean;
             if (rtCorrectionFailed) {
-                PublishRtCorrectionMessage(
+                RtCorrectionReport.Announce(_broker, alignmentFile,
                     "The alignment was not made: the automatic alignment RT correction failed." + Environment.NewLine + Environment.NewLine
                     + string.Join(Environment.NewLine, rtCorrectionReporter.Lines.Select(line => line.Line)),
                     MessageSeverity.Error);
                 return false;
             }
             if (rtCorrectionInputs is not null && (request.Result ?? false)) {
-                PublishRtCorrectionMessage(
+                RtCorrectionReport.Announce(_broker, alignmentFile,
                     string.Join(Environment.NewLine, rtCorrectionReporter.Lines.Select(line => line.Line)),
                     rtCorrectionReporter.HasWarnings ? MessageSeverity.Warning : MessageSeverity.Information);
             }

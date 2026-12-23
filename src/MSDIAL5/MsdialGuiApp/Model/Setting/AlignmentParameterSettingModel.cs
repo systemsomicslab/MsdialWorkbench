@@ -11,6 +11,7 @@ using CompMs.MsdialGcMsApi.Parameter;
 using CompMs.MsdialImmsCore.Parameter;
 using CompMs.MsdialLcImMsApi.Parameter;
 using CompMs.MsdialLcmsApi.Parameter;
+using CompMs.MsdialLcMsApi.Algorithm.Alignment;
 using Reactive.Bindings.Notifiers;
 using System;
 using System.Collections.Generic;
@@ -59,6 +60,34 @@ namespace CompMs.App.Msdial.Model.Setting
             ShouldRunAlignment = AnalysisFiles.Count > 1 && !IsReadOnly;
             this.parameter = parameter;
             AutomaticRtCorrection = new AutomaticRtCorrectionSettingModel(parameter, files, IsReadOnly);
+            LastCorrectionReferenceFile = FindLastCorrectionReferenceFile();
+        }
+
+        /// <summary>
+        /// The reference file of the newest alignment result that was made with the automatic RT correction; null
+        /// when there is none.
+        /// </summary>
+        public AnalysisFileBean? LastCorrectionReferenceFile { get; private set; }
+
+        /// <summary>
+        /// Takes over the reference file an alignment ended with. This page is prepared before the alignment runs, and
+        /// the automatic RT correction replaces the reference file while it runs, so without this the page would show,
+        /// and the next alignment without the correction would use, the file from before.
+        /// </summary>
+        public void UpdateReferenceFile() {
+            ReferenceFile = AnalysisFiles.FirstOrDefault(f => f.AnalysisFileId == parameter.AlignmentReferenceFileID) ?? ReferenceFile;
+            LastCorrectionReferenceFile = FindLastCorrectionReferenceFile();
+            OnPropertyChanged(nameof(LastCorrectionReferenceFile));
+        }
+
+        private AnalysisFileBean? FindLastCorrectionReferenceFile() {
+            if (!AutomaticRtCorrection.IsAvailable) {
+                return null;
+            }
+            var id = _alignmentFiles.Files.Reverse()
+                .Select(file => AlignmentRetentionTimeCorrectionMapFile.ReferenceFileIdOf(file.AlignmentFileBean))
+                .FirstOrDefault(fileId => fileId is not null);
+            return id is null ? null : AnalysisFiles.FirstOrDefault(file => file.AnalysisFileId == id);
         }
 
         /// <summary>The automatic alignment RT correction's settings; shown for LC-MS projects only.</summary>

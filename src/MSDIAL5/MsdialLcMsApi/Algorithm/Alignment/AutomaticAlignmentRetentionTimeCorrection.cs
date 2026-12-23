@@ -73,6 +73,9 @@ public sealed class AutomaticRtCorrectionFileAudit {
     /// user anchor was detected in the file.
     /// </summary>
     public double? LibraryRtDeviation { get; internal set; }
+    /// <summary>The RTs of the file's first and last MS1 scans, for the report's plots; null when unknown.</summary>
+    public double? FirstScanRt { get; internal set; }
+    public double? LastScanRt { get; internal set; }
 }
 
 public sealed class AutomaticRtCorrectionAnchorAudit {
@@ -92,16 +95,16 @@ public sealed class AutomaticRtCorrectionAnchorAudit {
     public double SampleCoverage { get; internal set; }
     public bool Used { get; internal set; }
     public string Status { get; internal set; } = string.Empty;
-    /// <summary>"Local", "Global", or empty when the anchor was not judged (unmatched, reference, Blank).</summary>
+    /// <summary>"Local", "Global", "BothSides" when the compounds before and after the anchor refused it, or empty when the anchor was not judged: unmatched, in the reference file, or in a Blank, where only its own user anchors are.</summary>
     public string OutlierTest { get; internal set; } = string.Empty;
     /// <summary>
     /// The compounds matched in the file within the local support window of the anchor, other
     /// than the anchor's own: co-eluting candidates (isotope peaks, adducts) count once.
     /// </summary>
     public int LocalSupportCount { get; internal set; }
-    /// <summary>Offset the anchor was judged against: the local support median, or the file's anchor median.</summary>
+    /// <summary>Offset the anchor was judged against: the local support median, the file's anchor median, or the nearer end of what the compounds on both sides show.</summary>
     public double? ExpectedOffset { get; internal set; }
-    /// <summary>Robust scale of the test, max(1.4826 MAD, <see cref="Ms1CycleTime"/>), in minutes.</summary>
+    /// <summary>Robust scale of the test, max(1.4826 MAD, <see cref="Ms1CycleTime"/>), in minutes; the MS1 cycle alone for "BothSides".</summary>
     public double? OutlierScale { get; internal set; }
     /// <summary>
     /// The file's MS1 cycle time (min) around the anchor's original RT, the floor of the outlier
@@ -132,6 +135,8 @@ public sealed class AutomaticRtCorrectionAnchorAudit {
     /// window held, the nearest rejected peak); empty for an automatic anchor.
     /// </summary>
     public string Detection { get; internal set; } = string.Empty;
+    /// <summary>For a user anchor, the raw chromatogram its peak was looked for on, for the report; null when not recorded.</summary>
+    public AutomaticRtCorrectionAnchorChromatogram? Chromatogram { get; internal set; }
 }
 
 /// <summary>
@@ -224,6 +229,11 @@ public sealed class Ms1CycleProfile {
 
     public int ScanCount => _times.Length;
 
+    /// <summary>The RT (min) of the first MS1 scan; null with none.</summary>
+    public double? FirstScanRt => _times.Length == 0 ? null : _times[0];
+    /// <summary>The RT (min) of the last MS1 scan; null with none.</summary>
+    public double? LastScanRt => _times.Length == 0 ? null : _times[_times.Length - 1];
+
     /// <summary>The time-weighted median MS1 spacing (min) over the whole file; 0 with fewer than two scans.</summary>
     public double CycleTime { get; }
 
@@ -308,7 +318,8 @@ public sealed class AutomaticAlignmentRetentionTimeCorrectionResult {
         AutomaticRtCorrectionAnchorMode anchorMode = AutomaticRtCorrectionAnchorMode.Automatic,
         IReadOnlyList<AutomaticRtCorrectionExclusionAudit>? exclusions = null,
         string referenceSelection = "",
-        IReadOnlyList<string>? warnings = null) {
+        IReadOnlyList<string>? warnings = null,
+        IReadOnlyList<AutomaticRtCorrectionPeakShift>? peakShifts = null) {
         Correction = correction;
         Files = files;
         Anchors = anchors;
@@ -316,6 +327,7 @@ public sealed class AutomaticAlignmentRetentionTimeCorrectionResult {
         Exclusions = exclusions ?? Array.Empty<AutomaticRtCorrectionExclusionAudit>();
         ReferenceSelection = referenceSelection ?? string.Empty;
         Warnings = warnings ?? Array.Empty<string>();
+        PeakShifts = peakShifts ?? Array.Empty<AutomaticRtCorrectionPeakShift>();
     }
 
     /// <summary>The reference file was the one the parameter's ReferenceFileId names.</summary>
@@ -339,6 +351,10 @@ public sealed class AutomaticAlignmentRetentionTimeCorrectionResult {
     public const string SummaryFileName = "automatic_alignment_rt_correction_summary.tsv";
     public const string AnchorsFileName = "automatic_alignment_rt_correction_anchors.tsv";
     public const string ExclusionsFileName = "automatic_alignment_rt_correction_exclusions.tsv";
+    /// <summary>The audit as a page to read, <see cref="AutomaticRtCorrectionHtmlReport"/>.</summary>
+    public const string ReportFileName = "automatic_alignment_rt_correction_report.html";
+    /// <summary>Every file name of the audit.</summary>
+    public static IReadOnlyList<string> AuditFileNames { get; } = new[] { SummaryFileName, AnchorsFileName, ExclusionsFileName, ReportFileName };
 
     public AlignmentRetentionTimeCorrectionCollection Correction { get; }
     public IReadOnlyList<AutomaticRtCorrectionFileAudit> Files { get; }
@@ -364,13 +380,20 @@ public sealed class AutomaticAlignmentRetentionTimeCorrectionResult {
     public IReadOnlyList<string> Warnings { get; }
 
     /// <summary>
+    /// The shifts measured at the clear peaks of every file but the reference and the Blanks, whose
+    /// peaks are carry-over and background: the report holds the correction against them. The
+    /// correction does not use them.
+    /// </summary>
+    public IReadOnlyList<AutomaticRtCorrectionPeakShift> PeakShifts { get; }
+
+    /// <summary>
     /// Removes the audit files of an earlier run from <paramref name="outputFolder"/>, so that a run
-    /// that fails before it writes its own cannot leave them looking like its own. Only these
-    /// three file names are removed. Returns how many there were.
+    /// that fails before it writes its own cannot leave them looking like its own. Only
+    /// <see cref="AuditFileNames"/> are removed. Returns how many there were.
     /// </summary>
     public static int RemoveAudit(string outputFolder) {
         var removed = 0;
-        foreach (var name in new[] { SummaryFileName, AnchorsFileName, ExclusionsFileName }) {
+        foreach (var name in AuditFileNames) {
             var path = Path.Combine(outputFolder, name);
             if (File.Exists(path)) {
                 File.Delete(path);
@@ -517,6 +540,24 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
     // Hybrid when at least one of them is a user anchor. A Hybrid file with automatic anchors
     // only needs the minimum anchor count, as in Automatic mode.
     private const int MinimumUserModeAnchorsPerFile = 2;
+    // A Blank's own user anchor counts only when its peak is at least this share of the anchor's
+    // median height over the non-Blank files. A Blank prepared with the internal standards shows
+    // them at the height the samples do; a Blank without them shows noise or carry-over in the
+    // anchor's window, which a low minimum height lets through and whose RT says nothing about
+    // the file's drift. The Blank then takes its neighbours' map.
+    private const double MinimumBlankAnchorHeightShare = 0.1d;
+    // An automatic anchor's peak has a clear top when its signal falls to this share of the top or
+    // lower on both sides. The top of a shoulder, a plateau or one tooth of a noisy ladder does
+    // not: its RT moves with the noise by several scans, and in another file the neighbouring
+    // tooth is taken for it. Being the only peak at its m/z does not protect: that peak is alone
+    // also when the others were not detected, or a cleanup removed them.
+    private const double MaximumEdgeShareOfClearTop = 0.5d;
+    // How many compounds before and after an anchor, each side, say what its shift should be.
+    private const int NeighboursPerSide = 3;
+    // An anchor that lies off its neighbours on both sides is refused for the whole run when it
+    // does so in at least this many files and in at least this share of those it could be judged in.
+    private const int MinimumFilesOffBothSides = 2;
+    private const double MinimumShareOffBothSides = 0.5d;
 
     /// <param name="ms1CycleProfileLoader">
     /// A file's MS1 scan times (<see cref="Ms1CycleProfile.FromSpectra(IEnumerable{RawSpectrum}, IonMode)"/>).
@@ -606,6 +647,14 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
     /// mode. A Hybrid file in which no user anchor was found and kept rests on automatic anchors
     /// alone, so it is held to the bar automatic anchors are held to everywhere else (decided by
     /// the author, 2026-11-10).
+    /// </para>
+    /// <para>
+    /// A Blank in which the user anchors themselves were detected is corrected with them, checked
+    /// as a sample's are and drawn through as few as a sample's (two), whether or not Blanks are
+    /// interpolated: a Blank that carries the internal standards says itself how its RT drifted. A
+    /// user anchor lower than a tenth of its median height over the non-Blank files is noise or
+    /// carry-over and is not used. Automatic anchors never correct a Blank. Every other Blank is
+    /// treated as follows.
     /// </para>
     /// <para>
     /// A Blank's model, when Blanks are interpolated, comes from the corrected non-Blank files
@@ -752,9 +801,21 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
         var unusedUserByFile = new Dictionary<int, List<AnchorMatch>>();
         var cycleProfiles = new Dictionary<int, Ms1CycleProfile>();
         var sortedPeakRts = new Dictionary<int, double[]>();
-        foreach (var file in files) {
+        AutomaticRtCorrectionClearPeaks? referenceClearPeaks = null;
+        var peakShifts = new List<AutomaticRtCorrectionPeakShift>();
+        // The reference first: the other files' clear peaks are held against its.
+        foreach (var file in files.OrderByDescending(file => file.AnalysisFileId == reference.File.AnalysisFileId)) {
             var features = peakLoader(file);
             var reading = readings[file.AnalysisFileId];
+            if (referenceClearPeaks is null || file.AnalysisFileType != AnalysisFileType.Blank) {
+                var clearPeaks = new AutomaticRtCorrectionClearPeaks(features, mzTolerance, parameter.MatchRtTolerance);
+                if (referenceClearPeaks is null) {
+                    referenceClearPeaks = clearPeaks;
+                }
+                else {
+                    peakShifts.AddRange(clearPeaks.ShiftsFrom(referenceClearPeaks, file.AnalysisFileId, reading.CycleProfile, referenceReading.CycleProfile));
+                }
+            }
             cycleProfiles[file.AnalysisFileId] = reading.CycleProfile;
             var peaks = CreatePeakPoints(features);
             var rts = peaks.Select(peak => peak.Rt).ToArray();
@@ -815,26 +876,49 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
         // a compound that does co-elute with the anchor there as the anchor's own group.
         var coElutingCandidates = new HashSet<PeakPoint>(coveredCandidates.Where(candidate => !ownPeakCandidates.Contains(candidate)
             && userAnchorPoints.Any(user => SameScan(candidate.Rt, user.Rt, referenceReading.CycleProfile))));
-        var supportPool = coveredCandidates
+        var allowedCandidates = coveredCandidates
             .Where(candidate => !excludedCandidates.Contains(candidate) && !ownPeakCandidates.Contains(candidate))
             .ToList();
-        var automaticPool = supportPool.Where(candidate => !coElutingCandidates.Contains(candidate)).ToList();
-        if (mode == AutomaticRtCorrectionAnchorMode.Hybrid) {
-            // Beside user anchors, two automatic candidates on one peak top (an ion and its
-            // isotope) are one anchor too; the better is offered. Automatic mode keeps its
-            // selection as it always was.
-            automaticPool = OnePerPeakTop(automaticPool, referenceReading.CycleProfile);
+        List<PeakPoint> Select(IReadOnlyList<PeakPoint> pool) {
+            var automaticPool = pool.Where(candidate => !coElutingCandidates.Contains(candidate)).ToList();
+            if (mode == AutomaticRtCorrectionAnchorMode.Hybrid) {
+                // Beside user anchors, two automatic candidates on one peak top (an ion and its
+                // isotope) are one anchor too; the better is offered. Automatic mode keeps its
+                // selection as it always was.
+                automaticPool = OnePerPeakTop(automaticPool, referenceReading.CycleProfile);
+            }
+            return mode switch {
+                AutomaticRtCorrectionAnchorMode.UserOnly => userReferences.OrderBy(point => point.Rt).ToList(),
+                AutomaticRtCorrectionAnchorMode.Hybrid => SelectDistributedAnchors(automaticPool, parameter.MaximumAnchorCount, parameter.MinimumAnchorCount, userReferences),
+                _ => SelectDistributedAnchors(automaticPool, parameter.MaximumAnchorCount),
+            };
         }
-        var selectedAnchors = mode switch {
-            AutomaticRtCorrectionAnchorMode.UserOnly => userReferences.OrderBy(point => point.Rt).ToList(),
-            AutomaticRtCorrectionAnchorMode.Hybrid => SelectDistributedAnchors(automaticPool, parameter.MaximumAnchorCount, parameter.MinimumAnchorCount, userReferences),
-            _ => SelectDistributedAnchors(automaticPool, parameter.MaximumAnchorCount),
-        };
         // With anchors a person named, the reference needs the minimum count of distinct RTs, the
         // points its map is drawn through; Automatic mode counts its anchors as it always did.
-        var selectedCount = mode == AutomaticRtCorrectionAnchorMode.Automatic
-            ? selectedAnchors.Count
-            : selectedAnchors.Select(point => point.Rt).Distinct().Count();
+        int CountSelected(IReadOnlyList<PeakPoint> anchors) => mode == AutomaticRtCorrectionAnchorMode.Automatic
+            ? anchors.Count
+            : anchors.Select(point => point.Rt).Distinct().Count();
+
+        // A shift is read off a peak top, so only a peak with a clear one is an anchor or evidence
+        // about another, and only while the compounds around it do not contradict it. A run with
+        // too few of those keeps every candidate, and says so.
+        var supportPool = WithoutContradicted(
+            allowedCandidates.Where(candidate => HasClearTop(candidate, matchesByFile, files)).ToList(),
+            userReferences,
+            files.Where(file => file.AnalysisFileType != AnalysisFileType.Blank && file.AnalysisFileId != reference.File.AnalysisFileId)
+                .Select(file => (matchesByFile[file.AnalysisFileId], cycleProfiles[file.AnalysisFileId]))
+                .ToList(),
+            referenceReading.CycleProfile,
+            parameter.OutlierMadThreshold);
+        var selectedAnchors = Select(supportPool);
+        var selectedCount = CountSelected(selectedAnchors);
+        var warnings = new List<string>();
+        if (selectedCount < parameter.MinimumAnchorCount && supportPool.Count < allowedCandidates.Count) {
+            supportPool = allowedCandidates;
+            selectedAnchors = Select(supportPool);
+            selectedCount = CountSelected(selectedAnchors);
+            warnings.Add("Too few automatic anchor candidates have a peak with a clear top whose shift agrees with the compounds before and after it, so the others were used as well. An anchor on a shoulder or in noise can move a file the wrong way: check the automatic anchors, or name anchors of your own.");
+        }
         if (selectedCount < parameter.MinimumAnchorCount) {
             var atUserPeaks = ownPeakCandidates.Count + coElutingCandidates.Count(candidate => !excludedCandidates.Contains(candidate));
             var message = mode switch {
@@ -876,6 +960,43 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
         var models = new Dictionary<int, IAlignmentRetentionTimeCorrectionModel>();
         var fileAudits = new List<AutomaticRtCorrectionFileAudit>();
         var anchorAudits = new List<AutomaticRtCorrectionAnchorAudit>();
+
+        // The anchors matched in the file that the outlier test and the RT order leave.
+        List<AnchorMatch> Check(AnalysisFileBean file, List<AnchorMatch> matches, IReadOnlyList<AnchorMatch> support) => RejectOutliersAndNonMonotonic(
+            matches,
+            support,
+            parameter.OutlierMadThreshold,
+            parameter.LocalSupportRtWindow,
+            cycleProfiles[file.AnalysisFileId],
+            cycleProfiles[reference.File.AnalysisFileId]);
+
+        // Draws the file's map through the accepted anchors when they lie at enough distinct RTs.
+        // Two automatic anchors can still share an original RT, and the model keeps one of them:
+        // the anchors a file has are the RTs the map is drawn through.
+        bool DrawMap(AnalysisFileBean file, AutomaticRtCorrectionFileAudit fileAudit, IReadOnlyList<AnchorMatch> accepted) {
+            var distinctRts = DistinctRts(accepted);
+            if (distinctRts < MinimumAnchorsFor(accepted) || distinctRts < 2) {
+                return false;
+            }
+            foreach (var match in accepted) {
+                match.Status = "Used";
+                match.Used = true;
+            }
+            var model = new PiecewiseLinearAlignmentRetentionTimeCorrectionModel(accepted.Select(ToControlPoint));
+            MarkPointsTheModelDropped(accepted, model);
+            models[file.AnalysisFileId] = model;
+            SetAuditFromPoints(fileAudit, model.ControlPoints, AutomaticRtCorrectionModelSource.DetectedAnchors, sortedPeakRts[file.AnalysisFileId]);
+            return true;
+        }
+
+        var medianUserHeights = userReferences.ToDictionary(point => point, point => Median(files
+            .Where(file => file.AnalysisFileType != AnalysisFileType.Blank)
+            .Select(file => readings[file.AnalysisFileId].UserAnchorObservations[point.UserIndex])
+            .Where(observation => observation is not null)
+            .Select(observation => observation!.Height)));
+        // For a Blank not corrected with its own user anchors, why not; said after where its map
+        // comes from.
+        var ownAnchorNotes = new Dictionary<int, string>();
         foreach (var summary in summaries) {
             var file = summary.File;
             var relevantMatches = matchesByFile[file.AnalysisFileId]
@@ -898,6 +1019,8 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
                     ? excludedCandidates.Count
                     : null,
                 LibraryRtDeviation = summary.LibraryRtDeviation,
+                FirstScanRt = cycleProfiles[file.AnalysisFileId].FirstScanRt,
+                LastScanRt = cycleProfiles[file.AnalysisFileId].LastScanRt,
             };
 
             if (file.AnalysisFileId == reference.File.AnalysisFileId) {
@@ -922,46 +1045,49 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
                 var support = matchesByFile[file.AnalysisFileId]
                     .Where(match => match.Peak is not null && supportReferences.Contains(match.Reference))
                     .ToList();
-                var accepted = RejectOutliersAndNonMonotonic(
-                    relevantMatches,
-                    support,
-                    parameter.OutlierMadThreshold,
-                    parameter.LocalSupportRtWindow,
-                    cycleProfiles[file.AnalysisFileId],
-                    cycleProfiles[reference.File.AnalysisFileId]);
-                // Two automatic anchors can still share an original RT, and the model keeps one of
-                // them: the anchors a file has are the RTs the map is drawn through.
-                var distinctRts = accepted.Select(match => match.Peak!.Rt).Distinct().Count();
-                var minimumAnchorsPerFile = MinimumAnchorsFor(accepted);
-                if (distinctRts >= minimumAnchorsPerFile && distinctRts >= 2) {
-                    foreach (var match in accepted) {
-                        match.Status = "Used";
-                        match.Used = true;
-                    }
-                    var model = new PiecewiseLinearAlignmentRetentionTimeCorrectionModel(accepted.Select(ToControlPoint));
-                    MarkPointsTheModelDropped(accepted, model);
-                    models[file.AnalysisFileId] = model;
-                    SetAuditFromPoints(fileAudit, model.ControlPoints, AutomaticRtCorrectionModelSource.DetectedAnchors, sortedPeakRts[file.AnalysisFileId]);
-                }
-                else {
+                var accepted = Check(file, relevantMatches, support);
+                if (!DrawMap(file, fileAudit, accepted)) {
                     foreach (var match in accepted) {
                         match.Status = "InsufficientAnchors";
                         match.Used = false;
                     }
+                    var distinctRts = DistinctRts(accepted);
                     fileAudit.Note = mode == AutomaticRtCorrectionAnchorMode.Hybrid && !accepted.Any(match => match.Reference.IsUser)
                         ? $"Only {distinctRts} usable anchor(s), none of them a user anchor, so the minimum anchor count of {parameter.MinimumAnchorCount} applies as in Automatic mode; original RT is retained."
                         : $"Only {distinctRts} usable anchor(s); original RT is retained.";
                 }
             }
             else {
-                foreach (var match in relevantMatches.Where(match => match.Peak is not null)) {
-                    match.Status = parameter.InterpolateBlankByAnalyticalOrder
-                        ? "BlankInterpolateByOrder"
-                        : "BlankNotCorrected";
+                // A Blank that carries the anchors a person named, its internal standards, is
+                // corrected with them; its automatic anchors never are its own evidence, because
+                // what a Blank shares with the samples is carry-over and background.
+                var ownAnchors = relevantMatches
+                    .Where(match => match.Reference.IsUser && match.Peak is not null)
+                    .ToList();
+                var tooLow = ownAnchors
+                    .Where(match => match.Peak!.Height < MinimumBlankAnchorHeightShare * medianUserHeights[match.Reference])
+                    .ToList();
+                var support = matchesByFile[file.AnalysisFileId]
+                    .Where(match => match.Peak is not null && supportReferences.Contains(match.Reference) && !tooLow.Contains(match))
+                    .ToList();
+                var accepted = Check(file, ownAnchors.Except(tooLow).ToList(), support);
+                var corrected = DrawMap(file, fileAudit, accepted);
+                foreach (var match in tooLow) {
+                    match.Status = "BlankAnchorTooLow";
                 }
-                fileAudit.Note = parameter.InterpolateBlankByAnalyticalOrder
-                    ? "Blank model is estimated from neighboring non-Blank injections."
-                    : "Blank interpolation by analytical order is disabled; original RT is retained.";
+                // The anchors nothing was wrong with: "Matched" is what no check has changed.
+                foreach (var match in relevantMatches.Where(match => match.Status == "Matched")) {
+                    match.Status = corrected ? "BlankAutomaticNotUsed"
+                        : parameter.InterpolateBlankByAnalyticalOrder ? "BlankInterpolateByOrder" : "BlankNotCorrected";
+                }
+                fileAudit.Note = corrected
+                    ? $"Corrected with its own user anchors: {ownAnchors.Count} detected, {fileAudit.UsedAnchorCount} used."
+                    : parameter.InterpolateBlankByAnalyticalOrder
+                        ? "Blank model is estimated from neighboring non-Blank injections."
+                        : "Blank interpolation by analytical order is disabled; original RT is retained.";
+                if (!corrected && mode != AutomaticRtCorrectionAnchorMode.Automatic && userReferences.Count > 0) {
+                    ownAnchorNotes[file.AnalysisFileId] = OwnAnchorNote(userReferences.Count, ownAnchors.Count, tooLow.Count, accepted);
+                }
             }
 
             foreach (var match in unusedUserByFile[file.AnalysisFileId]) {
@@ -978,12 +1104,20 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
             fileAudits.Add(fileAudit);
             anchorAudits.AddRange(relevantMatches
                 .Concat(unusedUserByFile[file.AnalysisFileId])
-                .Select(match => ToAudit(file, match, cycleProfiles[file.AnalysisFileId])));
+                .Select(match => ToAudit(file, match, readings[file.AnalysisFileId])));
         }
 
-        var warnings = new List<string>();
         if (parameter.InterpolateBlankByAnalyticalOrder) {
             InterpolateBlankModels(files, models, fileAudits, warnings);
+            // A Blank whose order places it nowhere takes no neighbour's map, and its anchors say so.
+            foreach (var anchor in anchorAudits.Where(anchor => anchor.Status == "BlankInterpolateByOrder" && !models.ContainsKey(anchor.FileId))) {
+                anchor.Status = "BlankNotCorrected";
+            }
+        }
+        foreach (var audit in fileAudits) {
+            if (ownAnchorNotes.TryGetValue(audit.FileId, out var note)) {
+                audit.Note = $"{audit.Note} {note}";
+            }
         }
 
         return new AutomaticAlignmentRetentionTimeCorrectionResult(
@@ -993,7 +1127,20 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
             mode,
             exclusionAudits,
             referenceSelection,
-            warnings);
+            warnings,
+            peakShifts);
+    }
+
+    private static int DistinctRts(IReadOnlyList<AnchorMatch> accepted) => accepted.Select(match => match.Peak!.Rt).Distinct().Count();
+
+    // Why a Blank was not corrected with its own user anchors, for a person who sees them listed
+    // as detected but not used.
+    private static string OwnAnchorNote(int userAnchors, int detected, int tooLow, IReadOnlyList<AnchorMatch> accepted) {
+        var note = $"Its own user anchors were not used: {detected} of {userAnchors} detected";
+        if (tooLow > 0) {
+            note += $", {tooLow} of them lower than a tenth of the anchor's median height in the non-Blank files (noise or carry-over)";
+        }
+        return $"{note}; {DistinctRts(accepted)} usable, and a map needs {MinimumUserModeAnchorsPerFile}.";
     }
 
     // What was read before the correction failed, for the person to see why: every file's row,
@@ -1024,6 +1171,8 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
                     ? null
                     : DistinctUserAnchorsDetected(ReadingOf(summary.File)!),
                 LibraryRtDeviation = summary.LibraryRtDeviation,
+                FirstScanRt = ReadingOf(summary.File)?.CycleProfile.FirstScanRt,
+                LastScanRt = ReadingOf(summary.File)?.CycleProfile.LastScanRt,
                 Note = $"Not corrected: {reason}",
             })
             .ToList();
@@ -1082,6 +1231,7 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
                     Detection = duplicateOf is null
                         ? note
                         : $"Its peak lies within two MS1 scans of {duplicateOf}'s in this file, so it counts once. {note}".TrimEnd(),
+                    Chromatogram = reading.UserAnchorChromatograms?[index],
                 });
             }
         }
@@ -1091,6 +1241,82 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
             anchorAudits,
             mode,
             exclusions);
+    }
+
+    // Judged over the files the candidate was found in, the reference included: a shoulder in one
+    // file is often a peak of its own in the next, and the reference alone would decide by chance.
+    private static bool HasClearTop(PeakPoint candidate, IReadOnlyDictionary<int, List<AnchorMatch>> matchesByFile, IReadOnlyList<AnalysisFileBean> files) {
+        return Median(files
+            .Where(file => file.AnalysisFileType != AnalysisFileType.Blank)
+            .Select(file => matchesByFile[file.AnalysisFileId].FirstOrDefault(match => ReferenceEquals(match.Reference, candidate))?.Peak)
+            .Where(peak => peak is not null)
+            .Select(peak => peak!.EdgeShare)) <= MaximumEdgeShareOfClearTop;
+    }
+
+    /// <summary>
+    /// The candidates without those whose shift lies outside what the compounds before and the
+    /// compounds after them show (<see cref="CyclesOffBothSides"/>) in at least
+    /// <see cref="MinimumFilesOffBothSides"/> files and at least <see cref="MinimumShareOffBothSides"/>
+    /// of the files where both sides had something to say. The outlier test looks at one file at a
+    /// time and cannot see that; and a candidate wrong in the reference file is off in every file.
+    /// </summary>
+    private static List<PeakPoint> WithoutContradicted(
+        List<PeakPoint> candidates,
+        IReadOnlyList<PeakPoint> userReferences,
+        IReadOnlyList<(List<AnchorMatch> Matches, Ms1CycleProfile CycleProfile)> files,
+        Ms1CycleProfile referenceCycleProfile,
+        double limit) {
+        if (limit <= 0d || candidates.Count == 0) return candidates;
+        var judged = candidates.ToDictionary(candidate => candidate, _ => 0);
+        var off = candidates.ToDictionary(candidate => candidate, _ => 0);
+        var references = new HashSet<PeakPoint>(candidates.Concat(userReferences));
+        foreach (var (matches, cycleProfile) in files) {
+            var support = matches.Where(match => match.Peak is not null && references.Contains(match.Reference)).ToList();
+            var groups = GroupCoElutingSupport(support, cycleProfile, referenceCycleProfile);
+            foreach (var match in support.Where(match => !match.Reference.IsUser)) {
+                if (CyclesOffBothSides(match, support, groups, cycleProfile, out _) is not { } cycles) continue;
+                judged[match.Reference]++;
+                if (cycles > limit) off[match.Reference]++;
+            }
+        }
+        return candidates
+            .Where(candidate => off[candidate] < Math.Max(MinimumFilesOffBothSides, MinimumShareOffBothSides * judged[candidate]))
+            .ToList();
+    }
+
+    /// <summary>
+    /// How far, in the file's MS1 cycles, a match's offset lies outside the range between the
+    /// median offset of the <see cref="NeighboursPerSide"/> nearest compounds before it and that
+    /// of those after it; 0 inside the range, null when one side has no compound or the cycle is
+    /// unknown. A drift puts an offset between the two sides however steep it is, so this needs no
+    /// window, and the disagreement of the two sides widens the range by itself.
+    /// </summary>
+    /// <param name="nearest">The end of the range the offset lies nearest to: the offset the neighbours suggest.</param>
+    private static double? CyclesOffBothSides(
+        AnchorMatch match,
+        IReadOnlyList<AnchorMatch> support,
+        IReadOnlyDictionary<AnchorMatch, int> groups,
+        Ms1CycleProfile cycleProfile,
+        out double nearest) {
+        nearest = double.NaN;
+        var rt = match.Peak!.Rt;
+        var cycle = cycleProfile.CycleTimeAt(rt);
+        if (!(cycle > 0d)) return null;
+        var ownGroup = groups.TryGetValue(match, out var group) ? group : -1;
+        double? Side(Func<AnchorMatch, bool> isOnSide) {
+            var compounds = support
+                .Where(other => !ReferenceEquals(other.Reference, match.Reference) && groups[other] != ownGroup && isOnSide(other))
+                .GroupBy(other => groups[other])
+                .OrderBy(members => members.Min(other => Math.Abs(other.Peak!.Rt - rt)))
+                .Take(NeighboursPerSide)
+                .Select(members => Median(members.Select(Offset)))
+                .ToList();
+            return compounds.Count == 0 ? null : Median(compounds);
+        }
+        if (Side(other => other.Peak!.Rt < rt) is not { } before || Side(other => other.Peak!.Rt > rt) is not { } after) return null;
+        var offset = Offset(match);
+        nearest = Math.Max(Math.Min(before, after), Math.Min(Math.Max(before, after), offset));
+        return Math.Abs(offset - nearest) / cycle;
     }
 
     // Of candidates whose peak tops lie within CoElutionScans MS1 scans of each other, the one of
@@ -1230,6 +1456,9 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
                 Rt = feature.ChromXs.RT.Value,
                 Width = feature.PeakWidth(ChromXType.RT),
                 Height = feature.PeakFeature.PeakHeightTop,
+                EdgeShare = feature.PeakFeature.PeakHeightTop > 0d
+                    ? Math.Max(feature.PeakFeature.PeakHeightLeft, feature.PeakFeature.PeakHeightRight) / feature.PeakFeature.PeakHeightTop
+                    : 0d,
                 SignalToNoise = feature.PeakShape.SignalToNoise,
                 GaussianSimilarity = feature.PeakShape.GaussianSimilarityValue,
                 IdealSlope = feature.PeakShape.IdealSlopeValue,
@@ -1612,7 +1841,12 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
     /// cycle of MS1-only stretches and would again reject one-scan offsets in the gradient.
     /// </para>
     /// <para>
-    /// A user anchor is judged the same way but never rejected (<see cref="Reject"/>), and wins
+    /// An automatic anchor that passes is held against the compounds next to it on both sides as
+    /// well (<see cref="CyclesOffBothSides"/>): neighbours that scatter, or few anchors on a
+    /// drift, make either scale wide.
+    /// </para>
+    /// <para>
+    /// A user anchor is judged by the first two but never rejected (<see cref="Reject"/>), and wins
     /// an RT-order conflict with an automatic anchor (<see cref="NonMonotonicLoser"/>).
     /// </para>
     /// </summary>
@@ -1626,9 +1860,7 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
         var accepted = matches.Where(match => match.Peak is not null).ToList();
         var offsets = accepted.Select(Offset).ToList();
         if (offsets.Count > 0 && madThreshold > 0d) {
-            var groups = localWindow > 0d
-                ? GroupCoElutingSupport(support, cycleProfile, referenceCycleProfile)
-                : new Dictionary<AnchorMatch, int>();
+            var groups = GroupCoElutingSupport(support, cycleProfile, referenceCycleProfile);
             var globalMedian = Median(offsets);
             var globalMad = 1.4826d * Median(offsets.Select(value => Math.Abs(value - globalMedian)));
             var rejected = new List<AnchorMatch>();
@@ -1671,6 +1903,13 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
                         // user anchor is marked only when more offsets than that judged it.
                         Reject(match, "MadOutlier", rejected, flagUserAnchor: offsets.Count >= MinimumOffsetsToFlagUserAnchor);
                     }
+                }
+                if (!match.Reference.IsUser && match.Status == "Matched"
+                    && CyclesOffBothSides(match, support, groups, cycleProfile, out var suggested) > madThreshold) {
+                    match.OutlierTest = "BothSides";
+                    match.ExpectedOffset = suggested;
+                    match.OutlierScale = scaleFloor;
+                    Reject(match, "OffBothSides", rejected);
                 }
             }
             foreach (var match in rejected) {
@@ -1794,7 +2033,7 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
             match.Peak.QualityScore);
     }
 
-    private static AutomaticRtCorrectionAnchorAudit ToAudit(AnalysisFileBean file, AnchorMatch match, Ms1CycleProfile cycleProfile) {
+    private static AutomaticRtCorrectionAnchorAudit ToAudit(AnalysisFileBean file, AnchorMatch match, AutomaticRtCorrectionRawFileReading reading) {
         return new AutomaticRtCorrectionAnchorAudit {
             FileId = file.AnalysisFileId,
             FileName = file.AnalysisFileName,
@@ -1812,7 +2051,7 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
             OutlierScale = match.OutlierScale,
             // Judged anchors carry the floor they were judged with; the reference file's and Blank
             // files' anchors are read here, for the record.
-            Ms1CycleTime = match.Peak is null ? null : match.Ms1CycleTime ?? cycleProfile.CycleTimeAt(match.Peak.Rt),
+            Ms1CycleTime = match.Peak is null ? null : match.Ms1CycleTime ?? reading.CycleProfile.CycleTimeAt(match.Peak.Rt),
             Source = match.Reference.IsUser ? AutomaticRtCorrectionAnchorSource.User : AutomaticRtCorrectionAnchorSource.Automatic,
             AnchorName = match.Reference.Name,
             LibraryRt = match.Reference.LibraryRt,
@@ -1822,6 +2061,7 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
                 ? null
                 : match.Reference.IsUser ? NullIfNaN(match.Peak.ObservedMz) : match.Peak.Mz,
             Detection = match.Note,
+            Chromatogram = match.Reference.IsUser ? reading.UserAnchorChromatograms?[match.Reference.UserIndex] : null,
         };
     }
 
@@ -1848,8 +2088,8 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
     }
 
     /// <summary>
-    /// Gives each Blank the model of the injections around it, by analytical order within its
-    /// analysis batch.
+    /// Gives each Blank that was not corrected with its own user anchors the model of the
+    /// injections around it, by analytical order within its analysis batch.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -1885,7 +2125,7 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
         static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
         static string Ids(IEnumerable<AnalysisFileBean> group) => string.Join(", ", group.Select(file => Number(file.AnalysisFileId)));
 
-        foreach (var blank in files.Where(file => file.AnalysisFileType == AnalysisFileType.Blank)) {
+        foreach (var blank in files.Where(file => file.AnalysisFileType == AnalysisFileType.Blank && !models.ContainsKey(file.AnalysisFileId)).ToList()) {
             var audit = audits.First(item => item.FileId == blank.AnalysisFileId);
             var batch = blank.AnalysisBatch;
             var order = blank.AnalysisFileAnalyticalOrder;
@@ -1997,6 +2237,8 @@ public static class AutomaticAlignmentRetentionTimeCorrection {
         public double Rt { get; set; }
         public double Width { get; set; }
         public double Height { get; set; }
+        /// <summary>The signal at the higher of the peak's two edges as a share of the top's; 0 when the peak list has no edge heights.</summary>
+        public double EdgeShare { get; set; }
         public double SignalToNoise { get; set; }
         public double GaussianSimilarity { get; set; }
         public double IdealSlope { get; set; }
