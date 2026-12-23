@@ -58,7 +58,7 @@ public static class MainProcess
             $"    MSDIALCUI validate {mode} -m method.txt",
             "",
             "Outputs:",
-            "  In the output folder (-o):",
+            "  In the output folder (-o), which is made when it does not exist:",
             $"    for each raw data file, {peakFiles};",
             "    when the run aligns (key 'Together with alignment', True by default),",
             "    the alignment exports, including AlignResult-<timestamp>.mzTab (mzTab-M);",
@@ -130,6 +130,7 @@ public static class MainProcess
             try {
                 var input = parseResult.GetRequiredValue(inputOpt);
                 var outputFolder = parseResult.GetRequiredValue(outputOpt);
+                outputFolder.Create(); // before the processing, so that a run cannot end without a place for its results
                 var methodFile = parseResult.GetRequiredValue(methodOpt);
                 var isProjectStore = parseResult.GetValue(projectOpt);
                 return new GcmsProcess().Run(input.FullName, outputFolder.FullName, methodFile.FullName, isProjectStore);
@@ -235,6 +236,7 @@ public static class MainProcess
             try {
                 var inputFolder = parseResult.GetRequiredValue(inputOpt);
                 var outputFolder = parseResult.GetRequiredValue(outputOpt);
+                outputFolder.Create(); // before the processing, so that a run cannot end without a place for its results
                 var methodFile = parseResult.GetRequiredValue(methodOpt);
                 var isProjectStore = parseResult.GetValue(projectOpt);
                 var targetMz = parseResult.GetResult(targetOpt)?.GetValueOrDefault<float>() ?? -1f;
@@ -300,6 +302,7 @@ public static class MainProcess
             try {
                 var inputFolder = parseResult.GetRequiredValue(inputOpt);
                 var outputFolder = parseResult.GetRequiredValue(outputOpt);
+                outputFolder.Create(); // before the processing, so that a run cannot end without a place for its results
                 var methodFile = parseResult.GetRequiredValue(methodOpt);
                 var isProjectStore = parseResult.GetValue(projectOpt);
                 var targetMz = parseResult.GetResult(targetOpt)?.GetValueOrDefault<float>() ?? -1f;
@@ -364,6 +367,7 @@ public static class MainProcess
             try {
                 var inputFolder = parseResult.GetRequiredValue(inputOpt);
                 var outputFolder = parseResult.GetRequiredValue(outputOpt);
+                outputFolder.Create(); // before the processing, so that a run cannot end without a place for its results
                 var methodFile = parseResult.GetRequiredValue(methodOpt);
                 var isProjectStore = parseResult.GetValue(projectOpt);
                 var targetMz = parseResult.GetResult(targetOpt)?.GetValueOrDefault<float>() ?? -1f;
@@ -428,6 +432,7 @@ public static class MainProcess
             try {
                 var inputFolder = parseResult.GetRequiredValue(inputOpt);
                 var outputFolder = parseResult.GetRequiredValue(outputOpt);
+                outputFolder.Create(); // before the processing, so that a run cannot end without a place for its results
                 var methodFile = parseResult.GetRequiredValue(methodOpt);
                 var isProjectStore = parseResult.GetValue(projectOpt);
                 var targetMz = parseResult.GetResult(targetOpt)?.GetValueOrDefault<float>() ?? -1f;
