@@ -194,6 +194,7 @@ public static class MethodFileTemplate
         w.Section("Alignment");
         LiquidAlignment(w, p, retention: true);
         RefMatchedPeaksOnly(w, p);
+        DividedRows(w, p);
         LadderNoiseRows(w, p);
         Filtering(w, p);
         IsotopeTracking(w, p.IsotopeTrackingBaseParam);
@@ -558,6 +559,13 @@ public static class MethodFileTemplate
         w.Comment("True: only peaks matched to a reference spectrum start an aligned spot. Other peaks still join those spots, and gap");
         w.Comment("filling fills the files without one, but a feature matched in no file gets no spot. This keeps a large study small.");
         w.Choice("Use reference matched peaks only for alignment", B(p.AlignmentBaseParam.UseRefMatchedPeaksOnly), "True", "False");
+    }
+
+    private static void DividedRows(Writer w, ParameterBase p) {
+        w.Comment("LC-MS: join two aligned rows of one ion that were divided because its retention time moved between the files. The two");
+        w.Comment("have nearly the same m/z and retention time, few files have a peak in both, and they are not matched to different references.");
+        w.Comment("Off keeps the rows as they are. Alignment light mode does not do it.");
+        w.Value("Join divided rows at alignment", B(p.AlignmentBaseParam.JoinDividedRows));
     }
 
     private static void LadderNoiseRows(Writer w, ParameterBase p) {

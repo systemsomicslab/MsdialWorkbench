@@ -68,6 +68,9 @@ public class LcmsPeakJoiner : IPeakJoiner
         List<AlignmentSpotProperty> spots;
         using (StageTiming.Measure(null, "alignment join all")) {
             spots = JoinAll(master, analysisFiles, _accessor);
+            if (_parameter.JoinDividedRows) {
+                spots = new DividedRowJoiner(_parameter, _evaluator).Join(spots);
+            }
         }
         return spots;
     }

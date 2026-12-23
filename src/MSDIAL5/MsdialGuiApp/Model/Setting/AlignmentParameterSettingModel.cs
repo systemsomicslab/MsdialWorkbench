@@ -57,6 +57,7 @@ namespace CompMs.App.Msdial.Model.Setting
             IsKeepRemovableFeaturesAndAssignedTagForChecking = parameter.PostProcessBaseParam.IsKeepRemovableFeaturesAndAssignedTagForChecking;
             IsForceInsertForGapFilling = parameter.PostProcessBaseParam.IsForceInsertForGapFilling;
             UseRefMatchedPeaksOnly = parameter.AlignmentBaseParam.UseRefMatchedPeaksOnly;
+            JoinDividedRows = parameter.AlignmentBaseParam.JoinDividedRows;
             SupportsLadderNoiseCleanup = parameter is MsdialLcmsParameter and not MsdialLcImMsParameter;
             LoadLadderNoiseCleanup(parameter.AlignmentBaseParam);
             ShouldRunAlignment = AnalysisFiles.Count > 1 && !IsReadOnly;
@@ -176,6 +177,16 @@ namespace CompMs.App.Msdial.Model.Setting
         }
         private bool _useRefMatchedPeaksOnly;
 
+        /// <summary>
+        /// Joins the rows of one ion that the alignment divided. It has no control: it keeps the value of the project or of
+        /// an imported method file.
+        /// </summary>
+        public bool JoinDividedRows {
+            get => _joinDividedRows;
+            set => SetProperty(ref _joinDividedRows, value);
+        }
+        private bool _joinDividedRows;
+
         /// <summary>Whether the rows of ladder noise can be removed: LC-MS only.</summary>
         public bool SupportsLadderNoiseCleanup { get; }
 
@@ -236,6 +247,7 @@ namespace CompMs.App.Msdial.Model.Setting
             if (!ShouldRunAlignment) {
                 // The switch at peak detection may have set it, and the peak lists of this run can be aligned later.
                 CommitLadderNoiseCleanup();
+                parameter.AlignmentBaseParam.JoinDividedRows = JoinDividedRows;
                 parameter.ProcessBaseParam.ProcessOption &= ~ProcessOption.Alignment;
                 return true;
             }
@@ -279,6 +291,7 @@ namespace CompMs.App.Msdial.Model.Setting
             });
             parameter.AlignmentBaseParam.AlignmentReferenceFileID = ReferenceFile.AnalysisFileId;
             parameter.AlignmentBaseParam.UseRefMatchedPeaksOnly = UseRefMatchedPeaksOnly;
+            parameter.AlignmentBaseParam.JoinDividedRows = JoinDividedRows;
             CommitLadderNoiseCleanup();
             var postProcessParameter = parameter.PostProcessBaseParam;
             postProcessParameter.PeakCountFilter = PeakCountFilter;
@@ -315,6 +328,7 @@ namespace CompMs.App.Msdial.Model.Setting
             IsKeepRemovableFeaturesAndAssignedTagForChecking = parameter.PostProcessBaseParam.IsKeepRemovableFeaturesAndAssignedTagForChecking;
             IsForceInsertForGapFilling = parameter.PostProcessBaseParam.IsForceInsertForGapFilling;
             UseRefMatchedPeaksOnly = parameter.AlignmentBaseParam.UseRefMatchedPeaksOnly;
+            JoinDividedRows = parameter.AlignmentBaseParam.JoinDividedRows;
             LoadLadderNoiseCleanup(parameter.AlignmentBaseParam);
             AutomaticRtCorrection.LoadParameter(parameter, preserveReference: true);
         }

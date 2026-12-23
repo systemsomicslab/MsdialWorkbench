@@ -210,6 +210,25 @@ public class MethodFileImportTests
         Assert.AreEqual(10, alignment.LadderNoiseMinRows, "Not in the file.");
     }
 
+    [DataTestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void TextImportKeepsTheJoinOfDividedRowsAlthoughItHasNoControl(bool runAlignment) {
+        var broker = new MessageBroker();
+        var model = CreateModel(broker, includeSecondFile: true);
+        model.Storage.Parameter.ProjectParam.ProjectFolderPath = Path.GetTempPath();
+        var alignment = (AlignmentParameterSettingModel)model.AlignmentParameterSettingModel!;
+        using var subscription = broker.Subscribe<MessageRequest>(request => Assert.Fail(request.Content + request.Details));
+        Assert.IsFalse(alignment.JoinDividedRows);
+
+        WithTextFile(new[] { "Join divided rows at alignment: True" }, model.LoadParameterFile);
+
+        Assert.IsTrue(alignment.JoinDividedRows);
+        alignment.ShouldRunAlignment = runAlignment;
+        Assert.IsTrue(alignment.TryCommit());
+        Assert.IsTrue(model.Storage.Parameter.AlignmentBaseParam.JoinDividedRows);
+    }
+
     [TestMethod]
     public void TextImportUpdatesOnlyUsableExplicitSettingsAndReportsTheRest() {
         var broker = new MessageBroker();
