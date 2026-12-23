@@ -19,7 +19,8 @@ namespace Rfx.Riken.OsakaUniv
         public static List<ProductIon> FastFragmnetAssigner(List<Peak> peaklist, List<ProductIon> productIonDB,
             Formula formula, double ms2Tol, MassToleranceType massTolType, AdductIon adductIon)
         {
-            return FastFragmnetAssigner(PrepareProductIonQuery(peaklist, productIonDB, ms2Tol, massTolType, adductIon), formula);
+            using (var query = PrepareProductIonQuery(peaklist, productIonDB, ms2Tol, massTolType, adductIon))
+                return FastFragmnetAssigner(query, formula);
         }
 
         /// <summary>
@@ -129,13 +130,25 @@ namespace Rfx.Riken.OsakaUniv
         /// </summary>
         public static int CountProductIons(ProductIonQuery query, Formula formula)
         {
+            return CountProductIons(query, formula, null);
+        }
+
+        /// <summary>
+        /// The same, but gives up and returns -1 as soon as <paramref name="isTooFew"/> says so of the highest number
+        /// that is still possible, which is asked again after each peak that gets no ion.
+        /// </summary>
+        public static int CountProductIons(ProductIonQuery query, Formula formula, Func<int, bool> isTooFew)
+        {
             var count = 0;
+            var possibleCount = query.Peaks.Length;
+            var caches = query.ExistenceCaches;
             var adductIon = query.AdductIon;
             var productIonDB = query.ProductIonDB;
             double[] maxRemainingMasses = null;
 
-            foreach (var queryPeak in query.Peaks)
+            for (int n = 0; n < query.Peaks.Length; n++)
             {
+                var queryPeak = query.Peaks[n];
                 if (Math.Abs(queryPeak.Mass - formula.Mass - adductIon.AdductIonAccurateMass) < queryPeak.MassTol)
                 {
                     count++;
@@ -152,8 +165,10 @@ namespace Rfx.Riken.OsakaUniv
                     }
                 }
 
-                if (isLibraryHit || hasValenceCheckedFragmentFormula(queryPeak, formula, adductIon.IonMode, ref maxRemainingMasses))
+                if (isLibraryHit || hasValenceCheckedFragmentFormula(queryPeak, formula, adductIon.IonMode, ref caches[n], ref maxRemainingMasses))
                     count++;
+                else if (isTooFew != null && isTooFew(--possibleCount))
+                    return -1;
             }
             return count;
         }
@@ -171,10 +186,10 @@ namespace Rfx.Riken.OsakaUniv
         /// the same values as the loops, pass.
         /// </remarks>
         private static bool hasValenceCheckedFragmentFormula(ProductIonQuery.QueryPeak queryPeak, Formula formula, IonMode ionMode,
-            ref double[] maxRemainingMasses)
+            ref FragmentExistenceCache cache, ref double[] maxRemainingMasses)
         {
             var hydrogen = 1; if (ionMode == IonMode.Negative) hydrogen = -1;
-            var cache = queryPeak.ExistenceCache;
+            if (cache == null) cache = new FragmentExistenceCache();
             var lowerMass = queryPeak.Peak.Mz - queryPeak.MassTol;
 
             for (int k = 0; k < cache.WitnessCount; k++)
