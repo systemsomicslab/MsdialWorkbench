@@ -727,6 +727,12 @@ namespace CompMs.MsdialCore.Parameter
             pStrings.Add("\r\n");
             pStrings.Add("# Alignment parameters");
             pStrings.Add(String.Join(": ", new string[] { "Alignment reference file ID", AlignmentReferenceFileID.ToString() }));
+            // A comment for the reader: a method file is read without it.
+            if (AlignmentBaseParam.AutomaticRtCorrection.Execute) {
+                pStrings.Add(AlignmentBaseParam.AutomaticRtCorrection.ReferenceFileId >= 0
+                    ? "# The automatic RT correction is on: aligning sets the alignment reference file to the one the correction names below."
+                    : "# The automatic RT correction is on: aligning sets the alignment reference file to the one the correction chooses.");
+            }
             pStrings.Add(String.Join(": ", new string[] { "Retention time tolerance for alignment", RetentionTimeAlignmentTolerance.ToString() }));
             pStrings.Add(String.Join(": ", new string[] { "Retention time factor for alignment", RetentionTimeAlignmentFactor.ToString() }));
             pStrings.Add(String.Join(": ", new string[] { "Spectrum similarity tolerance for alignment", SpectrumSimilarityAlignmentTolerance.ToString() }));

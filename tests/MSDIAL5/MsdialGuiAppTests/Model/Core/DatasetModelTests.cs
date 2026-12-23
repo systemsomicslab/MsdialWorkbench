@@ -1,10 +1,13 @@
 ﻿using CompMs.App.Msdial.Model.DataObj;
 using CompMs.App.Msdial.Model.DataObj.Tests;
 using CompMs.App.Msdial.Model.Service;
+using CompMs.App.Msdial.Model.Setting;
 using CompMs.Common.Enum;
 using CompMs.CommonMVVM;
 using CompMs.MsdialCore.DataObj;
 using CompMs.MsdialCore.Parameter;
+using CompMs.MsdialLcMsApi.DataObj;
+using CompMs.MsdialLcmsApi.Parameter;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Reactive.Bindings.Notifiers;
 using System;
@@ -122,6 +125,30 @@ namespace CompMs.App.Msdial.Model.Core.Tests
             Assert.IsTrue(method.IsDisposed);
         }
 
+        // The settings of the next run are prepared before this one runs, and the automatic RT correction replaces the
+        // alignment's reference file while it runs.
+        [TestMethod()]
+        public async Task AfterARun_TheNextAlignmentStartsFromTheReferenceFileItUsed() {
+            var beans = Enumerable.Range(0, 3).Select(id => { var file = Sample("s" + id).File; file.AnalysisFileId = id; return file; }).ToList();
+            var storage = new MsdialLcmsDataStorage
+            {
+                AnalysisFiles = beans,
+                AlignmentFiles = new List<AlignmentFileBean>(),
+                DataBaseMapper = new DataBaseMapper(),
+                DataBases = DataBaseStorage.CreateEmpty(),
+                MsdialLcmsParameter = new MsdialLcmsParameter { ProjectFolderPath = _folder, },
+            };
+            using var dataset = new DatasetModel(storage, _broker);
+            using var method = CreateMethod(BrowsingWithoutRawData.Supported, new AnalysisFileBeanModelCollection(beans));
+            method.OnRun = () => storage.MsdialLcmsParameter.AlignmentReferenceFileID = 2;
+
+            await dataset.HandlerAsync(dataset.AlignmentProcessMethodSettingModel, method, default);
+
+            foreach (var next in new[] { dataset.AllProcessMethodSettingModel, dataset.IdentificationProcessMethodSettingModel, dataset.AlignmentProcessMethodSettingModel, }) {
+                Assert.AreEqual(2, ((AlignmentParameterSettingModel)next.AlignmentParameterSettingModel!).ReferenceFile.AnalysisFileId);
+            }
+        }
+
         private AnalysisFileBeanModel Sample(string name, bool raw = true) {
             var file = AnalysisFileBeanModelTestHelper.Create();
             file.AnalysisFileName = name;
@@ -169,7 +196,12 @@ namespace CompMs.App.Msdial.Model.Core.Tests
 
             protected override IAlignmentModel? LoadAlignmentFileCore(AlignmentFileBeanModel alignmentFileModel) => throw new NotImplementedException();
 
-            public override Task RunAsync(ProcessOption option, CancellationToken token) => Task.CompletedTask;
+            public Action? OnRun { get; set; }
+
+            public override async Task RunAsync(ProcessOption option, CancellationToken token) {
+                await Task.Yield();
+                OnRun?.Invoke();
+            }
 
             protected override void Dispose(bool disposing) {
                 IsDisposed = true;

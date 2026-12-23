@@ -40,6 +40,18 @@ namespace CompMs.MsdialCore.Parameter.Tests
         }
 
         [TestMethod()]
+        public void TheExportSaysThatTheCorrectionSetsTheReferenceFile() {
+            var parameter = new ParameterBase { AlignmentReferenceFileID = 7, };
+            string AfterTheReference() => parameter.ParametersAsText().SkipWhile(line => line != "Alignment reference file ID: 7").Skip(1).First();
+
+            StringAssert.StartsWith(AfterTheReference(), "Retention time tolerance for alignment", "off: nothing is added");
+            parameter.AlignmentBaseParam.AutomaticRtCorrection.Execute = true;
+            Assert.AreEqual("# The automatic RT correction is on: aligning sets the alignment reference file to the one the correction chooses.", AfterTheReference());
+            parameter.AlignmentBaseParam.AutomaticRtCorrection.ReferenceFileId = 3;
+            Assert.AreEqual("# The automatic RT correction is on: aligning sets the alignment reference file to the one the correction names below.", AfterTheReference());
+        }
+
+        [TestMethod()]
         public void AStoredAutomaticRtCorrectionIsKept() {
             var saved = new AlignmentBaseParameter();
             saved.AutomaticRtCorrection.Execute = true;

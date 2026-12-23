@@ -399,13 +399,13 @@ public static class AutomaticAlignmentRtCorrectionWorkflow {
         using (var stream = File.OpenRead(path)) {
             checksum = string.Concat(sha.ComputeHash(stream).Select(value => value.ToString("x2")));
         }
-        reporter.Info($"Automatic alignment RT correction anchor mode {correction.AnchorMode}: {anchors.Count} user anchor(s) and {exclusions.Count} exclusion(s) from {path} (SHA-256 {checksum}).");
+        reporter.Info($"Automatic alignment RT correction anchor mode {correction.AnchorMode.ToLabel()}: {anchors.Count} user anchor(s) and {exclusions.Count} exclusion(s) from {path} (SHA-256 {checksum}).");
         reporter.Info($"User anchors: {(anchors.Count == 0 ? "none" : string.Join(", ", anchors.Select(anchor => anchor.Name)))}.");
         if (exclusions.Count > 0) {
             reporter.Info($"Exclusions: {string.Join(", ", exclusions.Select(exclusion => exclusion.Name))}.");
         }
         if (correction.AnchorMode == AutomaticRtCorrectionAnchorMode.UserOnly && exclusions.Count > 0) {
-            reporter.Info($"Warning: the anchor library's {exclusions.Count} False row(s) have no effect in UserOnly mode; they exclude automatic candidates only in Hybrid mode.");
+            reporter.Info($"Warning: the anchor library's {exclusions.Count} False row(s) have no effect in User only mode; they exclude automatic candidates only in Hybrid mode.");
         }
         foreach (var anchor in anchors) {
             // The run drops a detected peak whose m/z lies within an excluded window

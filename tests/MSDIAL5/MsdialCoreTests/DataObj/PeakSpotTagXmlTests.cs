@@ -129,8 +129,8 @@ namespace CompMs.MsdialCore.DataObj.Tests
             peaks[0].PeakID = 40;
             peaks[1].PeakID = 12;
             var spots = new ObservableCollection<AlignmentSpotProperty> { Spot(0), Spot(1) };
-            peaks[0].PeakCharacter.PeakLinks.Add(new LinkedPeakFeature { LinkedPeakID = 12, Character = Common.Enum.PeakLinkFeatureEnum.FoundInUpperMsMs });
-            spots[0].PeakCharacter.PeakLinks.Add(new LinkedPeakFeature { LinkedPeakID = 1, Character = Common.Enum.PeakLinkFeatureEnum.FoundInUpperMsMs });
+            peaks[0].PeakCharacter.PeakLinks.Add(new LinkedPeakFeature { LinkedPeakID = 12, Character = Common.Enum.PeakLinkFeatureEnum.FoundInUpperMsMs, InSourceFragment = InSourceFragmentEvidence.Likely });
+            spots[0].AlignedPeakProperties.Add(new AlignmentChromPeakFeature { PeakID = 40, PeakCharacter = peaks[0].PeakCharacter });
             peaks[0].TagCollection.SelectByPerson(custom);
             InSourceFragmentTag.Refresh(peaks);
             InSourceFragmentTag.Refresh(spots);
@@ -140,7 +140,7 @@ namespace CompMs.MsdialCore.DataObj.Tests
             new AlignmentResultContainer { AlignmentSpotProperties = spots }.Save(file);
             foreach (var name in new[] { "analysis_tags.xml", "aligned_tags.xml" }) {
                 var xml = XElement.Load(Path.Combine(_scratch, name));
-                Assert.AreEqual("7", xml.Descendants("Tag").Single(t => (string)t.Attribute("Source") == "FoundInUpperMsMs").Value);
+                Assert.AreEqual("7", xml.Descendants("Tag").Single(t => (string)t.Attribute("Source") == InSourceFragmentTag.Source).Value);
             }
             var reopened = MsdialPeakSerializer.LoadChromatogramPeakFeatures(path, registry);
             Assert.IsTrue(reopened[0].TagCollection.IsSelected(custom));
@@ -149,7 +149,7 @@ namespace CompMs.MsdialCore.DataObj.Tests
             lazy.LoadAlginedPeakPropertiesTask.Wait();
             foreach (var tags in new[] { reopened[0].TagCollection, full.AlignmentSpotProperties[0].TagCollection, lazy.AlignmentSpotProperties[0].TagCollection }) {
                 Assert.IsTrue(tags.IsSelected(tag));
-                Assert.AreEqual("FoundInUpperMsMs", tags.GetSource(tag));
+                Assert.AreEqual(InSourceFragmentTag.Source, tags.GetSource(tag));
             }
         }
 

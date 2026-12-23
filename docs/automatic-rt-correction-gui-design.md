@@ -189,8 +189,8 @@ peak is matched there.
 A new section "Automatic alignment RT correction" in the alignment settings page, shown for
 LC-MS projects only (`AutomaticRtCorrectionSettingModel` / `...ViewModel`):
 
-- Execute; anchor mode (Automatic, UserOnly, Hybrid); anchor library (text box and Browse...);
-  user anchor peak selection mode (HighestIntensity, ClosestToReferenceRt, Weighted) and RT
+- Execute; anchor mode (Automatic, User only, Hybrid); anchor library (text box and Browse...);
+  user anchor peak selection mode (highest intensity, closest to the library RT, weighted) and RT
   weight; reference file (Automatic, or one file); local support window; minimum anchors.
 - Advanced (expander): RT bin width, match RT tolerance, maximum anchors, minimum sample
   coverage, intensity quantile, maximum peak width quantile, minimum S/N, minimum Gaussian
