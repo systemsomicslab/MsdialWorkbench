@@ -86,16 +86,21 @@ namespace Rfx.Riken.OsakaUniv {
 
             var chemResults = new List<ChemicalOntologyResultTemp>();
 
-            var revSpectrum = GetReversedMsmsSpectrum(result.ProductIonResult);
-            var revNeutralLosses = GetReversedNeutralLosses(revSpectrum);
-            var revProductIons = FragmentAssigner.FastFragmnetAssigner(revSpectrum, productIonDB, result.Formula, param.Mass2Tolerance, param.MassTolType, adduct);
-            var revAssignedNeutrallosses = FragmentAssigner.FastNeutralLossAssigner(revNeutralLosses, neutralLossDB, result.Formula, param.Mass2Tolerance, param.MassTolType, adduct);
+            // The reversed spectrum is only the background of FseaNonsignificantDef.ReverseSpectrum. Its neutral losses are all
+            // pairs of product ions, hundreds of thousands of objects for a spectrum with many peaks and for each formula.
+            FormulaResult revFormulaResult = null;
+            if (param.FseanonsignificantDef == FseaNonsignificantDef.ReverseSpectrum) {
+                var revSpectrum = GetReversedMsmsSpectrum(result.ProductIonResult);
+                var revNeutralLosses = GetReversedNeutralLosses(revSpectrum);
+                var revProductIons = FragmentAssigner.FastFragmnetAssigner(revSpectrum, productIonDB, result.Formula, param.Mass2Tolerance, param.MassTolType, adduct);
+                var revAssignedNeutrallosses = FragmentAssigner.FastNeutralLossAssigner(revNeutralLosses, neutralLossDB, result.Formula, param.Mass2Tolerance, param.MassTolType, adduct);
 
-            var revFormulaResult = new FormulaResult() {
-                Formula = result.Formula,
-                ProductIonResult = revProductIons,
-                NeutralLossResult = revAssignedNeutrallosses
-            };
+                revFormulaResult = new FormulaResult() {
+                    Formula = result.Formula,
+                    ProductIonResult = revProductIons,
+                    NeutralLossResult = revAssignedNeutrallosses
+                };
+            }
 
             for (int i = 0; i < chemicalOntologies.Count; i++) {
 
