@@ -23,6 +23,7 @@ public class PeakSpottingCoreRepresentativeMs2ScanTests
     private const double PeakMz = 300d;
     private const double IsotopeSpacing = 1.00335d;
     private const int Top = 5;
+    private const float Ms2Tolerance = 0.025f;
 
     [TestMethod]
     public void AScanOnThePeakIonIsTakenBeforeANearerOneThatLeavesItOut() {
@@ -93,6 +94,73 @@ public class PeakSpottingCoreRepresentativeMs2ScanTests
         Assert.AreEqual(2, actual.MS2RawSpectrumID);
     }
 
+    // M+1 is 0.2467 inside the edge of the first window and 0.4967 inside that of the second. With the tolerance as the
+    // margin the error of the mass would decide.
+    [DataTestMethod]
+    [DataRow(0.25f, 1.25d, -0.005d)]
+    [DataRow(0.25f, 1.25d, 0d)]
+    [DataRow(0.25f, 1.25d, 0.005d)]
+    [DataRow(0.5f, 1.5d, -0.005d)]
+    [DataRow(0.5f, 1.5d, 0d)]
+    [DataRow(0.5f, 1.5d, 0.005d)]
+    public void AWideMs2ToleranceDoesNotNarrowTheIsolationWindow(float ms2Tolerance, double halfWidth, double massError) {
+        var actual = Link(AcquisitionType.DDA, PeakMz + massError, ms2Tolerance,
+            Scan(2, target: PeakMz, halfWidth),
+            Scan(6, target: PeakMz + IsotopeSpacing, halfWidth));
+
+        Assert.AreEqual(6, actual.MS2RawSpectrumID, "the window of the scan on M+1 holds the ion");
+    }
+
+    [TestMethod]
+    public void AWideMs2ToleranceStillLeavesOutAnIonAtTheEdgeOfTheWindow() {
+        var actual = Link(AcquisitionType.DDA, PeakMz, 0.5f,
+            Scan(2, target: PeakMz, halfWidth: 1d),
+            Scan(6, target: PeakMz + IsotopeSpacing, halfWidth: 1d));
+
+        Assert.AreEqual(2, actual.MS2RawSpectrumID);
+    }
+
+    // The peak detection links the scans twice, first with the range it found and then with the final range.
+    [DataTestMethod]
+    [DataRow(2d, 1, DisplayName = "the final range has only a scan that leaves the ion out: the scan linked before stays")]
+    [DataRow(1d, 6, DisplayName = "the final range has a scan that holds the ion: it is taken")]
+    [DataRow(0d, 6, DisplayName = "the final range has a scan on the ion itself: it is taken")]
+    public void InTheFinalRangeAScanLinkedBeforeGivesWayOnlyToOneThatHoldsTheIon(double isotope, int expected) {
+        var spectra = Spectra(Scan(1, target: PeakMz), Scan(6, target: PeakMz + isotope * IsotopeSpacing));
+        var feature = Feature(PeakMz);
+
+        LinkRange(feature, spectra, 0, 5, AcquisitionType.DDA);
+        Assert.AreEqual(1, feature.MS2RawSpectrumID);
+        LinkRange(feature, spectra, 3, 8, AcquisitionType.DDA);
+
+        Assert.AreEqual(expected, feature.MS2RawSpectrumID);
+        CollectionAssert.AreEquivalent(new[] { 1, 6, }, feature.MS2RawSpectrumID2CE.Keys);
+    }
+
+    [TestMethod]
+    public void InTheFinalRangeAScanThatLeavesTheIonOutReplacesAnotherOfItsKind() {
+        var spectra = Spectra(Scan(1, target: PeakMz + 2 * IsotopeSpacing), Scan(6, target: PeakMz + 2 * IsotopeSpacing));
+        var feature = Feature(PeakMz);
+
+        LinkRange(feature, spectra, 0, 5, AcquisitionType.DDA);
+        LinkRange(feature, spectra, 3, 8, AcquisitionType.DDA);
+
+        Assert.AreEqual(6, feature.MS2RawSpectrumID);
+    }
+
+    [DataTestMethod]
+    [DataRow(AcquisitionType.AIF)]
+    [DataRow(AcquisitionType.SWATH)]
+    public void InDataIndependentAcquisitionTheFinalRangeDecides(AcquisitionType type) {
+        var spectra = Spectra(Scan(1, target: PeakMz), Scan(6, target: PeakMz + 2 * IsotopeSpacing));
+        var feature = Feature(PeakMz);
+
+        LinkRange(feature, spectra, 0, 5, type);
+        LinkRange(feature, spectra, 3, 8, type);
+
+        Assert.AreEqual(6, feature.MS2RawSpectrumID);
+    }
+
     [DataTestMethod]
     [DataRow(0d, 1.25d, DisplayName = "the target is not recorded")]
     [DataRow(0d, 0d, DisplayName = "neither the target nor the window is recorded")]
@@ -146,15 +214,27 @@ public class PeakSpottingCoreRepresentativeMs2ScanTests
 
     private static ChromatogramPeakFeature Link(AcquisitionType type, params RawSpectrum[] scans) => Link(type, PeakMz, scans);
 
-    private static ChromatogramPeakFeature Link(AcquisitionType type, double mass, params RawSpectrum[] scans) {
+    private static ChromatogramPeakFeature Link(AcquisitionType type, double mass, params RawSpectrum[] scans) => Link(type, mass, Ms2Tolerance, scans);
+
+    private static ChromatogramPeakFeature Link(AcquisitionType type, double mass, float ms2Tolerance, params RawSpectrum[] scans) {
+        var feature = Feature(mass);
+        LinkRange(feature, Spectra(scans), 0, 10, type, ms2Tolerance);
+        return feature;
+    }
+
+    private static ChromatogramPeakFeature Feature(double mass) => new(new BaseChromatogramPeakFeature { Mass = mass, });
+
+    private static void LinkRange(ChromatogramPeakFeature feature, List<RawSpectrum> spectra, int begin, int end, AcquisitionType type, float ms2Tolerance = Ms2Tolerance) {
+        var core = new PeakSpottingCore(new ParameterBase { IonMode = IonMode.Positive, CentroidMs2Tolerance = ms2Tolerance, });
+        core.SetMS2RawSpectrumIDs2ChromatogramPeakFeature(feature, new Provider(spectra), begin, Top, end, type);
+    }
+
+    private static List<RawSpectrum> Spectra(params RawSpectrum[] scans) {
         var spectra = Enumerable.Range(0, 11).Select(Ms1).ToList();
         foreach (var scan in scans) {
             spectra[scan.Index] = scan;
         }
-        var feature = new ChromatogramPeakFeature(new BaseChromatogramPeakFeature { Mass = mass, });
-        var core = new PeakSpottingCore(new ParameterBase { IonMode = IonMode.Positive, CentroidMs2Tolerance = 0.025f, });
-        core.SetMS2RawSpectrumIDs2ChromatogramPeakFeature(feature, new Provider(spectra), 0, Top, spectra.Count - 1, type);
-        return feature;
+        return spectra;
     }
 
     private static RawSpectrum Ms1(int index) {
