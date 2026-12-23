@@ -247,8 +247,11 @@ foreach ($program in $projects.Keys) {
     dotnet restore $project --configfile $nugetConfig "-p:Configuration=$Configuration" `
         -p:RestorePackagesWithLockFile=false -p:RestoreLockedMode=false "-p:NuGetLockFilePath=$work/no-lock-file.json"
     if ($LASTEXITCODE -ne 0) { throw "dotnet restore failed for $program" }
-    dotnet publish $project --no-restore --configuration $Configuration --framework $framework --output $built `
-        "-maxcpucount:$MaxCpuCount" -p:DebugType=none -p:ErrorOnDuplicatePublishOutputFiles=false
+    # --no-incremental: an assembly an earlier build with other settings left in obj would be taken as it is.
+    $options = @('--configuration', $Configuration, '--framework', $framework, "-maxcpucount:$MaxCpuCount", '-p:DebugType=none', '-p:DebugSymbols=false')
+    dotnet build $project --no-restore --no-incremental @options
+    if ($LASTEXITCODE -ne 0) { throw "dotnet build failed for $program" }
+    dotnet publish $project --no-build --output $built -p:ErrorOnDuplicatePublishOutputFiles=false @options
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for $program" }
     if (-not (Test-Path -LiteralPath (Join-Path $built $program))) { throw "The build of $($projects[$program]) has no $program." }
 
