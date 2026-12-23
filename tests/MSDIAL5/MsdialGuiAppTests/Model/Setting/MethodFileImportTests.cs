@@ -279,6 +279,7 @@ public class MethodFileImportTests
             Assert.AreEqual(0.8f, correction.RtBinWidth);
             Assert.IsNotNull(message);
             StringAssert.Contains(message.Details, "Automatic RT correction reference file");
+            StringAssert.Contains(message.Details, "Isotope tracking settings and reference files");
         }
         finally {
             File.Delete(path);
@@ -308,7 +309,9 @@ public class MethodFileImportTests
             Assert.AreEqual(IonMobilityType.Twims, model.MobilitySettingModel!.IonMobilityType);
             Assert.IsNotNull(message);
             StringAssert.Contains(message.Details, "CCS calibration coefficients");
-            StringAssert.Contains(message.Details, "Isotope tracking settings");
+            // Only LC-MS has the isotope label tracking step.
+            Assert.IsNull(model.IsotopeTrackSettingModel);
+            Assert.IsFalse(message.Details.Contains("Isotope tracking settings and reference files"));
         }
         finally {
             File.Delete(path);

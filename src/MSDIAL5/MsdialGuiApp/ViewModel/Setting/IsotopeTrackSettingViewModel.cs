@@ -28,7 +28,14 @@ namespace CompMs.App.Msdial.ViewModel.Setting
 
             IsEnabled = isEnabled.ToReadOnlyReactivePropertySlim().AddTo(Disposables);
 
-            ObserveHasErrors = Observable.Return(false).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
+            Problem = new[]
+            {
+                TrackingIsotopeLabels.ToUnit(),
+                NonLabeledReference.ToUnit(),
+                SetFullyLabeledReferenceFile.ToUnit(),
+                FullyLabeledReference.ToUnit(),
+            }.Merge().Select(_ => model.Problem()).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
+            ObserveHasErrors = Problem.Select(problem => problem is not null).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
 
             ObserveChanges = new[]
             {
@@ -71,6 +78,9 @@ namespace CompMs.App.Msdial.ViewModel.Setting
         public ReadOnlyCollection<AnalysisFileBean> AnalysisFiles => Model.AnalysisFiles;
 
         public ReadOnlyReactivePropertySlim<bool> IsEnabled { get; }
+
+        /// <summary>Why the labels cannot be tracked with these settings, shown on the page; null when they can.</summary>
+        public ReadOnlyReactivePropertySlim<string?> Problem { get; }
 
         public ReadOnlyReactivePropertySlim<bool> ObserveHasErrors { get; }
         IObservable<bool> ISettingViewModel.ObserveHasErrors => ObserveHasErrors;

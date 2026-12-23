@@ -67,6 +67,23 @@ namespace CompMs.App.Msdial.Model.Setting
 
         public ReadOnlyCollection<AnalysisFileBean> AnalysisFiles { get; }
 
+        /// <summary>Why the labels cannot be tracked with these reference files; null when they can, or when labels are not tracked.</summary>
+        public string? Problem() {
+            if (IsReadOnly || !TrackingIsotopeLabels) {
+                return null;
+            }
+            if (NonLabeledReference is null) {
+                return "Select the non-labeled reference file.";
+            }
+            if (SetFullyLabeledReferenceFile && FullyLabeledReference is null) {
+                return "Select the fully-labeled reference file.";
+            }
+            if (SetFullyLabeledReferenceFile && FullyLabeledReference == NonLabeledReference) {
+                return "The fully-labeled reference file must be another file than the non-labeled one.";
+            }
+            return null;
+        }
+
         public void Commit() {
             if (IsReadOnly) {
                 return;

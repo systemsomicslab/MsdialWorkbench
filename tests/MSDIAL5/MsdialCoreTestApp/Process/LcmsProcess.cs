@@ -131,6 +131,9 @@ public sealed class LcmsProcess
         if (automaticAlignmentRtCorrection.Execute && !param.TogetherWithAlignment) {
             return Refuse("Automatic alignment RT correction requires Together with alignment: True.", out refusal);
         }
+        if (RefuseIsotopeTracking(param, isAlignmentLightMode) is { } isotopeTracking) {
+            return Refuse(isotopeTracking, out refusal);
+        }
         var automaticRtCorrectionPreviewOnly = ConfigParser.ReadAutomaticRtCorrectionPreviewOnly(textMethodFile, out var unusablePreviewValue);
         if (unusablePreviewValue is not null) {
             // Read as False, as an unusable value of any other setting is, this would turn the
@@ -345,6 +348,10 @@ public sealed class LcmsProcess
             Console.Error.WriteLine(replacedOrders);
             return -1;
         }
+        if (RefuseIsotopeTracking(param, isAlignmentLightMode, analysisFiles.Count) is { } missingReference) {
+            Console.Error.WriteLine(missingReference);
+            return -1;
+        }
         if (!param.RetentionTimeCorrectionCommon.RetentionTimeCorrectionParam.ExcuteRtCorrection) {
             IgnoreEarlierRtCorrectionResults(analysisFiles);
         }
@@ -456,6 +463,9 @@ public sealed class LcmsProcess
         if (DescribeLadderNoiseCleanup(param, analysisFiles.Count) is { } ladderNoiseCleanup) {
             Console.WriteLine(ladderNoiseCleanup);
         }
+        if (DescribeIsotopeTracking(param, analysisFiles) is { } isotopeTracking) {
+            Console.WriteLine(isotopeTracking);
+        }
         Console.WriteLine("Start processing..");
         return ExecuteAsync(container, outputFolder, isProjectSaved, isAlignmentLightMode, exportDetailedAlignmentProvenance, exportAnnotationCandidates, automaticRtCorrectionInputs, recalibrationProcess).Result;
     }
@@ -478,6 +488,35 @@ public sealed class LcmsProcess
             : fileCount < LadderNoiseRowCleanup.FilesPerDetection ? $"not run, it needs {LadderNoiseRowCleanup.FilesPerDetection} files or more"
             : "on";
         return $"Ladder noise cleanup: 'Remove ladder noise' (peak lists) {(first ? "on" : "off")}, 'Remove ladder noise at alignment' (aligned rows) {atAlignment}";
+    }
+
+    /// <summary>
+    /// Why the alignment cannot track isotope labels as the method asks; null when it can, or is not asked to.
+    /// </summary>
+    /// <param name="fileCount">The number of analysis files; null before they are listed.</param>
+    internal static string? RefuseIsotopeTracking(MsdialLcmsParameter param, bool isAlignmentLightMode, int? fileCount = null) {
+        var tracking = param.IsotopeTrackingBaseParam;
+        if (!tracking.TrackingIsotopeLabels || !param.TogetherWithAlignment) {
+            return null;
+        }
+        const string refused = " The run is refused rather than aligned without tracking.";
+        if (isAlignmentLightMode) {
+            return "'Tracking isotope label' and 'Alignment light mode' are both True, but the light mode does not track isotope labels." + refused + " Set one of them to False.";
+        }
+        return tracking.Problem(fileCount) is { } problem ? problem + refused : null;
+    }
+
+    /// <summary>The label and the names of the reference files, which the method file gives as IDs; null when no labels are tracked.</summary>
+    internal static string? DescribeIsotopeTracking(MsdialLcmsParameter param, IReadOnlyList<AnalysisFileBean> files) {
+        var tracking = param.IsotopeTrackingBaseParam;
+        if (!tracking.TrackingIsotopeLabels || !param.TogetherWithAlignment) {
+            return null;
+        }
+        var label = tracking.IsotopeTrackingDictionary.IsotopeElements[tracking.IsotopeTrackingDictionary.SelectedID].ElementName;
+        var fullyLabeled = tracking.SetFullyLabeledReferenceFile ? Name(tracking.FullyLabeledReferenceID) : "none";
+        return $"Isotope label tracking: {label}, non-labeled reference file {Name(tracking.NonLabeledReferenceID)}, fully labeled reference file {fullyLabeled}";
+
+        string Name(int id) => $"{files[id].AnalysisFileName} (ID {id})";
     }
 
     /// <summary>

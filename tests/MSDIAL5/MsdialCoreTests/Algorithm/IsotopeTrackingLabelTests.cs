@@ -39,7 +39,7 @@ public class IsotopeTrackingLabelTests
             AlignmentSpotProperties = new ObservableCollection<AlignmentSpotProperty>(Enumerable.Range(0, labels + 1).Select(i => Spot(i, GlucoseMz + i * massDifference))),
         };
 
-        IsotopeTracking.SetIsotopeTrackingID(container, parameter, new List<MoleculeMsReference>(), null);
+        IsotopeTracking.SetIsotopeTrackingID(container, parameter, null);
 
         return container.AlignmentSpotProperties.ToList();
     }

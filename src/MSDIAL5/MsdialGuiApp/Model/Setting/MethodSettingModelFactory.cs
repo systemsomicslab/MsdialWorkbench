@@ -37,6 +37,7 @@ namespace CompMs.App.Msdial.Model.Setting
         AdductIonSettingModel? CreateAdductIonSetting();
         IAlignmentParameterSettingModel? CreateAlignmentParameterSetting();
         MobilitySettingModel? CreateMobilitySetting();
+        /// <summary>The isotope label tracking step; LC-MS only, null for the other methods.</summary>
         IsotopeTrackSettingModel? CreateIsotopeTrackSetting();
         /// <summary>The mass recalibration step; LC-MS only, null for the other methods.</summary>
         MassRecalibrationSettingModel? CreateMassRecalibrationSetting();
@@ -172,8 +173,8 @@ namespace CompMs.App.Msdial.Model.Setting
             return model;
         }
 
-        public IsotopeTrackSettingModel CreateIsotopeTrackSetting() {
-            return new IsotopeTrackSettingModel(storage.Parameter, storage.AnalysisFiles, process);
+        public IsotopeTrackSettingModel? CreateIsotopeTrackSetting() {
+            return null;
         }
 
         public MobilitySettingModel? CreateMobilitySetting() {
@@ -360,8 +361,8 @@ namespace CompMs.App.Msdial.Model.Setting
             return model;
         }
 
-        public IsotopeTrackSettingModel CreateIsotopeTrackSetting() {
-            return new IsotopeTrackSettingModel(storage.Parameter, storage.AnalysisFiles, process);
+        public IsotopeTrackSettingModel? CreateIsotopeTrackSetting() {
+            return null;
         }
 
         public MobilitySettingModel CreateMobilitySetting() {
@@ -454,8 +455,8 @@ namespace CompMs.App.Msdial.Model.Setting
             return model;
         }
 
-        public IsotopeTrackSettingModel CreateIsotopeTrackSetting() {
-            return new IsotopeTrackSettingModel(storage.Parameter, storage.AnalysisFiles, process);
+        public IsotopeTrackSettingModel? CreateIsotopeTrackSetting() {
+            return null;
         }
 
         public MobilitySettingModel CreateMobilitySetting() {
@@ -548,8 +549,8 @@ namespace CompMs.App.Msdial.Model.Setting
             return model;
         }
 
-        public IsotopeTrackSettingModel CreateIsotopeTrackSetting() {
-            return new IsotopeTrackSettingModel(storage.Parameter, storage.AnalysisFiles, process);
+        public IsotopeTrackSettingModel? CreateIsotopeTrackSetting() {
+            return null;
         }
 
         public MobilitySettingModel? CreateMobilitySetting() {
@@ -643,8 +644,8 @@ namespace CompMs.App.Msdial.Model.Setting
             return model;
         }
 
-        public IsotopeTrackSettingModel CreateIsotopeTrackSetting() {
-            return new IsotopeTrackSettingModel(storage.Parameter, storage.AnalysisFiles, process);
+        public IsotopeTrackSettingModel? CreateIsotopeTrackSetting() {
+            return null;
         }
 
         public MobilitySettingModel CreateMobilitySetting() {

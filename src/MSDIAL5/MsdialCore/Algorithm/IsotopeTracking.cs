@@ -2,10 +2,13 @@
 using CompMs.Common.Components;
 using CompMs.Common.DataObj.Property;
 using CompMs.Common.DataObj.Result;
+using CompMs.Common.Enum;
 using CompMs.Common.FormulaGenerator.DataObj;
 using CompMs.Common.FormulaGenerator.Function;
+using CompMs.MsdialCore.Algorithm.Annotation;
 using CompMs.MsdialCore.DataObj;
 using CompMs.MsdialCore.Parameter;
+using CompMs.MsdialCore.Utility;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -15,17 +18,41 @@ namespace CompMs.MsdialCore.Algorithm
 {
     static class IsotopeTracking
     {
-        public static void SetIsotopeTrackingID(AlignmentResultContainer alignmentResult, ParameterBase param, 
-            List<MoleculeMsReference> mspDB, Action<int> reportAction)
+        /// <summary>
+        /// Whether the alignment tracks isotope labels: when the project asks for it, and in LC-MS only, as in MS-DIAL 4.
+        /// The rows are grouped by m/z and retention time within the LC-MS alignment tolerances.
+        /// </summary>
+        /// <remarks>
+        /// An alignment that tracks labels also represents each row by the unlabelled reference file
+        /// (<see cref="Alignment.PeakAligner"/>) and keeps the rows that the peak detection took as isotopes (LcmsAlignmentRefiner).
+        /// </remarks>
+        public static bool IsEnabled(ParameterBase param) => param.TrackingIsotopeLabels && param.MachineCategory == MachineCategory.LCMS;
+
+        /// <summary>
+        /// Gives each row the ID of the row of the same compound without label (its own ID when there is none) and its
+        /// number of labels. The annotations that do not come from the unlabelled reference file are removed.
+        /// </summary>
+        /// <remarks>
+        /// The rules are those of MS-DIAL 4, made for unlabelled and fully labelled samples. In a large compound they leave out
+        /// forms of a partly labelled sample: those with 10 labels up to six fewer than its atoms when it is identified, and
+        /// those that follow a gap of more than three labels above 10 when it is not.
+        /// </remarks>
+        public static void SetIsotopeTrackingID(AlignmentResultContainer alignmentResult, ParameterBase param, Action<int> reportAction)
         {
             var alignmentSpots = new List<AlignmentSpotProperty>(alignmentResult.AlignmentSpotProperties);
             alignmentSpots = alignmentSpots.OrderBy(spot => spot.MassCenter).ToList();
+
+            // The refiner has made every row its own parent. No row has a parent yet for the tracking.
+            foreach (var spot in alignmentSpots) {
+                spot.PeakCharacter.IsotopeParentPeakID = -1;
+                spot.PeakCharacter.IsotopeWeightNumber = 0;
+            }
 
             var rtTol = param.RetentionTimeAlignmentTolerance;
             var mzTol = param.Ms1AlignmentTolerance;
             var isotopeLabel = param.IsotopeTrackingDictionary;
             var labelMassDiff = isotopeLabel.IsotopeElements[isotopeLabel.SelectedID].MassDifference;
-            alignmentSpotsInitialization(alignmentSpots, param, mspDB);
+            alignmentSpotsInitialization(alignmentSpots, param);
 
             //the remaining spots (i.e. for unidentified spots) are applied to the isotope tracking method
             for (int i = 0; i < alignmentSpots.Count; i++)
@@ -51,11 +78,10 @@ namespace CompMs.MsdialCore.Algorithm
                 if (targetSpot.PeakCharacter.IsotopeParentPeakID >= 0) continue;
 
                 var spotMz = targetSpot.MassCenter;
-                var spotRT = targetSpot.TimesCenter.Value;
 
-                var startIndex = getStartIndexByRt(alignmentSpots, (float)spotMz, mzTol);
+                var startIndex = getStartIndexByMz(alignmentSpots, (float)spotMz, mzTol);
                 var candidateSpots = new List<AlignmentSpotProperty>();
-                var maxLabelCount = getMaxLabelCount(targetSpot, isotopeLabel.IsotopeElements[isotopeLabel.SelectedID]);
+                var maxLabelCount = getMaxLabelCount(targetSpot, isIdentified: false, isotopeLabel.IsotopeElements[isotopeLabel.SelectedID]);
 
                 for (int j = startIndex; j < alignmentSpots.Count; j++)
                 {
@@ -71,7 +97,7 @@ namespace CompMs.MsdialCore.Algorithm
                 targetSpot.PeakCharacter.IsotopeWeightNumber = 0;
                 targetSpot.PeakCharacter.IsotopeParentPeakID = targetSpot.AlignmentID;
 
-                findIsotopeLabeledSpots(targetSpot, candidateSpots, mzTol, isotopeLabel, maxLabelCount, param, mspDB);
+                findIsotopeLabeledSpots(targetSpot, candidateSpots, mzTol, isotopeLabel, maxLabelCount, param);
                 defineTrueBeginAndEndPointsInIsotopegroup(targetSpot, candidateSpots, mzTol, isotopeLabel, maxLabelCount, param);
 
                 reportAction?.Invoke((int)(i / (alignmentSpots.Count - 1) * 100));
@@ -81,6 +107,12 @@ namespace CompMs.MsdialCore.Algorithm
             foreach (var spot in alignmentSpots.Where(spot => spot.PeakCharacter.IsotopeParentPeakID < 0)) {
                 spot.PeakCharacter.IsotopeWeightNumber = 0;
                 spot.PeakCharacter.IsotopeParentPeakID = spot.AlignmentID;
+            }
+
+            // A labelled form is the same ion, as an isotope is in the peak detection of each file.
+            var idToSpot = alignmentSpots.ToDictionary(spot => spot.AlignmentID);
+            foreach (var spot in alignmentSpots.Where(spot => spot.PeakCharacter.IsotopeWeightNumber > 0 && spot.IsUnknown)) {
+                spot.SetAdductType(idToSpot[spot.PeakCharacter.IsotopeParentPeakID].AdductType);
             }
 
             alignmentSpots = alignmentSpots.OrderBy(spot => spot.AlignmentID).ToList();
@@ -174,8 +206,7 @@ namespace CompMs.MsdialCore.Algorithm
             }
         }
 
-        private static void alignmentSpotsInitialization(List<AlignmentSpotProperty> alignmentSpots, 
-            ParameterBase param, List<MoleculeMsReference> mspDB)
+        private static void alignmentSpotsInitialization(List<AlignmentSpotProperty> alignmentSpots, ParameterBase param)
         {
             var rtTol = param.RetentionTimeAlignmentTolerance * 2.0;
             var mzTol = param.Ms1AlignmentTolerance;
@@ -183,47 +214,43 @@ namespace CompMs.MsdialCore.Algorithm
             var labelMassDiff = isotopeLabel.IsotopeElements[isotopeLabel.SelectedID].MassDifference;
 
             //clear meta data from 'not reference' file.
+            // An identified row is an unlabelled ion, whatever m/z it has. A name that is only suggested, without a
+            // product-ion spectrum, does not make a row identified, as in MS-DIAL 4.
+            var evaluator = new MsScanMatchResultEvaluator(param.MspSearchParam);
+            var identifiedSpots = new List<AlignmentSpotProperty>();
             foreach (var spot in alignmentSpots) {
                 if (spot.RepresentativeFileID != param.NonLabeledReferenceID) {
-                    setDefaultCompoundInformation(spot);
+                    setDefaultCompoundInformation(spot, param.IonMode);
                 }
-                else if ((spot.MspID >= 0 || spot.TextDbID >= 0) &&
-                    spot.RepresentativeFileID == param.NonLabeledReferenceID && !spot.Name.Contains("w/o")) {
+                else if (spot.IsReferenceMatched(evaluator)) {
                     spot.PeakCharacter.IsotopeParentPeakID = spot.AlignmentID;
                     spot.PeakCharacter.IsotopeWeightNumber = 0;
-                    if (spot.MspID >= 0) {
-                        spot.Formula = mspDB[spot.MspID].Formula;
-                    }
+                    identifiedSpots.Add(spot);
                 }
             }
 
             //first, isotope tracking for identified spots is performed
-            foreach (var spot in alignmentSpots) {
-                if ((spot.MspID >= 0 || spot.TextDbID >= 0) && 
-                    spot.RepresentativeFileID == param.NonLabeledReferenceID && !spot.Name.Contains("w/o")) {
+            foreach (var spot in identifiedSpots) {
+                var spotMz = spot.MassCenter;
+                var startIndex = getStartIndexByMz(alignmentSpots, (float)spotMz, mzTol);
+                var candidateSpots = new List<AlignmentSpotProperty>() ;
+                var maxLabelCount = getMaxLabelCount(spot, isIdentified: true, isotopeLabel.IsotopeElements[isotopeLabel.SelectedID]);
+                var minLabelCount = getMinLabelCount(spot, isotopeLabel.IsotopeElements[isotopeLabel.SelectedID]);
 
-                    var spotRT = spot.TimesCenter.Value;
-                    var spotMz = spot.MassCenter;
-                    var startIndex = getStartIndexByMz(alignmentSpots, (float)spotMz, mzTol);
-                    var candidateSpots = new List<AlignmentSpotProperty>() ;
-                    var maxLabelCount = getMaxLabelCount(spot, isotopeLabel.IsotopeElements[isotopeLabel.SelectedID]);
-                    var minLabelCount = getMinLabelCount(spot, isotopeLabel.IsotopeElements[isotopeLabel.SelectedID]);
+                for (int j = startIndex; j < alignmentSpots.Count; j++) {
+                    var candidateSpot = alignmentSpots[j];
+                    if (candidateSpot.MassCenter > spotMz + maxLabelCount * labelMassDiff + mzTol * 2.0)
+                        break;
+                    if (candidateSpot.MassCenter > spotMz + 10 * labelMassDiff - mzTol * 2.0 &&
+                        candidateSpot.MassCenter < spotMz + minLabelCount * labelMassDiff - mzTol * 2.0)
+                        continue;
 
-                    for (int j = startIndex; j < alignmentSpots.Count; j++) {
-                        var candidateSpot = alignmentSpots[j];
-                        if (candidateSpot.MassCenter > spotMz + maxLabelCount * labelMassDiff + mzTol * 2.0)
-                            break;
-                        if (candidateSpot.MassCenter > spotMz + 10 * labelMassDiff - mzTol * 2.0 && 
-                            candidateSpot.MassCenter < spotMz + minLabelCount * labelMassDiff - mzTol * 2.0)
-                            continue;
-
-                        if (isExactCandidate(spot, candidateSpot, rtTol, mzTol)) {
-                            candidateSpots.Add(candidateSpot);
-                        }
+                    if (isExactCandidate(spot, candidateSpot, rtTol, mzTol)) {
+                        candidateSpots.Add(candidateSpot);
                     }
-
-                    findIsotopeLabeledSpots(spot, candidateSpots, mzTol, isotopeLabel, maxLabelCount, param, mspDB);
                 }
+
+                findIsotopeLabeledSpots(spot, candidateSpots, mzTol, isotopeLabel, maxLabelCount, param);
             }
         }
 
@@ -264,15 +291,20 @@ namespace CompMs.MsdialCore.Algorithm
             return true;
         }
 
-        private static void setDefaultCompoundInformation(AlignmentSpotProperty alignmentSpot)
+        private static void setDefaultCompoundInformation(AlignmentSpotProperty alignmentSpot, IonMode ionMode)
         {
+            // New collections: the row shares its own with the representative peak, which keeps its annotation.
+            alignmentSpot.MSRawID2MspIDs = new Dictionary<int, List<int>>();
+            alignmentSpot.TextDbIDs = new List<int>();
             alignmentSpot.MSRawID2MspBasedMatchResult = new Dictionary<int, MsScanMatchResult>();
             alignmentSpot.TextDbBasedMatchResult = null;
             alignmentSpot.MatchResults.ClearResults();
             alignmentSpot.MatchResults.ClearMspResults();
             alignmentSpot.MatchResults.ClearTextDbResults();
-            alignmentSpot.SetAdductType(AdductIon.Default);
-            alignmentSpot.Name = string.Empty;
+            alignmentSpot.SetAdductType(AdductIon.GetStandardAdductIon(alignmentSpot.PeakCharacter.Charge, ionMode));
+            DataAccess.ClearMoleculePropertyInfomation(alignmentSpot);
+            alignmentSpot.Protein = string.Empty;
+            alignmentSpot.ProteinGroupID = -1;
         }
 
         private static void findIsotopeLabeledSpots(AlignmentSpotProperty targetSpot, 
@@ -280,8 +312,7 @@ namespace CompMs.MsdialCore.Algorithm
             float mzTol, 
             IsotopeTrackingDictionary isotopeLabel, 
             int maxLabelCount, 
-            ParameterBase param,
-            List<MoleculeMsReference> mspDB)
+            ParameterBase param)
         {
             var targetMz = targetSpot.MassCenter;
             var labelMassDiff = isotopeLabel.IsotopeElements[isotopeLabel.SelectedID].MassDifference;
@@ -437,9 +468,9 @@ namespace CompMs.MsdialCore.Algorithm
             }
         }
 
-        private static int getMaxLabelCount(AlignmentSpotProperty targetSpot, IsotopeElement isotopeElement)
+        private static int getMaxLabelCount(AlignmentSpotProperty targetSpot, bool isIdentified, IsotopeElement isotopeElement)
         {
-            if (targetSpot.Formula != null && targetSpot.Formula.Cnum > 0)
+            if (isIdentified && targetSpot.Formula != null && targetSpot.Formula.Cnum > 0)
             {
                 switch (isotopeElement.ElementName)
                 {
@@ -469,9 +500,9 @@ namespace CompMs.MsdialCore.Algorithm
                     case "34S": return 4;
                     case "18O": return formula.Onum;
                     case "Deuterium": return formula.Hnum;
-                    case "13C+15N": return targetSpot.Formula.Cnum + targetSpot.Formula.Nnum;
-                    case "13C+34S": return targetSpot.Formula.Cnum + targetSpot.Formula.Snum;
-                    case "15N+34S": return targetSpot.Formula.Nnum + targetSpot.Formula.Snum;
+                    case "13C+15N": return formula.Cnum + formula.Nnum;
+                    case "13C+34S": return formula.Cnum + formula.Snum;
+                    case "15N+34S": return formula.Nnum + formula.Snum;
                     case "13C+15N+34S": return formula.Cnum + formula.Nnum + formula.Snum;
                     default: return 15;
                 }
@@ -488,28 +519,6 @@ namespace CompMs.MsdialCore.Algorithm
             int sNumber = (int)(cNumber * 1.0);
 
             return new Formula(cNumber, hNumber, nNumber, oNumber, pNumber, sNumber, 0, 0, 0, 0, 0);
-        }
-
-        private static int getStartIndexByRt(List<AlignmentSpotProperty> alignmentSpots, float spotRT, float rtTol)
-        {
-            float targetRT = spotRT - rtTol;
-            int startIndex = 0, endIndex = alignmentSpots.Count - 1;
-            int counter = 0;
-            while (counter < 10)
-            {
-                if (alignmentSpots[startIndex].TimesCenter.Value <= targetRT && 
-                    targetRT < alignmentSpots[(startIndex + endIndex) / 2].TimesCenter.Value)
-                {
-                    endIndex = (startIndex + endIndex) / 2;
-                }
-                else if (alignmentSpots[(startIndex + endIndex) / 2].TimesCenter.Value <= targetRT && 
-                    targetRT < alignmentSpots[endIndex].TimesCenter.Value)
-                {
-                    startIndex = (startIndex + endIndex) / 2;
-                }
-                counter++;
-            }
-            return startIndex;
         }
 
         private static int getStartIndexByMz(List<AlignmentSpotProperty> alignmentSpots, float spotMz, float mzTol)

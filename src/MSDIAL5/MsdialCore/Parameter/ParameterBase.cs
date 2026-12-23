@@ -1844,6 +1844,32 @@ namespace CompMs.MsdialCore.Parameter
         public bool SetFullyLabeledReferenceFile { get; set; } = false;
         [Key(5)]
         public int FullyLabeledReferenceID { get; set; } = 0;
+
+        /// <summary>Why the labels cannot be tracked with these values, or null when they can.</summary>
+        /// <param name="fileCount">The number of analysis files, whose IDs count from zero; null before they are known.</param>
+        public string? Problem(int? fileCount = null) {
+            var elements = IsotopeTrackingDictionary.IsotopeElements;
+            var label = IsotopeTrackingDictionary.SelectedID;
+            if (label < 0 || label >= elements.Count) {
+                return $"Isotope label tracking: {label} is not the ID of a label. The IDs are {string.Join(", ", elements.Select((element, id) => $"{id} ({element.ElementName})"))}.";
+            }
+            if (NotAFile(NonLabeledReferenceID)) {
+                return $"Isotope label tracking: the non-labeled reference ID, {NonLabeledReferenceID}, is not the ID of an analysis file{Range()}.";
+            }
+            if (!SetFullyLabeledReferenceFile) {
+                return null;
+            }
+            if (NotAFile(FullyLabeledReferenceID)) {
+                return $"Isotope label tracking: the fully labeled reference ID, {FullyLabeledReferenceID}, is not the ID of an analysis file{Range()}.";
+            }
+            if (FullyLabeledReferenceID == NonLabeledReferenceID) {
+                return $"Isotope label tracking: the fully labeled reference file must be another file than the non-labeled one; both IDs are {NonLabeledReferenceID}.";
+            }
+            return null;
+
+            bool NotAFile(int id) => id < 0 || id >= fileCount;
+            string Range() => fileCount is int count ? $" (0 to {count - 1})" : string.Empty;
+        }
     }
 
     [MessagePackObject]

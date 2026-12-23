@@ -26,7 +26,6 @@ public class PeakAligner {
     protected IGapFiller Filler { get; }
     protected IAlignmentRefiner Refiner { get; }
     protected ParameterBase Param { get; }
-    protected List<MoleculeMsReference> MspDB { get; } = new List<MoleculeMsReference>();
     public IDataProviderFactory<AnalysisFileBean> ProviderFactory { get; set; }
     private IProgress<int>? Progress { get; set; }
 
@@ -38,7 +37,7 @@ public class PeakAligner {
 
     /// <summary>
     /// The spots the last alignment removed because their representative peak is an isotope and they are not
-    /// reference-matched. Null when this kind of project does not remove isotope spots.
+    /// reference-matched. Null when this kind of project does not remove isotope spots, empty when isotope labels are tracked.
     /// </summary>
     public IReadOnlyList<RemovedIsotopeSpot>? RemovedIsotopeSpots => (Refiner as AlignmentRefiner)?.RemovedIsotopeSpots;
 
@@ -80,6 +79,12 @@ public class PeakAligner {
         IReadOnlyList<AnalysisFileBean> analysisFiles, AlignmentFileBean alignmentFile,
         ChromatogramSerializer<ChromatogramSpotInfo>? spotSerializer) {
 
+        // The Console and the GUI check these settings before they start. This says why instead of failing on an index
+        // once the files are aligned.
+        if (IsotopeTracking.IsEnabled(Param) && Param.IsotopeTrackingBaseParam.Problem(analysisFiles.Count) is { } problem) {
+            throw new InvalidOperationException(problem);
+        }
+
         List<AlignmentSpotProperty> spots;
         using (StageTiming.Measure(null, "alignment join")) {
             spots = Joiner.Join(analysisFiles, Param.AlignmentReferenceFileID, Accessor);
@@ -107,8 +112,8 @@ public class PeakAligner {
 
             var container = PackingSpots(refined);
 
-            if (Param.TrackingIsotopeLabels) {
-                IsotopeTracking.SetIsotopeTrackingID(container, Param, MspDB, null);
+            if (IsotopeTracking.IsEnabled(Param)) {
+                IsotopeTracking.SetIsotopeTrackingID(container, Param, null);
             }
 
             // Hook B of the lipid RT check, shared by the Console and the GUI. It runs after every step that changes the
@@ -391,6 +396,11 @@ public class PeakAligner {
         foreach (var child in spot.AlignmentDriftSpotFeatures)
             SetRepresentativeFileIDs(child);
         DataObjConverter.SetRepresentativeFileID(spot);
+        // The annotation of a labelled sample says nothing about the unlabelled compound, so the unlabelled reference
+        // represents every row in which it has a peak, even when another file has the better spectrum or annotation.
+        if (IsotopeTracking.IsEnabled(Param) && spot.AlignedPeakProperties[Param.NonLabeledReferenceID].PeakID >= 0) {
+            spot.RepresentativeFileID = Param.NonLabeledReferenceID;
+        }
     }
 
     private void SerializeSpotInfo(

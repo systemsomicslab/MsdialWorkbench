@@ -98,6 +98,7 @@
                               IsReadOnly="{Binding IsReadOnly, Mode=OneTime}"
                               HorizontalAlignment="Stretch" />
                 </ui:LabeledBar>
+                <TextBlock Text="{Binding Problem.Value}" Foreground="Red" TextWrapping="Wrap" Margin="4,0"/>
             </StackPanel>
         </Border>
     </StackPanel>
