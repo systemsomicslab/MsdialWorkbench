@@ -141,12 +141,10 @@ public sealed class MethodFileTemplateCoverageTests
         ["spectrum similarity tolerance for alignment"] = GcmsOnlySetting,
         ["spectrum similarity factor for alignment"] = GcmsOnlySetting,
 
-        ["execute automatic rt correction for alignment"] = Undecided,
         ["automatic rt correction reference file id"] = Undecided,
         ["automatic rt correction rt bin width"] = Undecided,
         ["automatic rt correction match rt tolerance"] = Undecided,
         ["automatic rt correction minimum anchors"] = Undecided,
-        ["automatic rt correction maximum anchors"] = Undecided,
         ["automatic rt correction minimum sample coverage"] = Undecided,
         ["automatic rt correction intensity quantile"] = Undecided,
         ["automatic rt correction maximum peak width quantile"] = Undecided,

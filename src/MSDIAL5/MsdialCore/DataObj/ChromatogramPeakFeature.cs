@@ -558,5 +558,8 @@ namespace CompMs.MsdialCore.DataObj
         public int LinkedPeakID { get; set; }
         [Key(1)]
         public PeakLinkFeatureEnum Character { get; set; }
+        /// <summary>For a <see cref="PeakLinkFeatureEnum.FoundInUpperMsMs"/> link to a heavier ion: is this ion an in-source fragment of it?</summary>
+        [Key(2)]
+        public InSourceFragmentEvidence InSourceFragment { get; set; }
     }
 }
