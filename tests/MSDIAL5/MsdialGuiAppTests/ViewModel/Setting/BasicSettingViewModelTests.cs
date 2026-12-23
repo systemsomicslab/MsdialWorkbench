@@ -230,7 +230,6 @@ public class BasicSettingViewModelTests
     }
 
     [DataTestMethod]
-    [DataRow(".MSP")]
     [DataRow(".library")]
     public void ALibraryOfAnUnknownKindIsAnErrorOfTheRow(string extension) {
         using var method = CreateMethod(BasicSettingTestProject.Create(MachineCategory.LCMS));

@@ -110,6 +110,7 @@ namespace CompMs.App.Msdial.ViewModel.Setting
                 .Select(_ => ExcludedMassList.Any(vm => vm.HasValidationErrors)),
             }.CombineLatestValuesAreAllFalse()
             .Inverse()
+            .Select(hasErrors => hasErrors && !IsReadOnly)
             .ToReadOnlyReactivePropertySlim()
             .AddTo(Disposables);
 

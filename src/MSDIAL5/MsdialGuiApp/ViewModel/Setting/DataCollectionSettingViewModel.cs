@@ -83,6 +83,7 @@ namespace CompMs.App.Msdial.ViewModel.Setting
                 NumberOfThreads.ObserveHasErrors,
                 DataCollectionRangeSettings.Select(vm => vm?.ObserveHasErrors ?? Observable.Return(false)).CombineLatestValuesAreAnyTrue(),
             }.CombineLatestValuesAreAnyTrue()
+            .Select(hasErrors => hasErrors && !IsReadOnly)
             .ToReadOnlyReactivePropertySlim()
             .AddTo(Disposables);
 

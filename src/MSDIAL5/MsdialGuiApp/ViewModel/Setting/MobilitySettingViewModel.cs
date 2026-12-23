@@ -66,7 +66,8 @@ namespace CompMs.App.Msdial.ViewModel.Setting
             .AddTo(Disposables);
             IsAllCalibrantDataImported.Subscribe(x => model.IsAllCalibrantDataImported = x).AddTo(Disposables);
 
-            ObserveHasErrors = Observable.Return(false).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
+            // This page reports no error. Observable.Return would end the flag, see ISettingViewModel.
+            ObserveHasErrors = Observable.Never<bool>().ToReadOnlyReactivePropertySlim(false).AddTo(Disposables);
 
             ObserveChanges = new[]
             {

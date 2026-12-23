@@ -26,7 +26,7 @@ internal sealed class BasicSettingViewModel : ViewModelBase, ISettingViewModel
         IsReadOnlyPeakDetection = isReadOnlyPeakDetection;
         IsReadOnlyIdentification = isReadOnlyIdentification;
         IsEnabled = isEnabled.ToReadOnlyReactivePropertySlim().AddTo(Disposables);
-        PagesOfErrors = rows.Select(row => row.HasError.Select(hasError => hasError ? row.Page : null)).CombineLatest()
+        PagesOfErrors = rows.Select(row => row.HasError.CombineLatest(row.Page.ObserveHasErrors, (hasError, isCounted) => hasError && isCounted ? row.Page : null)).CombineLatest()
             .Select(pages => pages.OfType<ISettingViewModel>().ToArray()).ToReadOnlyReactivePropertySlim([]).AddTo(Disposables);
         ObserveHasErrors = PagesOfErrors.Select(pages => pages.Length > 0).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
     }

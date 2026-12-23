@@ -122,6 +122,7 @@ namespace CompMs.App.Msdial.ViewModel.Setting
                 annotatorsDoesnotHaveError,
             }.CombineLatestValuesAreAllTrue()
             .Inverse()
+            .Select(hasErrors => hasErrors && !IsReadOnly)
             .ToReadOnlyReactivePropertySlim()
             .AddTo(Disposables);
 
