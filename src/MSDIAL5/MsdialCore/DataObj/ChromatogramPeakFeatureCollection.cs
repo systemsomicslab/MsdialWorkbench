@@ -12,12 +12,22 @@ namespace CompMs.MsdialCore.DataObj
     {
         private readonly List<ChromatogramPeakFeature> _items;
 
-        public ChromatogramPeakFeatureCollection(List<ChromatogramPeakFeature> items) {
+        public ChromatogramPeakFeatureCollection(List<ChromatogramPeakFeature> items) : this(items, removedPeaks: null) {
+        }
+
+        public ChromatogramPeakFeatureCollection(List<ChromatogramPeakFeature> items, IReadOnlyList<RemovedPeak>? removedPeaks) {
             _items = items ?? throw new System.ArgumentNullException(nameof(items));
             Items = _items.AsReadOnly();
+            RemovedPeaks = removedPeaks;
         }
 
         public ReadOnlyCollection<ChromatogramPeakFeature> Items { get; }
+
+        /// <summary>
+        /// The detected peaks that the peak cleanups took out of this collection; null when no cleanup ran or the
+        /// collection was read from a file. They are written to a table of their own and not saved with the peaks.
+        /// </summary>
+        public IReadOnlyList<RemovedPeak>? RemovedPeaks { get; }
 
         public void ClearMatchResultProperties() {
             foreach (var item in _items) {

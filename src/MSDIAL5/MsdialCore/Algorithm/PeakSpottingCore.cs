@@ -29,6 +29,12 @@ namespace CompMs.MsdialCore.Algorithm {
             _applyTailingCleanup = applyTailingCleanup;
         }
 
+        /// <summary>
+        /// The detected peaks that the peak cleanups removed in the last detection; null when no cleanup ran, which is
+        /// not the same as a cleanup that found nothing.
+        /// </summary>
+        public IReadOnlyList<RemovedPeak> RemovedPeaks { get; private set; }
+
         // feature detection for rt (or ion mobility), m/z, and intensity (3D) data 
         // this method can be used in GC-MS, LC-MS, and IM-MS project
         public List<ChromatogramPeakFeature> Execute3DFeatureDetection(AnalysisFileBean file, IDataProvider provider, int numThreads, CancellationToken token, ReportProgress reporter, ChromatogramRange chromatogramRange) {
@@ -65,7 +71,9 @@ namespace CompMs.MsdialCore.Algorithm {
             cmbinedFeatures = cmbinedFeatures.OrderBy(n => n.PeakFeature.Mass).ThenBy(n => n.PeakFeature.ChromXsTop.Value).ToList();
             cmbinedFeatures = GetFurtherCleanupedChromPeakFeatures(cmbinedFeatures);
             if (_applyTailingCleanup && _parameter.RemoveTailingPeakArtifacts && _parameter.MachineCategory == MachineCategory.LCMS) {
-                cmbinedFeatures = FinalTailingPeakCleanup.Filter(cmbinedFeatures, provider, type, _parameter);
+                var removedPeaks = new List<RemovedPeak>();
+                cmbinedFeatures = FinalTailingPeakCleanup.Filter(cmbinedFeatures, provider, type, _parameter, removedPeaks);
+                RemovedPeaks = removedPeaks;
             }
             cmbinedFeatures = GetOtherChromPeakFeatureProperties(cmbinedFeatures);
 

@@ -12,6 +12,7 @@ using CompMs.MsdialLcMsApi.Algorithm.Alignment;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -27,6 +28,7 @@ public sealed class FileProcess : IFileProcessor {
     // Read once, here, and only read afterwards, so the per-file parallel loop can share it.
     private readonly ISet<string> _predictedLibraryAnnotators;
     private readonly ConcurrentQueue<(string File, LipidRtUnitRun Run)> _lipidRtFailures = new ConcurrentQueue<(string, LipidRtUnitRun)>();
+    private readonly ConcurrentQueue<PeakCleanupSummary> _peakCleanups = new ConcurrentQueue<PeakCleanupSummary>();
     private readonly MassRecalibrationProcess? _massRecalibration;
 
     /// <summary>
@@ -89,6 +91,18 @@ public sealed class FileProcess : IFileProcessor {
     /// </summary>
     public AutomaticRtCorrectionMs1ScanTimes? Ms1ScanTimes { get; set; }
 
+    /// <summary>
+    /// The folder of the tables of the peaks that the peak cleanups removed, "[analysis file name].mdremovedpeaks.tsv";
+    /// null, the default, writes each beside the file's peaks, under their name.
+    /// </summary>
+    public string? RemovedPeaksFolder { get; set; }
+
+    /// <summary>
+    /// What the peak cleanups removed from each file in this processor's runs, none without a cleanup. The Console prints
+    /// it as the files finish; a caller without a console, such as the GUI, reads it here to tell the person.
+    /// </summary>
+    public IReadOnlyList<PeakCleanupSummary> PeakCleanups => _peakCleanups.ToArray();
+
     public async Task RunAsync(AnalysisFileBean analysisFile, ProcessOption option, IProgress<int>? progress, CancellationToken token = default) {
         if (!option.HasFlag(ProcessOption.PeakSpotting) && !option.HasFlag(ProcessOption.Identification)) {
             return;
@@ -149,6 +163,11 @@ public sealed class FileProcess : IFileProcessor {
         token.ThrowIfCancellationRequested();
         using (StageTiming.Measure(analysisFile.AnalysisFileName, "save")) {
             await SaveToFileAsync(analysisFile, chromPeakFeatures, mSDecResultCollections).ConfigureAwait(false);
+            if (option.HasFlag(ProcessOption.PeakSpotting)) {
+                if (SaveRemovedPeaks(analysisFile, chromPeakFeatures, RemovedPeaksFolder) is { } cleanup) {
+                    _peakCleanups.Enqueue(cleanup);
+                }
+            }
         }
         progress?.Report(100);
     }
@@ -203,6 +222,34 @@ public sealed class FileProcess : IFileProcessor {
             mSDecResultCollections = _spectrumDeconvolutionProcess.Deconvolute(provider, chromPeakFeatures.Items, analysisFile, summaryDto, progress, token);
         }
         return (chromPeakFeatures, mSDecResultCollections.ToArray());
+    }
+
+    /// <summary>
+    /// Writes and reports the peaks that the cleanups removed from this file. Without a cleanup a table left by an earlier
+    /// run of the file goes, since it would not describe these peaks. The peaks are saved by then, so a table that cannot
+    /// be written or removed, such as one open in a spreadsheet program, is reported and does not end the run.
+    /// </summary>
+    internal static PeakCleanupSummary? SaveRemovedPeaks(AnalysisFileBean file, ChromatogramPeakFeatureCollection chromPeakFeatures, string? folder) {
+        var path = RemovedPeakWriter.PathOf(file, folder);
+        string? error = null;
+        try {
+            if (chromPeakFeatures.RemovedPeaks is { } peaks) {
+                RemovedPeakWriter.Write(path, peaks);
+            }
+            else {
+                File.Delete(path);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+            error = ex.Message;
+            Console.Error.WriteLine($"The list of removed peaks {path} could not be written and does not describe this run: {error}");
+        }
+        if (chromPeakFeatures.RemovedPeaks is not { } removed) {
+            return null;
+        }
+        var summary = new PeakCleanupSummary(file.AnalysisFileName, chromPeakFeatures.Items.Count, removed, path, error);
+        Console.WriteLine($"Peak cleanup ({file.AnalysisFileName}): {summary.Describe()}{(error is null ? $"; listed in {Path.GetFileName(path)}" : string.Empty)}");
+        return summary;
     }
 
     internal static async Task SaveToFileAsync(AnalysisFileBean file, ChromatogramPeakFeatureCollection chromPeakFeatures, IReadOnlyList<MSDecResultCollection> mSDecResultCollections) {

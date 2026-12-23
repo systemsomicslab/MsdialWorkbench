@@ -80,6 +80,17 @@ namespace CompMs.App.Msdial.Model.Setting
 
         public async Task<bool> TryRunAsync(CancellationToken token) {
             if (Option.HasFlag(ProcessOption.PeakSpotting)) {
+                // Before anything is committed, so that the project and these settings stay as they are.
+                if (RemovedPeakWriter.FindNotReplaceable(Storage.AnalysisFiles, folder: null) is { Count: > 0 } tables) {
+                    _broker.Publish(new MessageRequest
+                    {
+                        Caption = "Peak cleanup",
+                        Content = "The list of removed peaks of an earlier run cannot be replaced, because it is open in another program or write-protected. "
+                            + "Close it and run again. Nothing was processed." + Environment.NewLine + Environment.NewLine + string.Join(Environment.NewLine, tables),
+                        Severity = MessageSeverity.Error,
+                    });
+                    return false;
+                }
                 if (DataCollectionSettingModel is null || !DataCollectionSettingModel.TryCommit()) {
                     return false;
                 }

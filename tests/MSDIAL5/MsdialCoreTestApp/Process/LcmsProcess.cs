@@ -972,6 +972,11 @@ public sealed class LcmsProcess
         var projectDataStorage = new ProjectDataStorage(new ProjectParameter(DateTime.Now, outputFolder, Path.ChangeExtension(storage.Parameter.ProjectParam.ProjectFileName, ".mdproject")));
         projectDataStorage.AddStorage(storage);
 
+        if (RemovedPeakWriter.FindNotReplaceable(storage.AnalysisFiles, outputFolder) is { Count: > 0 } tables) {
+            Console.Error.WriteLine($"The list of removed peaks of an earlier run cannot be replaced, because it is open in another program or write-protected: {string.Join(", ", tables)}. Close it and run again.");
+            return -1;
+        }
+
         // An earlier run's recalibration audit must not stay in this run's output folder looking like this run's,
         // whether this run recalibrates or not.
         if (!RemoveEarlierRecalibrationAudit(outputFolder)) {
@@ -1006,6 +1011,7 @@ public sealed class LcmsProcess
         Console.WriteLine($"File processing: {Math.Min(fileWorkers, Math.Max(1, files.Count))} of {files.Count} files at once, {threadsPerFile} threads each ({(processBase.NumThreads > 1 && processBase.ThreadsPerFile > 0 ? "Threads per file" : "automatic")}).");
         var process = new FileProcess(providerFactory, storage, annotationProcess, evaluator, threadsPerFile, recalibrationProcess) {
             Ms1ScanTimes = ms1ScanTimes,
+            RemovedPeaksFolder = outputFolder,
         };
         var runner = new ProcessRunner(process, fileWorkers);
         await runner.RunAllAsync(files, ProcessOption.All, Enumerable.Repeat(default(IProgress<int>?), files.Count), null, default).ConfigureAwait(false);

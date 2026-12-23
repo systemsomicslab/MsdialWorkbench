@@ -80,6 +80,22 @@ public sealed class TailingPeakCleanupOptions
 }
 
 /// <summary>
+/// What the tail cleanup measured on a peak it removed, in the units of <see cref="TailingPeakCleanupOptions"/>.
+/// </summary>
+public sealed class TailingPeakEvidence
+{
+    /// <summary>The larger peak whose tail the spike is on, one of the peaks given to the cleanup.</summary>
+    public PeakDetectionResult LargerPeak { get; internal set; }
+    public double HeightPercent { get; internal set; }
+    public double ProminencePercent { get; internal set; }
+    public double WidthPercent { get; internal set; }
+    public double Distance { get; internal set; }
+    public double DeclinePercent { get; internal set; }
+    /// <summary>Null when the peak was judged without the raw signal.</summary>
+    public double? RawSupport { get; internal set; }
+}
+
+/// <summary>
 /// Post-detection rejection of small, narrow protrusions on an unresolved descending tail.
 /// The caller opts in; retained peaks keep their original edges, areas and identifiers.
 /// </summary>
@@ -93,7 +109,12 @@ public static class TailingPeakCleanup
         RemoveArtifacts(peaks, smoothed, TailingPeakCleanupOptions.ForStrength(strength), raw);
 
     public static List<PeakDetectionResult> RemoveArtifacts(List<PeakDetectionResult> peaks, Chromatogram smoothed,
-        TailingPeakCleanupOptions options, Chromatogram raw = null) {
+        TailingPeakCleanupOptions options, Chromatogram raw = null) =>
+        RemoveArtifacts(peaks, smoothed, options, raw, evidence: null);
+
+    /// <param name="evidence">Receives, for each removed peak, what was measured on it; null when nobody asks.</param>
+    public static List<PeakDetectionResult> RemoveArtifacts(List<PeakDetectionResult> peaks, Chromatogram smoothed,
+        TailingPeakCleanupOptions options, Chromatogram raw, IDictionary<PeakDetectionResult, TailingPeakEvidence> evidence) {
         if (peaks is null) throw new ArgumentNullException(nameof(peaks));
         if (smoothed is null) throw new ArgumentNullException(nameof(smoothed));
         if (options is null) throw new ArgumentNullException(nameof(options));
@@ -115,8 +136,9 @@ public static class TailingPeakCleanup
             var time = smoothed.Time(candidate.ScanNumAtPeakTop);
             activeParents.RemoveAll(parent => parent.LastTime < time);
             for (int j = activeParents.Count - 1; j >= 0; j--) {
-                if (IsTailProtrusion(activeParents[j], candidate, smoothed, raw, options)) {
+                if (IsTailProtrusion(activeParents[j], candidate, smoothed, raw, options, out var measured)) {
                     removed.Add(candidate);
+                    if (evidence != null) evidence[candidate] = measured;
                     break;
                 }
             }
@@ -128,7 +150,8 @@ public static class TailingPeakCleanup
     }
 
     private static bool IsTailProtrusion(Parent parent, PeakDetectionResult candidate, Chromatogram trace,
-        Chromatogram raw, TailingPeakCleanupOptions options) {
+        Chromatogram raw, TailingPeakCleanupOptions options, out TailingPeakEvidence evidence) {
+        evidence = null;
         var parentTop = parent.Top;
         var top = candidate.ScanNumAtPeakTop;
         if (parentTop >= top) return false;
@@ -167,12 +190,27 @@ public static class TailingPeakCleanup
             early += trace.Intensity(start + k);
             late += trace.Intensity(left - count + k);
         }
-        return (early - late) / count >= height * options.MinDeclineRatio
-            && (raw == null || HasWeakSupport(parent, trace, raw, left, top, right, valley, options.MinRawSupport));
+        if (!((early - late) / count >= height * options.MinDeclineRatio)) return false;
+        double? support = null;
+        if (raw != null) {
+            support = MeasureRawSupport(parent, trace, raw, left, top, right, valley);
+            if (!(support < options.MinRawSupport)) return false;
+        }
+        evidence = new TailingPeakEvidence {
+            LargerPeak = parent.Peak,
+            HeightPercent = 100d * height / parent.Height,
+            ProminencePercent = 100d * prominence / height,
+            WidthPercent = 100d * bumpWidth / parent.Width,
+            Distance = (trace.Time(top) - trace.Time(parentTop)) / parent.Width,
+            DeclinePercent = 100d * ((early - late) / count) / height,
+            RawSupport = support,
+        };
+        return true;
     }
 
-    private static bool HasWeakSupport(Parent parent, Chromatogram trace, Chromatogram raw,
-        int left, int top, int right, double valley, double minSupport) {
+    // Null when the tail has too few points, or no noise, to compare with.
+    private static double? MeasureRawSupport(Parent parent, Chromatogram trace, Chromatogram raw,
+        int left, int top, int right, double valley) {
         // One parent FWHM on either flank; exclude the bump and any post-baseline region.
         var residuals = new List<double>();
         for (int i = left - 1; i >= parent.HalfRight && trace.Time(left) - trace.Time(i) <= parent.Width; i--) {
@@ -187,13 +225,13 @@ public static class TailingPeakCleanup
             baselineRun = 0;
             residuals.Add(raw.Intensity(i) - trace.Intensity(i));
         }
-        if (residuals.Count < 12) return false;
+        if (residuals.Count < 12) return null;
         var center = Median(residuals);
         for (int i = 0; i < residuals.Count; i++) residuals[i] = Math.Abs(residuals[i] - center);
         var sigma = 1.4826d * Median(residuals);
-        if (!(sigma > 0d && IsFinite(sigma))) return false;
+        if (!(sigma > 0d && IsFinite(sigma))) return null;
         var apex = Median(new List<double> { raw.Intensity(top - 1), raw.Intensity(top), raw.Intensity(top + 1) });
-        return (apex - valley) / sigma < minSupport;
+        return (apex - valley) / sigma;
     }
 
     private static double Median(List<double> values) {
@@ -218,12 +256,13 @@ public static class TailingPeakCleanup
         while (left > peak.ScanNumAtLeftPeakEdge && trace.Intensity(left) > halfHeight) left--;
         while (right < peak.ScanNumAtRightPeakEdge && trace.Intensity(right) > halfHeight) right++;
         var width = trace.Time(right) - trace.Time(left);
-        return new Parent { Top = peak.ScanNumAtPeakTop, Baseline = baseline, Height = height, Width = width,
+        return new Parent { Peak = peak, Top = peak.ScanNumAtPeakTop, Baseline = baseline, Height = height, Width = width,
             HalfRight = right, LastTime = trace.Time(peak.ScanNumAtPeakTop) + width * options.MaxDistance };
     }
 
     private struct Parent
     {
+        public PeakDetectionResult Peak;
         public int Top, HalfRight;
         public double Baseline, Height, Width, LastTime;
     }

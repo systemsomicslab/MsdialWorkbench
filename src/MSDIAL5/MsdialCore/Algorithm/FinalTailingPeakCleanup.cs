@@ -14,7 +14,7 @@ internal static class FinalTailingPeakCleanup
 {
     // Input is mass-sorted by finalization. Always search the original list, never the survivors.
     internal static List<ChromatogramPeakFeature> Filter(List<ChromatogramPeakFeature> features,
-        IDataProvider provider, AcquisitionType type, ParameterBase parameter) {
+        IDataProvider provider, AcquisitionType type, ParameterBase parameter, ICollection<RemovedPeak> removed = null) {
         if (features.Count < 2 || features.Exists(f => f.DriftChromFeatures != null || f.PeakFeature.ChromXsTop.Type != ChromXType.RT)) {
             return features;
         }
@@ -56,7 +56,10 @@ internal static class FinalTailingPeakCleanup
                     if (times.Length < 3) return features;
                     sampling = (times, (times[times.Length - 1] - times[0]) / (times.Length - 1));
                 }
-                if (IsArtifact(candidate, parents, spectra, sampling, parameter, options)) continue;
+                if (FindArtifact(candidate, parents, spectra, sampling, parameter, options) is { } artifact) {
+                    removed?.Add(artifact);
+                    continue;
+                }
             }
             retained.Add(candidate);
         }
@@ -91,7 +94,8 @@ internal static class FinalTailingPeakCleanup
         return new ChromatogramRange(begin, end, ChromXType.RT, peak.ChromXsTop.Unit);
     }
 
-    private static bool IsArtifact(ChromatogramPeakFeature candidate, List<ChromatogramPeakFeature> parents,
+    // The removed peak's record, or null when the peak stays.
+    private static RemovedPeak FindArtifact(ChromatogramPeakFeature candidate, List<ChromatogramPeakFeature> parents,
         RawSpectra spectra, (double[] Times, double Interval) sampling, ParameterBase parameter, TailingPeakCleanupOptions options) {
         var peak = candidate.PeakFeature;
         var range = EvidenceRange(candidate, parents, sampling, parameter);
@@ -99,22 +103,28 @@ internal static class FinalTailingPeakCleanup
         // RawSpectrum.Index can be sparse (interleaved MS2); it is not a local EIC offset.
         var offsets = new Dictionary<int, int>(raw.Length);
         for (int i = 0; i < raw.Length; i++) {
-            if (offsets.ContainsKey(raw.Id(i))) return false;
+            if (offsets.ContainsKey(raw.Id(i))) return null;
             offsets.Add(raw.Id(i), i);
         }
         var target = Map(candidate, offsets);
-        if (target == null) return false;
+        if (target == null) return null;
         using var smoothed = raw.ChromatogramSmoothing(parameter.SmoothingMethod, parameter.SmoothingLevel);
         var paired = new List<PeakDetectionResult>(parents.Count + 1);
+        var features = new Dictionary<PeakDetectionResult, ChromatogramPeakFeature>(parents.Count);
         foreach (var parent in parents) {
             var mapped = Map(parent, offsets);
             if (mapped != null && ValidateParent(mapped, smoothed, parameter.SmoothingLevel)
-                && mapped.ScanNumAtPeakTop < target.ScanNumAtPeakTop) paired.Add(mapped);
+                && mapped.ScanNumAtPeakTop < target.ScanNumAtPeakTop) {
+                paired.Add(mapped);
+                features[mapped] = parent;
+            }
         }
-        if (paired.Count == 0) return false;
+        if (paired.Count == 0) return null;
         paired.Add(target);
         // Only the candidate is judged at its own final mass. Never transfer a parent's verdict.
-        return !TailingPeakCleanup.RemoveArtifacts(paired, smoothed, options, raw).Contains(target);
+        var evidence = new Dictionary<PeakDetectionResult, TailingPeakEvidence>();
+        TailingPeakCleanup.RemoveArtifacts(paired, smoothed, options, raw, evidence);
+        return evidence.TryGetValue(target, out var found) ? RemovedPeak.OnTail(candidate, features[found.LargerPeak], found) : null;
     }
 
     private static bool ValidateParent(PeakDetectionResult mapped, Chromatogram trace, int level) {
