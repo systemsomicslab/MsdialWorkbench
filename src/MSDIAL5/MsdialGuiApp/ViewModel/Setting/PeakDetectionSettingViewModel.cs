@@ -74,6 +74,20 @@ namespace CompMs.App.Msdial.ViewModel.Setting
                 isApplyingPreset = false;
             }).AddTo(Disposables);
 
+            RemoveLadderNoise = Model.PeakPickSettingModel
+                .ToReactivePropertySlimAsSynchronized(m => m.RemoveLadderNoise).AddTo(Disposables);
+            LadderNoiseMinRippleRatio = ToLimitProperty(m => m.LadderNoiseMinRippleRatio).SetValidateAttribute(() => LadderNoiseMinRippleRatio).AddTo(Disposables);
+            LadderNoiseMaxProminence = ToLimitProperty(m => m.LadderNoiseMaxProminencePercent).SetValidateAttribute(() => LadderNoiseMaxProminence).AddTo(Disposables);
+            LadderNoiseRippleWindow = ToCountProperty(m => m.LadderNoiseRippleWindow).SetValidateAttribute(() => LadderNoiseRippleWindow).AddTo(Disposables);
+            LadderNoiseMinRipples = ToCountProperty(m => m.LadderNoiseMinRipples).SetValidateAttribute(() => LadderNoiseMinRipples).AddTo(Disposables);
+            RemoveRegularLadders = Model.PeakPickSettingModel
+                .ToReactivePropertySlimAsSynchronized(m => m.RemoveRegularLadders, m => m ?? true, vm => vm).AddTo(Disposables);
+            RegularLadderMinPeaks = ToCountProperty(m => m.RegularLadderMinPeaks).SetValidateAttribute(() => RegularLadderMinPeaks).AddTo(Disposables);
+            RegularLadderMaxSpacingVariation = ToLimitProperty(m => m.RegularLadderMaxSpacingVariationPercent).SetValidateAttribute(() => RegularLadderMaxSpacingVariation).AddTo(Disposables);
+            var ladderNoiseLimits = new[] { LadderNoiseMinRippleRatio, LadderNoiseMaxProminence, LadderNoiseRippleWindow, LadderNoiseMinRipples, };
+            var regularLadderLimits = new[] { RegularLadderMinPeaks, RegularLadderMaxSpacingVariation, };
+            var removesRegularLadders = RemoveLadderNoise.CombineLatest(RemoveRegularLadders, (on, regular) => on && regular);
+
             SmoothingLevel = Model.PeakPickSettingModel.ToReactivePropertyAsSynchronized(
                 m => m.SmoothingLevel,
                 m => m.ToString(CultureInfo.InvariantCulture),
@@ -110,7 +124,9 @@ namespace CompMs.App.Msdial.ViewModel.Setting
             IsEnabled = isEnabled.ToReadOnlyReactivePropertySlim().AddTo(Disposables);
 
             // A number that cannot be edited because the cleanup is off does not stop the run.
-            ObserveHasErrors = tailingPeakLimits.Select(limit => limit.ObserveHasErrors.CombineLatest(RemoveTailingPeakArtifacts, (error, on) => error && on)).Concat(new[]
+            ObserveHasErrors = tailingPeakLimits.Select(limit => ErrorsWhile(RemoveTailingPeakArtifacts, limit))
+                .Concat(ladderNoiseLimits.Select(limit => ErrorsWhile(RemoveLadderNoise, limit)))
+                .Concat(regularLadderLimits.Select(limit => ErrorsWhile(removesRegularLadders, limit))).Concat(new[]
             {
                 MinimumAmplitude.ObserveHasErrors,
                 MassSliceWidth.ObserveHasErrors,
@@ -129,7 +145,7 @@ namespace CompMs.App.Msdial.ViewModel.Setting
             .ToReadOnlyReactivePropertySlim()
             .AddTo(Disposables);
 
-            ObserveChanges = tailingPeakLimits.Select(limit => limit.ToUnit()).Concat(new[]
+            ObserveChanges = tailingPeakLimits.Concat(ladderNoiseLimits).Concat(regularLadderLimits).Select(limit => limit.ToUnit()).Concat(new[]
             {
                 MinimumAmplitude.ToUnit(),
                 MassSliceWidth.ToUnit(),
@@ -137,6 +153,8 @@ namespace CompMs.App.Msdial.ViewModel.Setting
                 SmoothingLevel.ToUnit(),
                 MinimumDatapoints.ToUnit(),
                 RemoveTailingPeakArtifacts.ToUnit(),
+                RemoveLadderNoise.ToUnit(),
+                RemoveRegularLadders.ToUnit(),
                 ExcludedMassList.ObserveElementPropertyChanged().ToUnit(),
             }).Merge();
 
@@ -222,7 +240,52 @@ namespace CompMs.App.Msdial.ViewModel.Setting
         [Range(0d, TailingPeakCleanupOptions.RawSupportUpperBound, ErrorMessage = "Raw signal support should be between 0 and 1000 times the noise.")]
         public ReactiveProperty<string> TailingPeakMinRawSupport { get; }
 
+        public ReactivePropertySlim<bool> RemoveLadderNoise { get; }
+
+        [Required(ErrorMessage = "Minimum ratio to the ripples is required.")]
+        [RegularExpression(NumberPattern, ErrorMessage = "Invalid character entered.")]
+        [Range(LadderNoiseCleanupOptions.MinRippleRatioLowerBound, LadderNoiseCleanupOptions.MinRippleRatioUpperBound, ErrorMessage = "Minimum ratio to the ripples should be between 1 and 10.")]
+        public ReactiveProperty<string> LadderNoiseMinRippleRatio { get; }
+
+        [Required(ErrorMessage = "Maximum prominence is required.")]
+        [RegularExpression(NumberPattern, ErrorMessage = "Invalid character entered.")]
+        [Range(LadderNoiseCleanupOptions.MaxProminencePercentLowerBound, LadderNoiseCleanupOptions.MaxProminencePercentUpperBound, ErrorMessage = "Maximum prominence should be between 5 and 80 %.")]
+        public ReactiveProperty<string> LadderNoiseMaxProminence { get; }
+
+        // The ranges compare doubles: an int range throws OverflowException for a number past int.MaxValue.
+        [Required(ErrorMessage = "Ripple window is required.")]
+        [RegularExpression(@"\d+", ErrorMessage = "Ripple window should be a whole number.")]
+        [Range((double)LadderNoiseCleanupOptions.RippleWindowLowerBound, LadderNoiseCleanupOptions.RippleWindowUpperBound, ErrorMessage = "Ripple window should be between 30 and 1000 scans.")]
+        public ReactiveProperty<string> LadderNoiseRippleWindow { get; }
+
+        [Required(ErrorMessage = "Minimum number of ripples is required.")]
+        [RegularExpression(@"\d+", ErrorMessage = "Minimum number of ripples should be a whole number.")]
+        [Range((double)LadderNoiseCleanupOptions.MinRipplesLowerBound, LadderNoiseCleanupOptions.MinRipplesUpperBound, ErrorMessage = "Minimum number of ripples should be between 3 and 20.")]
+        public ReactiveProperty<string> LadderNoiseMinRipples { get; }
+
+        public ReactivePropertySlim<bool> RemoveRegularLadders { get; }
+
+        [Required(ErrorMessage = "Minimum number of regular peaks is required.")]
+        [RegularExpression(@"\d+", ErrorMessage = "Minimum number of regular peaks should be a whole number.")]
+        [Range((double)LadderNoiseCleanupOptions.MinRegularPeaksLowerBound, LadderNoiseCleanupOptions.MinRegularPeaksUpperBound, ErrorMessage = "Minimum number of regular peaks should be between 6 and 50.")]
+        public ReactiveProperty<string> RegularLadderMinPeaks { get; }
+
+        [Required(ErrorMessage = "Maximum spacing variation is required.")]
+        [RegularExpression(NumberPattern, ErrorMessage = "Invalid character entered.")]
+        [Range(LadderNoiseCleanupOptions.MaxSpacingVariationPercentLowerBound, LadderNoiseCleanupOptions.MaxSpacingVariationPercentUpperBound, ErrorMessage = "Maximum spacing variation should be between 1 and 30 %.")]
+        public ReactiveProperty<string> RegularLadderMaxSpacingVariation { get; }
+
         private const string NumberPattern = @"\d*\.?\d+";
+
+        private static IObservable<bool> ErrorsWhile(IObservable<bool> isOn, ReactiveProperty<string> limit) =>
+            limit.ObserveHasErrors.CombineLatest(isOn, (error, on) => error && on);
+
+        private ReactiveProperty<string> ToCountProperty(Expression<Func<PeakPickBaseParameterModel, int?>> limit) =>
+            Model.PeakPickSettingModel.ToReactivePropertyAsSynchronized(
+                limit,
+                m => m?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
+                vm => int.Parse(vm, CultureInfo.InvariantCulture),
+                ignoreValidationErrorValue: true);
 
         private ReactiveProperty<string> ToLimitProperty(Expression<Func<PeakPickBaseParameterModel, double?>> limit) =>
             Model.PeakPickSettingModel.ToReactivePropertyAsSynchronized(

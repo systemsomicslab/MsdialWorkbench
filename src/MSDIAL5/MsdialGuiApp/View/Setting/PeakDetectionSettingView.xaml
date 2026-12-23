@@ -160,6 +160,55 @@
                                     <TextBox Text="{Binding TailingPeakMinRawSupport.Value}" AutomationProperties.AutomationId="TextBox_TailingPeakMinRawSupport"/>
                                 </ui:LabeledContent>
                             </StackPanel>
+                            <CheckBox Content="Remove ladder noise (many small peaks at one m/z)"
+                                      Margin="0,8,0,0"
+                                      IsChecked="{Binding RemoveLadderNoise.Value}"
+                                      ToolTip="A persistent ion gives many small peaks at one m/z, which are fluctuations of its signal. A detected peak is removed when several other fluctuations around it on the same chromatogram are about as large. The remaining peaks keep their heights, areas and edges. A weak compound on a fluctuating background, and the shallowest of many isomers that are not resolved from each other, can be removed as well. The removed peaks of each file are listed in [file].mdremovedpeaks.tsv in the project folder."
+                                      AutomationProperties.AutomationId="CheckBox_RemoveLadderNoise"/>
+                            <StackPanel IsEnabled="{Binding RemoveLadderNoise.Value}" Margin="16,0,0,0">
+                                <ui:LabeledContent PrependLabel="Keep when larger than the ripples by:"
+                                                   AppendLabel="x"
+                                                   ToolTip="The prominence of a peak is its rise above the higher of its two valleys. A peak at least this many times as prominent as the ripples around it is kept. Higher removes more. Default: 2.5, range: 1 to 10"
+                                                   Style="{StaticResource AlignedContent}">
+                                    <TextBox Text="{Binding LadderNoiseMinRippleRatio.Value}" AutomationProperties.AutomationId="TextBox_LadderNoiseMinRippleRatio"/>
+                                </ui:LabeledContent>
+                                <ui:LabeledContent PrependLabel="Maximum prominence (of the peak's height):"
+                                                   AppendLabel="%"
+                                                   ToolTip="A peak at least this prominent, in % of its height, is always kept, except in a regular ladder. A peak that is resolved down to the baseline has 100 %. Higher removes more. Default: 30, range: 5 to 80"
+                                                   Style="{StaticResource AlignedContent}">
+                                    <TextBox Text="{Binding LadderNoiseMaxProminence.Value}" AutomationProperties.AutomationId="TextBox_LadderNoiseMaxProminence"/>
+                                </ui:LabeledContent>
+                                <ui:LabeledContent PrependLabel="Ripple window (on each side):"
+                                                   AppendLabel="MS1 scans"
+                                                   ToolTip="The ripples are looked for within this many MS1 scans before and after the peak. A wider window has more ripples to compare with, so it usually removes more. Default: 120, range: 30 to 1000"
+                                                   Style="{StaticResource AlignedContent}">
+                                    <TextBox Text="{Binding LadderNoiseRippleWindow.Value}" AutomationProperties.AutomationId="TextBox_LadderNoiseRippleWindow"/>
+                                </ui:LabeledContent>
+                                <ui:LabeledContent PrependLabel="Minimum number of ripples:"
+                                                   AppendLabel="ripples"
+                                                   ToolTip="With fewer ripples in the window every peak is kept. The peak is compared with the ripple of this rank by prominence. Higher removes less. Default: 5, range: 3 to 20"
+                                                   Style="{StaticResource AlignedContent}">
+                                    <TextBox Text="{Binding LadderNoiseMinRipples.Value}" AutomationProperties.AutomationId="TextBox_LadderNoiseMinRipples"/>
+                                </ui:LabeledContent>
+                                <CheckBox Content="Also remove regular ladders (equally spaced peaks)"
+                                          IsChecked="{Binding RemoveRegularLadders.Value}"
+                                          ToolTip="A pulsation of the pump or the spray gives a long run of equally spaced peaks, which can be deeper than the ripples. A peak that falls to the baseline on both sides is kept. A dense series of isomers that happen to be evenly spaced can be removed as well."
+                                          AutomationProperties.AutomationId="CheckBox_RemoveRegularLadders"/>
+                                <StackPanel IsEnabled="{Binding RemoveRegularLadders.Value}" Margin="16,0,0,0">
+                                    <ui:LabeledContent PrependLabel="Minimum number of peaks in the run:"
+                                                       AppendLabel="peaks"
+                                                       ToolTip="Shorter runs are kept. Higher removes less. Default: 9, range: 6 to 50"
+                                                       Style="{StaticResource AlignedContent}">
+                                        <TextBox Text="{Binding RegularLadderMinPeaks.Value}" AutomationProperties.AutomationId="TextBox_RegularLadderMinPeaks"/>
+                                    </ui:LabeledContent>
+                                    <ui:LabeledContent PrependLabel="Maximum spacing variation:"
+                                                       AppendLabel="%"
+                                                       ToolTip="Standard deviation of the distances between the peaks of the run, in % of their mean. Higher removes more. Default: 10, range: 1 to 30"
+                                                       Style="{StaticResource AlignedContent}">
+                                        <TextBox Text="{Binding RegularLadderMaxSpacingVariation.Value}" AutomationProperties.AutomationId="TextBox_RegularLadderMaxSpacingVariation"/>
+                                    </ui:LabeledContent>
+                                </StackPanel>
+                            </StackPanel>
                         </StackPanel>
                     </GroupBox>
                 </StackPanel>

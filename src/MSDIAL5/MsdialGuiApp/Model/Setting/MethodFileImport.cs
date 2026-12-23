@@ -74,6 +74,14 @@ internal static class MethodFileImport
                 Register(MethodParameterKeys.TailingPeakMaximumDistance, () => peak.TailingPeakMaxDistance = pick.TailingPeakMaxDistance);
                 Register(MethodParameterKeys.TailingPeakMinimumDecline, () => peak.TailingPeakMinDeclinePercent = pick.TailingPeakMinDeclinePercent);
                 Register(MethodParameterKeys.TailingPeakMinimumRawSupport, () => peak.TailingPeakMinRawSupport = pick.TailingPeakMinRawSupport);
+                Register(MethodParameterKeys.RemoveLadderNoise, () => peak.RemoveLadderNoise = pick.RemoveLadderNoise);
+                Register(MethodParameterKeys.LadderNoiseMinimumRatioToRipples, () => peak.LadderNoiseMinRippleRatio = pick.LadderNoiseMinRippleRatio);
+                Register(MethodParameterKeys.LadderNoiseMaximumProminence, () => peak.LadderNoiseMaxProminencePercent = pick.LadderNoiseMaxProminencePercent);
+                Register(MethodParameterKeys.LadderNoiseRippleWindow, () => peak.LadderNoiseRippleWindow = pick.LadderNoiseRippleWindow);
+                Register(MethodParameterKeys.LadderNoiseMinimumRipples, () => peak.LadderNoiseMinRipples = pick.LadderNoiseMinRipples);
+                Register(MethodParameterKeys.RemoveRegularLadders, () => peak.RemoveRegularLadders = pick.RemoveRegularLadders);
+                Register(MethodParameterKeys.RegularLadderMinimumPeaks, () => peak.RegularLadderMinPeaks = pick.RegularLadderMinPeaks);
+                Register(MethodParameterKeys.RegularLadderMaximumSpacingVariation, () => peak.RegularLadderMaxSpacingVariationPercent = pick.RegularLadderMaxSpacingVariationPercent);
             }
             if (parameter is not MsdialDimsParameter) {
                 Register(MethodParameterKeys.ExcludeMassList, () => peak.LoadExcludedMassList(parameter.ExcludedMassList));

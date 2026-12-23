@@ -20,6 +20,7 @@ public partial class PeakPickBaseParameterModel
         ExcludedMzQueries = new ReadOnlyObservableCollection<MzSearchQuery>(_excludedMzQueries);
         LoadExcludedMassList(_innerModel.ExcludedMassList);
         LoadTailingPeakCleanup(_innerModel);
+        LoadLadderNoiseCleanup(_innerModel);
     }
 
     partial void Committed() {
@@ -33,6 +34,8 @@ public partial class PeakPickBaseParameterModel
         MinimumDatapoints = parameter.MinimumDatapoints;
         RemoveTailingPeakArtifacts = parameter.RemoveTailingPeakArtifacts;
         LoadTailingPeakCleanup(parameter);
+        RemoveLadderNoise = parameter.RemoveLadderNoise;
+        LoadLadderNoiseCleanup(parameter);
         MassSliceWidth = parameter.MassSliceWidth;
         RetentionTimeBegin = parameter.RetentionTimeBegin;
         RetentionTimeEnd = parameter.RetentionTimeEnd;
@@ -81,6 +84,18 @@ public partial class PeakPickBaseParameterModel
         TailingPeakMaxDistance = options.MaxDistance;
         TailingPeakMinDeclinePercent = options.MinDeclinePercent;
         TailingPeakMinRawSupport = options.MinRawSupport;
+    }
+
+    /// <summary>Shows every setting as a value, also those a project made before them leaves to the default.</summary>
+    private void LoadLadderNoiseCleanup(PeakPickBaseParameter parameter) {
+        var options = parameter.GetLadderNoiseCleanupOptions();
+        LadderNoiseMinRippleRatio = options.MinRippleRatio;
+        LadderNoiseMaxProminencePercent = options.MaxProminencePercent;
+        LadderNoiseRippleWindow = options.RippleWindow;
+        LadderNoiseMinRipples = options.MinRipples;
+        RemoveRegularLadders = options.RemoveRegularLadders;
+        RegularLadderMinPeaks = options.MinRegularPeaks;
+        RegularLadderMaxSpacingVariationPercent = options.MaxSpacingVariationPercent;
     }
 
     internal void LoadExcludedMassList(IEnumerable<MzSearchQuery> queries) {
