@@ -1,9 +1,12 @@
 ﻿using CompMs.App.Msdial.Model.DataObj;
+using CompMs.App.Msdial.ViewModel.Setting;
 using CompMs.Common.Enum;
+using CompMs.Common.Parameter;
 using CompMs.MsdialGcMsApi.Parameter;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Reactive.Bindings.Notifiers;
 using System.Collections.Generic;
+using System.Reactive.Linq;
 
 namespace CompMs.App.Msdial.Model.Setting.Tests
 {
@@ -99,6 +102,62 @@ namespace CompMs.App.Msdial.Model.Setting.Tests
             // fifth of a carbon; 20000 Fiehn units is about half of one.
             Assert.AreEqual(20f, RetentionIndexToleranceDefault.For(RiCompoundType.Alkanes));
             Assert.AreEqual(20000f, RetentionIndexToleranceDefault.For(RiCompoundType.Fames));
+        }
+
+        /// <summary>
+        /// Loading a parameter file changes every setting of the page, both the one a run uses and the box that shows it.
+        /// </summary>
+        [TestMethod()]
+        public void LoadingAParameterFileTakesOverAndShowsEverySearchSetting() {
+            var model = Create(RiCompoundType.Alkanes, RetentionIndexToleranceDefault.Kovats);
+            using var viewModel = new GcmsIdentificationSettingViewModel(model, new MessageBroker(), Observable.Return(true));
+            var saved = new MsdialGcmsParameter();
+            saved.RefSpecMatchBaseParam.MspSearchParam = new MsRefSearchParameterBase
+            {
+                RiTolerance = 35f,
+                RtTolerance = 0.75f,
+                MassRangeBegin = 85f,
+                MassRangeEnd = 650f,
+                Ms1Tolerance = 0.25f,
+                WeightedDotProductCutOff = 0.75f,
+                SimpleDotProductCutOff = 0.5f,
+                ReverseDotProductCutOff = 0.25f,
+                TotalScoreCutoff = 0.625f,
+                IsUseTimeForAnnotationScoring = true,
+                IsUseTimeForAnnotationFiltering = true,
+            };
+
+            model.LoadParameter(saved);
+
+            var parameter = model.SearchParameter;
+            Assert.AreEqual(35f, parameter.RiTolerance);
+            Assert.AreEqual(0.75f, parameter.RtTolerance);
+            Assert.AreEqual(85f, parameter.MassRangeBegin);
+            Assert.AreEqual(650f, parameter.MassRangeEnd);
+            Assert.AreEqual(0.25f, parameter.Ms1Tolerance);
+            Assert.AreEqual(0.75f, parameter.WeightedDotProductCutOff);
+            Assert.AreEqual(0.5f, parameter.SimpleDotProductCutOff);
+            Assert.AreEqual(0.25f, parameter.ReverseDotProductCutOff);
+            Assert.AreEqual(0.625f, parameter.TotalScoreCutoff);
+            Assert.IsTrue(parameter.IsUseTimeForAnnotationScoring);
+            Assert.IsTrue(parameter.IsUseTimeForAnnotationFiltering);
+
+            var boxes = viewModel.SearchParameter;
+            Assert.AreEqual("35", boxes.RiTolerance.Value);
+            Assert.AreEqual("0.75", boxes.RtTolerance.Value);
+            Assert.AreEqual("85", boxes.MassRangeBegin.Value);
+            Assert.AreEqual("650", boxes.MassRangeEnd.Value);
+            Assert.AreEqual("0.25", boxes.Ms1Tolerance.Value);
+            Assert.AreEqual("750", boxes.WeightedDotProductCutOff.Value);
+            Assert.AreEqual("500", boxes.SimpleDotProductCutOff.Value);
+            Assert.AreEqual("250", boxes.ReverseDotProductCutOff.Value);
+            Assert.AreEqual("625", boxes.TotalScoreCutoff.Value);
+            Assert.IsTrue(boxes.IsUseTimeForAnnotationScoring.Value);
+            Assert.IsTrue(boxes.IsUseTimeForAnnotationFiltering.Value);
+
+            boxes.MassRangeEnd.Value = "none";
+            model.LoadParameter(saved);
+            Assert.AreEqual("650", boxes.MassRangeEnd.Value, "loading the file again replaces what cannot be used");
         }
 
         private static GcmsIdentificationSettingModel Create(RiCompoundType riCompoundType, float riTolerance) {

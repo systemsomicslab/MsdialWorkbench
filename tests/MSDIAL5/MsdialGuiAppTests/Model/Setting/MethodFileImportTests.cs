@@ -391,6 +391,21 @@ public class MethodFileImportTests
         StringAssert.Contains(details, "MS-DIAL 5 releases used it as the GC-MS EI similarity weight; this file's 'EI similarity factor for GC-MS alignment: 0.4' applies instead.");
     }
 
+    /// <summary>The file has one factor for both alignment indexes, as the project does.</summary>
+    [DataTestMethod]
+    [DataRow("RT")]
+    [DataRow("RI")]
+    public void AGcmsMethodFileSetsTheRetentionFactorOfEitherAlignmentIndex(string index) {
+        var model = CreateGcmsModel(new MessageBroker());
+        var alignment = (GcmsAlignmentParameterSettingModel)model.AlignmentParameterSettingModel!;
+
+        WithTextFile(new[] { "Alignment index type: " + index, "Retention time factor for alignment: 0.7" }, model.LoadParameterFile);
+
+        Assert.AreEqual(index, alignment.IndexType.ToString());
+        Assert.IsTrue(alignment.TryCommit());
+        Assert.AreEqual(0.7f, model.Storage.Parameter.RetentionTimeAlignmentFactor);
+    }
+
     [TestMethod]
     public void AMethodFileForAnotherModeDoesNotPartlyChangeTheScreen() {
         var broker = new MessageBroker();
