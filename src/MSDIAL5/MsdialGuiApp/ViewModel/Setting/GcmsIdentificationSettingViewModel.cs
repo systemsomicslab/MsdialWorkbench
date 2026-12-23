@@ -142,6 +142,7 @@ namespace CompMs.App.Msdial.ViewModel.Setting
 
             IsEnabled = isEnabled.ToReadOnlyReactivePropertySlim().AddTo(Disposables);
 
+            // Also when the page is only shown: the index files can still be set then.
             ObserveHasErrors = new[]
             {
                 UseRI.SelectSwitch(p => p ? RiDictionarySettingViewModel.IsImported.Inverse() : Observable.Return(false)),

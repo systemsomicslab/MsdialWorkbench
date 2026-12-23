@@ -41,6 +41,7 @@ namespace CompMs.App.Msdial.ViewModel.Setting
                 SigmaWindowValue.ObserveHasErrors,
                 AmplitudeCutoff.ObserveHasErrors,
             }.CombineLatestValuesAreAnyTrue()
+            .Select(hasErrors => hasErrors && !IsReadOnly)
             .ToReadOnlyReactivePropertySlim()
             .AddTo(Disposables);
 

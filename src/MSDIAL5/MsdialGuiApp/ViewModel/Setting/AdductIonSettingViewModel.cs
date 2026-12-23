@@ -39,7 +39,8 @@ namespace CompMs.App.Msdial.ViewModel.Setting
 
             IsEnabled = isEnabled.ToReadOnlyReactivePropertySlim().AddTo(Disposables);
 
-            ObserveHasErrors = new ReadOnlyReactivePropertySlim<bool>(Observable.Return(false)).AddTo(Disposables);
+            // This page has no error to correct. Observable.Return would end the flag, see ISettingViewModel.
+            ObserveHasErrors = Observable.Never<bool>().ToReadOnlyReactivePropertySlim(false).AddTo(Disposables);
             ObserveChanges = AdductIons.ObserveElementPropertyChanged().ToUnit();
             decide = new Subject<Unit>().AddTo(Disposables);
             var changes = ObserveChanges.TakeFirstAfterEach(decide);
