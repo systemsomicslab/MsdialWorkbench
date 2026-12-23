@@ -12,7 +12,7 @@ namespace CompMs.App.Msdial.ViewModel.Setting
         /// Whether the page has an error that has to be corrected before the run. It gives its value at once and does not end
         /// while the page is there, because the flags of all pages are combined: one that has ended gives no value any more, and
         /// the combined flag waits for it for ever. A page that is only shown, because its step does not run again, says false:
-        /// its values cannot be changed and are not used.
+        /// its boxes cannot be corrected there, and the run goes on with the values as they are stored.
         /// </summary>
         IObservable<bool> ObserveHasErrors { get; }
         IObservable<bool> ObserveChangeAfterDecision { get; }

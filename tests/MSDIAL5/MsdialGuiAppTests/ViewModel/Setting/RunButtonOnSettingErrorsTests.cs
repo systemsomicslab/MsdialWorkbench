@@ -166,7 +166,7 @@ public class RunButtonOnSettingErrorsTests
 
     /// <summary>
     /// An earlier version stored a peak width that the box refuses now. It has to be corrected where the peaks are detected
-    /// again. Where they are not, the page is only shown: the value cannot be corrected and is not used.
+    /// again. Where they are not, the page is only shown and the value cannot be corrected.
     /// </summary>
     [TestMethod]
     [DynamicData(nameof(MeasurementsAndReanalyses))]
@@ -185,6 +185,50 @@ public class RunButtonOnSettingErrorsTests
             Assert.AreEqual(option != ProcessOption.All || page is not (PeakDetectionSettingViewModel or GcmsPeakDetectionSettingViewModel),
                 window.ContinueCommand.CanExecute(), $"Next, {page.GetType().Name}");
         }
+    }
+
+    /// <summary>An error of each page stops the run, except where the page is only shown because its step does not run again.</summary>
+    [TestMethod]
+    [DynamicData(nameof(MeasurementsAndReanalyses))]
+    public void AnErrorOfEveryPageCountsWhereItCanBeCorrected(Ionization ionization, SeparationType separation, ProcessOption option) {
+        using var project = new SettingWindowTestProject(separation, TargetOmics.Metabolomics, ionization);
+        if (project.Dataset.Storage.Parameter is MsdialGcmsParameter gcms) {
+            gcms.RetentionType = RetentionType.RT;
+        }
+        using var window = project.OpenAgain(option);
+        foreach (var page in window.MethodSettingViewModel.Value!.SettingViewModels) {
+            var isOnlyShown = page switch
+            {
+                AlignmentParameterSettingViewModel or GcmsAlignmentParameterSettingViewModel => false,
+                IdentifySettingViewModel or GcmsIdentificationSettingViewModel => option == ProcessOption.Alignment,
+                _ => option != ProcessOption.All,
+            };
+            if (page is IdentifySettingViewModel identification) {
+                identification.AddDataBaseCommand.Execute();
+                AssertCanRun(window, isOnlyShown, "A library without its file");
+                identification.RemoveDataBaseCommand.Execute();
+            }
+            else if (FirstNumber(page) is { } box) {
+                var stored = box.Value;
+                box.Value = "letters";
+                AssertCanRun(window, isOnlyShown, page.GetType().Name);
+                box.Value = stored;
+            }
+            AssertCanRun(window, true, $"The error is corrected, {page.GetType().Name}");
+        }
+    }
+
+    /// <summary>An alignment by retention index needs the index as well, which is set where the identification runs again.</summary>
+    [DataTestMethod]
+    [DataRow(ProcessOption.All)]
+    [DataRow(ProcessOption.IdentificationPlusAlignment)]
+    [DataRow(ProcessOption.Alignment)]
+    public void AMissingRetentionIndexStopsEveryRunOfGcms(ProcessOption option) {
+        using var project = new SettingWindowTestProject(LcMs, TargetOmics.Metabolomics, Ionization.EI);
+        using var window = project.OpenAgain(option);
+        AssertCanRun(window, false, "No index is set");
+        UseRetentionTimeInGcms(window.MethodSettingViewModel.Value!);
+        AssertCanRun(window, true, "The retention time needs none");
     }
 
     [TestMethod]
@@ -224,6 +268,22 @@ public class RunButtonOnSettingErrorsTests
     private static ReactiveProperty<string> PeakWidth(MethodSettingViewModel method) => method.SettingViewModels
         .Select(page => page is GcmsPeakDetectionSettingViewModel gcms ? gcms.AveragePeakWidth : (page as PeakDetectionSettingViewModel)?.MinimumDatapoints)
         .OfType<ReactiveProperty<string>>().Single();
+
+    /// <summary>A number of the page, or null for a page that reports no error.</summary>
+    private static ReactiveProperty<string>? FirstNumber(ISettingViewModel page) => page switch
+    {
+        DataCollectionSettingViewModel p => p.NumberOfThreads,
+        PeakDetectionSettingViewModel p => p.MinimumAmplitude,
+        DeconvolutionSettingViewModel p => p.SigmaWindowValue,
+        MassRecalibrationSettingViewModel p => p.SearchPpm,
+        AlignmentParameterSettingViewModel p => p.PeakCountFilter,
+        GcmsDataCollectionSettingViewModel p => p.NumberOfThreads,
+        GcmsPeakDetectionSettingViewModel p => p.MinimumAmplitude,
+        GcmsDeconvolutionSettingViewModel p => p.SigmaWindowValue,
+        GcmsIdentificationSettingViewModel p => p.SearchParameter.RiTolerance,
+        GcmsAlignmentParameterSettingViewModel p => p.PeakCountFilter,
+        _ => null,
+    };
 
     /// <summary>The retention index needs a file for every sample first, which is an error of a new GC-MS project.</summary>
     private static void UseRetentionTimeInGcms(MethodSettingViewModel method) {
