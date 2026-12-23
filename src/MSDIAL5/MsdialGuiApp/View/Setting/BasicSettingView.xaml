@@ -19,18 +19,23 @@
             </ResourceDictionary.MergedDictionaries>
             <Style TargetType="ui:LabeledContent" BasedOn="{StaticResource AlignedContent}"/>
             <Style TargetType="ui:ExecutableBar" BasedOn="{StaticResource AlignedExecutableBar}"/>
-            <Style TargetType="TextBox">
+            <Style TargetType="TextBox" BasedOn="{StaticResource ToolTipErrorStyle}">
                 <Setter Property="HorizontalContentAlignment" Value="Right"/>
                 <Setter Property="VerticalContentAlignment" Value="Center"/>
             </Style>
             <Style TargetType="ContentControl" x:Key="Row">
                 <Setter Property="IsTabStop" Value="False"/>
             </Style>
-            <!-- The one sentence below a setting. -->
+            <!-- The one sentence below a setting. What is wrong with the box in its Tag is written in its place. -->
             <Style TargetType="TextBlock" x:Key="Sentence">
                 <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"/>
                 <Setter Property="TextWrapping" Value="Wrap"/>
                 <Setter Property="Margin" Value="5,0,0,10"/>
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding Tag.(Validation.HasError), RelativeSource={RelativeSource Self}}" Value="True">
+                        <Setter Property="Visibility" Value="Hidden"/>
+                    </DataTrigger>
+                </Style.Triggers>
             </Style>
             <!-- Opens another page of the window. -->
             <Style TargetType="Button" x:Key="PageButton">
@@ -38,6 +43,7 @@
                 <Setter Property="Padding" Value="8,1"/>
                 <Setter Property="HorizontalAlignment" Value="Left"/>
                 <Setter Property="VerticalAlignment" Value="Center"/>
+                <Setter Property="ContentStringFormat" Value="Open {0}"/>
             </Style>
 
             <DataTemplate DataType="{x:Type vm:InstrumentToleranceViewModel}">
@@ -45,15 +51,14 @@
                     <ui:LabeledContent PrependLabel="Instrument:">
                         <ComboBox ItemsSource="{Binding Instruments, Mode=OneTime}"
                                   SelectedItem="{Binding Instrument.Value}"
-                                  DisplayMemberPath="Name"
                                   AutomationProperties.Name="Instrument"
                                   AutomationProperties.AutomationId="ComboBox_InstrumentTolerance"/>
                     </ui:LabeledContent>
-                    <TextBlock Text="Fills in the MS1 and MS2 tolerance below and changes nothing else. You need not choose one."
+                    <TextBlock Text="Fills in the two tolerances below and nothing else. You may skip it."
                                Style="{StaticResource Sentence}"/>
-                    <DockPanel>
-                        <DockPanel.Style>
-                            <Style TargetType="DockPanel">
+                    <WrapPanel>
+                        <WrapPanel.Style>
+                            <Style TargetType="WrapPanel">
                                 <Setter Property="Margin" Value="5,-6,0,10"/>
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding Message.Value}" Value="">
@@ -61,17 +66,15 @@
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
-                        </DockPanel.Style>
-                        <Button Content="Replace"
-                                Command="{Binding ReplaceCommand, Mode=OneTime}"
-                                Visibility="{Binding HasKeptValue.Value, Converter={StaticResource BooleanToVisibility}}"
-                                AutomationProperties.AutomationId="Button_ReplaceTolerances"
-                                Padding="8,1" Margin="8,0,0,0" VerticalAlignment="Center"
-                                DockPanel.Dock="Right"/>
+                        </WrapPanel.Style>
                         <TextBlock Text="{Binding Message.Value}"
                                    AutomationProperties.AutomationId="TextBlock_InstrumentTolerance"
-                                   TextWrapping="Wrap" VerticalAlignment="Center"/>
-                    </DockPanel>
+                                   TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <Button Content="{Binding ReplaceText.Value}"
+                                Command="{Binding ReplaceCommand, Mode=OneTime}"
+                                AutomationProperties.AutomationId="Button_ReplaceTolerances"
+                                Padding="8,1" VerticalAlignment="Center"/>
+                    </WrapPanel>
                 </StackPanel>
             </DataTemplate>
 
@@ -80,13 +83,13 @@
                     <ui:LabeledContent PrependLabel="MS1 selection method:"
                                        help:SettingHelp.Slug="ms1-selection-method">
                         <StackPanel>
-                            <RadioButton Content="TIC(total ion current)" IsChecked="{Binding UseMs1WithHighestTic.Value}" Margin="0,2"/>
-                            <RadioButton Content="BPI(base peak intensity)" IsChecked="{Binding UseMs1WithHighestBpi.Value}" Margin="0,2"/>
-                            <RadioButton Content="Average MS1 spectra by m/z" IsChecked="{Binding UseAverageMs1.Value}" Margin="0,2"/>
-                            <RadioButton Content="Sum MS1 spectra by m/z" IsChecked="{Binding UseAccumulateMs1.Value}" Margin="0,2"/>
+                            <RadioButton Content="Scan with the highest total signal (TIC)" IsChecked="{Binding UseMs1WithHighestTic.Value}" Margin="0,2"/>
+                            <RadioButton Content="Scan with the highest single ion (BPI)" IsChecked="{Binding UseMs1WithHighestBpi.Value}" Margin="0,2"/>
+                            <RadioButton Content="Average of all scans" IsChecked="{Binding UseAverageMs1.Value}" Margin="0,2"/>
+                            <RadioButton Content="Sum of all scans" IsChecked="{Binding UseAccumulateMs1.Value}" Margin="0,2"/>
                         </StackPanel>
                     </ui:LabeledContent>
-                    <TextBlock Text="Which scans make the one MS1 spectrum of a file: the strongest one, or all of them."
+                    <TextBlock Text="Take one scan, or all scans of the file. Set the minimum peak height after this."
                                Style="{StaticResource Sentence}"/>
                 </StackPanel>
             </DataTemplate>
@@ -95,11 +98,11 @@
                     <ui:LabeledContent PrependLabel="MS1 selection method:"
                                        help:SettingHelp.Slug="ms1-selection-method">
                         <StackPanel>
-                            <RadioButton Content="Average(average all ms1 spectrums)" IsChecked="{Binding UseAverageMs1.Value}" Margin="0,2"/>
-                            <RadioButton Content="TIC(total ion current)" IsChecked="{Binding UseMs1WithHighestTic.Value}" Margin="0,2"/>
+                            <RadioButton Content="Average of all scans" IsChecked="{Binding UseAverageMs1.Value}" Margin="0,2"/>
+                            <RadioButton Content="Scan with the highest total signal (TIC)" IsChecked="{Binding UseMs1WithHighestTic.Value}" Margin="0,2"/>
                         </StackPanel>
                     </ui:LabeledContent>
-                    <TextBlock Text="Which scans make the one MS1 spectrum of a file: all of them, or the strongest one."
+                    <TextBlock Text="Take one scan, or all scans of the file. Set the minimum peak height after this."
                                Style="{StaticResource Sentence}"/>
                 </StackPanel>
             </DataTemplate>
@@ -109,11 +112,11 @@
                     <ui:LabeledContent PrependLabel="MS/MS abundance cut off:"
                                        help:SettingHelp.Slug="msms-abundance-cutoff"
                                        AppendLabel="amplitude">
-                        <TextBox Text="{Binding AmplitudeCutoff.Value}"
-                                 AutomationProperties.AutomationId="TextBox_MsmsAbundanceCutOff"
+                        <TextBox x:Name="CutOffBox" Text="{Binding AmplitudeCutoff.Value}"
+                                 AutomationProperties.AutomationId="TextBox_MsmsAbundanceCutOff" AutomationProperties.Name="MS/MS abundance cut off"
                                  IsReadOnly="{Binding IsReadOnly, Mode=OneTime}"/>
                     </ui:LabeledContent>
-                    <TextBlock Text="A row of many low ions of nearly the same height is noise: type a value just above them. 0 keeps every ion."
+                    <TextBlock Text="In an MS/MS spectrum, a row of many low ions of nearly the same height is noise. Type a value just above it. 0 keeps every ion." Tag="{Binding ElementName=CutOffBox}"
                                Style="{StaticResource Sentence}"/>
                 </StackPanel>
             </DataTemplate>
@@ -123,20 +126,20 @@
                     <ui:LabeledContent PrependLabel="MS1 tolerance:"
                                        help:SettingHelp.Slug="ms1-tolerance"
                                        AppendLabel="Da">
-                        <TextBox Text="{Binding Ms1Tolerance.Value}"
-                                 AutomationProperties.AutomationId="TextBox_Ms1Tolerance"
+                        <TextBox x:Name="Ms1Box" Text="{Binding Ms1Tolerance.Value}"
+                                 AutomationProperties.AutomationId="TextBox_Ms1Tolerance" AutomationProperties.Name="MS1 tolerance"
                                  IsReadOnly="{Binding IsReadOnly, Mode=OneTime}"/>
                     </ui:LabeledContent>
-                    <TextBlock Text="How far the m/z of one compound may differ from scan to scan."
+                    <TextBlock Text="How far the m/z of one compound may vary within a file." Tag="{Binding ElementName=Ms1Box}"
                                Style="{StaticResource Sentence}"/>
                     <ui:LabeledContent PrependLabel="MS2 tolerance:"
                                        help:SettingHelp.Slug="ms2-tolerance"
                                        AppendLabel="Da">
-                        <TextBox Text="{Binding Ms2Tolerance.Value}"
-                                 AutomationProperties.AutomationId="TextBox_Ms2Tolerance"
+                        <TextBox x:Name="Ms2Box" Text="{Binding Ms2Tolerance.Value}"
+                                 AutomationProperties.AutomationId="TextBox_Ms2Tolerance" AutomationProperties.Name="MS2 tolerance"
                                  IsReadOnly="{Binding IsReadOnly, Mode=OneTime}"/>
                     </ui:LabeledContent>
-                    <TextBlock Text="The same for MS/MS: how far a spectrum may be from its peak (DDA), and a fragment from scan to scan (DIA)."
+                    <TextBlock Text="The same for MS/MS." Tag="{Binding ElementName=Ms2Box}"
                                Style="{StaticResource Sentence}"/>
                 </StackPanel>
             </DataTemplate>
@@ -146,9 +149,10 @@
                     <ui:LabeledContent PrependLabel="Library:"
                                        help:SettingHelp.Slug="database-path">
                         <DockPanel LastChildFill="True">
-                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Right">
                                 <Button Content="Browse"
                                         Command="{Binding BrowseCommand, Mode=OneTime}"
+                                        ToolTip="Chooses the library. It takes the place of the one before, and its search settings on the page Identification start from their defaults."
                                         AutomationProperties.AutomationId="Button_BrowseLibrary"
                                         Margin="4,0,0,0" Padding="8,1">
                                     <Button.Style>
@@ -171,36 +175,22 @@
                                         Visibility="{Binding IsOnlyNamed.Value, Converter={StaticResource BooleanToVisibility}}"
                                         Margin="4,0,0,0"/>
                             </StackPanel>
-                            <Grid>
-                                <ContentControl Content="{Binding Library.Value}" Style="{StaticResource Row}">
-                                    <ContentControl.Resources>
-                                        <DataTemplate DataType="{x:Type vm:DataBaseSettingViewModel}">
-                                            <TextBox Text="{Binding DataBasePath.Value, UpdateSourceTrigger=PropertyChanged}"
-                                                     AutomationProperties.AutomationId="TextBox_LibraryPath"
-                                                     HorizontalContentAlignment="Left"/>
-                                        </DataTemplate>
-                                    </ContentControl.Resources>
-                                </ContentControl>
-                                <TextBlock TextWrapping="Wrap" VerticalAlignment="Center">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="Text" Value="{Binding Names.Value}"/>
-                                            <Setter Property="Visibility" Value="Collapsed"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding Library.Value}" Value="{x:Null}">
-                                                    <Setter Property="Visibility" Value="Visible"/>
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding IsEmpty.Value}" Value="True">
-                                                    <Setter Property="Text" Value="None"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
-                            </Grid>
+                            <TextBlock Text="{Binding Name.Value}"
+                                       ToolTip="{Binding FilePath.Value}"
+                                       AutomationProperties.AutomationId="TextBlock_Library"
+                                       TextWrapping="Wrap" VerticalAlignment="Center"/>
                         </DockPanel>
                     </ui:LabeledContent>
-                    <TextBlock Text="The spectra that your peaks are compared with, for example an MSP file. Without a library no compound gets a name."
+                    <TextBlock Text="This file was not found."
+                               Visibility="{Binding IsFileMissing.Value, Converter={StaticResource BooleanToVisibility}}"
+                               Foreground="Red" Margin="5,4"/>
+                    <WrapPanel Visibility="{Binding IsTypeUnknown.Value, Converter={StaticResource BooleanToVisibility}}" Margin="5,4">
+                        <TextBlock Text="The ending of this file is not known. Choose the database type on the page Identification."
+                                   Foreground="Red" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <Button Content="{Binding Page.Name, Mode=OneTime}" CommandParameter="{Binding Page.Page, Mode=OneTime}"
+                                Style="{StaticResource PageButton}"/>
+                    </WrapPanel>
+                    <TextBlock Text="Your library, usually an MSP file of the same ion mode. Without it no compound gets a name."
                                Style="{StaticResource Sentence}"/>
                 </StackPanel>
             </DataTemplate>
@@ -244,7 +234,7 @@
                                        TextWrapping="Wrap" VerticalAlignment="Center"/>
                         </DockPanel>
                     </ui:LabeledContent>
-                    <TextBlock Text="Keep only the classes that can be in your sample, and choose the salt of your mobile phase. The library is loaded by itself."
+                    <TextBlock Text="Keep only the classes that can be in your sample, and choose the salt in your solvent. The program loads the library."
                                Style="{StaticResource Sentence}"/>
                 </StackPanel>
             </DataTemplate>
@@ -276,7 +266,9 @@
                                     Margin="4,0,0,0" Padding="8,1"
                                     DockPanel.Dock="Right"/>
                             <TextBox Text="{Binding MspFilePath.Value}"
-                                     AutomationProperties.AutomationId="TextBox_MspFilePath"
+                                     ToolTip="{Binding MspFilePath.Value}"
+                                     ToolTipService.IsEnabled="{Binding Text.Length, RelativeSource={RelativeSource Self}}"
+                                     AutomationProperties.AutomationId="TextBox_MspFilePath" AutomationProperties.Name="MSP file"
                                      HorizontalContentAlignment="Left"/>
                         </DockPanel>
                     </ui:LabeledContent>
@@ -289,7 +281,7 @@
                             <RadioButton Content="Retention time (RT)" IsChecked="{Binding UseRT.Value}" Margin="0,2"/>
                         </StackPanel>
                     </ui:LabeledContent>
-                    <TextBlock Text="RI when you measured alkanes or FAMEs with your samples and the library has indices, RT with a library of your own method."
+                    <TextBlock Text="RI needs alkanes or FAMEs measured with your samples. RT needs a library of your own method. With neither, see the ? of this row."
                                Style="{StaticResource Sentence}"/>
                     <StackPanel Visibility="{Binding UseRI.Value, Converter={StaticResource BooleanToVisibility}}">
                         <ui:LabeledContent PrependLabel="Index file:"
@@ -302,7 +294,7 @@
                                 <TextBlock Margin="8,0" VerticalAlignment="Center">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">
-                                            <Setter Property="Text" Value="Needed for RI"/>
+                                            <Setter Property="Text" Value="Missing: press Set, or choose RT."/>
                                             <Setter Property="Foreground" Value="Red"/>
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding IsIndexImported.Value}" Value="True">
@@ -330,13 +322,23 @@
                     <Run Text="Your data:"/>
                     <Run Text="{Binding KindOfData, Mode=OneTime}" FontWeight="Bold"/>
                 </TextBlock>
-                <TextBlock Text="Chosen on the page Measurement parameters. To change it, choose there again and press Next; the settings below then start from their defaults. After the first run it cannot be changed."
-                           Style="{StaticResource Sentence}" Margin="0,4,0,0"/>
+                <TextBlock Margin="0,4,0,0">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource Sentence}">
+                            <Setter Property="Text" Value="Chosen on Measurement parameters. To change it, go back there and press Next: all settings then start again from their defaults."/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding DataContext.DatasetSettingViewModel.Value.IsReadOnly, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                    <Setter Property="Text" Value="Chosen when the project was made. It cannot be changed any more."/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
                 <ContentControl Content="{Binding Mobility, Mode=OneTime}" Style="{StaticResource Row}">
                     <ContentControl.Resources>
                         <DataTemplate DataType="{x:Type vm:SettingPageLink}">
                             <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                <TextBlock Text="Check the type of your ion mobility on the page" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <TextBlock Text="Check the type of your ion mobility:" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                 <Button Content="{Binding Name, Mode=OneTime}" CommandParameter="{Binding Page, Mode=OneTime}" Style="{StaticResource PageButton}"/>
                             </StackPanel>
                         </DataTemplate>
@@ -352,11 +354,11 @@
             <ui:LabeledContent PrependLabel="Minimum peak height:"
                                help:SettingHelp.Slug="minimum-peak-height"
                                AppendLabel="amplitude">
-                <TextBox Text="{Binding PeakDetection.MinimumAmplitude.Value}"
-                         AutomationProperties.AutomationId="TextBox_MinimumPeakHeight"
+                <TextBox x:Name="HeightBox" Text="{Binding PeakDetection.MinimumAmplitude.Value}"
+                         AutomationProperties.AutomationId="TextBox_MinimumPeakHeight" AutomationProperties.Name="Minimum peak height"
                          IsReadOnly="{Binding IsReadOnlyPeakDetection, Mode=OneTime}"/>
             </ui:LabeledContent>
-            <TextBlock Text="Lower peaks are left out: set it a little above the noise of your instrument."
+            <TextBlock Text="Lower peaks are left out. Set it just below the weakest real peak in your files." Tag="{Binding ElementName=HeightBox}"
                        Style="{StaticResource Sentence}"/>
             <ContentControl Content="{Binding Deconvolution, Mode=OneTime}" Style="{StaticResource Row}"/>
             <ContentControl Content="{Binding DataCollection, Mode=OneTime}" Style="{StaticResource Row}"/>
@@ -364,14 +366,24 @@
         <ContentControl Content="{Binding Library, Mode=OneTime}" Style="{StaticResource Row}"
                         IsEnabled="{Binding IsReadOnlyIdentification, Mode=OneTime, Converter={StaticResource NegativeConverter}}"/>
 
+        <TextBlock Text="The grey settings belong to the first run and cannot be changed here."
+                   Visibility="{Binding IsReadOnlyPeakDetection, Mode=OneTime, Converter={StaticResource BooleanToVisibility}}"
+                   TextWrapping="Wrap" Margin="5,4,0,0"/>
         <TextBlock Text="This is enough to run. Press Run to start with all other settings as they are, or Next to look at them."
                    TextWrapping="Wrap" Margin="5,4,0,0">
             <TextBlock.Style>
                 <Style TargetType="TextBlock">
+                    <Setter Property="Visibility" Value="Collapsed"/>
                     <Style.Triggers>
-                        <DataTrigger Binding="{Binding ObserveHasErrors.Value}" Value="True">
-                            <Setter Property="Visibility" Value="Collapsed"/>
-                        </DataTrigger>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsReadOnlyIdentification, Mode=OneTime}" Value="False"/>
+                                <Condition Binding="{Binding ObserveHasErrors.Value}" Value="False"/>
+                                <!-- Nor is anything wrong on another page. -->
+                                <Condition Binding="{Binding DataContext.PagesToCorrect.Value.Length, RelativeSource={RelativeSource AncestorType=Window}}" Value="0"/>
+                            </MultiDataTrigger.Conditions>
+                            <Setter Property="Visibility" Value="Visible"/>
+                        </MultiDataTrigger>
                     </Style.Triggers>
                 </Style>
             </TextBlock.Style>

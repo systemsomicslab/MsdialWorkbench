@@ -160,7 +160,7 @@
                             <Setter.Value>
                                 <ControlTemplate TargetType="ItemsControl">
                                     <DockPanel>
-                                        <TextBlock Text="Something is missing or wrong on:" Foreground="Red" VerticalAlignment="Center"/>
+                                        <TextBlock Text="Correct these pages before you press Run:" Foreground="Red" VerticalAlignment="Center"/>
                                         <ItemsPresenter/>
                                     </DockPanel>
                                 </ControlTemplate>

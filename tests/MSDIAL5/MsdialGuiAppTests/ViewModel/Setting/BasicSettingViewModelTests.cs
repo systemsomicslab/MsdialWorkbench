@@ -1,3 +1,4 @@
+using CompMs.App.Msdial.Model.Lcms;
 using CompMs.App.Msdial.Model.Service;
 using CompMs.App.Msdial.Model.Setting;
 using CompMs.App.Msdial.ViewModel.Dims;
@@ -172,13 +173,13 @@ public class BasicSettingViewModelTests
         string? chosen = null;
         var broker = new MessageBroker();
         broker.Subscribe<OpenFileRequest>(request => {
-            StringAssert.StartsWith(request.Filter, "MSP file(*.msp)|*.msp?|");
+            Assert.AreEqual("MSP file(*.msp)|*.msp?|Text library(*.txt)|*.txt|All(*)|*", request.Filter);
             if (chosen is not null) {
                 request.Run(chosen);
             }
         });
         using var row = new BasicLibraryViewModel(identification, broker);
-        Assert.AreEqual((true, false, false), (row.IsEmpty.Value, row.IsOnlyNamed.Value, row.RemoveCommand.CanExecute()));
+        Assert.AreEqual(("None", null, false, false), (row.Name.Value, row.FilePath.Value, row.IsOnlyNamed.Value, row.RemoveCommand.CanExecute()));
 
         row.BrowseCommand.Execute();
         Assert.AreEqual(0, identification.DataBaseViewModels.Count, "A cancelled dialog leaves no empty library, which would be an error.");
@@ -189,17 +190,59 @@ public class BasicSettingViewModelTests
             row.BrowseCommand.Execute();
             Assert.AreSame(identification.DataBaseViewModels.Single(), row.Library.Value);
             Assert.AreEqual((path, DataBaseSource.Msp), (row.Library.Value!.DataBasePath.Value, row.Library.Value.DBSource.Value));
-            Assert.AreEqual((false, false, true), (row.IsEmpty.Value, row.IsOnlyNamed.Value, row.RemoveCommand.CanExecute()));
+            Assert.AreEqual((Path.GetFileName(path), path, false, true), (row.Name.Value, row.FilePath.Value, row.IsOnlyNamed.Value, row.RemoveCommand.CanExecute()));
             Assert.IsFalse(row.ObserveHasErrors.Value);
 
             row.Library.Value.DataBasePath.Value = path + ".missing";
-            Assert.IsTrue(row.ObserveHasErrors.Value);
+            Assert.AreEqual((true, false, true), (row.IsFileMissing.Value, row.IsTypeUnknown.Value, row.ObserveHasErrors.Value));
             Assert.IsTrue(method.BasicSetting!.ObserveHasErrors.Value);
         });
         row.RemoveCommand.Execute();
         Assert.AreEqual(0, identification.DataBaseViewModels.Count);
-        Assert.IsTrue(row.IsEmpty.Value);
+        Assert.AreEqual("None", row.Name.Value);
         Assert.IsFalse(row.ObserveHasErrors.Value);
+    }
+
+    /// <summary>The search settings are made for the kind of the first library, and have its name.</summary>
+    [TestMethod]
+    public void AnotherLibraryHasItsOwnSearchSettings() {
+        using var method = CreateMethod(BasicSettingTestProject.Create(MachineCategory.LCMS));
+        var identification = method.SettingViewModels.OfType<IdentifySettingViewModel>().Single();
+        string? chosen = null;
+        var broker = new MessageBroker();
+        broker.Subscribe<OpenFileRequest>(request => request.Run(chosen!));
+        using var row = new BasicLibraryViewModel(identification, broker);
+        var (msp, text) = (typeof(LcmsMspAnnotatorSettingModel), typeof(LcmsTextDBAnnotatorSettingModel));
+        foreach (var (extension, annotator) in new[] { (".msp", msp), (".txt", text), (".msp", msp), (".msp", msp) }) {
+            WithFile(extension, path => {
+                chosen = path;
+                // The program makes them a moment after the library is added, but not in the first moment of the page.
+                Assert.IsTrue(SpinWait.SpinUntil(() => {
+                    row.BrowseCommand.Execute();
+                    return SpinWait.SpinUntil(() => identification.AnnotatorViewModels.Count > 0, TimeSpan.FromSeconds(2));
+                }, TimeSpan.FromSeconds(20)));
+                Assert.AreEqual(path, ((DataBaseSettingViewModel)identification.DataBaseViewModels.Single()).DataBasePath.Value);
+                var settings = identification.AnnotatorViewModels.Single();
+                Assert.IsInstanceOfType(settings.Model, annotator);
+                StringAssert.StartsWith(settings.AnnotatorID.Value, Path.GetFileNameWithoutExtension(path));
+            });
+        }
+    }
+
+    [DataTestMethod]
+    [DataRow(".MSP")]
+    [DataRow(".library")]
+    public void ALibraryOfAnUnknownKindIsAnErrorOfTheRow(string extension) {
+        using var method = CreateMethod(BasicSettingTestProject.Create(MachineCategory.LCMS));
+        var identification = method.SettingViewModels.OfType<IdentifySettingViewModel>().Single();
+        var row = (BasicLibraryViewModel)method.BasicSetting!.Library;
+        WithFile(extension, path => {
+            identification.AddDataBase(path);
+            Assert.AreEqual((false, true, true), (row.IsFileMissing.Value, row.IsTypeUnknown.Value, row.ObserveHasErrors.Value));
+            Assert.IsTrue(method.BasicSetting.ObserveHasErrors.Value);
+            ((DataBaseSettingViewModel)identification.DataBaseViewModels.Single()).DBSource.Value = DataBaseSource.Msp;
+            Assert.AreEqual((false, false), (row.IsTypeUnknown.Value, method.BasicSetting.ObserveHasErrors.Value));
+        });
     }
 
     [TestMethod]
@@ -211,8 +254,7 @@ public class BasicSettingViewModelTests
             ((IdentifySettingModel)model.IdentifySettingModel!).AddDataBase().DataBasePath = name;
         }
         Assert.IsNull(row.Library.Value);
-        Assert.AreEqual((false, true, false), (row.IsEmpty.Value, row.IsOnlyNamed.Value, row.RemoveCommand.CanExecute()));
-        Assert.AreEqual("first, second", row.Names.Value);
+        Assert.AreEqual(("first, second", null, true, false), (row.Name.Value, row.FilePath.Value, row.IsOnlyNamed.Value, row.RemoveCommand.CanExecute()));
         Assert.IsFalse(row.ObserveHasErrors.Value, "The page of the libraries shows their errors.");
         Assert.AreSame(method.SettingViewModels.OfType<IdentifySettingViewModel>().Single(), row.Page.Page);
     }
@@ -227,7 +269,7 @@ public class BasicSettingViewModelTests
             libraries.RemoveDataBase(library);
         }
         Assert.IsNull(row.Library.Value);
-        Assert.AreEqual("No lipid library was found.", row.Summary.Value);
+        Assert.AreEqual("No lipid library file (LBM) is set.", row.Summary.Value);
 
         libraries.AddDataBase().DataBasePath = "library.lbm2";
         Assert.IsNotNull(row.Library.Value);

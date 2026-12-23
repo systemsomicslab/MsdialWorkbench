@@ -19,20 +19,22 @@ namespace CompMs.App.Msdial.ViewModel.Setting;
 /// </summary>
 internal sealed class BasicSettingViewModel : ViewModelBase, ISettingViewModel
 {
-    private BasicSettingViewModel(ParameterBase parameter, IObservable<bool> isEnabled, ISettingViewModel peakDetection, ViewModelBase library, bool isReadOnlyPeakDetection, bool isReadOnlyIdentification, params IObservable<bool>[] errors) {
+    private BasicSettingViewModel(ParameterBase parameter, IObservable<bool> isEnabled, ISettingViewModel peakDetection, ViewModelBase library, bool isReadOnlyPeakDetection, bool isReadOnlyIdentification, params (ISettingViewModel Page, IObservable<bool> HasError)[] rows) {
         KindOfData = $"{NameOf(parameter.MachineCategory)}, {(parameter.TargetOmics == TargetOmics.Lipidomics ? "lipids" : "metabolites")}";
         PeakDetection = peakDetection;
         Library = library;
         IsReadOnlyPeakDetection = isReadOnlyPeakDetection;
         IsReadOnlyIdentification = isReadOnlyIdentification;
         IsEnabled = isEnabled.ToReadOnlyReactivePropertySlim().AddTo(Disposables);
-        ObserveHasErrors = errors.CombineLatestValuesAreAnyTrue().ToReadOnlyReactivePropertySlim().AddTo(Disposables);
+        PagesOfErrors = rows.Select(row => row.HasError.Select(hasError => hasError ? row.Page : null)).CombineLatest()
+            .Select(pages => pages.OfType<ISettingViewModel>().ToArray()).ToReadOnlyReactivePropertySlim([]).AddTo(Disposables);
+        ObserveHasErrors = PagesOfErrors.Select(pages => pages.Length > 0).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
     }
 
-    private BasicSettingViewModel(ParameterBase parameter, IObservable<bool> isEnabled, DataCollectionSettingViewModel dataCollection, PeakDetectionSettingViewModel peakDetection, DeconvolutionSettingViewModel deconvolution, bool isReadOnlyIdentification, ViewModelBase library, IObservable<bool> hasLibraryError, MobilitySettingViewModel? mobility)
-        : this(parameter, isEnabled, peakDetection, library, dataCollection.IsReadOnly, isReadOnlyIdentification,
-            peakDetection.MinimumAmplitude.ObserveHasErrors, deconvolution.AmplitudeCutoff.ObserveHasErrors,
-            dataCollection.Ms1Tolerance.ObserveHasErrors, dataCollection.Ms2Tolerance.ObserveHasErrors, hasLibraryError) {
+    private BasicSettingViewModel(ParameterBase parameter, IObservable<bool> isEnabled, DataCollectionSettingViewModel dataCollection, PeakDetectionSettingViewModel peakDetection, DeconvolutionSettingViewModel deconvolution, IdentifySettingViewModel identification, ViewModelBase library, IObservable<bool> hasLibraryError, MobilitySettingViewModel? mobility)
+        : this(parameter, isEnabled, peakDetection, library, dataCollection.IsReadOnly, identification.IsReadOnly,
+            (peakDetection, peakDetection.MinimumAmplitude.ObserveHasErrors), (deconvolution, deconvolution.AmplitudeCutoff.ObserveHasErrors),
+            (dataCollection, dataCollection.Ms1Tolerance.ObserveHasErrors), (dataCollection, dataCollection.Ms2Tolerance.ObserveHasErrors), (identification, hasLibraryError)) {
         library.AddTo(Disposables);
         DataCollection = dataCollection;
         Deconvolution = deconvolution;
@@ -45,8 +47,8 @@ internal sealed class BasicSettingViewModel : ViewModelBase, ISettingViewModel
 
     private BasicSettingViewModel(ParameterBase parameter, IObservable<bool> isEnabled, GcmsPeakDetectionSettingViewModel peakDetection, GcmsIdentificationSettingViewModel identification)
         : this(parameter, isEnabled, peakDetection, identification, peakDetection.IsReadOnly, identification.IsReadOnly,
-            peakDetection.MinimumAmplitude.ObserveHasErrors, identification.MspFilePath.ObserveHasErrors,
-            identification.UseRI.CombineLatest(identification.IsIndexImported, (useRi, isImported) => useRi && !isImported)) {
+            (peakDetection, peakDetection.MinimumAmplitude.ObserveHasErrors), (identification, identification.MspFilePath.ObserveHasErrors),
+            (identification, identification.UseRI.CombineLatest(identification.IsIndexImported, (useRi, isImported) => useRi && !isImported))) {
         MassAccuracy = peakDetection;
     }
 
@@ -61,10 +63,10 @@ internal sealed class BasicSettingViewModel : ViewModelBase, ISettingViewModel
         if (Find<DataCollectionSettingViewModel>() is { } dataCollection && Find<PeakDetectionSettingViewModel>() is { } peakDetection
             && Find<DeconvolutionSettingViewModel>() is { } deconvolution && Find<IdentifySettingViewModel>() is { } identification) {
             if (parameter.TargetOmics == TargetOmics.Lipidomics) {
-                return new BasicSettingViewModel(parameter, isEnabled, dataCollection, peakDetection, deconvolution, identification.IsReadOnly, new BasicLipidViewModel(identification), Observable.Return(false), Find<MobilitySettingViewModel>());
+                return new BasicSettingViewModel(parameter, isEnabled, dataCollection, peakDetection, deconvolution, identification, new BasicLipidViewModel(identification), Observable.Return(false), Find<MobilitySettingViewModel>());
             }
             var library = new BasicLibraryViewModel(identification, MessageBroker.Default);
-            return new BasicSettingViewModel(parameter, isEnabled, dataCollection, peakDetection, deconvolution, identification.IsReadOnly, library, library.ObserveHasErrors, Find<MobilitySettingViewModel>());
+            return new BasicSettingViewModel(parameter, isEnabled, dataCollection, peakDetection, deconvolution, identification, library, library.ObserveHasErrors, Find<MobilitySettingViewModel>());
         }
         return null;
 
@@ -106,6 +108,9 @@ internal sealed class BasicSettingViewModel : ViewModelBase, ISettingViewModel
     public ReadOnlyReactivePropertySlim<bool> ObserveHasErrors { get; }
 
     IObservable<bool> ISettingViewModel.ObserveHasErrors => ObserveHasErrors;
+
+    /// <summary>The pages that these errors come from.</summary>
+    public ReadOnlyReactivePropertySlim<ISettingViewModel[]> PagesOfErrors { get; }
 
     // The pages that the settings come from report their changes.
     IObservable<Unit> ISettingViewModel.ObserveChanges { get; } = Observable.Never<Unit>();

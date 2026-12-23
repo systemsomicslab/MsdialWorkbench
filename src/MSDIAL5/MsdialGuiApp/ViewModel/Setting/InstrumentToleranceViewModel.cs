@@ -29,21 +29,21 @@ internal sealed class InstrumentToleranceViewModel : ViewModelBase
 
         var changes = new[] { Instrument.ToUnit(), ms1Tolerance.ToUnit(), ms2Tolerance.ToUnit(), }.Merge();
         Message = changes.Select(_ => Describe()).ToReadOnlyReactivePropertySlim(string.Empty).AddTo(Disposables);
-        HasKeptValue = changes.Select(_ => Kept().Any()).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
-        ReplaceCommand = HasKeptValue.ToReactiveCommand().WithSubscribe(Replace).AddTo(Disposables);
+        ReplaceText = changes.Select(_ => $"Use {string.Join(" and ", Kept().Select(tolerance => tolerance.For(Instrument.Value)))}").ToReadOnlyReactivePropertySlim(string.Empty).AddTo(Disposables);
+        ReplaceCommand = Message.Select(message => message.Length > 0).ToReactiveCommand().WithSubscribe(Replace).AddTo(Disposables);
     }
 
     public IReadOnlyList<InstrumentTolerance> Instruments => InstrumentTolerance.All;
 
     public ReactivePropertySlim<InstrumentTolerance> Instrument { get; }
 
-    /// <summary>What the chosen instrument did to the two tolerances; empty when none is chosen.</summary>
+    /// <summary>Which of the two tolerances is not the one of the chosen instrument; empty when none is.</summary>
     public ReadOnlyReactivePropertySlim<string> Message { get; }
 
-    /// <summary>One of the tolerances is not the one of the chosen instrument.</summary>
-    public ReadOnlyReactivePropertySlim<bool> HasKeptValue { get; }
+    /// <summary>What <see cref="ReplaceCommand"/> does, with the numbers.</summary>
+    public ReadOnlyReactivePropertySlim<string> ReplaceText { get; }
 
-    /// <summary>Takes the values of the chosen instrument also where another value was kept.</summary>
+    /// <summary>Takes the values of the chosen instrument also where there is another value.</summary>
     public ReactiveCommand ReplaceCommand { get; }
 
     private bool IsChosen => Instrument.Value != InstrumentTolerance.NotChosen;
@@ -63,14 +63,12 @@ internal sealed class InstrumentToleranceViewModel : ViewModelBase
     private IEnumerable<Tolerance> Kept() => IsChosen ? _tolerances.Where(tolerance => !tolerance.Has(Instrument.Value)) : [];
 
     private string Describe() {
-        if (!IsChosen) {
+        var kept = Kept().ToArray();
+        if (kept.Length == 0) {
             return string.Empty;
         }
-        var instrument = Instrument.Value;
-        var kept = Kept().ToArray();
-        return kept.Length == 0
-            ? $"Filled in below: {string.Join(", ", _tolerances.Select(tolerance => tolerance.For(instrument)))}."
-            : $"Kept as it was: {string.Join(", ", kept.Select(tolerance => tolerance.Current))}. For this instrument: {string.Join(", ", kept.Select(tolerance => tolerance.For(instrument)))}.";
+        var usual = string.Join(" and ", kept.Select(tolerance => tolerance.For(Instrument.Value)));
+        return $"{string.Join(" and ", kept.Select(tolerance => tolerance.Current))}. The usual value{(kept.Length == 1 ? " for this instrument is" : "s for this instrument are")} {usual}.";
     }
 
     /// <summary>
@@ -83,17 +81,17 @@ internal sealed class InstrumentToleranceViewModel : ViewModelBase
         /// <summary>It holds the default or what the choice before has filled in.</summary>
         public bool IsFree => Has(InstrumentTolerance.NotChosen) || Has(_filled);
 
-        public string Current => $"{name} {box.Value}";
+        public string Current => $"{name} is {box.Value}";
 
         public bool Has(InstrumentTolerance instrument) =>
             !box.HasErrors && float.TryParse(box.Value, out var value) && value == select(instrument);
 
-        public string For(InstrumentTolerance instrument) => $"{name} {select(instrument)}";
+        public string For(InstrumentTolerance instrument) => select(instrument).ToString();
 
         public void Fill(InstrumentTolerance instrument) {
             _filled = instrument;
             if (!Has(instrument)) {
-                box.Value = select(instrument).ToString();
+                box.Value = For(instrument);
             }
         }
     }

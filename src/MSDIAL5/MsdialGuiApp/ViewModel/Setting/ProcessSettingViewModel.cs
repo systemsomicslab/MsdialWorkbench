@@ -366,7 +366,8 @@ namespace CompMs.App.Msdial.ViewModel.Setting
 
         /// <summary>
         /// The pages with a value that has to be corrected, once the run can be started: a person can press "Run" without
-        /// having opened them. The page that is shown marks its errors itself.
+        /// having opened them. The page that is shown marks its errors itself. The basic settings mark those of their rows,
+        /// so the page that such a row comes from is named only when the rows are right and it still has an error.
         /// </summary>
         public ReadOnlyReactivePropertySlim<SettingPageLink[]> PagesToCorrect => _pagesToCorrect ??= ObservePagesToCorrect().ToReadOnlyReactivePropertySlim([]).AddTo(Disposables);
         private ReadOnlyReactivePropertySlim<SettingPageLink[]>? _pagesToCorrect;
@@ -382,10 +383,11 @@ namespace CompMs.App.Msdial.ViewModel.Setting
                     DatasetSettingViewModel.StartWith(DatasetSettingViewModel.Value),
                     MethodSettingViewModel.StartWith(MethodSettingViewModel.Value), FindPages)
                 .SelectSwitch(pages => pages.Select(page => page.ObserveHasErrors.StartWith(false).Select(hasError => hasError ? page : null)).CombineLatest());
-            return pagesWithError.CombineLatest(SelectedSettingViewModel, (pages, shown) =>
+            var pagesMarkedHere = SelectedSettingViewModel.SelectSwitch(shown => (IObservable<ISettingViewModel[]>?)(shown as BasicSettingViewModel)?.PagesOfErrors ?? Observable.Return(Array.Empty<ISettingViewModel>()));
+            return pagesWithError.CombineLatest(SelectedSettingViewModel, pagesMarkedHere, (pages, shown, marked) =>
                 shown is null || !(MethodSettingViewModel.Value?.SettingViewModels.Contains(shown) ?? false)
                     ? []
-                    : pages.OfType<ISettingViewModel>().Where(page => page != shown).Select(page => new SettingPageLink(page)).ToArray());
+                    : pages.OfType<ISettingViewModel>().Where(page => page != shown && !marked.Contains(page)).Select(page => new SettingPageLink(page)).ToArray());
         }
 
         // Without the basic settings, which are on the other pages, too, and without the pages that are read-only after a run.

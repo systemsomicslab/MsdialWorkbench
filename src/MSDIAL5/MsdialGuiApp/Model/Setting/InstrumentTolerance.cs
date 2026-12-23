@@ -25,11 +25,14 @@ public sealed class InstrumentTolerance
     /// <summary>What a new project starts with.</summary>
     public static InstrumentTolerance NotChosen { get; } = CreateDefault();
 
-    public static InstrumentTolerance QTof { get; } = new("Q-TOF", .01f, .025f);
+    public static InstrumentTolerance QTof { get; } = new("Q-TOF or timsTOF", .01f, .025f);
 
     public static InstrumentTolerance OrbitrapOrFtIcr { get; } = new("Orbitrap or FT-ICR", .005f, .01f);
 
     public static IReadOnlyList<InstrumentTolerance> All { get; } = [NotChosen, QTof, OrbitrapOrFtIcr];
+
+    // What a list shows and a screen reader reads.
+    public override string ToString() => Name;
 
     private static InstrumentTolerance CreateDefault() {
         var parameter = new PeakPickBaseParameter();

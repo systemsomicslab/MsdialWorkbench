@@ -71,6 +71,25 @@ public class ProcessSettingViewModelTests
         Assert.AreEqual(string.Empty, Named(), "The run cannot be started here.");
     });
 
+    [TestMethod]
+    public void AnErrorOfARowIsMarkedThereAndItsPageIsNotNamed() => OnMethodPages(TargetOmics.Metabolomics, wizard => {
+        string Named() => string.Join(", ", wizard.PagesToCorrect.Value.Select(page => page.Name));
+        var method = wizard.MethodSettingViewModel.Value!;
+        var detection = method.SettingViewModels.OfType<PeakDetectionSettingViewModel>().Single();
+        method.BasicSetting!.DataCollection!.Ms1Tolerance.Value = "wide";
+        detection.MinimumAmplitude.Value = "high";
+        Assert.IsTrue(method.BasicSetting.ObserveHasErrors.Value);
+        Assert.AreEqual(string.Empty, Named());
+
+        wizard.ShowPageCommand.Execute(detection);
+        Assert.AreEqual("Data collection", Named(), "The other pages do not show this box.");
+
+        wizard.ShowPageCommand.Execute(method.BasicSetting);
+        detection.SmoothingLevel.Value = "strong";
+        detection.MinimumAmplitude.Value = "1000";
+        Assert.AreEqual("Peak detection", Named(), "Now what is wrong is not on this page.");
+    });
+
     /// <summary>Another kind of measurement is a new method: the page starts from the defaults of that kind.</summary>
     [TestMethod]
     public void AnotherMeasurementGivesAnotherPage() => OnMethodPages(TargetOmics.Metabolomics, wizard => {

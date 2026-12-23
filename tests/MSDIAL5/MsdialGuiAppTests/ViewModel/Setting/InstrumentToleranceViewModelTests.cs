@@ -14,8 +14,8 @@ public class InstrumentToleranceViewModelTests
     public void NotChosenHasTheDefaultsAndTheListIsShort() {
         var parameter = new PeakPickBaseParameter();
         CollectionAssert.AreEqual(
-            new[] { ("Not chosen", parameter.CentroidMs1Tolerance, parameter.CentroidMs2Tolerance), ("Q-TOF", .01f, .025f), ("Orbitrap or FT-ICR", .005f, .01f) },
-            Array.ConvertAll([.. InstrumentTolerance.All], instrument => (instrument.Name, instrument.Ms1, instrument.Ms2)));
+            new[] { ("Not chosen", parameter.CentroidMs1Tolerance, parameter.CentroidMs2Tolerance), ("Q-TOF or timsTOF", .01f, .025f), ("Orbitrap or FT-ICR", .005f, .01f) },
+            Array.ConvertAll([.. InstrumentTolerance.All], instrument => (instrument.ToString(), instrument.Ms1, instrument.Ms2)));
     }
 
     [TestMethod]
@@ -23,7 +23,7 @@ public class InstrumentToleranceViewModelTests
         var (ms1, ms2, instrument) = Create("0.010", "25");
         Assert.AreSame(InstrumentTolerance.NotChosen, instrument.Instrument.Value);
         Assert.AreEqual(("0.010", "25"), (ms1.Value, ms2.Value));
-        Assert.AreEqual((string.Empty, false), (instrument.Message.Value, instrument.HasKeptValue.Value));
+        Assert.AreEqual((string.Empty, false), (instrument.Message.Value, instrument.ReplaceCommand.CanExecute()));
     }
 
     [TestMethod]
@@ -31,7 +31,7 @@ public class InstrumentToleranceViewModelTests
         var (ms1, ms2, instrument) = Create("0.01", "0.025");
         instrument.Instrument.Value = InstrumentTolerance.OrbitrapOrFtIcr;
         Assert.AreEqual(("0.005", "0.01"), (ms1.Value, ms2.Value));
-        Assert.AreEqual("Filled in below: MS1 tolerance 0.005, MS2 tolerance 0.01.", instrument.Message.Value);
+        Assert.AreEqual(string.Empty, instrument.Message.Value, "The two boxes show it.");
         instrument.Instrument.Value = InstrumentTolerance.QTof;
         Assert.AreEqual(("0.01", "0.025"), (ms1.Value, ms2.Value));
         instrument.Instrument.Value = InstrumentTolerance.OrbitrapOrFtIcr;
@@ -45,8 +45,9 @@ public class InstrumentToleranceViewModelTests
         var (ms1, ms2, instrument) = Create("0.02", "0.025");
         instrument.Instrument.Value = InstrumentTolerance.OrbitrapOrFtIcr;
         Assert.AreEqual(("0.02", "0.01"), (ms1.Value, ms2.Value));
-        Assert.AreEqual("Kept as it was: MS1 tolerance 0.02. For this instrument: MS1 tolerance 0.005.", instrument.Message.Value);
-        Assert.IsTrue(instrument.HasKeptValue.Value && instrument.ReplaceCommand.CanExecute());
+        Assert.AreEqual("MS1 tolerance is 0.02. The usual value for this instrument is 0.005.", instrument.Message.Value);
+        Assert.AreEqual("Use 0.005", instrument.ReplaceText.Value);
+        Assert.IsTrue(instrument.ReplaceCommand.CanExecute());
 
         instrument.Instrument.Value = InstrumentTolerance.NotChosen;
         Assert.AreEqual(("0.02", "0.025"), (ms1.Value, ms2.Value), "Only what was filled in goes back.");
@@ -54,7 +55,7 @@ public class InstrumentToleranceViewModelTests
         instrument.Instrument.Value = InstrumentTolerance.OrbitrapOrFtIcr;
         instrument.ReplaceCommand.Execute();
         Assert.AreEqual(("0.005", "0.01"), (ms1.Value, ms2.Value));
-        Assert.IsFalse(instrument.HasKeptValue.Value || instrument.ReplaceCommand.CanExecute());
+        Assert.AreEqual((string.Empty, false), (instrument.Message.Value, instrument.ReplaceCommand.CanExecute()));
     }
 
     [TestMethod]
@@ -62,9 +63,12 @@ public class InstrumentToleranceViewModelTests
         var (ms1, ms2, instrument) = Create("0.01", "0.025");
         instrument.Instrument.Value = InstrumentTolerance.OrbitrapOrFtIcr;
         ms2.Value = "0.02";
-        Assert.AreEqual("Kept as it was: MS2 tolerance 0.02. For this instrument: MS2 tolerance 0.01.", instrument.Message.Value);
+        Assert.AreEqual("MS2 tolerance is 0.02. The usual value for this instrument is 0.01.", instrument.Message.Value);
+        ms1.Value = "0.03";
+        Assert.AreEqual("MS1 tolerance is 0.03 and MS2 tolerance is 0.02. The usual values for this instrument are 0.005 and 0.01.", instrument.Message.Value);
+        Assert.AreEqual("Use 0.005 and 0.01", instrument.ReplaceText.Value);
         instrument.Instrument.Value = InstrumentTolerance.QTof;
-        Assert.AreEqual(("0.01", "0.02"), (ms1.Value, ms2.Value));
+        Assert.AreEqual(("0.03", "0.02"), (ms1.Value, ms2.Value));
     }
 
     [TestMethod]
@@ -72,7 +76,6 @@ public class InstrumentToleranceViewModelTests
         var (ms1, ms2, instrument) = Create("wide", "0.025");
         instrument.Instrument.Value = InstrumentTolerance.OrbitrapOrFtIcr;
         Assert.AreEqual(("wide", "0.01"), (ms1.Value, ms2.Value));
-        Assert.IsTrue(instrument.HasKeptValue.Value);
         instrument.ReplaceCommand.Execute();
         Assert.AreEqual("0.005", ms1.Value);
     }

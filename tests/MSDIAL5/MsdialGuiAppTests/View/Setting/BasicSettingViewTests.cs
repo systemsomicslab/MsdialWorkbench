@@ -30,6 +30,7 @@ namespace CompMs.App.Msdial.View.Setting.Tests;
 public class BasicSettingViewTests
 {
     private const string Header = "All settings (optional)";
+    private const string ToCorrect = "Correct these pages before you press Run:";
 
     [DataTestMethod]
     [TestCategory("UI")]
@@ -52,13 +53,19 @@ public class BasicSettingViewTests
     [TestMethod]
     [TestCategory("UI")]
     public void TheIndexFileIsAskedForOnlyWithRi() => OnBasicPage(MachineCategory.GCMS, TargetOmics.Metabolomics, (window, wizard) => {
-        Assert.IsTrue(Texts(window).Contains("Needed for RI"));
+        Assert.IsTrue(Texts(window).Contains("Missing: press Set, or choose RT."));
+        Assert.IsFalse(Texts(window).Contains(ToCorrect), "It is corrected here, not on the page Identification.");
         Assert.IsFalse(Button(window, "Next").IsEnabled);
-        Assert.IsFalse(Texts(window).Any(text => text.StartsWith("This is enough to run.")));
+        Assert.IsFalse(SaysEnough(window));
         Choose(window, "Retention time (RT)");
-        Assert.IsTrue(Texts(window).Any(text => text.StartsWith("This is enough to run.")));
+        Assert.IsTrue(SaysEnough(window));
         Assert.IsFalse(Rows(window).Any(row => Equals(row.PrependLabel, "Index file:")));
         Assert.IsTrue(Button(window, "Next").IsEnabled && Button(window, "Run").IsEnabled);
+
+        var library = Box(window, "TextBox_MspFilePath");
+        Assert.IsFalse(ToolTipService.GetIsEnabled(library), "An empty box has no tool tip.");
+        Type(library, "my_library.msp");
+        Assert.AreEqual(("my_library.msp", true), (library.ToolTip, ToolTipService.GetIsEnabled(library)));
 
         Choose(window, "Accurate");
         var peakDetection = wizard.MethodSettingViewModel.Value!.SettingViewModels.OfType<GcmsPeakDetectionSettingViewModel>().Single();
@@ -80,9 +87,14 @@ public class BasicSettingViewTests
         box = Box(window, "TextBox_MinimumPeakHeight");
         Assert.AreEqual("high", box.Text, "The text that is no number is the same on both pages.");
         Assert.IsTrue(Validation.GetHasError(box));
-        Assert.IsFalse(Button(window, "Next").IsEnabled);
+        const string reason = "Amplitude should be zero or a positive whole number.";
+        Assert.AreEqual(reason, box.ToolTip);
+        Assert.IsTrue(Visible<TextBlock>(AdornerLayer.GetAdornerLayer(box)).Any(text => text.Text == reason), "The reason is below the box.");
+        Assert.IsFalse(Texts(window).Any(text => text.StartsWith("Lower peaks are left out.")), "The sentence makes room for the reason.");
+        Assert.IsFalse(SaysEnough(window) || Button(window, "Next").IsEnabled);
         Type(box, "1000");
-        Assert.IsTrue(Button(window, "Next").IsEnabled && Button(window, "Run").IsEnabled);
+        Assert.IsTrue(Texts(window).Any(text => text.StartsWith("Lower peaks are left out.")));
+        Assert.IsTrue(SaysEnough(window) && Button(window, "Next").IsEnabled && Button(window, "Run").IsEnabled);
     });
 
     [TestMethod]
@@ -94,8 +106,7 @@ public class BasicSettingViewTests
         Choice().SelectedItem = InstrumentTolerance.OrbitrapOrFtIcr;
         Update(window);
         Assert.AreEqual(("0.005", "0.01"), (Box(window, "TextBox_Ms1Tolerance").Text, Box(window, "TextBox_Ms2Tolerance").Text));
-        Assert.IsTrue(Texts(window).Contains("Filled in below: MS1 tolerance 0.005, MS2 tolerance 0.01."));
-        Assert.IsFalse(Visible<Button>(window).Any(button => Equals(button.Content, "Replace")));
+        Assert.IsFalse(Visible<Button>(window).Any(button => button.Content is string text && text.StartsWith("Use ")));
 
         Show<IdentifySettingViewModel>(window, wizard);
         Assert.AreSame(InstrumentTolerance.OrbitrapOrFtIcr, instrument.Instrument.Value);
@@ -103,23 +114,50 @@ public class BasicSettingViewTests
         Assert.AreSame(InstrumentTolerance.OrbitrapOrFtIcr, Choice().SelectedItem);
 
         Type(Box(window, "TextBox_Ms1Tolerance"), "0.02");
-        Press(window, "Replace");
+        Assert.IsTrue(Texts(window).Contains("MS1 tolerance is 0.02. The usual value for this instrument is 0.005."));
+        Press(window, "Use 0.005");
         Assert.AreEqual("0.005", Box(window, "TextBox_Ms1Tolerance").Text);
     });
 
     [TestMethod]
     [TestCategory("UI")]
     public void AnErrorOnAnotherPageIsNamedAboveTheButtons() => OnBasicPage(MachineCategory.LCMS, TargetOmics.Metabolomics, (window, wizard) => {
-        const string text = "Something is missing or wrong on:";
-        Assert.IsFalse(Texts(window).Contains(text));
+        Assert.IsTrue(SaysEnough(window));
+        Assert.IsFalse(Texts(window).Contains(ToCorrect));
         var alignment = wizard.MethodSettingViewModel.Value!.SettingViewModels.OfType<AlignmentParameterSettingViewModel>().Single();
         alignment.PeakCountFilter.Value = "many";
         Update(window);
-        Assert.IsTrue(Texts(window).Contains(text));
+        Assert.IsTrue(Texts(window).Contains(ToCorrect));
+        Assert.IsFalse(SaysEnough(window), "Nobody is told to run with an error.");
         Press(window, "Alignment parameters");
         Assert.AreSame(alignment, wizard.SelectedSettingViewModel.Value);
         Assert.AreSame(alignment, List(window).SelectedItem);
-        Assert.IsFalse(Texts(window).Contains(text), "This page marks the error itself.");
+        Assert.IsFalse(Texts(window).Contains(ToCorrect), "This page marks the error itself.");
+    });
+
+    [TestMethod]
+    [TestCategory("UI")]
+    public void TheRowOfTheLibrarySaysWhatIsWrongWithTheFile() => OnBasicPage(MachineCategory.LCMS, TargetOmics.Metabolomics, (window, wizard) => {
+        const string unknown = "The ending of this file is not known. Choose the database type on the page Identification.", missing = "This file was not found.";
+        var identification = wizard.MethodSettingViewModel.Value!.SettingViewModels.OfType<IdentifySettingViewModel>().Single();
+        TextBlock Name() => Visible<TextBlock>(window).Single(text => AutomationProperties.GetAutomationId(text) == "TextBlock_Library");
+        Assert.AreEqual(("None", null), (Name().Text, Name().ToolTip));
+
+        // An existing file, whose ending is not one of a library.
+        identification.AddDataBase(typeof(BasicSettingViewTests).Assembly.Location);
+        Update(window);
+        Assert.AreEqual((Path.GetFileName(typeof(BasicSettingViewTests).Assembly.Location), typeof(BasicSettingViewTests).Assembly.Location), (Name().Text, Name().ToolTip));
+        Assert.IsTrue(Texts(window).Contains(unknown) && !Texts(window).Contains(missing));
+        Assert.IsFalse(SaysEnough(window) || Texts(window).Contains(ToCorrect));
+        var open = Visible<Button>(window).Single(button => button.CommandParameter == identification);
+        Assert.AreEqual("Open Identification", $"{string.Format(open.ContentStringFormat, open.Content)}");
+
+        ((DataBaseSettingViewModel)identification.DataBaseViewModels.Single()).DataBasePath.Value = "missing.msp";
+        Update(window);
+        Assert.IsTrue(Texts(window).Contains(missing) && !Texts(window).Contains(unknown));
+        Press(window, "Remove");
+        Assert.AreEqual("None", Name().Text);
+        Assert.IsTrue(SaysEnough(window) && !Texts(window).Contains(missing));
     });
 
     [DataTestMethod]
@@ -180,6 +218,9 @@ public class BasicSettingViewTests
         Assert.AreEqual(canChangePeaks, Visible<ComboBox>(window).Single(box => AutomationProperties.GetAutomationId(box) == "ComboBox_InstrumentTolerance").IsEnabled);
         Assert.AreEqual(canChangeLibrary, Button(window, "Browse").IsEnabled);
         Assert.IsTrue(Visible<SettingHelpMark>(window).All(mark => mark.IsVisible), "The help stays.");
+        Assert.IsTrue(Texts(window).Contains("The grey settings belong to the first run and cannot be changed here."));
+        Assert.IsTrue(Texts(window).Contains("Chosen when the project was made. It cannot be changed any more."));
+        Assert.AreEqual(canChangeLibrary, SaysEnough(window));
     }, option);
 
     private static void OnBasicPage(MachineCategory category, TargetOmics omics, Action<Window, ProcessSettingViewModel> check, ProcessOption option = ProcessOption.All) {
@@ -189,7 +230,7 @@ public class BasicSettingViewTests
             Application.ResourceAssembly = typeof(ProjectSettingDialog).Assembly;
             var file = Path.GetTempFileName();
             var broker = new MessageBroker();
-            var dataset = new DatasetSettingModel(false, new ProjectDataStorage(new ProjectParameter(DateTime.Now, Path.GetTempPath(), "sample.mdproject")), _ => { }, broker);
+            var dataset = new DatasetSettingModel(option != ProcessOption.All, new ProjectDataStorage(new ProjectParameter(DateTime.Now, Path.GetTempPath(), "sample.mdproject")), _ => { }, broker);
             var project = new ProjectSettingModel(_ => Task.CompletedTask, broker);
             project.ProjectParameterSettingModel.ProjectFolderPath = Path.GetTempPath();
             using var wizard = new ProcessSettingViewModel(project, dataset, BasicSettingTestProject.Create(category, omics, option));
@@ -221,6 +262,8 @@ public class BasicSettingViewTests
     private static LabeledContent[] Rows(Window window) => Visible<BasicSettingView>(window).SelectMany(Visible<LabeledContent>).ToArray();
 
     private static string[] Texts(Window window) => Visible<TextBlock>(window).Select(block => new TextRange(block.ContentStart, block.ContentEnd).Text).ToArray();
+
+    private static bool SaysEnough(Window window) => Texts(window).Any(text => text.StartsWith("This is enough to run."));
 
     private static TextBox Box(Window window, string id) => Visible<TextBox>(window).Single(box => AutomationProperties.GetAutomationId(box) == id);
 

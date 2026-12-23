@@ -41,7 +41,7 @@ internal sealed class BasicLipidViewModel : ViewModelBase
     private string Describe() {
         if (Library.Value is not { } library) {
             var names = _identification.DataBaseViewModels.OfType<LoadedDataBaseSettingViewModel>().Select(loaded => loaded.DataBaseID.Value).ToArray();
-            return names.Length == 0 ? "No lipid library was found." : $"Loaded with the project: {string.Join(", ", names)}";
+            return names.Length == 0 ? "No lipid library file (LBM) is set." : $"Loaded with the project: {string.Join(", ", names)}";
         }
         // Counts what that window shows: the lines of the ion mode and the solvent type.
         var query = library.Model.LipidQueryContainer;
