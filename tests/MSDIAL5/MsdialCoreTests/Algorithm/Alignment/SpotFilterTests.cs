@@ -13,7 +13,7 @@ namespace CompMs.MsdialCore.Algorithm.Alignment.Tests
     {
         [TestMethod()]
         public void PeakCountFilterTest() {
-            ISpotFilter filter = new PeakCountFilter(3);
+            ISpotFilter filter = new PeakCountFilter(75f, 4);
 
             var props = new List<AlignmentSpotProperty>
             {
@@ -219,7 +219,7 @@ namespace CompMs.MsdialCore.Algorithm.Alignment.Tests
                 AlignedPeakProperties = new List<AlignmentChromPeakFeature> { Detected(0), Demoted(1), Demoted(2), },
             };
 
-            var actual = new PeakCountFilter(2).Filter(new[] { spot, }).ToList();
+            var actual = new PeakCountFilter(50f, 3).Filter(new[] { spot, }).ToList();
 
             Assert.AreEqual(0, actual.Count);
         }

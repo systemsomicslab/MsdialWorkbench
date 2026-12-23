@@ -142,31 +142,35 @@ namespace CompMs.MsdialCore.Algorithm.Alignment.Tests
         [TestMethod()]
         public void ASpotDetectedInExactlyTheAskedPercentageIsKept() {
             var wrong = new List<string>();
-            foreach (var fileCount in new[] { 5, 10, 25, }) {
-                for (var percent = 1; percent <= 100; percent++) {
-                    if (percent * fileCount % 100 != 0) {
-                        continue;
-                    }
-                    var enough = percent * fileCount / 100;
-                    foreach (var isPeakCount in new[] { true, false, }) {
-                        var parameter = CreateParameter(peakCountFilter: isPeakCount ? percent : 0f, fileCount);
-                        parameter.NPercentDetectedInOneGroup = isPeakCount ? 0f : percent;
-                        var spots = new[]
-                        {
-                            CreateSpot(id: 0, joinedFiles: Enumerable.Range(0, enough).ToArray(), fileCount),
-                            CreateSpot(id: 1, joinedFiles: Enumerable.Range(0, enough - 1).ToArray(), fileCount),
-                        };
-                        var aligner = CreateAligner(parameter, spots, demoted: Array.Empty<(int, int)>());
+            foreach (var (percent, fileCount, enough) in ExactPercentages()) {
+                foreach (var isPeakCount in new[] { true, false, }) {
+                    var parameter = CreateParameter(peakCountFilter: isPeakCount ? percent : 0f, fileCount);
+                    parameter.NPercentDetectedInOneGroup = isPeakCount ? 0f : percent;
+                    var spots = new[]
+                    {
+                        CreateSpot(id: 0, joinedFiles: Enumerable.Range(0, enough).ToArray(), fileCount),
+                        CreateSpot(id: 1, joinedFiles: Enumerable.Range(0, enough - 1).ToArray(), fileCount),
+                    };
+                    var aligner = CreateAligner(parameter, spots, demoted: Array.Empty<(int, int)>());
 
-                        var container = aligner.Alignment(AnalysisFiles(fileCount), new AlignmentFileBean { FileID = 0 }, null);
+                    var container = aligner.Alignment(AnalysisFiles(fileCount), new AlignmentFileBean { FileID = 0 }, null);
 
-                        if (string.Join(",", container.AlignmentSpotProperties.Select(spot => spot.Name)) != "spot 0") {
-                            wrong.Add($"{(isPeakCount ? "peak count" : "one group")} {percent}% of {fileCount}");
-                        }
+                    if (string.Join(",", container.AlignmentSpotProperties.Select(spot => spot.Name)) != "spot 0") {
+                        wrong.Add($"{(isPeakCount ? "peak count" : "one group")} {percent}% of {fileCount}");
                     }
                 }
             }
             Assert.AreEqual(string.Empty, string.Join(", ", wrong));
+        }
+
+        // Every whole percentage of 5, 10 and 25 files, and two that a float does not hold exactly; 5 of 6 files are 83.33333...%.
+        private static IEnumerable<(float Percent, int FileCount, int Enough)> ExactPercentages() {
+            return new[] { 5, 10, 25, }
+                .SelectMany(fileCount => Enumerable.Range(1, 100).Select(percent => (percent, fileCount)))
+                .Where(pair => pair.percent * pair.fileCount % 100 == 0)
+                .Select(pair => ((float)pair.percent, pair.fileCount, pair.percent * pair.fileCount / 100))
+                .Append((64.8f, 125, 81))
+                .Append((83.3333333f, 6, 5));
         }
 
         private static List<AnalysisFileBean> AnalysisFiles(int fileCount = 4) {

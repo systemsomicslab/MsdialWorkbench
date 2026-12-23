@@ -23,17 +23,24 @@ public sealed class LcmsAlignmentLightRunnerFilterTests
     [TestMethod]
     public void ASpotDetectedInExactlyTheAskedPercentageIsKept() {
         var wrong = new List<string>();
-        foreach (var fileCount in new[] { 5, 10, 25 }) {
-            foreach (var percent in Enumerable.Range(1, 100).Where(percent => percent * fileCount % 100 == 0)) {
-                var enough = percent * fileCount / 100;
-                foreach (var parameter in new[] { new MsdialLcmsParameter { PeakCountFilter = percent }, new MsdialLcmsParameter { NPercentDetectedInOneGroup = percent } }) {
-                    if (!Passes(parameter, enough, fileCount) || Passes(parameter, enough - 1, fileCount)) {
-                        wrong.Add($"{(parameter.PeakCountFilter > 0 ? "peak count" : "one group")} {percent}% of {fileCount}");
-                    }
+        foreach (var (percent, fileCount, enough) in ExactPercentages()) {
+            foreach (var parameter in new[] { new MsdialLcmsParameter { PeakCountFilter = percent }, new MsdialLcmsParameter { NPercentDetectedInOneGroup = percent } }) {
+                if (!Passes(parameter, enough, fileCount) || Passes(parameter, enough - 1, fileCount)) {
+                    wrong.Add($"{(parameter.PeakCountFilter > 0 ? "peak count" : "one group")} {percent}% of {fileCount}");
                 }
             }
         }
         Assert.AreEqual(string.Empty, string.Join(", ", wrong));
+    }
+
+    // Every whole percentage of 5, 10 and 25 files, and two that a float does not hold exactly; 5 of 6 files are 83.33333...%.
+    private static IEnumerable<(float Percent, int FileCount, int Enough)> ExactPercentages() {
+        return new[] { 5, 10, 25 }
+            .SelectMany(fileCount => Enumerable.Range(1, 100).Select(percent => (percent, fileCount)))
+            .Where(pair => pair.percent * pair.fileCount % 100 == 0)
+            .Select(pair => ((float)pair.percent, pair.fileCount, pair.percent * pair.fileCount / 100))
+            .Append((64.8f, 125, 81))
+            .Append((83.3333333f, 6, 5));
     }
 
     private static bool Passes(MsdialLcmsParameter parameter, int detected, int fileCount) {

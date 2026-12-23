@@ -147,7 +147,7 @@ public class PeakAligner {
 
         var filter = new CompositeFilter();
 
-        filter.Filters.Add(new PeakCountFilter(param.PeakCountFilter * param.FileID_AnalysisFileType.Count / 100));
+        filter.Filters.Add(new PeakCountFilter(param.PeakCountFilter, param.FileID_AnalysisFileType.Count));
 
         if (param.QcAtLeastFilter)
             filter.Filters.Add(new QcFilter(param.FileID_AnalysisFileType));

@@ -247,9 +247,7 @@ internal sealed class LcmsAlignmentLightRunner {
             return false;
         }
 
-        // Divided last, as in PeakAligner, so that exactly the asked percentage passes.
-        var minCount = _parameter.PeakCountFilter * _parameter.FileID_AnalysisFileType.Count / 100;
-        if (acc.DetectedCount < minCount) {
+        if (!DetectionPercentage.IsReached(acc.DetectedCount, _parameter.FileID_AnalysisFileType.Count, _parameter.PeakCountFilter)) {
             return false;
         }
 
@@ -510,7 +508,7 @@ internal sealed class LcmsAlignmentLightRunner {
         public bool IsDetectedEnoughInAnyClass(IReadOnlyDictionary<string, int> classFileCounts, float percent) {
             foreach (var groupCount in classFileCounts) {
                 _detectedClassCounts.TryGetValue(groupCount.Key, out var detected);
-                if (groupCount.Value * percent / 100 <= detected) {
+                if (DetectionPercentage.IsReached(detected, groupCount.Value, percent)) {
                     return true;
                 }
             }
