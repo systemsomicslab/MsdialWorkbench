@@ -79,8 +79,7 @@ public class SettingHelpViewTests
         }
         OnWindowsOpenedFromThePages(window => shown.UnionWith(Marks(window).Select(mark => mark.Slug!)));
 
-        // The view hides the row of accumulated-rt-range for every method at present.
-        Assert.AreEqual("accumulated-rt-range", string.Join(", ", SettingHelp.Topics.Keys.Except(shown)), "entries of the list that no page shows");
+        Assert.AreEqual(string.Empty, string.Join(", ", SettingHelp.Topics.Keys.Except(shown)), "entries of the list that no page shows");
     }
 
     [DataTestMethod]

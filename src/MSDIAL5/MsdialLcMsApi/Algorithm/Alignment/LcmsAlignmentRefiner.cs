@@ -53,7 +53,7 @@ namespace CompMs.MsdialLcMsApi.Algorithm.Alignment
 
             foreach (var spot in alignments.OrderByDescending(n => n.HeightAverage)) {
                 if (spot.IsReferenceMatched(evaluator)) continue;
-                if (spot.PeakCharacter.IsotopeWeightNumber > 0) {
+                if (spot.PeakCharacter.IsotopeWeightNumber > 0 && !TracksIsotopeLabels) {
                     RecordRemovedAsIsotope(spot);
                     continue;
                 }

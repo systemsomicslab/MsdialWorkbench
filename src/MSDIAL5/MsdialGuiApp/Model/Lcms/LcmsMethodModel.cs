@@ -459,6 +459,10 @@ namespace CompMs.App.Msdial.Model.Lcms
             removedRows = null;
             (string Unit, LipidRtUnitRun? Run)? lipidRtRun = null;
             (int, AlignmentFileBeanModel)? removed = null;
+            if (storage.Parameter.IsotopeTrackingProblem(storage.AnalysisFiles.Count) is { } isotopeTrackingProblem) {
+                _broker.Publish(new ShortMessageRequest($"{isotopeTrackingProblem} The files were not aligned."));
+                return false;
+            }
             // The automatic alignment RT correction is made here as the Console makes it, by the same
             // library code: its settings and anchor library are checked before anything is read, and a
             // run that cannot apply it stops rather than aligning without it.

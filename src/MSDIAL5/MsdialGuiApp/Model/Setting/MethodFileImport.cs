@@ -245,6 +245,8 @@ internal static class MethodFileImport
             Register(MethodParameterKeys.UseReferenceMatchedPeaksOnlyForAlignment, () => gcAlignment.UseRefMatchedPeaksOnly = parameter.AlignmentBaseParam.UseRefMatchedPeaksOnly);
             Register(MethodParameterKeys.AlignmentReferenceFileId, () => ReferenceFile(gcAlignment.AnalysisFiles, file => file.AnalysisFileId, file => gcAlignment.ReferenceFile = file));
             RegisterEqualitySettings(new IPeakEqualityParameterSetting[] { gcAlignment.RtEqualityParameter, gcAlignment.RiEqualityParameter, gcAlignment.EiEqualityParameter });
+            // The file has one factor for both alignment indexes.
+            bindings[MethodParameterKeys.RetentionTimeFactorForAlignment] = () => gcAlignment.RtEqualityParameter.Factor = gcAlignment.RiEqualityParameter.Factor = gc.RetentionTimeAlignmentFactor;
             Register(MethodParameterKeys.AlignmentIndexType, () => gcAlignment.IndexType = gc.AlignmentIndexType);
             Register(MethodParameterKeys.IsQuantMassBasedOnBasePeakMz, () => gcAlignment.IsRepresentativeQuantMassBasedOnBasePeakMz = gc.IsRepresentativeQuantMassBasedOnBasePeakMz);
             Register(MethodParameterKeys.JoinSpotsSplitByRetentionDrift, () => gcAlignment.JoinSpotsSplitByRetentionDrift = gc.JoinSpotsSplitByRetentionDrift);

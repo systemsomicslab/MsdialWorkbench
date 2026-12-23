@@ -448,6 +448,20 @@ namespace CompMs.App.MsdialConsole.Parser
         private const string RefMatchedPeaksOnlyAlignmentKey = "Use reference matched peaks only for alignment";
         private const string RefMatchedPeaksOnlyAlignmentNotRead = "only LC-MS and GC-MS alignment reads it; this alignment joins every peak";
 
+        private static readonly string[] IsotopeTrackingKeys = {
+            "Tracking isotope label", "Isotope tracking dictionary ID", "Non labeled reference ID", "Set fully labeled reference file", "Fully labeled reference ID",
+        };
+
+        /// <summary>Records, for a mode other than LC-MS whose method asks to track isotope labels, that it does not.</summary>
+        private static void OverrideIsotopeTracking(ParameterBase param, MethodFileKeys keys) {
+            if (!param.TrackingIsotopeLabels) {
+                return;
+            }
+            foreach (var key in IsotopeTrackingKeys) {
+                keys.Override(key, "only LC-MS alignment tracks isotope labels");
+            }
+        }
+
         public static MsdialGcmsParameter ReadForGcms(string filepath) =>
             ReadAnalysisParameter(filepath, path => ReadGcmsMethodFile(path, null), out _);
 
@@ -481,8 +495,7 @@ namespace CompMs.App.MsdialConsole.Parser
             // GC-MS alignment compares EI spectra by "EI similarity tolerance / factor for GC-MS alignment"
             // (GcmsPeakJoiner). It applies neither the generic spectrum similarity keys, which every MS-DIAL 5 release
             // wrote into parameter files without applying them to GC-MS, nor the MS1 alignment settings, which the
-            // releases' GC-MS alignment read as its threshold and weight. The MS1 tolerance is still the m/z tolerance
-            // of isotope label tracking, when that is on.
+            // releases' GC-MS alignment read as its threshold and weight.
             // The report names the GC-MS key's value when the file set it, and otherwise asks for that key and gives
             // the value the run uses.
             var alignment = param.AlignmentBaseParam;
@@ -496,12 +509,11 @@ namespace CompMs.App.MsdialConsole.Parser
                 NotUsedReason(MethodParameterKeys.SpectrumSimilarityToleranceForAlignment, alignment.SpectrumSimilarityAlignmentTolerance));
             keys.Override(MethodParameterKeys.SpectrumSimilarityFactorForAlignment,
                 NotUsedReason(MethodParameterKeys.SpectrumSimilarityFactorForAlignment, alignment.SpectrumSimilarityAlignmentFactor));
-            if (!param.TrackingIsotopeLabels) {
-                keys.Override(GcmsMs1AlignmentToleranceKey,
-                    NotUsedReason(GcmsMs1AlignmentToleranceKey, alignment.SpectrumSimilarityAlignmentTolerance));
-            }
+            keys.Override(GcmsMs1AlignmentToleranceKey,
+                NotUsedReason(GcmsMs1AlignmentToleranceKey, alignment.SpectrumSimilarityAlignmentTolerance));
             keys.Override(GcmsMs1AlignmentFactorKey,
                 NotUsedReason(GcmsMs1AlignmentFactorKey, alignment.SpectrumSimilarityAlignmentFactor));
+            OverrideIsotopeTracking(param, keys);
             keys.Report(filepath, record);
             if (param.AccuracyType == AccuracyType.IsNominal) {
                 param.MassSliceWidth = 0.5F;
@@ -1566,6 +1578,7 @@ namespace CompMs.App.MsdialConsole.Parser
             }
             ApplyGeneratedLipidLbmDefaults(param, keys);
             keys.Override(RefMatchedPeaksOnlyAlignmentKey, RefMatchedPeaksOnlyAlignmentNotRead);
+            OverrideIsotopeTracking(param, keys);
             keys.Report(filepath, record);
             ResolveFilePaths(param, filepath);
             return param;
@@ -1592,6 +1605,7 @@ namespace CompMs.App.MsdialConsole.Parser
                 }
             }
             keys.Override(RefMatchedPeaksOnlyAlignmentKey, RefMatchedPeaksOnlyAlignmentNotRead);
+            OverrideIsotopeTracking(param, keys);
             keys.Report(filepath, record);
             ResolveFilePaths(param, filepath);
             return param;
@@ -1618,6 +1632,7 @@ namespace CompMs.App.MsdialConsole.Parser
                 }
             }
             keys.Override(RefMatchedPeaksOnlyAlignmentKey, RefMatchedPeaksOnlyAlignmentNotRead);
+            OverrideIsotopeTracking(param, keys);
             keys.Report(filepath, record);
             ResolveFilePaths(param, filepath);
             return param;

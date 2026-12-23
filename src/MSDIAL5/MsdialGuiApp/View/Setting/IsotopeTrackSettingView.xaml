@@ -10,11 +10,6 @@
              d:Background="White"
              d:DataContext="{d:DesignInstance Type={x:Type vm:IsotopeTrackSettingViewModel}}"
              d:DesignHeight="450" d:DesignWidth="800">
-    <UserControl.CommandBindings>
-        <CommandBinding Command="ApplicationCommands.Open"
-                        Executed="Open_Executed"
-                        CanExecute="Open_CanExecute"/>
-    </UserControl.CommandBindings>
     <UserControl.Resources>
         <ResourceDictionary Source="pack://application:,,,/Msdial;component/View/MainWindowStyle.xaml"/>
     </UserControl.Resources>
@@ -24,9 +19,6 @@
                 <Setter Property="Height" Value="30"/>
             </Style>
             <Style TargetType="{x:Type ui:LabeledBar}" BasedOn="{StaticResource AlignedLabeledBar}">
-                <Setter Property="Height" Value="30"/>
-            </Style>
-            <Style TargetType="{x:Type ui:ExecutableBar}" BasedOn="{StaticResource AlignedExecutableBar}">
                 <Setter Property="Height" Value="30"/>
             </Style>
         </StackPanel.Resources>
@@ -56,6 +48,7 @@
                               DisplayMemberPath="ElementName"
                               SelectedIndex="{Binding IsotopeTrackingDictionary.SelectedID}"
                               IsReadOnly="{Binding IsReadOnly, Mode=OneTime}"
+                              ToolTip="A label of two or three elements (13C+15N, for example) is tracked for identified compounds only, because its forms are calculated from the formula."
                               HorizontalAlignment="Stretch" />
                 </ui:LabeledContent>
                 <ui:LabeledContent PrependLabel="Non-labeled reference file:"
@@ -65,31 +58,9 @@
                               DisplayMemberPath="AnalysisFileName"
                               SelectedItem="{Binding NonLabeledReference.Value}"
                               IsReadOnly="{Binding IsReadOnly, Mode=OneTime}"
+                              ToolTip="Names and MS/MS spectra are taken from this file and the other files of its class. When all samples, or the fully labeled reference, are in that class, only this file counts: choose the unlabeled file with the best MS/MS spectra."
                               HorizontalAlignment="Stretch" />
                 </ui:LabeledContent>
-                <ui:ExecutableBar LabelWidth="NaN"
-                                  ButtonContent="Select"
-                                  Command="ApplicationCommands.Open"
-                                  CommandIsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
-                                  ToolTip="Text file should include a compound list consisting of formula (first column), accurate mass (second column), retention time (third), and adduct type (forth). A row header is considered.">
-                    <ui:ExecutableBar.Label>
-                        <StackPanel Orientation="Horizontal">
-                            <CheckBox x:Name="CheckBox_UseTargetLibrary"
-                                      Content="Use target formula library: "
-                                      VerticalContentAlignment="Center"
-                                      IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
-                                      IsChecked="{Binding Path=UseTargetFormulaLibrary.Value}"/>
-                            <help:SettingHelpMark Slug="isotope-target-formula-library" Margin="0,-1,0,0"/>
-                        </StackPanel>
-                    </ui:ExecutableBar.Label>
-                    <TextBox Name="TextBox_TargetFormulaLibraryFilePath"
-                             Style="{StaticResource ResourceKey=ToolTipErrorStyle}" 
-                             Text="{Binding Path=IsotopeTextDBFilePath.Value, 
-                                            UpdateSourceTrigger=PropertyChanged}" 
-                             HorizontalAlignment="Stretch" VerticalAlignment="Center"
-                             IsEnabled="{Binding Path=UseTargetFormulaLibrary.Value}"
-                             IsReadOnly="{Binding IsReadOnly, Mode=OneTime}"/>
-                </ui:ExecutableBar>
                 <ui:LabeledBar LabelWidth="NaN">
                     <ui:LabeledBar.Label>
                         <StackPanel Orientation="Horizontal">
@@ -108,6 +79,7 @@
                               IsReadOnly="{Binding IsReadOnly, Mode=OneTime}"
                               HorizontalAlignment="Stretch" />
                 </ui:LabeledBar>
+                <TextBlock Text="{Binding Problem.Value}" Foreground="Red" TextWrapping="Wrap" Margin="4,0"/>
             </StackPanel>
         </Border>
     </StackPanel>

@@ -469,6 +469,15 @@ namespace CompMs.MsdialCore.Parameter
         [IgnoreMember]
         public int FullyLabeledReferenceID { get => IsotopeTrackingBaseParam.FullyLabeledReferenceID; set => IsotopeTrackingBaseParam.FullyLabeledReferenceID = value; }
 
+        /// <summary>Why the alignment cannot track isotope labels with these settings; null when it can, or is not asked to.</summary>
+        /// <param name="fileCount">The number of analysis files, whose IDs count from zero; null before they are known.</param>
+        public string? IsotopeTrackingProblem(int? fileCount = null) {
+            if (!TrackingIsotopeLabels) {
+                return null;
+            }
+            return AlignmentBaseParam.UseRefMatchedPeaksOnly ? IsotopeTrackingBaseParameter.NeedsEveryPeak : IsotopeTrackingBaseParam.Problem(fileCount);
+        }
+
 
         // others
         [Key(15)]
@@ -891,18 +900,18 @@ namespace CompMs.MsdialCore.Parameter
     }
 
     [MessagePackObject]
-    public class IsotopeTrackingDictionary {
+    public class IsotopeTrackingDictionary : IMessagePackSerializationCallbackReceiver {
        
         public IsotopeTrackingDictionary() {
             IsotopeElements = new List<IsotopeElement>() {
                 new IsotopeElement() { ElementName = "13C", MassDifference = 1.003354838F },
                 new IsotopeElement() { ElementName = "15N", MassDifference = 0.997034893F },
                 new IsotopeElement() { ElementName = "34S", MassDifference = 1.9957959F },
-                new IsotopeElement() { ElementName = "18O", MassDifference = 1.9979535F },
+                new IsotopeElement() { ElementName = "18O", MassDifference = 2.00424638F },
                 new IsotopeElement() { ElementName = "13C+15N", MassDifference = 2.000389731F },
                 new IsotopeElement() { ElementName = "13C+34S", MassDifference = 2.999150738F },
                 new IsotopeElement() { ElementName = "15N+34S", MassDifference = 2.992830793F },
-                new IsotopeElement() { ElementName = "13C+15S+34S", MassDifference = 3.996185631F },
+                new IsotopeElement() { ElementName = "13C+15N+34S", MassDifference = 3.996185631F },
                 new IsotopeElement() { ElementName = "Deuterium", MassDifference = 1.006276745F }
             };
         }
@@ -911,6 +920,21 @@ namespace CompMs.MsdialCore.Parameter
         public List<IsotopeElement> IsotopeElements { get; set; } = new List<IsotopeElement>();
         [Key(1)]
         public int SelectedID { get; set; } = 0;
+
+        void IMessagePackSerializationCallbackReceiver.OnBeforeSerialize() { }
+
+        // The list is saved with the parameters. Files written before its correction have the 81Br-79Br difference for
+        // 18O and "13C+15S+34S", a name that the label counts and the export do not know.
+        void IMessagePackSerializationCallbackReceiver.OnAfterDeserialize() {
+            foreach (var element in IsotopeElements) {
+                if (element.ElementName == "18O" && element.MassDifference == 1.9979535F) {
+                    element.MassDifference = 2.00424638F;
+                }
+                else if (element.ElementName == "13C+15S+34S") {
+                    element.ElementName = "13C+15N+34S";
+                }
+            }
+        }
     }
 
     [MessagePackObject]
@@ -1071,6 +1095,7 @@ namespace CompMs.MsdialCore.Parameter
         public CollisionType CollisionType { get; set; } = CollisionType.HCD;
         [Key(8)]
         public float FalseDiscoveryRateForPeptide { get; set; } = 1.0F; //%
+        /// <summary>Stored only: no limit is applied to proteins, so no settings page shows it.</summary>
         [Key(9)]
         public float FalseDiscoveryRateForProtein { get; set; } = 1.0F; //%
         [Key(10)]
@@ -1640,6 +1665,10 @@ namespace CompMs.MsdialCore.Parameter
         public double TargetCE { get; set; } = 0; // used for AIF deconvolution. Zero means that min CE is used for MS1 
         [Key(9)]
         public float RelativeAmplitudeCutoff { get; set; } = 0;
+        /// <summary>
+        /// Stored only: no algorithm reads it, so no settings page shows it. The acquisition type of a file decides
+        /// (<see cref="DataObj.AnalysisFileBean.IsDoMs2ChromDeconvolution"/>).
+        /// </summary>
         [Key(10)]
         public bool ExecuteChromDeconvolution { get; set; } = true;
 
@@ -1819,6 +1848,10 @@ namespace CompMs.MsdialCore.Parameter
     public class IsotopeTrackingBaseParameter {
         [Key(0)]
         public bool TrackingIsotopeLabels { get; set; } = false;
+        /// <summary>
+        /// Stored only: the isotope tracking searches all compounds and does not read this or
+        /// <see cref="ReferenceBaseParameter.IsotopeTextDBFilePath"/>, so no settings page shows them.
+        /// </summary>
         [Key(1)]
         public bool UseTargetFormulaLibrary { get; set; } = false;
         [Key(2)]
@@ -1829,6 +1862,35 @@ namespace CompMs.MsdialCore.Parameter
         public bool SetFullyLabeledReferenceFile { get; set; } = false;
         [Key(5)]
         public int FullyLabeledReferenceID { get; set; } = 0;
+
+        /// <summary>Why labels cannot be tracked in an alignment that uses reference-matched peaks only.</summary>
+        public const string NeedsEveryPeak = "Isotope label tracking: the alignment uses reference-matched peaks only, and a labeled form matches no reference, so it would get no spot.";
+
+        /// <summary>Why the labels cannot be tracked with these values, or null when they can.</summary>
+        /// <param name="fileCount">The number of analysis files, whose IDs count from zero; null before they are known.</param>
+        public string? Problem(int? fileCount = null) {
+            var elements = IsotopeTrackingDictionary.IsotopeElements;
+            var label = IsotopeTrackingDictionary.SelectedID;
+            if (label < 0 || label >= elements.Count) {
+                return $"Isotope label tracking: {label} is not the ID of a label. The IDs are {string.Join(", ", elements.Select((element, id) => $"{id} ({element.ElementName})"))}.";
+            }
+            if (NotAFile(NonLabeledReferenceID)) {
+                return $"Isotope label tracking: the non-labeled reference ID, {NonLabeledReferenceID}, is not the ID of an analysis file{Range()}.";
+            }
+            if (!SetFullyLabeledReferenceFile) {
+                return null;
+            }
+            if (NotAFile(FullyLabeledReferenceID)) {
+                return $"Isotope label tracking: the fully labeled reference ID, {FullyLabeledReferenceID}, is not the ID of an analysis file{Range()}.";
+            }
+            if (FullyLabeledReferenceID == NonLabeledReferenceID) {
+                return $"Isotope label tracking: the fully labeled reference file must be another file than the non-labeled one; both IDs are {NonLabeledReferenceID}.";
+            }
+            return null;
+
+            bool NotAFile(int id) => id < 0 || id >= fileCount;
+            string Range() => fileCount is int count ? $" (0 to {count - 1})" : string.Empty;
+        }
     }
 
     [MessagePackObject]

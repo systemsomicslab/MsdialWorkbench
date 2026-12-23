@@ -89,18 +89,6 @@
                               ToolTip="If you want to keep the original precursor's isotopic ions, please check."/>
                 </ui:LabeledContent>
 
-                <ui:LabeledContent PrependLabel="Run RT deconvolution:"
-                                   help:SettingHelp.Slug="run-rt-deconvolution"
-                                   Style="{StaticResource AlignedContent}">
-                    <CheckBox IsChecked="{Binding Path=ExecuteChromDeconvolution.Value}"
-                              IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}" />
-                    <ui:LabeledContent.ToolTip>
-                        <TextBlock>
-                            If unchecked, chromatogram based deconvolution will not be executed.
-                        </TextBlock>
-                    </ui:LabeledContent.ToolTip>
-                </ui:LabeledContent>
-
                 <StackPanel Visibility="{Binding SupportsMsmsEntropyCleanup, Mode=OneTime, Converter={StaticResource BooleanToVisibility}}">
                     <ui:LabeledContent PrependLabel="MS/MS entropy cleanup:"
                                        help:SettingHelp.Slug="msms-entropy-cleanup"

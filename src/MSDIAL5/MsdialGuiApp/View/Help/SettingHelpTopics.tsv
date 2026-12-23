@@ -62,7 +62,6 @@ msms-relative-abundance-cutoff	spectrum-deconvolution	MS/MS relative abundance c
 exclude-after-precursor	spectrum-deconvolution	Exclude after precursor ion	Removes the MS/MS ions above the precursor and its isotopes.
 keep-isotopes-until	spectrum-deconvolution	Keep the isotopic ions until	MS/MS ions up to this distance above the precursor m/z are kept.
 keep-isotopes-without-ms2dec	spectrum-deconvolution	Keep the isotopic ions w/o MS2Dec	In DIA, keeps the precursor's isotope ions as they are in the raw spectrum; it has no effect on DDA files.
-run-rt-deconvolution	spectrum-deconvolution	Run RT deconvolution	This box changes nothing at present: DIA files are always deconvoluted, DDA files never.
 msms-entropy-cleanup	spectrum-deconvolution	MS/MS entropy cleanup	Drops the weakest MS/MS ions one after another until the spectrum is simple enough.
 msms-max-entropy	spectrum-deconvolution	Maximum spectral entropy	The entropy a spectrum may keep; a smaller value drops more ions.
 msms-entropy-protected-percent	spectrum-deconvolution	Never drop ions above	Ions above this share of the strongest ion are never dropped.
@@ -93,7 +92,6 @@ use-ccs-for-filtering	identification	Use collision cross section for filtering	L
 andromeda-delta	identification	Andromeda delta	The spectrum is cut into windows of this width, and only the strongest ions of each are kept.
 andromeda-max-peaks	identification	Andromeda max peaks	How many of the strongest ions are kept in each window.
 peptide-fdr	identification	False discovery rate for peptide	The share of false peptides, estimated with decoys, up to which matches are accepted.
-protein-fdr	identification	False discovery rate for protein	This value changes nothing at present: no limit is applied to proteins.
 peptide-min-mass	identification	Minimum peptide mass	Lighter peptides are not searched.
 peptide-max-mass	identification	Max peptide mass	Heavier peptides are not searched.
 peptide-min-length	identification	Minimum peptide length	Shorter peptides, counted in amino acids, are not searched.
@@ -153,5 +151,4 @@ ladder-row-min-rows	alignment-parameters	Minimum number of shallow rows at the m
 isotope-tracking	isotope-tracking	Tracking of isotope labels	For labelling experiments: groups the labelled forms of each compound after the alignment.
 isotope-label-element	isotope-tracking	Labeled element	The element of the label, which sets the mass difference that is looked for.
 isotope-non-labeled-file	isotope-tracking	Non-labeled reference file	The file of the unlabelled sample, which shows which ion is the unlabelled one.
-isotope-target-formula-library	isotope-tracking	Use target formula library	This list changes nothing at present: all labelled compounds are searched.
 isotope-fully-labeled-file	isotope-tracking	Set fully-labeled reference file	A file of the fully labelled sample, used as a second check for the unlabelled ion.

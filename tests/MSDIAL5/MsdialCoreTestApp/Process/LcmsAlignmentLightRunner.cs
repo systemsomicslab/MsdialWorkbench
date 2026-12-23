@@ -247,8 +247,7 @@ internal sealed class LcmsAlignmentLightRunner {
             return false;
         }
 
-        var minCount = _parameter.PeakCountFilter / 100d * _parameter.FileID_AnalysisFileType.Count;
-        if (acc.DetectedCount < minCount) {
+        if (!DetectionPercentage.IsReached(acc.DetectedCount, _parameter.FileID_AnalysisFileType.Count, _parameter.PeakCountFilter)) {
             return false;
         }
 
@@ -256,8 +255,7 @@ internal sealed class LcmsAlignmentLightRunner {
             return false;
         }
 
-        var classThreshold = _parameter.NPercentDetectedInOneGroup / 100d;
-        return acc.IsDetectedEnoughInAnyClass(classFileCounts, classThreshold);
+        return acc.IsDetectedEnoughInAnyClass(classFileCounts, _parameter.NPercentDetectedInOneGroup);
     }
 
     private List<LightSpotAccumulator> RefineLightSpots(IReadOnlyList<LightSpotAccumulator> accumulators, List<LightSpotAccumulator> removedAsIsotopes) {
@@ -507,10 +505,10 @@ internal sealed class LcmsAlignmentLightRunner {
             return _detectedQcCount >= qcFileCount;
         }
 
-        public bool IsDetectedEnoughInAnyClass(IReadOnlyDictionary<string, int> classFileCounts, double threshold) {
+        public bool IsDetectedEnoughInAnyClass(IReadOnlyDictionary<string, int> classFileCounts, float percent) {
             foreach (var groupCount in classFileCounts) {
                 _detectedClassCounts.TryGetValue(groupCount.Key, out var detected);
-                if (groupCount.Value * threshold <= detected) {
+                if (DetectionPercentage.IsReached(detected, groupCount.Value, percent)) {
                     return true;
                 }
             }

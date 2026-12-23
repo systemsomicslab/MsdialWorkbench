@@ -233,5 +233,31 @@ namespace CompMs.App.Msdial.ViewModel.DataObj
                 .Subscribe(x => _model.IsUseCcsForAnnotationScoring = x)
                 .AddTo(Disposables);
         }
+
+        /// <summary>
+        /// Shows the values the parameter has now. The boxes write into it but do not see it change, as when a parameter
+        /// file is loaded.
+        /// </summary>
+        public void Reload() {
+            MassRangeBegin.Value = _model.MassRangeBegin.ToString();
+            MassRangeEnd.Value = _model.MassRangeEnd.ToString();
+            RtTolerance.Value = _model.RtTolerance.ToString();
+            RiTolerance.Value = _model.RiTolerance.ToString();
+            CcsTolerance.Value = _model.CcsTolerance.ToString();
+            Ms1Tolerance.Value = _model.Ms1Tolerance.ToString();
+            Ms2Tolerance.Value = _model.Ms2Tolerance.ToString();
+            RelativeAmpCutoff.Value = (_model.RelativeAmpCutoff * 100).ToString();
+            AbsoluteAmpCutoff.Value = _model.AbsoluteAmpCutoff.ToString();
+            IsUseTimeForAnnotationFiltering.Value = _model.IsUseTimeForAnnotationFiltering;
+            IsUseCcsForAnnotationFiltering.Value = _model.IsUseCcsForAnnotationFiltering;
+            WeightedDotProductCutOff.Value = (_model.WeightedDotProductCutOff * 1000).ToString();
+            SimpleDotProductCutOff.Value = (_model.SimpleDotProductCutOff * 1000).ToString();
+            ReverseDotProductCutOff.Value = (_model.ReverseDotProductCutOff * 1000).ToString();
+            MatchedPeaksPercentageCutOff.Value = (_model.MatchedPeaksPercentageCutOff * 100).ToString();
+            TotalScoreCutoff.Value = (_model.TotalScoreCutoff * 1000).ToString();
+            MinimumSpectrumMatch.Value = _model.MinimumSpectrumMatch.ToString();
+            IsUseTimeForAnnotationScoring.Value = _model.IsUseTimeForAnnotationScoring;
+            IsUseCcsForAnnotationScoring.Value = _model.IsUseCcsForAnnotationScoring;
+        }
     }
 }
