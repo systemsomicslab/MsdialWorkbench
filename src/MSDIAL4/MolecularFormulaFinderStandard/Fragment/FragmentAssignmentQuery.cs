@@ -6,19 +6,38 @@ namespace Rfx.Riken.OsakaUniv
     /// The candidate-independent part of product-ion assignment for one spectrum.
     /// Made by <see cref="FragmentAssigner.PrepareProductIonQuery"/>; read-only after that, so one instance can be
     /// shared by the threads that score candidate formulas of the same spectrum.
+    /// Dispose it after scoring many candidates, which releases what the threads remembered about its peaks.
     /// </summary>
-    public sealed class ProductIonQuery
+    public sealed class ProductIonQuery : System.IDisposable
     {
         internal ProductIonQuery(List<ProductIon> productIonDB, AdductIon adductIon, QueryPeak[] peaks)
         {
             ProductIonDB = productIonDB;
             AdductIon = adductIon;
             Peaks = peaks;
+            existenceCaches = new System.Threading.ThreadLocal<FragmentExistenceCache[]>(() => new FragmentExistenceCache[peaks.Length]);
         }
 
         internal List<ProductIon> ProductIonDB { get; }
         internal AdductIon AdductIon { get; }
         internal QueryPeak[] Peaks { get; }
+
+        /// <summary>The number of monoisotopic peaks, which is the highest possible number of assigned product ions.</summary>
+        public int PeakCount { get { return Peaks.Length; } }
+
+        private readonly System.Threading.ThreadLocal<FragmentExistenceCache[]> existenceCaches;
+
+        /// <summary>
+        /// What earlier candidates scored on the calling thread learned about sub-formulas of each peak; an entry is
+        /// null until the peak is first enumerated. One set per thread, so that threads scoring candidates in
+        /// parallel neither lock nor copy.
+        /// </summary>
+        internal FragmentExistenceCache[] ExistenceCaches { get { return existenceCaches.Value; } }
+
+        public void Dispose()
+        {
+            existenceCaches.Dispose();
+        }
 
         internal sealed class QueryPeak
         {
@@ -40,14 +59,6 @@ namespace Rfx.Riken.OsakaUniv
             public int[] LibrarySearchIndices { get; }
             /// <summary>Product-ion library entries the annotation of the assigned ion looks at, in scan order.</summary>
             public int[] AnnotationIndices { get; }
-            private readonly System.Threading.ThreadLocal<FragmentExistenceCache> existenceCache
-                = new System.Threading.ThreadLocal<FragmentExistenceCache>(() => new FragmentExistenceCache());
-
-            /// <summary>
-            /// What earlier candidates scored on the calling thread learned about sub-formulas of this peak.
-            /// One cache per thread, so that threads scoring candidates in parallel neither lock nor copy.
-            /// </summary>
-            public FragmentExistenceCache ExistenceCache => existenceCache.Value;
         }
     }
 
@@ -61,7 +72,7 @@ namespace Rfx.Riken.OsakaUniv
     /// Remembers, for one peak, the most recent <see cref="Capacity"/> sub-formulas found for earlier candidate
     /// formulas (witnesses). A witness that fits a later candidate shows that the candidate has a valence-checked
     /// sub-formula within tolerance without enumerating. Entries only save time; the answer is the same without them.
-    /// Not thread-safe; <see cref="ProductIonQuery.QueryPeak.ExistenceCache"/> gives each thread its own.
+    /// Not thread-safe; <see cref="ProductIonQuery.ExistenceCaches"/> gives each thread its own.
     /// </summary>
     internal sealed class FragmentExistenceCache
     {
@@ -109,6 +120,9 @@ namespace Rfx.Riken.OsakaUniv
 
         internal List<NeutralLoss> NeutralLossDB { get; }
         internal QueryLoss[] Losses { get; }
+
+        /// <summary>The number of observed losses that have a library entry in range.</summary>
+        public int LossCount { get { return Losses.Length; } }
 
         internal sealed class QueryLoss
         {
