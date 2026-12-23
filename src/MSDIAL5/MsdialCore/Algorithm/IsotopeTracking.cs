@@ -472,7 +472,7 @@ namespace CompMs.MsdialCore.Algorithm
                     case "13C+15N": return targetSpot.Formula.Cnum + targetSpot.Formula.Nnum;
                     case "13C+34S": return targetSpot.Formula.Cnum + targetSpot.Formula.Snum;
                     case "15N+34S": return targetSpot.Formula.Nnum + targetSpot.Formula.Snum;
-                    case "13C+15N+34S": return targetSpot.Formula.Cnum + targetSpot.Formula.Nnum + targetSpot.Formula.Snum;
+                    case "13C+15N+34S": return formula.Cnum + formula.Nnum + formula.Snum;
                     default: return 15;
                 }
             }
