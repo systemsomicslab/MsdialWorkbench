@@ -37,6 +37,22 @@ public class StructureDatabaseColumnTests
         }
     }
 
+    /// <summary>In a folder of programs a user may read the databases, but not write to them.</summary>
+    [TestMethod]
+    public void ReadOnlyFile_IsRead() {
+        var file = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".esd");
+        File.WriteAllLines(file, new[] { "Title\tInChIkey\tShort InChIKey\tPubChem\tExact mass\tFormula\tSMILES\tHMDB", "water\tXLYOFNOQVPJJNP-UHFFFAOYSA-N\tXLYOFNOQVPJJNP\tN/A\t18.0105646863\tH2O\tO\tID" });
+        File.SetAttributes(file, FileAttributes.ReadOnly);
+        try {
+            Assert.AreEqual(1, ExistStructureDbParcer.ReadExistStructureDB(file).Count);
+            Assert.AreEqual(1, CommonParser.ReadExistStructureDB(file).Count);
+        }
+        finally {
+            File.SetAttributes(file, FileAttributes.Normal);
+            File.Delete(file);
+        }
+    }
+
     private static string SourcesOf(object databaseQuery) => string.Join(",", databaseQuery.GetType().GetProperties()
         .Where(property => (bool)property.GetValue(databaseQuery)).Select(property => property.Name.ToLowerInvariant()));
 }
