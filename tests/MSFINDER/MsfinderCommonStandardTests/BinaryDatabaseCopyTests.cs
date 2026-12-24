@@ -89,6 +89,27 @@ public class BinaryDatabaseCopyTests
         Assert.AreEqual(_text, Directory.GetFiles(_folder).Single());
     }
 
+    /// <summary>MessagePack reports a full disk with an exception of its own, as it does for an object it cannot write.</summary>
+    [TestMethod]
+    public void CopyThatFailsWhileItIsWritten_LeavesTheOldOne() {
+        MessagePackMsFinderHandler.SaveToFile(new NotSerializable(), _text);
+
+        CollectionAssert.AreEqual(Data, Load());
+        CollectionAssert.AreEquivalent(new[] { _text, _copy }, Directory.GetFiles(_folder));
+    }
+
+    private sealed class NotSerializable { }
+
+    [TestMethod]
+    public void HalfACopy_OfAProgramThatWasStoppedDoesNotStay() {
+        File.WriteAllText(_copy + ".tmp", "the first half");
+
+        MessagePackMsFinderHandler.SaveToFile(Data, _text);
+
+        CollectionAssert.AreEqual(Data, Load());
+        CollectionAssert.AreEquivalent(new[] { _text, _copy }, Directory.GetFiles(_folder));
+    }
+
     private string[] Load() => MessagePackMsFinderHandler.LoadFromFile<string[]>(_text);
 
     private void WriteText(string content, DateTime time) {

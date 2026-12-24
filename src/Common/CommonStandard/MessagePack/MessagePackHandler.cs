@@ -88,20 +88,27 @@ namespace CompMs.Common.MessagePack {
         public static void SaveToFile<T>(T obj, string path)
         {
             var filePath = GetNewFileName(path);
-            var newFilePath = filePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            // One name for all, so that what a stopped program left is written over and does not stay in the folder.
+            var newFilePath = filePath + ".tmp";
             try {
                 var source = SourceFileRecord.Of(path);
-                using (var fs = new FileStream(newFilePath, FileMode.CreateNew)) {
+                using (var fs = new FileStream(newFilePath, FileMode.Create, FileAccess.Write, FileShare.None)) {
                     MessagePackDefaultHandler.SaveToStream<T>(obj, fs);
                     source.WriteTo(fs);
                 }
                 File.Delete(filePath);
                 File.Move(newFilePath, filePath);
             }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            // MessagePack wraps what the stream throws, such as the IOException of a full disk.
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is MessagePackSerializationException)
             {
-                Console.WriteLine("The binary copy {0} was not written: {1}", filePath, ex.Message);
-                if (File.Exists(newFilePath)) File.Delete(newFilePath);
+                Console.WriteLine("The binary copy {0} was not written: {1}", filePath, (ex.InnerException ?? ex).Message);
+                try {
+                    File.Delete(newFilePath);
+                }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) {
+                    // Another program writes it at this moment.
+                }
             }
         }
 
