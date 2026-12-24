@@ -204,6 +204,8 @@ namespace CompMs.App.Msdial.ViewModel.Setting
         private static readonly string LbmExtension = "Lbm file(*.lbm)|*.lbm?";
         private static readonly string FastaExtension = "FASTA file(*.fasta)|*.fasta";
         private static readonly string TextExtension = "Text library(*.txt)|*.txt";
+        /// <summary>The files with spectra or masses of molecules; the program itself loads the one of the lipids.</summary>
+        internal static string MoleculeFileFilter { get; } = string.Join("|", MspExtension, TextExtension, "All(*)|*");
         private List<string> OrderingExtensions() {
             var filters = new List<string>
             {

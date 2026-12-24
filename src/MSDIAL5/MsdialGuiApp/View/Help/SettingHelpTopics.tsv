@@ -56,6 +56,7 @@ remove-regular-ladders	peak-detection	Also remove regular ladders (equally space
 regular-ladder-min-peaks	peak-detection	Minimum number of peaks in the run	Shorter runs of equally spaced peaks are kept.
 regular-ladder-max-spacing-variation	peak-detection	Maximum spacing variation	A run counts as equally spaced when its distances vary by less than this.
 exclusion-mass-list	peak-detection	Exclusion mass list	Peaks at these m/z values are dropped at any retention time; direct infusion does not use the list.
+gcms-accuracy-type	peak-detection	Mass accuracy (GC-MS)	Tells whether the EI spectra have accurate masses (TOF, Orbitrap) or nominal ones (quadrupole).
 sigma-window-value	spectrum-deconvolution	Sigma window value	How finely overlapping compounds are separated in DIA and GC-MS data; it has no effect on DDA files.
 msms-abundance-cutoff	spectrum-deconvolution	MS/MS abundance cut off	MS/MS ions up to this intensity are taken as noise and left out.
 msms-relative-abundance-cutoff	spectrum-deconvolution	MS/MS relative abundance cut off	MS/MS ions up to this share of the strongest ion are taken as noise and left out.
@@ -101,6 +102,9 @@ digestion-enzymes	identification	Enzyme setting	The enzymes that decide where pr
 max-missed-cleavage	identification	Max missed cleavage	How many cutting sites the enzyme may miss within one peptide.
 peptide-modifications	identification	Modification setting	The modifications that every peptide has, or may have, in the search.
 max-modifications-per-peptide	identification	Max number of modifications per peptide	How many modifications one peptide may have.
+gcms-retention-type	identification	RI or RT	Compares the retention index or the retention time of a peak with the one in the library.
+gcms-ri-index-files	identification	Index files	The retention times of the alkanes or FAMEs, from which the retention index of each peak is calculated.
+gcms-msp-file	identification	MSP file	The library of EI spectra that is searched for names.
 mass-recalibration	mass-recalibration	Recalibrate MS1 and MS2 m/z	Measures the m/z error of each file with its own safe annotations and corrects it when that helps.
 mass-recalibration-search-window	mass-recalibration	Search window	How far from the expected m/z ions are searched to measure the error.
 mass-recalibration-minimum-correction	mass-recalibration	Minimum correction	A smaller m/z error than this is not corrected.

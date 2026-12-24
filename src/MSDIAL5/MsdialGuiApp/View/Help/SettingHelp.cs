@@ -39,6 +39,7 @@ public static class SettingHelp
     internal static IReadOnlyDictionary<Type, string> Pages { get; } = new Dictionary<Type, string>
     {
         [typeof(DatasetParameterSettingViewModel)] = "measurement-parameters",
+        [typeof(BasicSettingViewModel)] = "index",
         [typeof(DataCollectionSettingViewModel)] = "data-collection",
         [typeof(GcmsDataCollectionSettingViewModel)] = "data-collection",
         [typeof(PeakDetectionSettingViewModel)] = "peak-detection",

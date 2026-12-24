@@ -43,7 +43,8 @@ public class SettingHelpTests
 
     [TestMethod]
     public void EveryPageOfTheProgramIsAPageOfTheTutorial() {
-        CollectionAssert.IsSubsetOf(SettingHelp.Pages.Values.Distinct().ToArray(), TutorialPages.Values.Distinct().ToArray());
+        // The start page of the reference has no anchors of settings; it says which settings a person usually needs.
+        CollectionAssert.IsSubsetOf(SettingHelp.Pages.Values.Distinct().ToArray(), TutorialPages.Values.Append("index").Distinct().ToArray());
     }
 
     [TestMethod]
