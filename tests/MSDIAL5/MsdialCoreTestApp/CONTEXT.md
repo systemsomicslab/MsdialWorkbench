@@ -2,6 +2,10 @@
 
 This context covers the MS-DIAL console test application used to exercise core LC/MS workflows, especially EIC handling in the console test app.
 
+## LC-IM peak and spectra export
+
+The `lcimms` command exports each analysis file's `.mdpeak` and `.mdmsp` at drift-peak granularity when drift peaks exist, falling back to the RT peak when they do not. Both files select the `.dcl` spectrum by `MasterPeakID`; a drift peak's `PeakID` is local to its parent and cannot index that file. The alignment `.mdmsp` likewise exports drift spots when present, otherwise the RT spot, using `MasterAlignmentID`. This matches the GUI's selection of drift peaks for spectra export; the alignment table still includes both levels.
+
 ## Molecular networking inputs
 
 The `msn` command accepts MSP libraries as before. It also accepts MS-DIAL binary peak lists when the corresponding MS/MS spectra are supplied with `--spectrum`:
