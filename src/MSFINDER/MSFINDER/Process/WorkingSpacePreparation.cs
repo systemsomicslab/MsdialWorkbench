@@ -24,6 +24,7 @@ namespace Rfx.Riken.OsakaUniv
             var errors = WorkSpaceCheck();
 
             if (errors.Count == 0) {
+                checkDatabaseSettings(mainWindowVM.DataStorageBean.AnalysisParameter);
                 this.bgWorker.RunWorkerAsync(new Object[] { mainWindow, mainWindowVM });
             } else {
                 MessageBox.Show(string.Join("\n", errors));
@@ -48,6 +49,18 @@ namespace Rfx.Riken.OsakaUniv
             }
 
             return errors;
+        }
+
+        /// <summary>A setting that names no file is told and emptied, so that another file can be chosen in the parameter window.</summary>
+        private static void checkDatabaseSettings(AnalysisParamOfMsfinder param)
+        {
+            var problems = new[] { LocalDatabase.Structure.Problem(param.StructureDbFileName), LocalDatabase.Formula.Problem(param.FormulaDbFileName) };
+            if (problems[0] != null) param.StructureDbFileName = string.Empty;
+            if (problems[1] != null) param.FormulaDbFileName = string.Empty;
+            foreach (var problem in problems) {
+                if (problem != null)
+                    MessageBox.Show("MSFINDER.INI: " + problem + ". The database MS-FINDER is shipped with is used instead.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
 
         private void bgWorker_DoWork(object sender, DoWorkEventArgs e)
@@ -80,11 +93,11 @@ namespace Rfx.Riken.OsakaUniv
              },
              () =>
              {
-                 mainWindowVM.ExistFormulaDB = FileStorageUtility.GetExistFormulaDB();
+                 mainWindowVM.ExistFormulaDB = FileStorageUtility.GetExistFormulaDB(param.FormulaDbFileName);
              },
              () =>
              {
-                 mainWindowVM.ExistStructureDB = FileStorageUtility.GetExistStructureDB();
+                 mainWindowVM.ExistStructureDB = FileStorageUtility.GetExistStructureDB(param.StructureDbFileName);
              },
              () => {
                  if(param.IsUseEiFragmentDB)

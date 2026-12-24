@@ -126,6 +126,8 @@ namespace Rfx.Riken.OsakaUniv
 
                 IsUserDefinedDB = param.IsUserDefinedDB,
                 UserDefinedDbFilePath = param.UserDefinedDbFilePath, 
+                StructureDbFileName = param.StructureDbFileName,
+                FormulaDbFileName = param.FormulaDbFileName,
                 MassRangeMin = param.MassRangeMin, 
                 MassRangeMax = param.MassRangeMax,
 
@@ -193,6 +195,12 @@ namespace Rfx.Riken.OsakaUniv
                 Mouse.OverrideCursor = null;
             }
 
+            var existStructureDB = this.mainWindowVM.ExistStructureDB;
+            var existFormulaDB = this.mainWindowVM.ExistFormulaDB;
+            if (!readChangedDatabase(this.param.StructureDbFileName, this.copyParam.StructureDbFileName, FileStorageUtility.GetExistStructureDB, ref existStructureDB)
+                || !readChangedDatabase(this.param.FormulaDbFileName, this.copyParam.FormulaDbFileName, FileStorageUtility.GetExistFormulaDB, ref existFormulaDB))
+                return;
+
             if (this.copyParam.IsUserDefinedDB)
             {
                 var userDefinedDbFilePath = this.copyParam.UserDefinedDbFilePath;
@@ -214,7 +222,7 @@ namespace Rfx.Riken.OsakaUniv
                     return;
                 }
 
-                ExistStructureDbParcer.SetExistStructureDbInfoToUserDefinedDB(mainWindowVM.ExistStructureDB, userDefinedDb);
+                ExistStructureDbParcer.SetExistStructureDbInfoToUserDefinedDB(existStructureDB, userDefinedDb);
                 this.mainWindowVM.UserDefinedStructureDB = userDefinedDb;
             }
             else
@@ -222,7 +230,7 @@ namespace Rfx.Riken.OsakaUniv
 
             var errorMessage = string.Empty;
             if (!FileStorageUtility.IsLibrariesImported(this.copyParam,
-                this.mainWindowVM.ExistStructureDB, this.mainWindowVM.MineStructureDB, this.mainWindowVM.UserDefinedStructureDB, out errorMessage)) {
+                existStructureDB, this.mainWindowVM.MineStructureDB, this.mainWindowVM.UserDefinedStructureDB, out errorMessage)) {
                 MessageBox.Show(errorMessage, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
@@ -250,9 +258,24 @@ namespace Rfx.Riken.OsakaUniv
             if (this.copyParam.IsTmsMeoxDerivative) this.copyParam.IsSiCheck = true;
             // The INI errors describe lines that the save below drops (it writes the settings only), so they end here too.
             this.copyParam.DiagnosticRules.Errors.Clear();
+            this.mainWindowVM.ExistStructureDB = existStructureDB;
+            this.mainWindowVM.ExistFormulaDB = existFormulaDB;
             this.mainWindowVM.DataStorageBean.AnalysisParameter = this.copyParam;
             RefreshUtility.RawDataFileRefresh(this.mainWindowVM, this.mainWindowVM.SelectedRawFileId);
             MsFinderIniParcer.Write(this.copyParam);
+        }
+
+        private static bool readChangedDatabase<T>(string oldFile, string newFile, Func<string, List<T>> read, ref List<T> database)
+        {
+            if (oldFile == newFile) return true;
+
+            Mouse.OverrideCursor = Cursors.Wait;
+            database = read(newFile);
+            Mouse.OverrideCursor = null;
+            if (database != null) return true;
+
+            MessageBox.Show("The database file " + newFile + " could not be read.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            return false;
         }
 
         private bool flgSpectrumDbCheck(AnalysisParamOfMsfinder originParam, AnalysisParamOfMsfinder copyParam)
@@ -694,6 +717,23 @@ namespace Rfx.Riken.OsakaUniv
             set { this.copyParam.DatabaseQuery.Coconut = value; OnPropertyChanged("Coconut"); }
         }
 
+
+        public List<string> StructureDbFiles { get; } = LocalDatabase.Structure.Files();
+
+        public List<string> FormulaDbFiles { get; } = LocalDatabase.Formula.Files();
+
+        // The file MS-FINDER is shipped with stands for the empty setting.
+        public string StructureDbFileName
+        {
+            get { return Path.GetFileName(LocalDatabase.Structure.Find(this.copyParam.StructureDbFileName)); }
+            set { this.copyParam.StructureDbFileName = value == LocalDatabase.Structure.ShippedFile ? string.Empty : value; OnPropertyChanged("StructureDbFileName"); }
+        }
+
+        public string FormulaDbFileName
+        {
+            get { return Path.GetFileName(LocalDatabase.Formula.Find(this.copyParam.FormulaDbFileName)); }
+            set { this.copyParam.FormulaDbFileName = value == LocalDatabase.Formula.ShippedFile ? string.Empty : value; OnPropertyChanged("FormulaDbFileName"); }
+        }
 
         public bool IsUserDefinedDB
         {

@@ -93,9 +93,14 @@ namespace Riken.Metabolomics.MsfinderCommon.Utility {
             }
         }
 
-        public static List<ExistFormulaQuery> GetExistFormulaDB() {
+        /// <param name="fileName">The setting of the formula database; see <see cref="LocalDatabase"/>.</param>
+        public static List<ExistFormulaQuery> GetExistFormulaDB(string fileName = "") {
 
-            var path = GetResourcesPath("ExistFormulaLib");
+            var path = LocalDatabase.Formula.Find(fileName);
+            if (path == null) {
+                Console.WriteLine(LocalDatabase.Formula.Problem(fileName));
+                return null;
+            }
             var existFormulaDB = new List<ExistFormulaQuery>();
             //Console.WriteLine(path);
             try {
@@ -118,9 +123,14 @@ namespace Riken.Metabolomics.MsfinderCommon.Utility {
             return existFormulaDB;
         }
 
-        public static List<ExistStructureQuery> GetExistStructureDB() {
+        /// <param name="fileName">The setting of the structure database; see <see cref="LocalDatabase"/>.</param>
+        public static List<ExistStructureQuery> GetExistStructureDB(string fileName = "") {
             var existStructureDB = new List<ExistStructureQuery>();
-            var path = GetResourcesPath("ExistStructureLib");
+            var path = LocalDatabase.Structure.Find(fileName);
+            if (path == null) {
+                Console.WriteLine(LocalDatabase.Structure.Problem(fileName));
+                return null;
+            }
             try {
                 existStructureDB = MessagePackMsFinderHandler.LoadFromFile<List<ExistStructureQuery>>(path);
             }

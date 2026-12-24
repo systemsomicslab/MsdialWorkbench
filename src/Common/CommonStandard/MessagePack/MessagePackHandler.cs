@@ -117,6 +117,16 @@ namespace CompMs.Common.MessagePack {
             return MessagePackDefaultHandler.LoadFromFile<T>(filePath);
         }
 
+        public static bool IsBinaryCopy(string path) => Path.GetFileNameWithoutExtension(path).EndsWith(tag, StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>The SHA-256 of a database file, from its binary copy when that was made from it.</summary>
+        public static string GetSha256(string path)
+        {
+            var filePath = GetNewFileName(path);
+            var source = File.Exists(filePath) ? SourceFileRecord.ReadFrom(filePath) : null;
+            return (source?.IsOf(path) == true ? source : SourceFileRecord.Of(path)).Sha256;
+        }
+
         private static string GetNewFileName(string path)
         {
             var fileDir = Path.GetDirectoryName(path);
