@@ -9,6 +9,7 @@ using CompMs.Graphics.Core.Base;
 using CompMs.Graphics.Design;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Reactive.Subjects;
 using System.Windows;
@@ -89,7 +90,10 @@ public class MsSpectrumViewTests {
     }
 
     [TestMethod]
-    public void Labels_UseTheFullExperimentAcrossMatchedUnmatchedAndOverlayLayers() {
+    [DataRow("Experiment")]
+    [DataRow("Alignment")]
+    [DataRow("Substructure")]
+    public void Labels_UseTheFullExperimentAcrossMatchedUnmatchedAndOverlayLayers(string spectrumView) {
         TestApplication.Ensure();
         Application.Current.Dispatcher.Invoke(() => {
             using var source = new BehaviorSubject<MsSpectrum>(new MsSpectrum(new[] {
@@ -108,7 +112,28 @@ public class MsSpectrumViewTests {
             overlay.IsAnnotationVisible.Value = false;
             model.UpperSpectraModel.Insert(0, overlay);
             using var viewModel = new MsSpectrumViewModel(model);
-            var view = new MsSpectrumView { DataContext = viewModel };
+            FrameworkElement view = spectrumView switch {
+                "Alignment" => new AlignmentMs2SpectrumView {
+                    // Exercise the alignment view's binding contract with real spectrum models.
+                    DataContext = new {
+                        viewModel.UpperSpectraViewModel,
+                        viewModel.UpperSpectrumViewModel,
+                        viewModel.LowerSpectrumViewModel,
+                        viewModel.UpperVerticalAxisSelector,
+                        viewModel.LowerVerticalAxisSelector,
+                        viewModel.HorizontalAxis,
+                        viewModel.GraphTitle,
+                        viewModel.HorizontalTitle,
+                        viewModel.VerticalTitles,
+                        UpperVerticalAxis = viewModel.UpperSpectrumViewModel.VerticalAxis,
+                        LowerVerticalAxis = viewModel.LowerSpectrumViewModel.VerticalAxis,
+                        SpectrumLoaded = viewModel.UpperSpectrumViewModel.SpectrumLoaded,
+                        ReferenceHasSpectrumInformation = viewModel.LowerSpectrumViewModel.SpectrumLoaded,
+                    },
+                },
+                "Substructure" => new MsSpectrumViewWithSubstructureImage { DataContext = viewModel },
+                _ => new MsSpectrumView { DataContext = viewModel },
+            };
 
             AssertLabels();
             model.SwitchViewToCompareSpectrum();
@@ -144,6 +169,16 @@ public class MsSpectrumViewTests {
                     expected.Add(strongest == "267.0000" ? "269.0000" : "267.0000");
                 }
                 CollectionAssert.AreEquivalent(expected, labels);
+                foreach (var annotator in Descendants(view).OfType<Annotator>().Where(chart => chart.ActualWidth > 0d)) {
+                    foreach (var glyph in GlyphRuns(VisualTreeHelper.GetDrawing(annotator))) {
+                        var label = new string(glyph.GlyphRun.Characters.ToArray());
+                        var peak = annotator.ItemsSource.Cast<SpectrumPeak>()
+                            .Single(peak => peak.Mass.ToString(annotator.Format, CultureInfo.InvariantCulture) == label);
+                        var peakY = annotator.VerticalAxis.TranslateToRenderPoint(peak.Intensity, annotator.FlippedY, annotator.ActualHeight);
+                        Assert.IsTrue(annotator.FlippedY ? glyph.Bounds.Bottom < peakY : glyph.Bounds.Top > peakY,
+                            $"{spectrumView}: label {label} must be outside its peak tip. FlippedY={annotator.FlippedY}, bounds={glyph.Bounds}, peakY={peakY}.");
+                    }
+                }
                 Assert.AreEqual(4, source.Value.Spectrum.Count);
             }
         });
@@ -174,5 +209,11 @@ public class MsSpectrumViewTests {
         GlyphRunDrawing glyph => new[] { new string(glyph.GlyphRun.Characters.ToArray()) },
         DrawingGroup group => group.Children.SelectMany(Glyphs),
         _ => Enumerable.Empty<string>(),
+    };
+
+    private static IEnumerable<GlyphRunDrawing> GlyphRuns(Drawing? drawing) => drawing switch {
+        GlyphRunDrawing glyph => new[] { glyph },
+        DrawingGroup group => group.Children.SelectMany(GlyphRuns),
+        _ => Enumerable.Empty<GlyphRunDrawing>(),
     };
 }

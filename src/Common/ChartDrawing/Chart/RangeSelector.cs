@@ -15,10 +15,12 @@ namespace CompMs.Graphics.Chart
     public class RangeSelector : ChartBaseControl
     {
         public RangeSelector() {
+            Adorners = new List<RangeSelectAdorner>();
             SetValue(MoveByDragBehavior.IsEnabledProperty, BooleanBoxes.FalseBox);
             MouseLeftButtonDown += RangeSelector_MouseLeftButtonDown;
             MouseMove += RangeSelector_MouseMove;
             MouseLeftButtonUp += RangeSelector_MouseLeftButtonUp;
+            LostMouseCapture += RangeSelector_LostMouseCapture;
         }
 
         public static readonly DependencyProperty BackgroundProperty =
@@ -56,7 +58,7 @@ namespace CompMs.Graphics.Chart
         }
 
         private void OnSelectedRangePropertyChanged(AxisRange oldValue, AxisRange newValue) {
-            if (!(SelectedRangeAdorner is null) && SelectedRangeAdorner.HorizontalRange.Equals(oldValue) && oldValue != newValue && !dragging) {
+            if (!(SelectedRangeAdorner is null) && SelectedRangeAdorner.HorizontalRange.Equals(oldValue) && oldValue != newValue && dragAxis is null) {
                 SelectedRangeAdorner.Detach();
                 ClearValue(SelectedRangeAdornerProperty);
             }
@@ -163,8 +165,7 @@ namespace CompMs.Graphics.Chart
                 nameof(Adorners),
                 typeof(List<RangeSelectAdorner>),
                 typeof(RangeSelector),
-                new PropertyMetadata(
-                    new List<RangeSelectAdorner>()));
+                new PropertyMetadata(null));
 
         private List<RangeSelectAdorner> Adorners {
             get => (List<RangeSelectAdorner>)GetValue(AdornersProperty);
@@ -188,21 +189,26 @@ namespace CompMs.Graphics.Chart
             drawingContext.DrawRectangle(Background, null, new Rect(RenderSize));
         }
 
-        private bool dragging = false;
+        private IAxisManager dragAxis;
         private void RangeSelector_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) {
-            if (sender is FrameworkElement fe) {
+            if (sender is FrameworkElement fe && HorizontalAxis is { } axis && ActualWidth > 0d) {
                 if (SelectedRangeAdorner != null) {
                     SelectedRangeAdorner.Detach();
                 }
                 var adorners = Adorners;
                 var initial = e.GetPosition(fe);
                 InitialPoint = initial;
-                var x = HorizontalAxis.TranslateFromRenderPoint(initial.X, FlippedX, ActualWidth);
+                var x = axis.TranslateFromRenderPoint(initial.X, FlippedX, ActualWidth);
                 var adorner = new RangeSelectAdorner(fe, new AxisRange(x, x) , SelectedColor, false) { IsClipEnabled = true, };
                 adorner.Attach();
                 SelectedRangeAdorner = adorner;
-                fe.CaptureMouse();
-                dragging = true;
+                if (!CaptureMouseForSelection()) {
+                    ClearValue(SelectedRangeAdornerProperty);
+                    adorner.Detach();
+                    ClearValue(InitialPointProperty);
+                    return;
+                }
+                dragAxis = axis;
 
                 foreach (var adorner_ in adorners) {
                     if (!adorner_.IsSelected) {
@@ -212,11 +218,13 @@ namespace CompMs.Graphics.Chart
             }
         }
 
+        protected virtual bool CaptureMouseForSelection() => CaptureMouse();
+
         private void RangeSelector_MouseMove(object sender, MouseEventArgs e) {
             if (sender is FrameworkElement fe) {
                 var adorner = SelectedRangeAdorner;
-                if (dragging && adorner != null) {
-                    adorner.CurrentX = HorizontalAxis.TranslateFromRenderPoint(e.GetPosition(fe).X, FlippedX, ActualWidth);
+                if (dragAxis is { } axis && ReferenceEquals(axis, HorizontalAxis) && adorner != null && ActualWidth > 0d) {
+                    adorner.CurrentX = axis.TranslateFromRenderPoint(e.GetPosition(fe).X, FlippedX, ActualWidth);
                 }
             }
         }
@@ -224,14 +232,14 @@ namespace CompMs.Graphics.Chart
         private void RangeSelector_MouseLeftButtonUp(object sender, MouseButtonEventArgs e) {
             if (sender is FrameworkElement fe) {
                 var adorner = SelectedRangeAdorner;
-                if (dragging && adorner != null) {
+                if (dragAxis is { } axis && adorner != null) {
+                    dragAxis = null;
                     fe.ReleaseMouseCapture();
-                    dragging = false;
 
                     var offset = Math.Abs(e.GetPosition(fe).X - InitialPoint.X);
                     ClearValue(InitialPointProperty);
 
-                    if (offset < SystemParameters.MinimumHorizontalDragDistance) {
+                    if (!ReferenceEquals(axis, HorizontalAxis) || offset < SystemParameters.MinimumHorizontalDragDistance) {
                         ClearValue(SelectedRangeAdornerProperty);
                         adorner.Detach();
                     }
@@ -244,6 +252,23 @@ namespace CompMs.Graphics.Chart
                             adorner_.Visibility = Visibility.Visible;
                         }
                     }
+                }
+            }
+        }
+
+        private void RangeSelector_LostMouseCapture(object sender, MouseEventArgs e) {
+            if (dragAxis is null) {
+                return;
+            }
+            dragAxis = null;
+            ClearValue(InitialPointProperty);
+            if (SelectedRangeAdorner is { } adorner) {
+                ClearValue(SelectedRangeAdornerProperty);
+                adorner.Detach();
+            }
+            foreach (var adorner_ in Adorners) {
+                if (!adorner_.IsSelected) {
+                    adorner_.Visibility = Visibility.Visible;
                 }
             }
         }
