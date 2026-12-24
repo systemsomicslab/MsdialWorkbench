@@ -236,6 +236,9 @@ namespace CompMs.App.Msdial.Model.Setting
             if (!ShouldRunAlignment) {
                 // The switch at peak detection may have set it, and the peak lists of this run can be aligned later.
                 CommitLadderNoiseCleanup();
+                if (!AutomaticRtCorrection.IsAvailable) {
+                    AutomaticRtCorrection.Commit();
+                }
                 parameter.ProcessBaseParam.ProcessOption &= ~ProcessOption.Alignment;
                 return true;
             }

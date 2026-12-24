@@ -208,6 +208,21 @@ public class AutomaticRtCorrectionSettingModelTests
         Assert.IsFalse(parameter.AlignmentBaseParam.AutomaticRtCorrection.Execute);
     }
 
+    /// <summary>Without an alignment, LC-IM-MS still loses the saved correction and LC-MS keeps the one it had.</summary>
+    [TestMethod]
+    public void ApplyingSettingsWithoutAnAlignmentTurnsOffOnlyACorrectionTheProjectCannotRun() {
+        foreach (var (parameter, expected) in new (ParameterBase, bool)[] { (new MsdialLcImMsParameter(), false), (new MsdialLcmsParameter(), true) }) {
+            parameter.AlignmentBaseParam.AutomaticRtCorrection.Execute = true;
+            var files = Files();
+            var alignments = new AlignmentFileBeanModelCollection(new List<AlignmentFileBean>(), files);
+            var model = new AlignmentParameterSettingModel(parameter, DateTime.Now, files, alignments, ProcessOption.All) { ShouldRunAlignment = false };
+
+            Assert.IsTrue(model.TryCommit());
+
+            Assert.AreEqual(expected, parameter.AlignmentBaseParam.AutomaticRtCorrection.Execute, parameter.GetType().Name);
+        }
+    }
+
     [TestMethod]
     public void TheAlignmentSettingsPageShowsItWithEveryBindingResolved() {
         TestApplication.Ensure();
