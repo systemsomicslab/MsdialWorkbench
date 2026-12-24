@@ -10,7 +10,10 @@ using CompMs.MsdialLcmsApi.Parameter;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
 using System.Linq;
+using System.Threading;
 
 namespace CompMs.MsdialLcMsApi.Algorithm.Alignment.Tests;
 
@@ -92,8 +95,141 @@ public class DividedRowJoinerTests
     [DataRow(0.006, 0.11, 2, DisplayName = "More than half the MS1 tolerance apart")]
     [DataRow(0.000, 0.13, 2, DisplayName = "More than half a peak width apart")]
     public void RowsJoinOnlyWhenTheyAreNear(double mzDifference, double rtDifference, int rows) {
-        var files = Enumerable.Range(0, 6).Select(i => new[] { i < 3 ? Peak(i, Mz, 5.00) : Peak(i, Mz + mzDifference, 5.00 + rtDifference) }).ToArray();
-        Assert.AreEqual(rows, Join(files, isOn: true).Count);
+        // The m/z scatters by 3 ppm, as in the data of a TOF. That alone would allow 36 ppm, which are 0.0108 here.
+        var files = MovedIon(6, mzDifference / Mz * 1e6, scatter: 3, rtDifference: rtDifference);
+        Assert.AreEqual(rows, RowsOfTheMovedIon(Join(files, isOn: true)));
+    }
+
+    // Each case has one ion that moved and, instead of it, two ions at nearly the same time. The limit is twelve times the
+    // scatter of the data. All m/z differences are in ppm and lie within half the MS1 tolerance.
+    [DataTestMethod]
+    [DataRow(6, 0.4, 3.0, 8.0, 300d, DisplayName = "An Orbitrap")]
+    [DataRow(30, 0.4, 3.0, 8.0, 300d, DisplayName = "An Orbitrap, many files")]
+    [DataRow(4, 0.4, 1.5, 8.0, 300d, DisplayName = "Four files")]
+    [DataRow(3, 0.4, 1.5, 8.0, 300d, DisplayName = "Three files, one row with a single peak")]
+    [DataRow(2, 0.4, 1.5, 8.0, 300d, DisplayName = "Two files, both rows with a single peak")]
+    [DataRow(6, 0.0, 0.0, 0.5, 300d, DisplayName = "All values equal, no scatter")]
+    [DataRow(6, 3.0, 15.0, 45.0, 100d, DisplayName = "A TOF")]
+    [DataRow(6, 3.0, 31.0, 45.0, 100d, DisplayName = "A TOF, the ion saturated in the later files")]
+    public void RowsJoinOnlyWhenTheirMassesAgreeAsWellAsThoseOfTheData(int files, double scatter, double oneIon, double twoIons, double mz) {
+        Assert.AreEqual(1, RowsOfTheMovedIon(Join(MovedIon(files, oneIon, scatter, mz), isOn: true)), "one ion that moved");
+        Assert.AreEqual(2, RowsOfTheMovedIon(Join(MovedIon(files, twoIons, scatter, mz), isOn: true)), "two ions");
+    }
+
+    [TestMethod]
+    public void TheScatterIsThatOfTheDetectedPeaksOnly() {
+        // Three of nine files have a peak of the ions that stay. The other six cells are filled gaps, 12 ppm off, and would
+        // make the limit wide enough for the two ions. Four ions of every file are found in no other one: a single peak shows
+        // no scatter, and to count it as none would refuse the one ion.
+        static int Rows(double difference) {
+            var files = Enumerable.Range(0, 9).Select(i => MovedIon(9, difference, scatter: 0.4)[i].Where((_, ion) => ion == 0 || i < 3)
+                .Concat(Enumerable.Range(0, 4).Select(ion => Peak(1000 + 10 * i + ion, 800d + 10 * i + ion, 12.00))).ToArray()).ToArray();
+            var spots = Join(files, isOn: false);
+            foreach (var gap in spots.SelectMany(spot => spot.AlignedPeakProperties.Where(peak => peak.PeakID < 0).Select(peak => (Spot: spot, Peak: peak)))) {
+                gap.Peak.PeakID = -2;
+                gap.Peak.Mass = gap.Spot.MassCenter * (1 + (gap.Peak.FileID % 2 == 0 ? 12e-6 : -12e-6));
+            }
+            return RowsOfTheMovedIon(new DividedRowJoiner(Parameter(isOn: true), Files(files.Length), new ReferenceEvaluator()).Join(spots));
+        }
+        Assert.AreEqual(1, Rows(3), "one ion that moved");
+        Assert.AreEqual(2, Rows(8), "two ions");
+    }
+
+    [TestMethod]
+    public void TheMassesOfARowDoNotDriftFromPartToPart() {
+        // Three parts of two, five and two files, 0.11 min apart. The scatter allows 4.8 ppm. The middle part sets the median
+        // of the row that it makes with an outer one, so the other outer part is always one step away from that median.
+        static int Rows(double step) => RowsOfTheMovedIon(Join(Enumerable.Range(0, 9).Select(i => {
+            var part = i < 2 ? 0 : i < 7 ? 1 : 2;
+            return MovedIon(9, 0, scatter: 0.4)[i]
+                .Select((peak, ion) => ion == 0 ? Peak(i, Mz * (1 + ((i % 3 - 1) * 0.4 + part * step) * 1e-6), 5.00 + 0.11 * part) : peak).ToArray();
+        }).ToArray(), isOn: true));
+        Assert.AreEqual(1, Rows(2), "the outer parts are 4 ppm apart");
+        Assert.AreEqual(2, Rows(4), "the outer parts are 8 ppm apart");
+    }
+
+    [TestMethod]
+    public void APeakOfAnotherIonInARowDoesNotMoveItsMass() {
+        // One of three peaks of each row is 9 mDa off, to the other side in the other row. The means are 6 mDa apart, the medians are equal.
+        var files = MovedIon(6, 0, scatter: 0.4);
+        files[1][0] = Peak(1, Mz - 0.009, 5.00);
+        files[4][0] = Peak(4, Mz + 0.009, 5.11);
+        Assert.AreEqual(1, RowsOfTheMovedIon(Join(files, isOn: true)));
+    }
+
+    [TestMethod]
+    public void TheListOfJoinsNamesTheRowsAndTheEvidenceAndChangesNothing() {
+        // Three parts of an ion of a sample group and the pools. The ion stays behind in the last file, so the second row has two peaks.
+        var files = Enumerable.Range(0, 7).Select(i => new[] {
+            Peak(10 + i, 200d * (1 + 0.5e-6 * (i % 3 - 1)), 3.00), Peak(i, Mz * (1 + 0.5e-6 * (i % 3 - 1)), i is 3 or 4 ? 5.11 : 5.00),
+        }).ToArray();
+        var classes = new[] { "a", "pool", "pool", "pool", "a", "b", "b" };
+        var culture = Thread.CurrentThread.CurrentCulture;
+        Thread.CurrentThread.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+        try {
+            using var writer = new StringWriter();
+            using var log = new DividedRowJoinLog(writer, TextWriter.Null);
+            var joiner = new DividedRowJoiner(Parameter(isOn: true), Files(7, classes), new ReferenceEvaluator(), log);
+
+            CollectionAssert.AreEqual(Rows(Join(files, isOn: true, classes)), Rows(joiner.Join(Join(files, isOn: false, classes))));
+
+            var lines = writer.ToString().Split(new[] { Environment.NewLine }, StringSplitOptions.RemoveEmptyEntries).Select(line => line.Split('\t')).ToArray();
+            Assert.AreEqual(2, lines.Length);
+            Assert.AreEqual(lines[0].Length, lines[1].Length);
+            var join = lines[0].Zip(lines[1], (name, value) => (name, value)).ToDictionary(pair => pair.name, pair => pair.value);
+            CollectionAssert.AreEqual(new[] { "1", "1", "2", "5", "2", "0" },
+                new[] { join["join"], join["kept_row"], join["given_row"], join["kept_files"], join["given_files"], join["shared_files"] });
+            Assert.AreEqual("a/Sample:1+1;pool/Sample:2+1", join["classes"]);
+            Assert.AreEqual("0:0 1:1 2:2 5:5 6:6", join["kept_peaks"]);
+            Assert.AreEqual("3:3 4:4", join["given_peaks"]);
+            double Number(string name) => double.Parse(join[name], CultureInfo.InvariantCulture);
+            Assert.AreEqual(Mz, Number("kept_mz"), 1e-9);
+            Assert.AreEqual(Mz * (1 - 0.25e-6), Number("given_mz"), 1e-9);
+            Assert.AreEqual(0.25, Number("mz_difference_ppm"), 1e-4);
+            Assert.AreEqual(0.5, Number("data_mz_distance_ppm"), 1e-4);
+            Assert.AreEqual(6.0, Number("mz_limit_ppm"), 1e-3);
+            Assert.AreEqual(0.11, Number("nearest_rt_distance"), 1e-9);
+        }
+        finally {
+            Thread.CurrentThread.CurrentCulture = culture;
+        }
+    }
+
+    [TestMethod]
+    public void AnAlignmentWritesTheListOfItsJoinsWhereTheEnvironmentVariableSays() {
+        var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString()));
+        var path = Path.Combine(folder.FullName, "joins.tsv");
+        var files = Enumerable.Range(0, 6).Select(i => new[] { Peak(i, Mz, i < 3 ? 5.00 : 5.11) }).ToArray();
+        Environment.SetEnvironmentVariable(DividedRowJoinLog.EnvironmentVariable, path);
+        try {
+            Join(files, isOn: false);
+            Assert.IsFalse(File.Exists(path));
+            Join(files, isOn: true);
+            Join(files, isOn: true);
+            var lines = File.ReadAllLines(path);
+            Assert.AreEqual(2, lines.Length);
+            Assert.AreEqual(DividedRowJoinLog.Header, lines[0]);
+        }
+        finally {
+            Environment.SetEnvironmentVariable(DividedRowJoinLog.EnvironmentVariable, null);
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public void TheListOfJoinsIsOffWithoutAFileAndNeverStopsTheAlignment() {
+        using var warnings = new StringWriter();
+        Assert.IsNull(DividedRowJoinLog.Open(null, warnings));
+        Assert.IsNull(DividedRowJoinLog.Open(" ", warnings));
+        Assert.AreEqual(string.Empty, warnings.ToString());
+        Assert.IsNull(DividedRowJoinLog.Open(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString(), "joins.tsv"), warnings));
+        StringAssert.Contains(warnings.ToString(), "Warning");
+
+        var closed = new StringWriter();
+        closed.Dispose();
+        using var log = new DividedRowJoinLog(closed, warnings);
+        var files = Enumerable.Range(0, 6).Select(i => new[] { Peak(i, Mz, i < 3 ? 5.00 : 5.11) }).ToArray();
+        Assert.AreEqual(1, new DividedRowJoiner(Parameter(isOn: true), Files(6), new ReferenceEvaluator(), log).Join(Join(files, isOn: false)).Count);
     }
 
     [TestMethod]
@@ -212,6 +348,24 @@ public class DividedRowJoinerTests
         var accessor = new StubAccessor(peaks.Select(file => file.ToList()).ToList());
         return new LcmsPeakJoiner(Parameter(isOn), accessor, new ReferenceEvaluator()).Join(Files(peaks.Length, classes, types), 0, accessor);
     }
+
+    /// <summary>
+    /// Files with one ion that moves after the first half of them, and its m/z with it by <paramref name="difference"/> ppm,
+    /// and three ions that stay. The m/z of all ions scatters by <paramref name="scatter"/> ppm in turn: below, none, above.
+    /// </summary>
+    private static ChromatogramPeakFeature[][] MovedIon(int files, double difference, double scatter, double mz = Mz, double rtDifference = 0.11) =>
+        Enumerable.Range(0, files).Select(i => {
+            var error = 1 + (i % 3 - 1) * scatter * 1e-6;
+            var isLater = i >= files / 2;
+            return new[] {
+                Peak(i, mz * error * (isLater ? 1 + difference * 1e-6 : 1), isLater ? 5.00 + rtDifference : 5.00),
+                Peak(100 + i, 200d * error, 3.00), Peak(200 + i, 450d * error, 7.00), Peak(300 + i, 700d * error, 9.00),
+            };
+        }).ToArray();
+
+    // The other ions are at 3, 7 and 9 min.
+    private static int RowsOfTheMovedIon(List<AlignmentSpotProperty> spots) =>
+        spots.Count(spot => spot.AlignedPeakProperties.Any(peak => peak.PeakID >= 0 && peak.ChromXsTop.RT.Value is > 4 and < 6));
 
     // The peak of each file in each row, by its ID; a dash where there is none.
     private static string[] Rows(List<AlignmentSpotProperty> spots) =>
