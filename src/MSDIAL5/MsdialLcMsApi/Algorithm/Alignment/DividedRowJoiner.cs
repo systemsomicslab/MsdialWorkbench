@@ -24,7 +24,7 @@ namespace CompMs.MsdialLcMsApi.Algorithm.Alignment;
 /// Two rows are joined when all of these hold:
 /// their m/z values (the medians of their detected peaks) differ by at most half the MS1 tolerance, and by at most twelve
 /// times the m/z scatter of the data. The scatter is the median distance, in ppm, of a detected peak from the m/z of its
-/// row, over all rows with two or more detected peaks before the first join. All parts of a row lie within this limit;
+/// row, over all rows with two or more detected peaks before the first join. All parts of a row lie within both limits;
 /// their centres (the mean retention times) lie within half the width of the narrower peak, or so close that the refiner
 /// would drop one of them, and never more than twice the retention time tolerance apart. A joined row keeps the centres of
 /// its parts, and the nearest two of them count, so that an ion in three equal parts comes together. All parts of a row
@@ -50,7 +50,8 @@ namespace CompMs.MsdialLcMsApi.Algorithm.Alignment;
 /// <para>
 /// Not covered: when no two files have the same class, nothing is joined. When all files have the same class, two
 /// compounds of two sample groups cannot be told from one ion that moved. Two compounds of one m/z, or of two m/z values
-/// closer than the limit, are told apart by the files alone.
+/// closer than the limit, are told apart by the files alone. When the m/z of whole batches differ by more than the limit,
+/// and few rows hold peaks of both batches, the two parts of an ion stay apart.
 /// </para>
 /// <para>The result depends on the rows, their order and the classes of the files only. Nothing runs in parallel.</para>
 /// </remarks>
@@ -131,10 +132,11 @@ internal sealed class DividedRowJoiner
 
     private Candidate? Compare(Row x, Row y) {
         var limit = Math.Min(_maximumRetention, Math.Max(_closeRetention, Math.Min(x.PeakWidth, y.PeakWidth) * PeakWidthShare));
+        var massLimit = Math.Min(_massTolerance, MaximumMassScatters * _massScatter * Math.Min(x.Mass, y.Mass));
         var distance = x.DistanceToNearestPart(y);
         if (distance > limit
             || x.SpanWith(y) > limit * MaximumSpan
-            || x.MassSpanWith(y) > MaximumMassScatters * _massScatter * Math.Min(x.Mass, y.Mass)
+            || x.MassSpanWith(y) > massLimit
             || x.IsIsotope != y.IsIsotope
             || x.Charge != y.Charge
             || !x.CanBeSameCompound(y)) {

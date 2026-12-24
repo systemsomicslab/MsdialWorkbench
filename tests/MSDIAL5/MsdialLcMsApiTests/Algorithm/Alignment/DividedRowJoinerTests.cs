@@ -135,17 +135,19 @@ public class DividedRowJoinerTests
         Assert.AreEqual(2, Rows(8), "two ions");
     }
 
-    [TestMethod]
-    public void TheMassesOfARowDoNotDriftFromPartToPart() {
-        // Three parts of two, five and two files, 0.11 min apart. The scatter allows 4.8 ppm. The middle part sets the median
-        // of the row that it makes with an outer one, so the other outer part is always one step away from that median.
-        static int Rows(double step) => RowsOfTheMovedIon(Join(Enumerable.Range(0, 9).Select(i => {
+    [DataTestMethod]
+    [DataRow(0.4, 2d, 4d, DisplayName = "An Orbitrap: the scatter allows 4.8 ppm")]
+    [DataRow(3.0, 6d, 10d, DisplayName = "A TOF: the scatter allows 36 ppm, half the MS1 tolerance 16.7")]
+    public void TheMassesOfARowDoNotDriftFromPartToPart(double scatter, double near, double far) {
+        // Three parts of two, five and two files, 0.11 min apart. The middle part sets the median of the row that it makes
+        // with an outer one, so the other outer part is always about one step away from that median.
+        int Rows(double step) => RowsOfTheMovedIon(Join(Enumerable.Range(0, 9).Select(i => {
             var part = i < 2 ? 0 : i < 7 ? 1 : 2;
-            return MovedIon(9, 0, scatter: 0.4)[i]
-                .Select((peak, ion) => ion == 0 ? Peak(i, Mz * (1 + ((i % 3 - 1) * 0.4 + part * step) * 1e-6), 5.00 + 0.11 * part) : peak).ToArray();
+            return MovedIon(9, 0, scatter)[i]
+                .Select((peak, ion) => ion == 0 ? Peak(i, Mz * (1 + ((i % 3 - 1) * scatter + part * step) * 1e-6), 5.00 + 0.11 * part) : peak).ToArray();
         }).ToArray(), isOn: true));
-        Assert.AreEqual(1, Rows(2), "the outer parts are 4 ppm apart");
-        Assert.AreEqual(2, Rows(4), "the outer parts are 8 ppm apart");
+        Assert.AreEqual(1, Rows(near), "the outer parts are within the limit");
+        Assert.AreEqual(2, Rows(far), "each step is within the limit, the outer parts are not");
     }
 
     [TestMethod]
