@@ -37,7 +37,7 @@
                 <ui:LabeledContent PrependLabel="Minimum peak height:"
                                    help:SettingHelp.Slug="minimum-peak-height"
                                    AppendLabel="amplitude"
-                                   ToolTip="Recommend: 1000-3000 (QTOF), 10000-30000 (Orbitrap, FT-MS)"
+                                   ToolTip="Peak heights differ about a hundredfold between instruments, even between two Orbitraps. Look at the weakest real peaks in your own files and set the value just below them."
                                    Style="{StaticResource AlignedContent}">
                     <TextBox Text="{Binding MinimumAmplitude.Value}"
                              AutomationProperties.AutomationId="TextBox_MinimumPeakHeight"
