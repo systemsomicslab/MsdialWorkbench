@@ -73,30 +73,47 @@ namespace CompMs.Common.MessagePack {
         }
     }
 
+    /// <summary>
+    /// The binary copy of a database file of MS-FINDER, "name_bin.esd" beside "name.esd", which is read faster than
+    /// the text. It is used only for the text file it was made from; see <see cref="SourceFileRecord"/>.
+    /// </summary>
     public static class MessagePackMsFinderHandler
     {
         private static string tag = "_bin";
 
+        /// <summary>
+        /// Writes the binary copy of the text file <paramref name="path"/> and replaces an older one. Where it cannot
+        /// be written, the text is read again the next time.
+        /// </summary>
         public static void SaveToFile<T>(T obj, string path)
         {
             var filePath = GetNewFileName(path);
-            if (File.Exists(filePath)) {
-                File.Move(filePath, filePath + ".backup");
-            }
-
+            var newFilePath = filePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try {
-                MessagePackDefaultHandler.SaveToFile<T>(obj, filePath);
+                var source = SourceFileRecord.Of(path);
+                using (var fs = new FileStream(newFilePath, FileMode.CreateNew)) {
+                    MessagePackDefaultHandler.SaveToStream<T>(obj, fs);
+                    source.WriteTo(fs);
+                }
+                File.Delete(filePath);
+                File.Move(newFilePath, filePath);
             }
-            catch (System.IO.FileNotFoundException ex)
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                Console.WriteLine("File {0}, {1}", filePath, ex.Message);
+                Console.WriteLine("The binary copy {0} was not written: {1}", filePath, ex.Message);
+                if (File.Exists(newFilePath)) File.Delete(newFilePath);
             }
-         }
+        }
 
+        /// <summary>Reads the binary copy of the text file <paramref name="path"/>; the default when there is none made from it.</summary>
         public static T LoadFromFile<T>(string path)
         {
             var filePath = GetNewFileName(path);
             if (!File.Exists(filePath)) return default(T);
+            if (SourceFileRecord.ReadFrom(filePath)?.IsOf(path) != true) {
+                Console.WriteLine("{0} was not made from the present {1} and is made again.", Path.GetFileName(filePath), Path.GetFileName(path));
+                return default(T);
+            }
             return MessagePackDefaultHandler.LoadFromFile<T>(filePath);
         }
 
