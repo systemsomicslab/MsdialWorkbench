@@ -83,6 +83,15 @@ PubChemAllways=False
 IsUserDefinedDB=False
 UserDefinedDbFilePath=
 
+# ---- Organism of the sample (predict, experimental) ----
+# A species, genus or family name; without it this is off. Candidates whose scaffold or ontology is more
+# frequent in the family of the organism get up to 0.1 points in an extra ranking beside the usual one, and
+# reports of the candidate in the species, genus or family are listed. No benefit was shown for animals or
+# human. MSFINDER.exe keeps the two keys but does not use them.
+#OrganismContextName=Arabidopsis thaliana
+# The organism table; docs/msfinder-organism-context.md in the source tells how it is made.
+#OrganismContextTable=C:\msfinder\organism-table.txt.gz
+
 # ---- Spectral library (mssearch) ----
 IsPrecursorOrientedSearch=True
 IsUseInternalExperimentalSpectralDb=True

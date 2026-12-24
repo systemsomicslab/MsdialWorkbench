@@ -154,6 +154,7 @@ namespace Rfx.Riken.OsakaUniv
                 FormulaPredictionTimeOut = param.FormulaPredictionTimeOut,
                 StructurePredictionTimeOut = param.StructurePredictionTimeOut,
                 DiagnosticRules = param.DiagnosticRules != null ? param.DiagnosticRules.Clone() : new MsfinderDiagnosticRuleSettings(),
+                OrganismContext = param.OrganismContext != null ? param.OrganismContext.Clone() : new MsfinderOrganismContextSettings(),
 
 
             };

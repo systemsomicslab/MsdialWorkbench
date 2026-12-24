@@ -1,5 +1,6 @@
 ﻿using Rfx.Riken.OsakaUniv;
 using Riken.Metabolomics.MsfinderCommon.DiagnosticRules;
+using Riken.Metabolomics.MsfinderCommon.OrganismContext;
 using Riken.Metabolomics.MsfinderCommon.Process;
 using Riken.Metabolomics.MsfinderCommon.Query;
 using Riken.Metabolomics.MsfinderCommon.Utility;
@@ -36,6 +37,7 @@ namespace Riken.Metabolomics.MsfinderConsoleApp.Process {
         private List<FragmentLibrary> eiFragmentDB;
         private List<ChemicalOntology> chemicalOntologies;
         private DiagnosticRuleRun diagnosticRun;
+        private OrganismContextTable organismContext;
 
         public int Run(string input, string methodFile, string outputfolder) {
 
@@ -129,6 +131,20 @@ namespace Riken.Metabolomics.MsfinderConsoleApp.Process {
                     Console.WriteLine(diagnosticError);
                     return -1;
                 }
+            }
+
+            if (this.param.OrganismContext != null && this.param.OrganismContext.IsOn) {
+                if (this.diagnosticRun != null) {
+                    Console.WriteLine("The diagnostic-ion rules and the organism cannot be used in the same run.");
+                    return -1;
+                }
+                this.organismContext = OrganismContextTable.Load(this.param.OrganismContext.TableFilePath, this.param.OrganismContext.Name, out var organismError);
+                if (this.organismContext == null) {
+                    Console.WriteLine(organismError);
+                    return -1;
+                }
+                foreach (var line in OrganismContextExport.Describe(this.organismContext)) Console.WriteLine(line);
+                OrganismContextExport.WriteRun(Path.Combine(outputfolder, "Organism context-" + dateString + ".txt"), this.organismContext, this.param.OrganismContext.TableFilePath);
             }
 
             Console.WriteLine("Start processing..");
@@ -325,7 +341,7 @@ namespace Riken.Metabolomics.MsfinderConsoleApp.Process {
             using (var sw = new StreamWriter(this.outputStructurePath, false, Encoding.ASCII)) {
                 if (this.diagnosticRun != null) sw.WriteLine(DiagnosticRuleExport.StructureHeader); else
                 sw.WriteLine("File path\tFile name\tTitle\tMS1 count\tMSMS count\t" +
-                    "Precursor mz\tPrecursor type\tStructure rank\tTotal score\tDatabases\tFormula\tOntology\tInChIKey\tSMILES");
+                    "Precursor mz\tPrecursor type\tStructure rank\tTotal score\tDatabases\tFormula\tOntology\tInChIKey\tSMILES" + (this.organismContext != null ? OrganismContextExport.Columns : string.Empty));
 
                 foreach (var rawfile in this.queryFiles) {
                     var rawData = RawDataParcer.RawDataFileReader(rawfile.RawDataFilePath, param);
@@ -352,7 +368,11 @@ namespace Riken.Metabolomics.MsfinderConsoleApp.Process {
                             sfdResults = sfdResults.OrderByDescending(n => n.TotalScore).ToList();
                             var diagnosticRanking = diagnosticQuery != null ? this.diagnosticRun.Rank(diagnosticQuery, formulaResults, sfdResults) : null;
                             if (diagnosticRanking != null) DiagnosticRuleExport.WriteStructureRows(sw, rawData, diagnosticRanking, this.diagnosticRun.Runtime.RuleSet.Identity); else
-                            writeStructureResult(sw, rawData, sfdResults);
+                            if (this.organismContext != null)
+                                foreach (var candidate in OrganismContextExport.Rank(this.organismContext, sfdResults))
+                                    writeStructureResult(sw, rawData, new List<FragmenterResult> { candidate.Result }, candidate.Columns);
+                            else
+                                writeStructureResult(sw, rawData, sfdResults);
                         }
                     }
 
@@ -373,7 +393,7 @@ namespace Riken.Metabolomics.MsfinderConsoleApp.Process {
         }
 
         private void writeStructureResult(StreamWriter sw, Rfx.Riken.OsakaUniv.RawData rawData, 
-            List<FragmenterResult> sfdResults) {
+            List<FragmenterResult> sfdResults, string organismColumns = "") {
             var filepath = rawData.RawdataFilePath;
             var filename = System.IO.Path.GetFileNameWithoutExtension(rawData.RawdataFilePath);
             var counter = 1;
@@ -397,7 +417,7 @@ namespace Riken.Metabolomics.MsfinderConsoleApp.Process {
                     result.Formula + "\t" +
                     result.Ontology + "\t" +
                     result.Inchikey + "\t" +
-                    result.Smiles);
+                    result.Smiles + organismColumns);
 
                 counter++;
             }

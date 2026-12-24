@@ -45,6 +45,7 @@ namespace Riken.Metabolomics.MsfinderCommon.Utility {
                     if (line == string.Empty) continue;
                     if (line.Length != 0 && line[0] == '#') continue;
                     if (DiagnosticRules.DiagnosticRuleIni.TryRead(line, param.DiagnosticRules)) continue;
+                    if (OrganismContext.OrganismContextIni.TryRead(line, param.OrganismContext)) continue;
 
                     var ans = string.Empty;
                     int intValue;
@@ -840,6 +841,7 @@ namespace Riken.Metabolomics.MsfinderCommon.Utility {
 
                 sw.WriteLine();
                 DiagnosticRules.DiagnosticRuleIni.Write(sw, param.DiagnosticRules);
+                OrganismContext.OrganismContextIni.Write(sw, param.OrganismContext);
             }
         }
 

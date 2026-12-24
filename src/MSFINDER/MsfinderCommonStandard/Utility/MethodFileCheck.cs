@@ -7,6 +7,7 @@ using System.Text;
 using CompMs.Common.Utility;
 using Rfx.Riken.OsakaUniv;
 using Riken.Metabolomics.MsfinderCommon.DiagnosticRules;
+using Riken.Metabolomics.MsfinderCommon.OrganismContext;
 
 namespace Riken.Metabolomics.MsfinderCommon.Utility
 {
@@ -77,6 +78,7 @@ namespace Riken.Metabolomics.MsfinderCommon.Utility
             var number = 0;
             var isUserDefinedDb = false;
             var userDefinedDbPath = string.Empty;
+            var organism = new MsfinderOrganismContextSettings();
             // In the encoding of the reader, so that a path is checked as the program will see it.
             foreach (var line in File.ReadLines(path, Encoding.ASCII)) {
                 number++;
@@ -91,7 +93,7 @@ namespace Riken.Metabolomics.MsfinderCommon.Utility
                 }
                 var key = line.Substring(0, end).TrimStart();
                 var value = line.Substring(end + 1).Trim();
-                if (DiagnosticRuleIni.TryRead(line, new MsfinderDiagnosticRuleSettings())) {
+                if (DiagnosticRuleIni.TryRead(line, new MsfinderDiagnosticRuleSettings()) || OrganismContextIni.TryRead(line, organism)) {
                     continue;
                 }
                 var problem = ProblemOf(key, value);
@@ -113,6 +115,7 @@ namespace Riken.Metabolomics.MsfinderCommon.Utility
                 problems.Add($"the structure library of {UserDefinedDbPathKey} does not exist: {userDefinedDbPath}"
                     + (userDefinedDbPath.Contains("?") ? "; a path with other than English letters is only read from a method file saved as UTF-8 with BOM" : string.Empty));
             }
+            problems.AddRange(OrganismContextIni.Problems(organism));
             return problems;
         }
 
