@@ -101,20 +101,25 @@ public class LocalDatabaseTests
     private static string FormulasOf(string setting)
         => string.Join(",", FileStorageUtility.GetExistFormulaDB(setting).Select(query => query.Formula.FormulaString));
 
+    /// <summary>The record is of what the program has read: not of a file that took its place later, nor of one it could not read.</summary>
     [TestMethod]
-    public void UsedFiles_AreWrittenWithTheirChecksum() {
+    public void UsedFiles_AreWrittenWithTheChecksumOfWhatWasRead() {
         var path = IniTestFiles.NewTempFile(".txt");
         var library = IniTestFiles.NewTempFile(".tsv");
         File.WriteAllText(library, "abc");
-        File.WriteAllText(StructureFile, string.Empty);
-        var param = new AnalysisParamOfMsfinder { StructureDbFileName = Small, IsMinesOnlyUseForNecessary = false, IsMinesAllTime = false, IsMinesNeverUse = true };
+        LocalDatabase.KeepChecksum(library);
+        File.WriteAllText(library, "abcd");
+        FileStorageUtility.GetExistFormulaDB();
+        var param = new AnalysisParamOfMsfinder { StructureDbFileName = Small, IsMinesOnlyUseForNecessary = true };
 
         LocalDatabase.WriteUsed(path, param, library);
 
         CollectionAssert.AreEqual(new[] {
             "Database\tFile\tSHA-256",
-            $"Structure\t{Small}.esd\te3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            $"Structure\t{Small}.esd\tnot read",
             "Formula\tMsfinderFormulaDB-VS13.efd\t03af07e0e539fea8deda7e06a1dbb5f1776833357b5c12461d4eb303b83f3c84",
+            "Compound classes\tInchikeyClassyfireDB-VS5.icd\tnot read",
+            "Structure (MINEs)\tMINEs-StructureDB-vs1.msd\tnot read",
             $"Structure (user-defined)\t{Path.GetFileName(library)}\tba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
         }, File.ReadAllLines(path));
         File.Delete(path);

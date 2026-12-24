@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -15,6 +16,8 @@ namespace Riken.Metabolomics.MsfinderCommon.Utility
     {
         public static readonly LocalDatabase Structure = new LocalDatabase("structure database", "ExistStructureLib");
         public static readonly LocalDatabase Formula = new LocalDatabase("formula database", "ExistFormulaLib");
+
+        private static readonly ConcurrentDictionary<string, string> ChecksumsOfReadFiles = new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         private readonly string _kind;
         private readonly string _folder;
@@ -61,13 +64,20 @@ namespace Riken.Metabolomics.MsfinderCommon.Utility
         }
 
         /// <summary>
-        /// Writes the names and the SHA-256 of the database files a run uses, one line each. A structure library of
-        /// the user is named without its folder.
+        /// Keeps the SHA-256 of a database file that was read just now, for <see cref="WriteUsed"/>: the program with
+        /// windows holds the databases for hours, and the file can be another one by the time of a batch job.
+        /// </summary>
+        public static void KeepChecksum(string path) => ChecksumsOfReadFiles[path] = MessagePackMsFinderHandler.GetSha256(path);
+
+        /// <summary>
+        /// Writes the names and the SHA-256 of the database files a run uses, one line each, or "not read" for a file
+        /// that was missing or could not be read. A structure library of the user is named without its folder.
         /// </summary>
         public static void WriteUsed(string path, AnalysisParamOfMsfinder param, string userDefinedDbFilePath) {
             var used = new List<(string Database, string Path)> {
                 ("Structure", Structure.Find(param.StructureDbFileName)),
                 ("Formula", Formula.Find(param.FormulaDbFileName)),
+                ("Compound classes", FileStorageUtility.GetResourcesPath("InchikeyClassyfireLib")),
             };
             if (param.IsMinesAllTime || param.IsMinesOnlyUseForNecessary) {
                 used.Add(("Structure (MINEs)", FileStorageUtility.GetResourcesPath("MinesStructureLib")));
@@ -76,7 +86,7 @@ namespace Riken.Metabolomics.MsfinderCommon.Utility
                 used.Add(("Structure (user-defined)", userDefinedDbFilePath));
             }
             File.WriteAllLines(path, new[] { "Database\tFile\tSHA-256" }
-                .Concat(used.Select(file => $"{file.Database}\t{Path.GetFileName(file.Path)}\t{MessagePackMsFinderHandler.GetSha256(file.Path)}")));
+                .Concat(used.Select(file => $"{file.Database}\t{Path.GetFileName(file.Path)}\t{(ChecksumsOfReadFiles.TryGetValue(file.Path, out var checksum) ? checksum : "not read")}")));
         }
     }
 }

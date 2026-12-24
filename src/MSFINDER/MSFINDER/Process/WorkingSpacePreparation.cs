@@ -63,6 +63,13 @@ namespace Rfx.Riken.OsakaUniv
             }
         }
 
+        /// <summary>Without it MS-FINDER closes again when the formulas are missing, finds no structure when the structures are, and does not say why.</summary>
+        private static void showUnreadDatabase(LocalDatabase database, string setting, object queries)
+        {
+            if (queries == null)
+                MessageBox.Show(Path.GetFileName(database.Find(setting)) + " in the Resources folder could not be read.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+
         private void bgWorker_DoWork(object sender, DoWorkEventArgs e)
         {
             var arg = (object[])e.Argument;
@@ -134,6 +141,9 @@ namespace Rfx.Riken.OsakaUniv
             var mainWindowVM = (MainWindowVM)arg[1];
 
             mainWindow.IsEnabled = true;
+
+            showUnreadDatabase(LocalDatabase.Structure, mainWindowVM.DataStorageBean.AnalysisParameter.StructureDbFileName, mainWindowVM.ExistStructureDB);
+            showUnreadDatabase(LocalDatabase.Formula, mainWindowVM.DataStorageBean.AnalysisParameter.FormulaDbFileName, mainWindowVM.ExistFormulaDB);
 
             //if (mainWindowVM.ExistFormulaDB == null || mainWindowVM.QuickFormulaDB == null || mainWindowVM.NeutralLossDB == null) {
             if (mainWindowVM.ExistFormulaDB == null || mainWindowVM.NeutralLossDB == null) {

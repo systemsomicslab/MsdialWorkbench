@@ -224,6 +224,7 @@ namespace Rfx.Riken.OsakaUniv
 
                 ExistStructureDbParcer.SetExistStructureDbInfoToUserDefinedDB(existStructureDB, userDefinedDb);
                 this.mainWindowVM.UserDefinedStructureDB = userDefinedDb;
+                LocalDatabase.KeepChecksum(userDefinedDbFilePath);
             }
             else
                 this.mainWindowVM.UserDefinedStructureDB = null;

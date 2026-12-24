@@ -517,6 +517,7 @@ namespace Riken.Metabolomics.MsfinderConsoleApp.Process {
                     var userDefinedDb = ExistStructureDbParcer.ReadExistStructureDB(this.param.UserDefinedDbFilePath);
                     ExistStructureDbParcer.SetExistStructureDbInfoToUserDefinedDB(this.existStructureDB, userDefinedDb);
                     this.userDefinedStructureDB = userDefinedDb;
+                    LocalDatabase.KeepChecksum(this.param.UserDefinedDbFilePath);
                 }
             }
         }

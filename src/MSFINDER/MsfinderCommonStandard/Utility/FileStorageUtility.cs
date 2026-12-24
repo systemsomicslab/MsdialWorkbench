@@ -120,6 +120,7 @@ namespace Riken.Metabolomics.MsfinderCommon.Utility {
                 }
                 MessagePackMsFinderHandler.SaveToFile<List<ExistFormulaQuery>>(existFormulaDB, path);
             }
+            LocalDatabase.KeepChecksum(path);
             return existFormulaDB;
         }
 
@@ -145,7 +146,9 @@ namespace Riken.Metabolomics.MsfinderCommon.Utility {
                 }
                 MessagePackMsFinderHandler.SaveToFile<List<ExistStructureQuery>>(existStructureDB, path);
             }
+            LocalDatabase.KeepChecksum(path);
             ExistStructureDbParcer.SetClassyfireOntologies(existStructureDB, GetResourcesPath("InchikeyClassyfireLib"));
+            LocalDatabase.KeepChecksum(GetResourcesPath("InchikeyClassyfireLib"));
             return existStructureDB;
 
         }
@@ -372,6 +375,7 @@ namespace Riken.Metabolomics.MsfinderCommon.Utility {
                 }
                 MessagePackMsFinderHandler.SaveToFile<List<ExistStructureQuery>>(minesDB, path);
             }
+            LocalDatabase.KeepChecksum(path);
             ExistStructureDbParcer.SetClassyfireOntologies(minesDB, GetResourcesPath("InchikeyClassyfireLib"));
             return minesDB;            
         }
