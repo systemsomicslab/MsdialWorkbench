@@ -150,10 +150,12 @@ public sealed class GcmsMassPresentationTests
                 var column = grid.Columns.Single(c => Equals(c.Header, "Quant mass"));
                 Assert.AreEqual("73.0432", ((TextBlock)column.GetCellContent(row)).Text);
                 Assert.AreEqual("QuantifiedChromatogramPeak.PeakFeature.Mass", column.SortMemberPath);
+                Assert.AreEqual(73.04321d, column.OnCopyingCellClipboardContent(row), "copying keeps the full value");
 
                 view.DataContext = new { IsNominalMass = (bool?)true };
                 window.UpdateLayout();
                 Assert.AreEqual("73", ((TextBlock)column.GetCellContent(row)).Text);
+                Assert.AreEqual(73.04321d, column.OnCopyingCellClipboardContent(row), "copying keeps the full value");
             });
         });
     }

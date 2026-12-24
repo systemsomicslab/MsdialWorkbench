@@ -195,6 +195,19 @@ public class AutomaticRtCorrectionSettingModelTests
         Assert.IsTrue(vm.IsReferenceFileChosenHere.Value);
     }
 
+    /// <summary>An older version could save it as on, and the exported parameter text then said the alignment runs it.</summary>
+    [TestMethod]
+    public void CommittingAnLcImMsProjectTurnsOffACorrectionSavedAsOn() {
+        var parameter = new MsdialLcImMsParameter();
+        parameter.AlignmentBaseParam.AutomaticRtCorrection.Execute = true;
+
+        new AutomaticRtCorrectionSettingModel(parameter, Files(), isReadOnly: true).Commit();
+        Assert.IsTrue(parameter.AlignmentBaseParam.AutomaticRtCorrection.Execute, "a read-only page changes nothing");
+
+        new AutomaticRtCorrectionSettingModel(parameter, Files(), isReadOnly: false).Commit();
+        Assert.IsFalse(parameter.AlignmentBaseParam.AutomaticRtCorrection.Execute);
+    }
+
     [TestMethod]
     public void TheAlignmentSettingsPageShowsItWithEveryBindingResolved() {
         TestApplication.Ensure();

@@ -237,9 +237,15 @@ namespace CompMs.App.Msdial.Model.Setting
                 _parameter.RetentionTimeCorrectionCommon.RetentionTimeCorrectionParam.ExcuteRtCorrection);
         }
 
-        /// <summary>Writes every value into the project's parameter.</summary>
+        /// <summary>Writes every value into the project's parameter; turns the correction off where the project cannot run it.</summary>
         public void Commit() {
-            if (!IsAvailable || IsReadOnly) {
+            if (IsReadOnly) {
+                return;
+            }
+            if (!IsAvailable) {
+                if (_parameter.AlignmentBaseParam.AutomaticRtCorrection is { } saved) {
+                    saved.Execute = false;
+                }
                 return;
             }
             var target = _parameter.AlignmentBaseParam.AutomaticRtCorrection;

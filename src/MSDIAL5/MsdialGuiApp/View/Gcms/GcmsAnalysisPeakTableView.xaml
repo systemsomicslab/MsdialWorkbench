@@ -204,6 +204,7 @@
                 <DataGridTextColumn Header="Quant mass"
                                     SortMemberPath="QuantifiedChromatogramPeak.PeakFeature.Mass"
                                     Binding="{mass:MassBinding QuantifiedChromatogramPeak.PeakFeature.Mass, Format=F4}"
+                                    ClipboardContentBinding="{Binding QuantifiedChromatogramPeak.PeakFeature.Mass}"
                                     IsReadOnly="True"
                                     Width="70" />
                 <DataGridTextColumn Header="Metabolite name"
