@@ -269,6 +269,42 @@ public class MsScanMatchingTests
         CollectionAssert.AreEqual(new[] { 2d, plain[1], }, actual);
     }
 
+    // The scale of a labelled standard ends where that of a lipid judged by a rule ends: 2 when all peaks are found.
+    [TestMethod()]
+    [DataRow(4, 2d)]
+    [DataRow(2, 1d)]
+    [DataRow(1, .5d)]
+    [DataRow(0, 0d)]
+    public void GetLipidomicsMatchedPeaksScores_LabelledStandard_CountsPeaksUpToTwo(int found, double expected) {
+        var reference = CreateParsedLipidReference();
+        reference.Name = "PC 33:1(d7)|PC 15:0_18:1(d7)";
+        reference.Comment = "SPLASH";
+        var scan = CreateQueryScan(reference);
+        scan.Spectrum.RemoveRange(found, scan.Spectrum.Count - found);
+        scan.Spectrum.Add(new SpectrumPeak { Mass = 800d, Intensity = 10d, });
+        var actual = MsScanMatching.GetLipidomicsMatchedPeaksScores(scan, reference, _mzTolerance, _mzMin, _mzMax);
+        CollectionAssert.AreEqual(new[] { expected, found, }, actual);
+    }
+
+    [TestMethod()]
+    public void GetLipidomicsMatchedPeaksScores_LabelledStandardWithoutScan_StaysNotCompared() {
+        var reference = CreateParsedLipidReference();
+        reference.Comment = "SPLASH";
+        var scan = CreateQueryScan(reference);
+        scan.Spectrum.Clear();
+        var actual = MsScanMatching.GetLipidomicsMatchedPeaksScores(scan, reference, _mzTolerance, _mzMin, _mzMax);
+        CollectionAssert.AreEqual(new[] { -1d, -1d, }, actual);
+    }
+
+    [TestMethod()]
+    public void GetLipidomicsMatchedPeaksScores_UnknownCompound_KeepsPlainRatio() {
+        var reference = CreateParsedLipidReference();
+        reference.CompoundClass = "Unknown";
+        var scan = CreateQueryScan(reference);
+        var actual = MsScanMatching.GetLipidomicsMatchedPeaksScores(scan, reference, _mzTolerance, _mzMin, _mzMax);
+        CollectionAssert.AreEqual(new[] { 1d, 4d, }, actual);
+    }
+
     private static void AssertReturnedAsOthers(MoleculeMsReference reference, string actual,
         bool isLipidClassMatched, bool isLipidChainMatched, bool isLipidPositionMatched, bool isOthers) {
         Assert.AreEqual(reference.Name, actual);
