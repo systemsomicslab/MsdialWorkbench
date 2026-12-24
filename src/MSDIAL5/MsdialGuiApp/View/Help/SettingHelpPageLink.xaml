@@ -1,0 +1,9 @@
+<TextBlock x:Class="CompMs.App.Msdial.View.Help.SettingHelpPageLink"
+           xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+           xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+           Visibility="Collapsed"
+           VerticalAlignment="Center">
+    <Hyperlink Click="Hyperlink_Click"
+               AutomationProperties.AutomationId="Help_Page"
+               ToolTip="Opens the explanation of all settings of this page in the browser.">About this page</Hyperlink>
+</TextBlock>

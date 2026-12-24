@@ -24,6 +24,9 @@ namespace CompMs.MsdialCore.Algorithm.Alignment
             AccumulateDataProviderFactory = accumulatedDataProviderFactory;
         }
 
+        // CollectAlignmentPeaks below reads its data itself, not through LoadSpectra, so nothing may be decoded ahead.
+        protected override bool SupportsSpectraPrefetch => false;
+
         protected override string CollectAlignmentPeaks(
             AnalysisFileBean analysisFile, List<AlignmentChromPeakFeature> peaks, List<AlignmentSpotProperty> spots,
             string tempFile, ChromatogramSerializer<ChromatogramPeakInfo> serializer = null) {

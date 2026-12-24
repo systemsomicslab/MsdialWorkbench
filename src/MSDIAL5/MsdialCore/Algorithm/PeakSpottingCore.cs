@@ -19,10 +19,25 @@ using System.Threading.Tasks;
 namespace CompMs.MsdialCore.Algorithm {
     public sealed class PeakSpottingCore {
         private readonly ParameterBase _parameter;
+        private readonly bool _applyTailingCleanup;
 
-        public PeakSpottingCore(ParameterBase parameter) {
-            _parameter = parameter;
+        public PeakSpottingCore(ParameterBase parameter) : this(parameter, applyTailingCleanup: true) {
         }
+
+        /// <param name="applyTailingCleanup">
+        /// Whether the peak cleanups that the parameter asks for, the tail spike and the ladder noise cleanup, run. False
+        /// where a given ion is looked for, such as an RT anchor.
+        /// </param>
+        public PeakSpottingCore(ParameterBase parameter, bool applyTailingCleanup) {
+            _parameter = parameter;
+            _applyTailingCleanup = applyTailingCleanup;
+        }
+
+        /// <summary>
+        /// The detected peaks that the peak cleanups removed in the last detection; null when no cleanup ran, which is
+        /// not the same as a cleanup that found nothing.
+        /// </summary>
+        public IReadOnlyList<RemovedPeak> RemovedPeaks { get; private set; }
 
         // feature detection for rt (or ion mobility), m/z, and intensity (3D) data 
         // this method can be used in GC-MS, LC-MS, and IM-MS project
@@ -52,13 +67,25 @@ namespace CompMs.MsdialCore.Algorithm {
             }
         }
 
-        public List<ChromatogramPeakFeature> GetCombinedChromPeakFeatures(List<List<ChromatogramPeakFeature>> featuresList, IDataProvider provider, AcquisitionType type) {
+        public List<ChromatogramPeakFeature> GetCombinedChromPeakFeatures(List<List<ChromatogramPeakFeature>> featuresList, IDataProvider provider, AcquisitionType type, int numThreads = 1) {
             var cmbinedFeatures = GetCombinedChromPeakFeatures(featuresList);
             cmbinedFeatures = GetRecalculatedChromPeakFeaturesByMs1MsTolerance(cmbinedFeatures, provider, type);
 
             // test
             cmbinedFeatures = cmbinedFeatures.OrderBy(n => n.PeakFeature.Mass).ThenBy(n => n.PeakFeature.ChromXsTop.Value).ToList();
             cmbinedFeatures = GetFurtherCleanupedChromPeakFeatures(cmbinedFeatures);
+            if (_applyTailingCleanup && _parameter.MachineCategory == MachineCategory.LCMS) {
+                // A targeted compound's peak stays however it looks; the detection was asked for it.
+                var removeLadderNoise = _parameter.PeakPickBaseParam.RemoveLadderNoise && _parameter.CompoundListInTargetMode.IsEmptyOrNull();
+                var removedPeaks = _parameter.RemoveTailingPeakArtifacts || removeLadderNoise ? new List<RemovedPeak>() : null;
+                if (_parameter.RemoveTailingPeakArtifacts) {
+                    cmbinedFeatures = FinalTailingPeakCleanup.Filter(cmbinedFeatures, provider, type, _parameter, removedPeaks);
+                }
+                if (removeLadderNoise) {
+                    cmbinedFeatures = FinalLadderNoiseCleanup.Filter(cmbinedFeatures, provider, type, _parameter, numThreads, removedPeaks);
+                }
+                RemovedPeaks = removedPeaks;
+            }
             cmbinedFeatures = GetOtherChromPeakFeatureProperties(cmbinedFeatures);
 
             return cmbinedFeatures;
@@ -104,7 +131,7 @@ namespace CompMs.MsdialCore.Algorithm {
             }
 
             // finalization
-            return FinalizePeakSpottingResult(chromPeakFeaturesArray, massStep, provider, file.AcquisitionType);
+            return FinalizePeakSpottingResult(chromPeakFeaturesArray, massStep, provider, file.AcquisitionType, numThreads);
         }
 
         private Task ProduceChromatogramAsync(BlockingCollection<(ExtractedIonChromatogram, int)> bc, RawSpectra rawSpectra, ChromatogramRange range, IEnumerable<double> targetMasses, CancellationToken token) {
@@ -129,7 +156,7 @@ namespace CompMs.MsdialCore.Algorithm {
             });
         }
 
-        public List<ChromatogramPeakFeature> FinalizePeakSpottingResult(List<ChromatogramPeakFeature>[] chromPeakFeaturesArray, float massStep, IDataProvider provider, AcquisitionType type) {
+        public List<ChromatogramPeakFeature> FinalizePeakSpottingResult(List<ChromatogramPeakFeature>[] chromPeakFeaturesArray, float massStep, IDataProvider provider, AcquisitionType type, int numThreads = 1) {
             var chromPeakFeaturesList = new List<List<ChromatogramPeakFeature>>();
             foreach (var features in chromPeakFeaturesArray.OrEmptyIfNull()) {
                 if (features.IsEmptyOrNull()) {
@@ -142,7 +169,7 @@ namespace CompMs.MsdialCore.Algorithm {
                 }
                 chromPeakFeaturesList.Add(filteredFeatures);
             }
-            return GetCombinedChromPeakFeatures(chromPeakFeaturesList, provider, type);
+            return GetCombinedChromPeakFeatures(chromPeakFeaturesList, provider, type, numThreads);
         }
 
         /// <summary>
@@ -251,7 +278,7 @@ namespace CompMs.MsdialCore.Algorithm {
         }
 
         #region ion mobility utilities
-        public List<ChromatogramPeakFeature> ExecutePeakDetectionOnDriftTimeAxis(List<ChromatogramPeakFeature> chromPeakFeatures, RawSpectra rawSpectra, float accumulatedRtRange) {
+        public List<ChromatogramPeakFeature> ExecutePeakDetectionOnDriftTimeAxis(List<ChromatogramPeakFeature> chromPeakFeatures, RawSpectra rawSpectra, float accumulatedRtRange, bool matchAifDrift = false) {
             var newSpots = new List<ChromatogramPeakFeature>();
             foreach (var peakSpot in chromPeakFeatures) {
                 peakSpot.DriftChromFeatures = new List<ChromatogramPeakFeature>();
@@ -263,7 +290,7 @@ namespace CompMs.MsdialCore.Algorithm {
                 // accumulatedRtRange can be replaced by rtWidth actually, but for alignment results, we have to adjust the RT range to equally estimate the peaks on drift axis
                 var chromatogram = rawSpectra.GetDriftChromatogramByScanRtMz(peakSpot.MS1RawSpectrumIdTop, (float)peakSpot.ChromXs.Value, accumulatedRtRange, (float)peakSpot.PeakFeature.Mass, _parameter.CentroidMs1Tolerance);
                 if (chromatogram.IsEmpty) continue;
-                var peaksOnDriftTime = GetPeakAreaBeanListOnDriftTimeAxis(chromatogram, peakSpot, rawSpectra, accumulatedRtRange);
+                var peaksOnDriftTime = GetPeakAreaBeanListOnDriftTimeAxis(chromatogram, peakSpot, rawSpectra, accumulatedRtRange, matchAifDrift);
                 if (peaksOnDriftTime == null || peaksOnDriftTime.Count == 0) continue;
                 peakSpot.DriftChromFeatures = peaksOnDriftTime;
                 newSpots.Add(peakSpot);
@@ -271,7 +298,7 @@ namespace CompMs.MsdialCore.Algorithm {
             return newSpots;
         }
 
-        private List<ChromatogramPeakFeature> GetPeakAreaBeanListOnDriftTimeAxis(Chromatogram chromatogram, ChromatogramPeakFeature rtPeakFeature, RawSpectra rawSpectra, double accumulatedRtRange) {
+        private List<ChromatogramPeakFeature> GetPeakAreaBeanListOnDriftTimeAxis(Chromatogram chromatogram, ChromatogramPeakFeature rtPeakFeature, RawSpectra rawSpectra, double accumulatedRtRange, bool matchAifDrift) {
 
             var smoothedPeaklist = chromatogram.ChromatogramSmoothing(_parameter.SmoothingMethod, _parameter.SmoothingLevel).AsPeakArray();
             var detectedPeaks = PeakDetection.PeakDetectionVS1(smoothedPeaklist, _parameter.MinimumDatapoints, _parameter.MinimumAmplitude * 0.25) ?? new List<PeakDetectionResult>(0);
@@ -284,7 +311,7 @@ namespace CompMs.MsdialCore.Algorithm {
                     continue;
                 }
 
-                var driftFeature = BuildDriftPeakFeature(result, rtPeakFeature, counter, chromatogram, rawSpectra, accumulatedRtRange);
+                var driftFeature = BuildDriftPeakFeature(result, rtPeakFeature, counter, chromatogram, rawSpectra, accumulatedRtRange, matchAifDrift);
                 peaks.Add(driftFeature);
                 counter++;
             }
@@ -293,7 +320,7 @@ namespace CompMs.MsdialCore.Algorithm {
             return peaks;
         }
 
-        private ChromatogramPeakFeature BuildDriftPeakFeature(PeakDetectionResult result, ChromatogramPeakFeature rtPeakFeature, int peakId, Chromatogram chromatogram, RawSpectra rawSpectra, double accumulatedRtRange) {
+        private ChromatogramPeakFeature BuildDriftPeakFeature(PeakDetectionResult result, ChromatogramPeakFeature rtPeakFeature, int peakId, Chromatogram chromatogram, RawSpectra rawSpectra, double accumulatedRtRange, bool matchAifDrift) {
             var driftFeature = ChromatogramPeakFeature.FromPeakDetectionResult(result, chromatogram, rtPeakFeature.PeakFeature.Mass);
             driftFeature.PeakID = peakId;
             driftFeature.ParentPeakID = rtPeakFeature.PeakID;
@@ -302,7 +329,9 @@ namespace CompMs.MsdialCore.Algorithm {
             driftFeature.PeakFeature.ChromXsTop.RT = new RetentionTime(rtPeakFeature.PeakFeature.ChromXsTop.RT.Value, unit: driftFeature.PeakFeature.ChromXsTop.RT.Unit);
             driftFeature.PeakFeature.ChromXsRight.RT = new RetentionTime(rtPeakFeature.PeakFeature.ChromXsTop.RT.Value + accumulatedRtRange * 0.5, unit: driftFeature.PeakFeature.ChromXsRight.RT.Unit);
             var ms2Tol = MolecularFormulaUtility.FixMassTolerance(_parameter.CentroidMs2Tolerance, rtPeakFeature.PeakFeature.Mass);
-            var spectra = rawSpectra.GetPeakMs2Spectra(rtPeakFeature, ms2Tol, rawSpectra.AcquisitionType, driftFeature.ChromXs.Drift);
+            var spectra = matchAifDrift
+                ? rawSpectra.GetPeakMs2SpectraForDriftPeak(rtPeakFeature, driftFeature, ms2Tol)
+                : rawSpectra.GetPeakMs2Spectra(rtPeakFeature, ms2Tol, rawSpectra.AcquisitionType, driftFeature.ChromXs.Drift);
             driftFeature.SetMs2SpectrumId(spectra);
             return driftFeature;
         }
@@ -310,7 +339,8 @@ namespace CompMs.MsdialCore.Algorithm {
 
         #region peak detection utilities
         public List<ChromatogramPeakFeature> GetChromatogramPeakFeatures(Chromatogram chromatogram) {
-            var smoothedPeaklist = chromatogram.ChromatogramSmoothing(_parameter.SmoothingMethod, _parameter.SmoothingLevel).AsPeakArray();
+            using var smoothed = chromatogram.ChromatogramSmoothing(_parameter.SmoothingMethod, _parameter.SmoothingLevel);
+            var smoothedPeaklist = smoothed.AsPeakArray();
             //var detectedPeaks = PeakDetection.GetDetectedPeakInformationCollectionFromDifferentialBasedPeakDetectionAlgorithm(analysisParametersBean.MinimumDatapoints, analysisParametersBean.MinimumAmplitude, analysisParametersBean.AmplitudeNoiseFactor, analysisParametersBean.SlopeNoiseFactor, analysisParametersBean.PeaktopNoiseFactor, smoothedPeaklist);
             var minDatapoints = _parameter.MinimumDatapoints;
             var minAmps = _parameter.MinimumAmplitude;
@@ -483,6 +513,18 @@ namespace CompMs.MsdialCore.Algorithm {
             SetMS2RawSpectrumIDs2ChromatogramPeakFeature(feature, provider, feature.MS1RawSpectrumIdLeft, feature.MS1RawSpectrumIdTop, feature.MS1RawSpectrumIdRight, type);
         }
 
+        /// <summary>
+        /// Links the product-ion scans of the peak to <paramref name="feature"/>: every scan that fits is kept in
+        /// <see cref="ChromatogramPeakFeature.MS2RawSpectrumID2CE"/>, and one is the representative,
+        /// <see cref="ChromatogramPeakFeature.MS2RawSpectrumID"/>.
+        /// </summary>
+        /// <remarks>
+        /// The representative is the scan nearest the peak top. In DDA a scan whose isolation window holds the peak's m/z
+        /// comes before one that was isolated on an isotope of it only (see <see cref="IsIsolated"/>), which represents the
+        /// peak when there is no other. The peak detection calls this twice, the second time with the final range of the
+        /// peak. A scan linked before that holds the ion stays the representative when the final range has only scans that
+        /// leave it out.
+        /// </remarks>
         public void SetMS2RawSpectrumIDs2ChromatogramPeakFeature(ChromatogramPeakFeature feature, IDataProvider provider, int scanBegin, int scanTop, int scanEnd, AcquisitionType type) {
 
             var mass = feature.PeakFeature.Mass;
@@ -500,6 +542,9 @@ namespace CompMs.MsdialCore.Algorithm {
                 ms2Tol = (float)MolecularFormulaUtility.ConvertPpmToMassAccuracy(mass, ppm);
             }
             #endregion
+
+            var linkedBefore = type == AcquisitionType.DDA ? provider.LoadMsSpectrumFromIndex(feature.MS2RawSpectrumID)?.Precursor : null;
+            var isRepresentativeIsolated = linkedBefore != null && IsIsolated(mass, linkedBefore, ms2Tol);
 
             var ms1Begin = SearchCollection.LowerBound(ms2SpectrumList, provider.LoadMsSpectrumFromIndex(scanBegin), (a, b) => a.Index.CompareTo(b.Index));
             var ms1End = SearchCollection.UpperBound(ms2SpectrumList, provider.LoadMsSpectrumFromIndex(scanEnd), (a, b) => a.Index.CompareTo(b.Index));
@@ -525,8 +570,11 @@ namespace CompMs.MsdialCore.Algorithm {
                             feature.MS2RawSpectrumID2CE[spec.Index] = ce;
                         }
 
-                        if (minDiff > Math.Abs(spec.Index - ms1TopIndex)) {
-                            minDiff = Math.Abs(spec.Index - ms1TopIndex);
+                        var diff = Math.Abs(spec.Index - ms1TopIndex);
+                        var isIsolated = type != AcquisitionType.DDA || IsIsolated(mass, spec.Precursor, ms2Tol);
+                        if (isIsolated == isRepresentativeIsolated ? diff < minDiff : isIsolated) {
+                            minDiff = diff;
+                            isRepresentativeIsolated = isIsolated;
                             feature.MS2RawSpectrumID = spec.Index;
                         }
                     }
@@ -962,6 +1010,31 @@ namespace CompMs.MsdialCore.Algorithm {
             return chromPeakFeatures.OrderBy(n => n.MasterPeakID).ToList();
         }
         #endregion
+
+        /// <summary>
+        /// Whether the ion of m/z <paramref name="mass"/> itself was isolated for a DDA scan that names it as its selected ion.
+        /// </summary>
+        /// <remarks>
+        /// The selected ion of an mzML scan can be the monoisotopic m/z the instrument worked out, while it isolated M+1 or
+        /// M+2. When the isolation window leaves the monoisotopic ion out, the fragments carry the heavy atoms and are
+        /// shifted or doubled. The readers of the vendor formats give the isolation target as the selected ion, so there the
+        /// answer is always yes, and it is yes when the target is not recorded. An ion at the very edge of the window counts
+        /// as left out: a window of +/- 1.0 on M+1 ends 0.003 above M, and the error of the mass would decide. The margin
+        /// for this is the MS2 tolerance, but not more than <see cref="IsolationEdgeMargin"/>, because a wide tolerance for
+        /// fragments says nothing about the isolation.
+        /// </remarks>
+        private static bool IsIsolated(double mass, RawPrecursorIon precursor, double ms2Tol) {
+            var target = precursor.IsolationTargetMz;
+            if (target <= 0d || Math.Abs(target - mass) < ms2Tol) {
+                return true;
+            }
+            var margin = Math.Min(ms2Tol, IsolationEdgeMargin);
+            return target - precursor.IsolationWindowLowerOffset + margin <= mass
+                && mass <= target + precursor.IsolationWindowUpperOffset - margin;
+        }
+
+        /// <summary>The largest margin, in m/z, at the edge of an isolation window; see <see cref="IsIsolated"/>.</summary>
+        private const double IsolationEdgeMargin = 0.05d;
 
         private static bool IsInMassWindow(double mass, RawSpectrum spec, double ms2Tol, AcquisitionType type) {
             var specPrecMz = spec.Precursor.SelectedIonMz;

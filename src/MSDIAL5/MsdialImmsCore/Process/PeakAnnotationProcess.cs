@@ -70,7 +70,7 @@ namespace CompMs.MsdialImmsCore.Process
                 var initial_annotation_local = initial_annotation + max_annotation_local * index;
                 var reporter = MsdialCore.Utility.ReportProgress.FromLength(progress, initial_annotation_local, max_annotation_local);
                 annotationProcess.Run(
-                    provider, chromPeakFeatures, msdecResults,
+                    provider, chromPeakFeatures, msdecResults, targetCE,
                     queryFactories, mspAnnotator, textDBAnnotator,
                     evaluator, refer,
                     parameter, parameter.NumThreads, reporter, token

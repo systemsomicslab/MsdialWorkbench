@@ -32,11 +32,57 @@ namespace CompMs.MsdialCore.Utility {
             }
         }
 
+        /// <summary>
+        /// As <see cref="ReadMsLibrary(string, ParameterBase, out string)"/>, and, with the stage timing on
+        /// (<see cref="StageTiming"/>), writes rows for the read under <paramref name="timingLabel"/>: "library parse"
+        /// for the whole read, "library compact" for compacting the spectra the parser did not store compact itself, and for an LBM "lbm2 read+filter" (or
+        /// "lbm read+filter") for reading the records and keeping those the lipid queries select. The records read are
+        /// the same as without the timing.
+        /// </summary>
+        /// <param name="timingLabel">
+        /// The library's label in the rows, its kind and ordinal (<see cref="StageTiming.LibraryLabel"/>). Never the
+        /// library's file name or id: the file names of private libraries must not reach the timing CSV.
+        /// </param>
+        public static List<MoleculeMsReference> ReadMsLibrary(string filepath, ParameterBase param, out string error, string timingLabel) {
+            if (!StageTiming.IsEnabled) {
+                return ReadMsLibrary(filepath, param, out error);
+            }
+            using (StageTiming.Measure(timingLabel, "library parse")) {
+                var extension = Path.GetExtension(filepath).ToLower();
+                error = string.Empty;
+                switch (extension) {
+                    case ".msp":
+                        using (var compact = StageTiming.Accumulate(timingLabel, "library compact")) {
+                            return MspFileParser.MspFileReader(filepath, compactSpectra: true, compactTicks: ticks => compact.Add(ticks));
+                        }
+                    case ".lbm":
+                    case ".lbm2":
+                        var lipidQueries = param.LipidQueryContainer;
+                        List<MoleculeMsReference> mspQueries;
+                        using (StageTiming.Measure(timingLabel, extension == ".lbm2" ? "lbm2 read+filter" : "lbm read+filter")) {
+                            mspQueries = ReadLipidMsLibraryUncompacted(filepath, lipidQueries, param.IonMode);
+                        }
+                        using (StageTiming.Measure(timingLabel, "library compact")) {
+                            CompactSpectra(mspQueries);
+                        }
+                        return mspQueries;
+                    default:
+                        return ReadMsLibrary(filepath, param, out error);
+                }
+            }
+        }
+
         public static List<MoleculeMsReference> ReadLipidMsLibrary(string filepath, ParameterBase param) {
             return ReadLipidMsLibrary(filepath, param.LipidQueryContainer, param.IonMode);
         }
 
         public static List<MoleculeMsReference> ReadLipidMsLibrary(string filepath, LipidQueryBean lipidQueries, IonMode ionMode) {
+            var mspQueries = ReadLipidMsLibraryUncompacted(filepath, lipidQueries, ionMode);
+            CompactSpectra(mspQueries);
+            return mspQueries;
+        }
+
+        private static List<MoleculeMsReference> ReadLipidMsLibraryUncompacted(string filepath, LipidQueryBean lipidQueries, IonMode ionMode) {
 
             var collosionType = lipidQueries.CollisionType;
             var solventType = lipidQueries.SolventType;
@@ -55,10 +101,13 @@ namespace CompMs.MsdialCore.Utility {
             else if (extension == ".lbm2")
                 mspQueries = MspFileParser.ReadSerializedLbmLibrary(filepath, queries, ionMode, solventType, collosionType);
 
+            return mspQueries;
+        }
+
+        private static void CompactSpectra(List<MoleculeMsReference> mspQueries) {
             if (mspQueries != null) {
                 foreach (var reference in mspQueries) { reference?.TryCompactSpectrum(); }
             }
-            return mspQueries;
         }
 
         public static List<MoleculeMsReference> ReadMspLibrary(string filepath) {

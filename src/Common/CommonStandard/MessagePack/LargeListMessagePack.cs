@@ -4,7 +4,9 @@ using MessagePack.Resolvers;
 using System;
 using System.Buffers;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
+using System.Threading;
 
 namespace CompMs.Common.MessagePack {
     /// <summary>
@@ -34,8 +36,19 @@ namespace CompMs.Common.MessagePack {
         }
 
         public static void Serialize<T>(Stream stream, IReadOnlyList<T> value, IFormatterResolver resolver) {
+            Serialize(stream, value, resolver, times: null);
+        }
+
+        /// <summary>
+        /// As <see cref="Serialize{T}(Stream, IReadOnlyList{T}, IFormatterResolver)"/>, and, when
+        /// <paramref name="times"/> is not null, adds to it how long the items took to serialize, the chunks to
+        /// compress and the stream to take them. For speed measurements only: the bytes written are the same either way.
+        /// </summary>
+        public static void Serialize<T>(Stream stream, IReadOnlyList<T> value, IFormatterResolver resolver, LargeListSerializeTimes times) {
+            var start = times is null ? 0L : Stopwatch.GetTimestamp();
             if (value is null) {
                 stream.WriteByte(MessagePackCode.Nil);
+                times?.AddSerialize(Stopwatch.GetTimestamp() - start);
                 return;
             }
 
@@ -43,6 +56,7 @@ namespace CompMs.Common.MessagePack {
             var formatter = options.Resolver.GetFormatterWithVerify<T>();
             var buffer = new GrowableBuffer();
             var count = 0;
+            var spent = 0L;
             buffer.Reset();
             for (int i = 0; i < value.Count; i++) {
                 var writer = new MessagePackWriter(buffer);
@@ -50,17 +64,49 @@ namespace CompMs.Common.MessagePack {
                 writer.Flush();
                 count++;
                 if (buffer.Length > OffsetCutoff) {
-                    WriteChunk(stream, buffer, count);
+                    spent += WriteChunk(stream, buffer, count, times);
                     buffer.Reset();
                     count = 0;
                 }
             }
             if (count > 0) {
-                WriteChunk(stream, buffer, count);
+                spent += WriteChunk(stream, buffer, count, times);
+            }
+            // Serializing is what the chunks did not spend.
+            times?.AddSerialize(Stopwatch.GetTimestamp() - start - spent);
+        }
+
+        /// <summary>
+        /// Writes the same bytes, with the same calls on <paramref name="stream"/>, as
+        /// <see cref="Serialize{T}(Stream, IReadOnlyList{T}, IFormatterResolver)"/>, while a background thread serializes
+        /// and compresses the next chunks: see <see cref="LargeListWritePipeline{T}"/>.
+        /// </summary>
+        /// <param name="queueBytes">The most compressed bytes made ahead and not yet written.</param>
+        public static void SerializePipelined<T>(Stream stream, IReadOnlyList<T> value, IFormatterResolver resolver, long queueBytes) {
+            using (var pipeline = new LargeListWritePipeline<T>(new[] { value }, resolver, queueBytes)) {
+                pipeline.WriteNext(stream);
             }
         }
 
-        private static void WriteChunk(Stream stream, GrowableBuffer buffer, int count) {
+        /// <returns>The <see cref="Stopwatch"/> ticks spent compressing and writing, when <paramref name="times"/> is not null; otherwise 0.</returns>
+        private static long WriteChunk(Stream stream, GrowableBuffer buffer, int count, LargeListSerializeTimes times) {
+            var compressStart = times is null ? 0L : Stopwatch.GetTimestamp();
+            var chunk = CompressChunk(buffer, count);
+            var writeStart = times is null ? 0L : Stopwatch.GetTimestamp();
+            chunk.WriteTo(stream);
+            if (times is null) {
+                return 0L;
+            }
+            var end = Stopwatch.GetTimestamp();
+            times.AddChunk(writeStart - compressStart, end - writeStart, chunk.UncompressedLength, chunk.Length);
+            return end - compressStart;
+        }
+
+        /// <summary>
+        /// Compresses the chunk in <paramref name="buffer"/> into the bytes <see cref="WriteChunk"/> writes. The buffer
+        /// may be reused as soon as this returns.
+        /// </summary>
+        private static LargeListChunk CompressChunk(GrowableBuffer buffer, int count) {
             buffer.WriteArrayHeaderAtStart(count);
             var compressed = MessagePackSerializer.Serialize(new RawPayload(buffer.Array, buffer.Length), CompressionOptions);
 
@@ -80,8 +126,70 @@ namespace CompMs.Common.MessagePack {
             head[5] = unchecked((byte)ExtensionTypeCode);
             head[6] = MessagePackCode.Int32;
             WriteBigEndian(head, 7, uncompressedLength);
-            stream.Write(head, 0, head.Length);
-            stream.Write(compressed, lz4Offset, lz4Length);
+            return new LargeListChunk(head, compressed, lz4Offset, lz4Length);
+        }
+
+        /// <summary>
+        /// The chunks <see cref="Serialize{T}(Stream, IReadOnlyList{T}, IFormatterResolver)"/> writes for
+        /// <paramref name="value"/>, in order: written one after another with <see cref="LargeListChunk.WriteTo"/>, they
+        /// make the same calls on the stream with the same bytes. Each chunk is serialized and compressed when the
+        /// sequence reaches it.
+        /// </summary>
+        /// <param name="buffer">The chunk buffer, reused for every chunk; it may be shared by lists produced one after another.</param>
+        /// <param name="offsetCutoff">The value of <see cref="OffsetCutoff"/> to split at, read once by the caller.</param>
+        /// <param name="cancellationToken">Checked before each item.</param>
+        /// <param name="times">For the stage timing: when not null, the serializing and LZ4 time (not the time spent between chunks, in the caller) is added to it.</param>
+        internal static IEnumerable<LargeListChunk> SerializeChunks<T>(IReadOnlyList<T>? value, IFormatterResolver resolver, GrowableBuffer buffer, int offsetCutoff, CancellationToken cancellationToken, LargeListSerializeTimes? times = null) {
+            if (value is null) {
+                yield return LargeListChunk.Nil;
+                yield break;
+            }
+
+            var segment = times is null ? 0L : Stopwatch.GetTimestamp();
+            var options = MessagePackSerializerOptions.Standard.WithResolver(resolver);
+            var formatter = options.Resolver.GetFormatterWithVerify<T>();
+            var count = 0;
+            buffer.Reset();
+            for (int i = 0; i < value.Count; i++) {
+                cancellationToken.ThrowIfCancellationRequested();
+                SerializeItem(buffer, formatter, value[i], options);
+                count++;
+                if (buffer.Length > offsetCutoff) {
+                    var chunk = CompressTimed(buffer, count, times, segment);
+                    buffer.Reset();
+                    count = 0;
+                    yield return chunk;
+                    segment = times is null ? 0L : Stopwatch.GetTimestamp();
+                }
+            }
+            if (count > 0) {
+                var chunk = CompressTimed(buffer, count, times, segment);
+                buffer.Reset();
+                yield return chunk;
+            }
+            else {
+                times?.AddSerialize(Stopwatch.GetTimestamp() - segment);
+            }
+        }
+
+        // For the stage timing: the serializing since segmentStart, and the LZ4 of the chunk.
+        private static LargeListChunk CompressTimed(GrowableBuffer buffer, int count, LargeListSerializeTimes? times, long segmentStart) {
+            if (times is null) {
+                return CompressChunk(buffer, count);
+            }
+            var compressStart = Stopwatch.GetTimestamp();
+            var chunk = CompressChunk(buffer, count);
+            var end = Stopwatch.GetTimestamp();
+            times.AddSerialize(compressStart - segmentStart);
+            times.AddChunk(end - compressStart, 0L, chunk.UncompressedLength, chunk.Length);
+            return chunk;
+        }
+
+        // A MessagePackWriter is a ref struct, which an iterator cannot hold.
+        private static void SerializeItem<T>(GrowableBuffer buffer, IMessagePackFormatter<T> formatter, T item, MessagePackSerializerOptions options) {
+            var writer = new MessagePackWriter(buffer);
+            formatter.Serialize(ref writer, item, options);
+            writer.Flush();
         }
 
         private static void WriteBigEndian(byte[] bytes, int offset, int value) {
@@ -243,7 +351,7 @@ namespace CompMs.Common.MessagePack {
         /// <summary>
         /// Holds one chunk's uncompressed payload, with 5 bytes reserved at the start for the array header.
         /// </summary>
-        private sealed class GrowableBuffer : IBufferWriter<byte> {
+        internal sealed class GrowableBuffer : IBufferWriter<byte> {
             private byte[] _array = new byte[65536];
 
             public byte[] Array => _array;

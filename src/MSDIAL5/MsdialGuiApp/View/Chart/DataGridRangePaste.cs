@@ -8,7 +8,8 @@ using System.Windows.Data;
 namespace CompMs.App.Msdial.View.Chart;
 
 /// <summary>
-/// Where pasted text goes in a DataGrid, as in Excel: a block of cells starts at the top left cell of the selection, and a single value fills every selected cell.
+/// Where pasted text goes in a DataGrid, as in Excel: a block of cells starts at the top left cell of the selection, a single value fills every selected cell,
+/// and a block is repeated over a selection that is a whole number of blocks.
 /// </summary>
 internal static class DataGridRangePaste
 {
@@ -77,15 +78,38 @@ internal static class DataGridRangePaste
     /// The cells the pasted values go into, with the values trimmed. Cells of read-only columns, and rows or columns past the end of the table, are left out.
     /// </summary>
     public static List<Cell> Plan(DataGrid grid, IReadOnlyList<IReadOnlyList<string>> values) {
-        var result = new List<Cell>();
-        if (values.Count == 0 || values.All(row => row.Count == 0)) {
-            return result;
+        return Plan(grid, values, Selection(grid));
+    }
+
+    /// <summary>
+    /// The cells a paste goes into: the selected cells, or the current cell when none is selected.
+    /// When the grid selects whole rows, the cells of the current column in the selected rows, so a paste goes into that column as it would into a selection of its cells.
+    /// </summary>
+    public static List<DataGridCellInfo> Selection(DataGrid grid) {
+        List<DataGridCellInfo> selected;
+        if (grid.SelectionUnit == DataGridSelectionUnit.FullRow && grid.CurrentCell.Column is DataGridColumn current) {
+            var items = grid.SelectedItems.Cast<object>().ToList();
+            if (items.Count == 0 && grid.CurrentCell.Item is not null) {
+                items.Add(grid.CurrentCell.Item);
+            }
+            selected = items.Where(item => item != CollectionView.NewItemPlaceholder).Select(item => new DataGridCellInfo(item, current)).ToList();
         }
-        var selected = grid.SelectedCells.Where(cell => cell.IsValid && cell.Column.Visibility == Visibility.Visible).ToList();
+        else {
+            selected = grid.SelectedCells.Where(cell => cell.IsValid && cell.Column.Visibility == Visibility.Visible).ToList();
+        }
         if (selected.Count == 0 && grid.CurrentCell.IsValid) {
             selected.Add(grid.CurrentCell);
         }
-        if (selected.Count == 0) {
+        return selected;
+    }
+
+    /// <summary>
+    /// The cells the pasted values go into when <paramref name="selected"/> are the cells pasted into.
+    /// A block of values starts at the top left of those cells. When they form a rectangle as many times as tall and as wide as the block, the block is repeated to fill it, as Excel does.
+    /// </summary>
+    public static List<Cell> Plan(DataGrid grid, IReadOnlyList<IReadOnlyList<string>> values, IReadOnlyList<DataGridCellInfo> selected) {
+        var result = new List<Cell>();
+        if (values.Count == 0 || values.All(row => row.Count == 0) || selected.Count == 0) {
             return result;
         }
 
@@ -97,18 +121,38 @@ internal static class DataGridRangePaste
 
         var items = grid.Items.Cast<object>().Where(item => item != CollectionView.NewItemPlaceholder).ToList();
         var columns = grid.Columns.Where(column => column.Visibility == Visibility.Visible).OrderBy(column => column.DisplayIndex).ToList();
-        var top = selected.Min(cell => items.IndexOf(cell.Item));
-        var left = selected.Min(cell => columns.IndexOf(cell.Column));
+        var rowIndices = selected.Select(cell => items.IndexOf(cell.Item)).ToList();
+        var columnIndices = selected.Select(cell => columns.IndexOf(cell.Column)).ToList();
+        var top = rowIndices.Min();
+        var left = columnIndices.Min();
         if (top < 0 || left < 0) {
             return result;
         }
         // The table copies its headers too, so a copy pasted back starts with them; they are not values.
         var first = IsHeaderRow(values[0], columns, left) ? 1 : 0;
-        for (int i = first; i < values.Count && top + i - first < items.Count; i++) {
-            for (int j = 0; j < values[i].Count && left + j < columns.Count; j++) {
+        var height = values.Count - first;
+        var width = values.Skip(first).Select(row => row.Count).DefaultIfEmpty(0).Max();
+        if (height <= 0 || width <= 0) {
+            return result;
+        }
+
+        var (timesDown, timesAcross) = (1, 1);
+        var selectedHeight = rowIndices.Max() - top + 1;
+        var selectedWidth = columnIndices.Max() - left + 1;
+        if (selectedHeight % height == 0 && selectedWidth % width == 0
+            && new HashSet<(int, int)>(rowIndices.Zip(columnIndices, (row, column) => (row, column))).Count == selectedHeight * selectedWidth) {
+            (timesDown, timesAcross) = (selectedHeight / height, selectedWidth / width);
+        }
+
+        for (int i = 0; i < height * timesDown && top + i < items.Count; i++) {
+            var row = values[first + i % height];
+            for (int j = 0; j < width * timesAcross && left + j < columns.Count; j++) {
+                if (j % width >= row.Count) {
+                    continue;
+                }
                 var column = columns[left + j];
                 if (IsEditable(column)) {
-                    result.Add(new Cell(items[top + i - first], column, values[i][j].Trim()));
+                    result.Add(new Cell(items[top + i], column, row[j % width].Trim()));
                 }
             }
         }
@@ -121,5 +165,6 @@ internal static class DataGridRangePaste
             && row.Select((value, j) => (value.Trim(), columns[left + j].Header?.ToString() ?? string.Empty)).All(pair => pair.Item1 == pair.Item2);
     }
 
-    private static bool IsEditable(DataGridColumn column) => !column.IsReadOnly && column.ClipboardContentBinding is not null;
+    /// <summary>A column a value can be pasted into: it is not read-only and has a clipboard binding to write through.</summary>
+    public static bool IsEditable(DataGridColumn column) => !column.IsReadOnly && column.ClipboardContentBinding is not null;
 }

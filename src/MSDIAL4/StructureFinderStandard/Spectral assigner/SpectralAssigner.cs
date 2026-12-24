@@ -352,31 +352,35 @@ namespace Riken.Metabolomics.StructureFinder.SpectralAssigner
         private static float getFragmentLinkageLikelihood(Fragment fragment, List<Fragment> fragments, List<PeakFragmentPair> peakFragmentPairs)
         {
             if (fragment.TreeDepth <= 1 || peakFragmentPairs.Count == 0) return 1.0F;
-            var fragAtoms = fragment.AtomDictionary;
+            var fragAtoms = fragment.HeavyAtomIDs;
             var isParentExist = false;
             foreach (var pair in peakFragmentPairs.Where(n => n.MatchedFragmentInfo.TreeDepth < fragment.TreeDepth)) {
                 if (pair.MatchedFragmentInfo.FragmentID == -1)
                     continue;
 
-                var parentAtoms = fragments[pair.MatchedFragmentInfo.FragmentID].AtomDictionary;
-
-                var isAllAtomExist = true;
-                foreach (var fAtom in fragAtoms.Where(n => n.Value.AtomString != "H")) {
-                    if (!parentAtoms.ContainsKey(fAtom.Key)) {
-                        isAllAtomExist = false;
-                        break;
-                    }
-                }
-                if (isAllAtomExist == false) {
-                    continue;
-                }
-                else {
+                var parentAtoms = fragments[pair.MatchedFragmentInfo.FragmentID].HeavyAtomIDs;
+                if (isSubset(fragAtoms, parentAtoms)) {
                     isParentExist = true;
                     break;
                 }
             }
             if (isParentExist) return 1.0F;
             else return 0.7F;
+        }
+
+        /// <summary>
+        /// True when all of <paramref name="ids"/> are in <paramref name="parentIDs"/>; both in ascending order.
+        /// </summary>
+        private static bool isSubset(int[] ids, int[] parentIDs)
+        {
+            if (ids.Length > parentIDs.Length) return false;
+            var j = 0;
+            foreach (var id in ids) {
+                while (j < parentIDs.Length && parentIDs[j] < id) j++;
+                if (j == parentIDs.Length || parentIDs[j] != id) return false;
+                j++;
+            }
+            return true;
         }
 
         private static float getBondCleavageLikelihood(Fragment fragment)

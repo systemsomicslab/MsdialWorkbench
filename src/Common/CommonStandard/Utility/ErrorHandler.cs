@@ -27,6 +27,10 @@ namespace CompMs.Common.Utility {
                 error = System.IO.Path.GetFileName(file) + " in use by another process.";
                 return true;
             }
+            catch (UnauthorizedAccessException) {
+                // A file the user may not write to, as in the folder of an installed program, can still be read.
+                return false;
+            }
             finally {
                 if (fs != null)
                     fs.Close();

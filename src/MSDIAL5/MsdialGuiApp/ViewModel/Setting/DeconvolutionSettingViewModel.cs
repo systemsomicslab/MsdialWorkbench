@@ -82,6 +82,7 @@ namespace CompMs.App.Msdial.ViewModel.Setting
                 MsmsMaxSpectralEntropy.ObserveHasErrors,
                 MsmsEntropyCleanupProtectedPercentOfBasePeak.ObserveHasErrors,
             }.CombineLatestValuesAreAnyTrue()
+            .Select(hasErrors => hasErrors && !IsReadOnly)
             .ToReadOnlyReactivePropertySlim()
             .AddTo(Disposables);
 

@@ -1,13 +1,14 @@
 ﻿<UserControl x:Class="CompMs.App.Msdial.View.Setting.PeakDetectionSettingView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:help="clr-namespace:CompMs.App.Msdial.View.Help"
+             xmlns:table="clr-namespace:CompMs.App.Msdial.View.Table"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
              xmlns:enum="clr-namespace:CompMs.Common.Enum;assembly=Common"
              xmlns:ui="clr-namespace:CompMs.Graphics.UI;assembly=ChartDrawing"
              xmlns:vm="clr-namespace:CompMs.App.Msdial.ViewModel.Setting"
              mc:Ignorable="d" 
-             xmlns:behavior="clr-namespace:CompMs.Graphics.Behavior;assembly=ChartDrawing"
              d:Background="White"
              d:DataContext="{d:DesignInstance Type={x:Type vm:PeakDetectionSettingViewModel}}"
              d:DesignHeight="450" d:DesignWidth="800">
@@ -34,14 +35,16 @@
             </GroupBox.Header>
             <StackPanel Margin="8,0">
                 <ui:LabeledContent PrependLabel="Minimum peak height:"
+                                   help:SettingHelp.Slug="minimum-peak-height"
                                    AppendLabel="amplitude"
-                                   ToolTip="Recommend: 1000-3000 (QTOF), 10000-30000 (Orbitrap, FT-MS)"
+                                   ToolTip="Peak heights differ about a hundredfold between instruments, even between two Orbitraps. Look at the weakest real peaks in your own files and set the value just below them."
                                    Style="{StaticResource AlignedContent}">
                     <TextBox Text="{Binding MinimumAmplitude.Value}"
                              AutomationProperties.AutomationId="TextBox_MinimumPeakHeight"
                              IsReadOnly="{Binding IsReadOnly, Mode=OneTime}"/>
                 </ui:LabeledContent>
                 <ui:LabeledContent PrependLabel="Mass slice width:"
+                                   help:SettingHelp.Slug="mass-slice-width"
                                    AppendLabel="Da"
                                    ToolTip="Recommend: 0.05-0.1"
                                    Style="{StaticResource AlignedContent}">
@@ -64,6 +67,7 @@
 
                 <StackPanel Grid.Row="0">
                     <ui:LabeledContent PrependLabel="Smoothing method:"
+                                       help:SettingHelp.Slug="smoothing-method"
                                        Style="{StaticResource AlignedContent}"
                                        ToolTip="Linear weighted moving average is recommended.">
                         <ComboBox SelectedValue="{Binding SmoothingMethod.Value}" SelectedValuePath="DataContext"
@@ -79,6 +83,7 @@
                     </ui:LabeledContent>
 
                     <ui:LabeledContent PrependLabel="Smoothing level:"
+                                       help:SettingHelp.Slug="smoothing-level"
                                        AppendLabel="scan"
                                        ToolTip="Recommend: 2-4 (if a peak have just 5-10 data points)"
                                        Style="{StaticResource AlignedContent}">
@@ -87,19 +92,167 @@
                     </ui:LabeledContent>
 
                     <ui:LabeledContent PrependLabel="Minimum peak width:"
+                                       help:SettingHelp.Slug="minimum-peak-width"
                                        AppendLabel="scan"
                                        ToolTip="Recommend: 3-5"
                                        Style="{StaticResource AlignedContent}">
                         <TextBox Text="{Binding MinimumDatapoints.Value}"
                                  IsReadOnly="{Binding IsReadOnly, Mode=OneTime}"/>
                     </ui:LabeledContent>
+                    <GroupBox Header="Peak cleanup"
+                              Margin="0,8"
+                              Padding="4"
+                              Visibility="{Binding SupportsPeakCleanup, Mode=OneTime, Converter={StaticResource BooleanToVisibility}}">
+                        <GroupBox.Resources>
+                            <!-- A text is one line in a tool tip otherwise, and these are wider than a screen. -->
+                            <Style TargetType="ToolTip">
+                                <Setter Property="ContentTemplate">
+                                    <Setter.Value>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding}" TextWrapping="Wrap" MaxWidth="480"/>
+                                        </DataTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </GroupBox.Resources>
+                        <StackPanel IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}">
+                            <StackPanel Orientation="Horizontal">
+                                <CheckBox Content="Remove small spike peaks on unresolved tails"
+                                          IsChecked="{Binding RemoveTailingPeakArtifacts.Value}"
+                                          ToolTip="Removes a detected peak that meets all of the limits below: a small, narrow spike on the falling tail of a larger peak. The remaining peaks keep their heights, areas and edges. A weak coeluting compound can be removed as well. The removed peaks of each file are listed in [file].mdremovedpeaks.tsv in the project folder."
+                                          AutomationProperties.AutomationId="CheckBox_RemoveTailingPeakArtifacts"/>
+                                <help:SettingHelpMark Slug="remove-tail-spikes" Margin="4,-1,0,0"/>
+                            </StackPanel>
+                            <StackPanel IsEnabled="{Binding RemoveTailingPeakArtifacts.Value}" Margin="16,0,0,0">
+                                <ui:LabeledContent PrependLabel="Preset:"
+                                                   help:SettingHelp.Slug="tail-spike-preset"
+                                                   ToolTip="Fills in the numbers below, which can be changed afterwards. Strong removes most, also more weak coeluting peaks."
+                                                   Style="{StaticResource AlignedContent}">
+                                    <ComboBox ItemsSource="{Binding TailingPeakCleanupPresets, Mode=OneTime}"
+                                              SelectedItem="{Binding TailingPeakCleanupPreset.Value}"
+                                              DisplayMemberPath="Label"
+                                              AutomationProperties.AutomationId="ComboBox_TailingPeakCleanupPreset"/>
+                                </ui:LabeledContent>
+                                <ui:LabeledContent PrependLabel="Maximum height (of the larger peak):"
+                                                   help:SettingHelp.Slug="tail-spike-max-height"
+                                                   AppendLabel="%"
+                                                   ToolTip="Only spikes up to this height, in % of the height of the larger peak before them, are removed. Higher removes more. Default: 20, range: 0 to 100"
+                                                   Style="{StaticResource AlignedContent}">
+                                    <TextBox Text="{Binding TailingPeakMaxHeight.Value}" AutomationProperties.AutomationId="TextBox_TailingPeakMaxHeight"/>
+                                </ui:LabeledContent>
+                                <ui:LabeledContent PrependLabel="Maximum prominence (of the spike's height):"
+                                                   help:SettingHelp.Slug="tail-spike-max-prominence"
+                                                   AppendLabel="%"
+                                                   ToolTip="How far the spike rises above the valley before it, in % of its own height. A peak that is resolved down to the baseline has 100 %. Higher removes more. Default: 20, range: 0 to 100"
+                                                   Style="{StaticResource AlignedContent}">
+                                    <TextBox Text="{Binding TailingPeakMaxProminence.Value}" AutomationProperties.AutomationId="TextBox_TailingPeakMaxProminence"/>
+                                </ui:LabeledContent>
+                                <ui:LabeledContent PrependLabel="Maximum width (of the larger peak's width):"
+                                                   help:SettingHelp.Slug="tail-spike-max-width"
+                                                   AppendLabel="%"
+                                                   ToolTip="Width of the spike at half of its rise, in % of the half-height width of the larger peak. Higher removes more. Default: 50, range: 0 to 1000"
+                                                   Style="{StaticResource AlignedContent}">
+                                    <TextBox Text="{Binding TailingPeakMaxWidth.Value}" AutomationProperties.AutomationId="TextBox_TailingPeakMaxWidth"/>
+                                </ui:LabeledContent>
+                                <ui:LabeledContent PrependLabel="Maximum distance (from the larger peak):"
+                                                   help:SettingHelp.Slug="tail-spike-max-distance"
+                                                   AppendLabel="peak widths"
+                                                   ToolTip="Distance from the top of the larger peak, in half-height widths of that peak. Higher removes more. Default: 6, range: 0 to 100"
+                                                   Style="{StaticResource AlignedContent}">
+                                    <TextBox Text="{Binding TailingPeakMaxDistance.Value}" AutomationProperties.AutomationId="TextBox_TailingPeakMaxDistance"/>
+                                </ui:LabeledContent>
+                                <ui:LabeledContent PrependLabel="Minimum decline before the spike (of its height):"
+                                                   help:SettingHelp.Slug="tail-spike-min-decline"
+                                                   AppendLabel="%"
+                                                   ToolTip="The signal must fall by this much before the spike, in % of the spike's height; a flat or rising background is not a tail. Lower removes more. Default: 10, range: 0 to 100"
+                                                   Style="{StaticResource AlignedContent}">
+                                    <TextBox Text="{Binding TailingPeakMinDecline.Value}" AutomationProperties.AutomationId="TextBox_TailingPeakMinDecline"/>
+                                </ui:LabeledContent>
+                                <ui:LabeledContent PrependLabel="Keep when the raw signal stands out by:"
+                                                   help:SettingHelp.Slug="tail-spike-min-raw-support"
+                                                   AppendLabel="x noise"
+                                                   ToolTip="A spike whose unsmoothed signal rises above the valley by this many times the scan-to-scan noise of the tail is kept. Higher removes more. Default: 3, range: 0 to 1000"
+                                                   Style="{StaticResource AlignedContent}">
+                                    <TextBox Text="{Binding TailingPeakMinRawSupport.Value}" AutomationProperties.AutomationId="TextBox_TailingPeakMinRawSupport"/>
+                                </ui:LabeledContent>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <CheckBox Content="Remove ladder noise (many small peaks at one m/z)"
+                                          IsChecked="{Binding RemoveLadderNoise.Value}"
+                                          ToolTip="A persistent ion gives many small peaks at one m/z, which are fluctuations of its signal. A detected peak is removed when several other fluctuations around it on the same chromatogram are about as large. The remaining peaks keep their heights, areas and edges. A weak compound on a fluctuating background, and the shallowest of many isomers that are not resolved from each other, can be removed as well. The removed peaks of each file are listed in [file].mdremovedpeaks.tsv in the project folder. Switching this on or off also switches the second step, which removes such rows after the alignment and can be set by itself on the Alignment parameters page."
+                                          AutomationProperties.AutomationId="CheckBox_RemoveLadderNoise"/>
+                                <help:SettingHelpMark Slug="remove-ladder-noise" Margin="4,-1,0,0"/>
+                            </StackPanel>
+                            <TextBlock Text="{Binding LadderNoiseHint.Value}"
+                                       TextWrapping="Wrap"
+                                       HorizontalAlignment="Left"
+                                       MaxWidth="560"
+                                       Margin="16,2,0,2"
+                                       AutomationProperties.AutomationId="TextBlock_LadderNoiseHint"/>
+                            <StackPanel IsEnabled="{Binding RemoveLadderNoise.Value}" Margin="16,0,0,0">
+                                <ui:LabeledContent PrependLabel="Keep when larger than the ripples by:"
+                                                   help:SettingHelp.Slug="ladder-min-ripple-ratio"
+                                                   AppendLabel="x"
+                                                   ToolTip="The prominence of a peak is its rise above the higher of its two valleys. A peak at least this many times as prominent as the ripples around it is kept. Higher removes more. Default: 2.5, range: 1 to 10"
+                                                   Style="{StaticResource AlignedContent}">
+                                    <TextBox Text="{Binding LadderNoiseMinRippleRatio.Value}" AutomationProperties.AutomationId="TextBox_LadderNoiseMinRippleRatio"/>
+                                </ui:LabeledContent>
+                                <ui:LabeledContent PrependLabel="Maximum prominence (of the peak's height):"
+                                                   help:SettingHelp.Slug="ladder-max-prominence"
+                                                   AppendLabel="%"
+                                                   ToolTip="A peak at least this prominent, in % of its height, is always kept, except in a regular ladder. A peak that is resolved down to the baseline has 100 %. Higher removes more. Default: 30, range: 5 to 80"
+                                                   Style="{StaticResource AlignedContent}">
+                                    <TextBox Text="{Binding LadderNoiseMaxProminence.Value}" AutomationProperties.AutomationId="TextBox_LadderNoiseMaxProminence"/>
+                                </ui:LabeledContent>
+                                <ui:LabeledContent PrependLabel="Ripple window (on each side):"
+                                                   help:SettingHelp.Slug="ladder-ripple-window"
+                                                   AppendLabel="MS1 scans"
+                                                   ToolTip="The ripples are looked for within this many MS1 scans before and after the peak. A wider window has more ripples to compare with, so it usually removes more. Default: 120, range: 30 to 1000"
+                                                   Style="{StaticResource AlignedContent}">
+                                    <TextBox Text="{Binding LadderNoiseRippleWindow.Value}" AutomationProperties.AutomationId="TextBox_LadderNoiseRippleWindow"/>
+                                </ui:LabeledContent>
+                                <ui:LabeledContent PrependLabel="Minimum number of ripples:"
+                                                   help:SettingHelp.Slug="ladder-min-ripples"
+                                                   AppendLabel="ripples"
+                                                   ToolTip="With fewer ripples in the window every peak is kept. The peak is compared with the ripple of this rank by prominence. Higher removes less. Default: 5, range: 3 to 20"
+                                                   Style="{StaticResource AlignedContent}">
+                                    <TextBox Text="{Binding LadderNoiseMinRipples.Value}" AutomationProperties.AutomationId="TextBox_LadderNoiseMinRipples"/>
+                                </ui:LabeledContent>
+                                <StackPanel Orientation="Horizontal">
+                                    <CheckBox Content="Also remove regular ladders (equally spaced peaks)"
+                                              IsChecked="{Binding RemoveRegularLadders.Value}"
+                                              ToolTip="A pulsation of the pump or the spray gives a long run of equally spaced peaks, which can be deeper than the ripples. A peak that falls to the baseline on both sides is kept. A dense series of isomers that happen to be evenly spaced can be removed as well."
+                                              AutomationProperties.AutomationId="CheckBox_RemoveRegularLadders"/>
+                                    <help:SettingHelpMark Slug="remove-regular-ladders" Margin="4,-1,0,0"/>
+                                </StackPanel>
+                                <StackPanel IsEnabled="{Binding RemoveRegularLadders.Value}" Margin="16,0,0,0">
+                                    <ui:LabeledContent PrependLabel="Minimum number of peaks in the run:"
+                                                       help:SettingHelp.Slug="regular-ladder-min-peaks"
+                                                       AppendLabel="peaks"
+                                                       ToolTip="Shorter runs are kept. Higher removes less. Default: 9, range: 6 to 50"
+                                                       Style="{StaticResource AlignedContent}">
+                                        <TextBox Text="{Binding RegularLadderMinPeaks.Value}" AutomationProperties.AutomationId="TextBox_RegularLadderMinPeaks"/>
+                                    </ui:LabeledContent>
+                                    <ui:LabeledContent PrependLabel="Maximum spacing variation:"
+                                                       help:SettingHelp.Slug="regular-ladder-max-spacing-variation"
+                                                       AppendLabel="%"
+                                                       ToolTip="Standard deviation of the distances between the peaks of the run, in % of their mean. Higher removes more. Default: 10, range: 1 to 30"
+                                                       Style="{StaticResource AlignedContent}">
+                                        <TextBox Text="{Binding RegularLadderMaxSpacingVariation.Value}" AutomationProperties.AutomationId="TextBox_RegularLadderMaxSpacingVariation"/>
+                                    </ui:LabeledContent>
+                                </StackPanel>
+                            </StackPanel>
+                        </StackPanel>
+                    </GroupBox>
                 </StackPanel>
 
                 <DockPanel Grid.Row="1">
                     <Grid Margin="8"
                           DockPanel.Dock="Top">
-                        <TextBlock Text="Exclusion mass list"
-                                   VerticalAlignment="Center"/>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left">
+                            <TextBlock Text="Exclusion mass list"/>
+                            <help:SettingHelpMark Slug="exclusion-mass-list" Margin="4,0,0,0"/>
+                        </StackPanel>
                         <StackPanel Orientation="Horizontal"
                                     HorizontalAlignment="Right">
                             <ui:LabeledContent PrependLabel="Mass:">
@@ -121,11 +274,11 @@
                               ItemsSource="{Binding Path=ExcludedMassList}" 
                               SelectedItem="{Binding SelectedQuery}"
                               CanUserAddRows="False" CanUserDeleteRows="False" CanUserReorderColumns="False"
-                              CanUserSortColumns="False" SelectionUnit="Cell" IsReadOnly="False"
+                              CanUserSortColumns="False" SelectionUnit="Cell" IsReadOnly="{Binding IsReadOnly, Mode=OneTime}"
                               HeadersVisibility="All" AutoGenerateColumns="False"
                               VerticalAlignment="Stretch"
                               VerticalContentAlignment="Stretch"
-                              behavior:DataGridPasteBehavior.Enable="True">
+                              table:SpreadsheetDataGrid.IsEnabled="True">
                         <DataGrid.ColumnHeaderStyle>
                             <Style TargetType="DataGridColumnHeader" >
                                 <Setter Property="HorizontalContentAlignment" Value="Center"/>
@@ -133,11 +286,12 @@
                         </DataGrid.ColumnHeaderStyle>
 
                         <DataGrid.Columns>
-                            <DataGridTemplateColumn Width="*" Header="Accurate mass [Da]" IsReadOnly="False">
+                            <DataGridTemplateColumn Width="*" Header="Accurate mass [Da]" IsReadOnly="False" ClipboardContentBinding="{Binding Mass, TargetNullValue=''}">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <TextBox Name="TextBox_ExcludedMass" 
-                                                 Text="{Binding Mass, TargetNullValue=''}"/>
+                                        <Grid Background="Transparent" ToolTip="{Binding Path=(Validation.Errors)/ErrorContent, ElementName=TextBox_ExcludedMass}">
+                                            <TextBox Name="TextBox_ExcludedMass" Style="{StaticResource CellValueTextBox}" Text="{Binding Mass, TargetNullValue='', Mode=OneWay}"/>
+                                        </Grid>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
 
@@ -150,12 +304,12 @@
                                 </DataGridTemplateColumn.CellEditingTemplate>
                             </DataGridTemplateColumn>
 
-                            <DataGridTemplateColumn Width="*" Header="Mass tolerance [Da]" IsReadOnly="False">
+                            <DataGridTemplateColumn Width="*" Header="Mass tolerance [Da]" IsReadOnly="False" ClipboardContentBinding="{Binding MassTolerance, TargetNullValue=''}">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <TextBox Name="TextBox_MassTolerance"
-                                                 Text="{Binding MassTolerance, TargetNullValue=''}"
-                                                 IsReadOnly="{Binding IsReadOnly, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                                        <Grid Background="Transparent" ToolTip="{Binding Path=(Validation.Errors)/ErrorContent, ElementName=TextBox_MassTolerance}">
+                                            <TextBox Name="TextBox_MassTolerance" Style="{StaticResource CellValueTextBox}" Text="{Binding MassTolerance, TargetNullValue='', Mode=OneWay}"/>
+                                        </Grid>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
 

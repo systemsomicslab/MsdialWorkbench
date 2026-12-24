@@ -33,7 +33,8 @@ namespace CompMs.MsdialCore.DataObj
 
         public string Label { get; }
         public int Id { get; }
-        public bool IsAutomatic => Id == LIPID_RT_CHECK_PASSED.Id;
+        public static PeakSpotTag SUSPECTED_IN_SOURCE_FRAGMENT { get; } = new PeakSpotTag("Suspected in-source fragment", 7);
+        public bool IsAutomatic => Id == LIPID_RT_CHECK_PASSED.Id || Id == SUSPECTED_IN_SOURCE_FRAGMENT.Id;
 
         public override string ToString() {
             return Label;

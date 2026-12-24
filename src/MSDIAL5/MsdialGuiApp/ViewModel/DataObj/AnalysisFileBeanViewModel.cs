@@ -1,4 +1,5 @@
 ﻿using CompMs.App.Msdial.Model.DataObj;
+using CompMs.App.Msdial.Utility;
 using CompMs.Common.Enum;
 using CompMs.CommonMVVM.Validator;
 using CompMs.MsdialCore.DataObj;
@@ -57,6 +58,9 @@ namespace CompMs.App.Msdial.ViewModel.DataObj
         public int? BatchSortValue => int.TryParse(AnalysisBatch.Value, out var value) ? value : (int?)null;
         public double? DilutionFactorSortValue => double.TryParse(DilutionFactor.Value, out var value) ? value : (double?)null;
         public double? ResponseVariableSortValue => double.TryParse(ResponseVariable.Value, out var value) ? value : (double?)null;
+        // Names and paths sort like Explorer: "s2" before "s10".
+        public NaturalSortKey FileNameSortValue => new NaturalSortKey(AnalysisFileName.Value);
+        public NaturalSortKey FilePathSortValue => new NaturalSortKey(AnalysisFilePath.Value);
 
         [Required(ErrorMessage = "AcquisitionType is required.")]
         public ReactiveProperty<AcquisitionType> AcquisitionType { get; }

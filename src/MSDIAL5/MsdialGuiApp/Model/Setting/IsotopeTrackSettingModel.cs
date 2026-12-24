@@ -67,6 +67,27 @@ namespace CompMs.App.Msdial.Model.Setting
 
         public ReadOnlyCollection<AnalysisFileBean> AnalysisFiles { get; }
 
+        /// <summary>Why the labels cannot be tracked with these settings; null when they can, or when labels are not tracked.</summary>
+        /// <param name="usesRefMatchedPeaksOnly">The setting of the alignment page.</param>
+        public string? Problem(bool usesRefMatchedPeaksOnly = false) {
+            if (IsReadOnly || !TrackingIsotopeLabels) {
+                return null;
+            }
+            if (usesRefMatchedPeaksOnly) {
+                return "Labeled forms match no reference, so they get no spot while 'Do alignment for ref.matched peaks only' is on. Switch it off on the Alignment parameters page.";
+            }
+            if (NonLabeledReference is null) {
+                return "Select the non-labeled reference file.";
+            }
+            if (SetFullyLabeledReferenceFile && FullyLabeledReference is null) {
+                return "Select the fully-labeled reference file.";
+            }
+            if (SetFullyLabeledReferenceFile && FullyLabeledReference == NonLabeledReference) {
+                return "The fully-labeled reference file must be another file than the non-labeled one.";
+            }
+            return null;
+        }
+
         public void Commit() {
             if (IsReadOnly) {
                 return;

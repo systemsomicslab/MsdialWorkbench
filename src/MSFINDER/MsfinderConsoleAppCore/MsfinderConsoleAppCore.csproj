@@ -20,4 +20,14 @@
     <ProjectReference Include="..\..\MSDIAL4\StructureFinderStandard\StructureFinderStandard.csproj" />
   </ItemGroup>
 
+  <!-- The version text the GUI shows, for the console's version and help. -->
+  <Target Name="ReadMsfinderVersion" BeforeTargets="GetAssemblyAttributes">
+    <XmlPeek XmlInputPath="$(MSBuildProjectDirectory)\..\MSFINDER\Properties\Resources.resx" Query="/root/data[@name='VERSION']/value/text()">
+      <Output TaskParameter="Result" PropertyName="MsfinderVersion" />
+    </XmlPeek>
+    <ItemGroup>
+      <AssemblyMetadata Include="MsfinderVersion" Value="$(MsfinderVersion)" />
+    </ItemGroup>
+  </Target>
+
 </Project>

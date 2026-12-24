@@ -174,7 +174,20 @@ public static class AutomaticAlignmentRtCorrectionWorkflow {
         return new AutomaticRtCorrectionRawFileReading(
             Ms1CycleProfile.FromSpectra(provider.LoadMsSpectrums(), parameter.IonMode),
             detection.Observations,
-            detection.Notes);
+            detection.Notes,
+            detection.Chromatograms);
+    }
+
+    /// <summary>
+    /// What <see cref="ReadRawFile"/> reads from a file when it is given no anchor, made from the
+    /// file's MS1 scan times (<see cref="Ms1CycleProfile.ScanTimes"/>) kept from an earlier
+    /// reading of the same raw data: with no anchor to detect, the scan times are all it takes.
+    /// </summary>
+    public static AutomaticRtCorrectionRawFileReading ReadingWithoutAnchors(IEnumerable<double> ms1ScanTimes) {
+        return new AutomaticRtCorrectionRawFileReading(
+            new Ms1CycleProfile(ms1ScanTimes),
+            Array.Empty<AutomaticRtCorrectionUserAnchorObservation?>(),
+            Array.Empty<string>());
     }
 
     /// <summary>
@@ -187,7 +200,9 @@ public static class AutomaticAlignmentRtCorrectionWorkflow {
     /// looking like this run's. When the correction fails after the raw data was read, what was
     /// read (each file, each user anchor's detection, the exclusions) is written as the audit, with
     /// the reason in every file's note: the person can see which anchor was not found where. The
-    /// summary names the kind of run and the anchor library by file name and SHA-256.
+    /// summary names the kind of run and the anchor library by file name and SHA-256. The same
+    /// audit is written as a page to read (<see cref="AutomaticRtCorrectionHtmlReport"/>), headed
+    /// with <paramref name="resultName"/> when the caller has one.
     /// </remarks>
     public static AutomaticAlignmentRetentionTimeCorrectionResult? Build(
         IReadOnlyList<AnalysisFileBean> files,
@@ -197,7 +212,21 @@ public static class AutomaticAlignmentRtCorrectionWorkflow {
         Func<AnalysisFileBean, List<ChromatogramPeakFeature>> peakLoader,
         Func<AnalysisFileBean, IReadOnlyList<MoleculeMsReference>, AutomaticRtCorrectionRawFileReading> rawFileReader,
         string run,
-        IAutomaticRtCorrectionReporter reporter) {
+        IAutomaticRtCorrectionReporter reporter,
+        string resultName = "") {
+        void WriteReport(AutomaticAlignmentRetentionTimeCorrectionResult audit, string? failure) {
+            var path = Path.Combine(auditFolder, AutomaticAlignmentRetentionTimeCorrectionResult.ReportFileName);
+            try {
+                AutomaticRtCorrectionHtmlReport.Write(path, audit, parameter.AlignmentBaseParam.AutomaticRtCorrection, new AutomaticRtCorrectionReportHeader(
+                    resultName, run, inputs.AnchorLibraryName, inputs.AnchorLibrarySha256, failure, parameter.AlignmentBaseParam.RetentionTimeAlignmentTolerance));
+                reporter.Info($"Automatic alignment RT correction report: {AutomaticAlignmentRetentionTimeCorrectionResult.ReportFileName} (open it in a web browser)");
+            }
+            catch (Exception ex) {
+                // The page repeats what the tables hold; a run is not lost for it.
+                reporter.Info($"Warning: the automatic alignment RT correction report could not be written: {ex.Message}");
+            }
+        }
+
         try {
             AutomaticAlignmentRetentionTimeCorrectionResult.RemoveAudit(auditFolder);
             reporter.Info("Automatic alignment RT correction: selecting anchors after peak picking.");
@@ -210,6 +239,7 @@ public static class AutomaticAlignmentRtCorrectionWorkflow {
                 rawFileReader);
             result.WriteAudit(auditFolder, run, inputs.AnchorLibraryName, inputs.AnchorLibrarySha256);
             Report(result, reporter);
+            WriteReport(result, null);
             return result;
         }
         catch (AutomaticRtCorrectionFailedException ex) {
@@ -217,6 +247,7 @@ public static class AutomaticAlignmentRtCorrectionWorkflow {
             try {
                 ex.PartialAudit.WriteAudit(auditFolder, run, inputs.AnchorLibraryName, inputs.AnchorLibrarySha256);
                 reporter.Error($"What was read before it failed, each user anchor's detection in each file included, is in {AutomaticAlignmentRetentionTimeCorrectionResult.SummaryFileName} and {AutomaticAlignmentRetentionTimeCorrectionResult.AnchorsFileName}.");
+                WriteReport(ex.PartialAudit, ex.Message);
             }
             catch (Exception writeError) {
                 reporter.Error($"The audit of the failed correction could not be written: {writeError.Message}");
@@ -231,12 +262,17 @@ public static class AutomaticAlignmentRtCorrectionWorkflow {
 
     /// <summary>
     /// The folder the audit of an alignment result's correction is written to when the result is
-    /// aligned by the GUI: beside the result, named after it, holding the Console's three file names.
+    /// aligned by the GUI: beside the result, named after it, holding the Console's file names.
     /// </summary>
     public static string AuditFolderFor(AlignmentFileBean alignmentFile) {
         if (alignmentFile is null) throw new ArgumentNullException(nameof(alignmentFile));
         var folder = Path.GetDirectoryName(alignmentFile.FilePath) ?? string.Empty;
         return Path.Combine(folder, alignmentFile.FileName + "_automatic_rt_correction");
+    }
+
+    /// <summary>The page the correction of an alignment result aligned by the GUI is written as; it may not exist.</summary>
+    public static string ReportPathFor(AlignmentFileBean alignmentFile) {
+        return Path.Combine(AuditFolderFor(alignmentFile), AutomaticAlignmentRetentionTimeCorrectionResult.ReportFileName);
     }
 
     /// <summary>
@@ -265,7 +301,8 @@ public static class AutomaticAlignmentRtCorrectionWorkflow {
             file => MsdialCore.Parser.MsdialPeakSerializer.LoadChromatogramPeakFeatures(file.PeakAreaBeanInformationFilePath),
             (file, anchors) => ReadRawFile(file, providerFactory.Create(file), parameter, anchors),
             "Run",
-            reporter);
+            reporter,
+            alignmentFile.FileName);
         if (result is null) {
             return null;
         }
@@ -319,6 +356,15 @@ public static class AutomaticAlignmentRtCorrectionWorkflow {
                 + string.Join(", ", uncorrected.Select(file => $"{file.FileName} ({file.MatchedAnchorCount} matched)"))
                 + ". They are aligned uncorrected.");
         }
+        var blanks = result.Files.Where(file => file.FileType == AnalysisFileType.Blank).ToList();
+        if (blanks.Count > 0 && result.AnchorMode != AutomaticRtCorrectionAnchorMode.Automatic) {
+            var corrected = blanks.Where(file => file.ModelSource == AutomaticRtCorrectionModelSource.DetectedAnchors).ToList();
+            reporter.Info($"Blank files corrected with their own user anchors: {corrected.Count} of {blanks.Count}.");
+            // One in which no user anchor was found, a solvent Blank, is no surprise; the summary's note says it.
+            foreach (var blank in blanks.Except(corrected).Where(file => file.UserAnchorsDetected > 0)) {
+                reporter.Info($"Blank {blank.FileName}: {blank.Note}");
+            }
+        }
         if (reference is not null) {
             foreach (var anchor in result.Anchors.Where(anchor => anchor.FileId == reference.FileId && anchor.Status is "MissingInReference" or "Duplicate")) {
                 reporter.Info(anchor.Status == "Duplicate"
@@ -353,13 +399,13 @@ public static class AutomaticAlignmentRtCorrectionWorkflow {
         using (var stream = File.OpenRead(path)) {
             checksum = string.Concat(sha.ComputeHash(stream).Select(value => value.ToString("x2")));
         }
-        reporter.Info($"Automatic alignment RT correction anchor mode {correction.AnchorMode}: {anchors.Count} user anchor(s) and {exclusions.Count} exclusion(s) from {path} (SHA-256 {checksum}).");
+        reporter.Info($"Automatic alignment RT correction anchor mode {correction.AnchorMode.ToLabel()}: {anchors.Count} user anchor(s) and {exclusions.Count} exclusion(s) from {path} (SHA-256 {checksum}).");
         reporter.Info($"User anchors: {(anchors.Count == 0 ? "none" : string.Join(", ", anchors.Select(anchor => anchor.Name)))}.");
         if (exclusions.Count > 0) {
             reporter.Info($"Exclusions: {string.Join(", ", exclusions.Select(exclusion => exclusion.Name))}.");
         }
         if (correction.AnchorMode == AutomaticRtCorrectionAnchorMode.UserOnly && exclusions.Count > 0) {
-            reporter.Info($"Warning: the anchor library's {exclusions.Count} False row(s) have no effect in UserOnly mode; they exclude automatic candidates only in Hybrid mode.");
+            reporter.Info($"Warning: the anchor library's {exclusions.Count} False row(s) have no effect in User only mode; they exclude automatic candidates only in Hybrid mode.");
         }
         foreach (var anchor in anchors) {
             // The run drops a detected peak whose m/z lies within an excluded window

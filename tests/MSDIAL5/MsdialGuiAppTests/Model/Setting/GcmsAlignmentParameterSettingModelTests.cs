@@ -81,6 +81,30 @@ namespace CompMs.App.Msdial.Model.Setting.Tests
             Assert.AreEqual(.6f, model.EiEqualityParameter.Factor);
         }
 
+        /// <summary>
+        /// The dialog shows "Retention time factor" or "Retention index factor", whichever index is chosen, and both are
+        /// stored in one value.
+        /// </summary>
+        [DataTestMethod()]
+        [DataRow(AlignmentIndexType.RT, .7f)]
+        [DataRow(AlignmentIndexType.RI, .3f)]
+        public void TheFactorOfTheChosenIndexIsStored(AlignmentIndexType index, float expected) {
+            var parameter = new MsdialGcmsParameter();
+            parameter.ProjectParam.ProjectFolderPath = Path.GetTempPath();
+            var model = CreateModel(parameter);
+
+            model.IndexType = index;
+            model.RtEqualityParameter.Tolerance = .08f;
+            model.RtEqualityParameter.Factor = .7f;
+            model.RiEqualityParameter.Tolerance = 15f;
+            model.RiEqualityParameter.Factor = .3f;
+            Assert.IsTrue(model.TryCommit());
+
+            Assert.AreEqual(expected, parameter.AlignmentBaseParam.RetentionTimeAlignmentFactor);
+            Assert.AreEqual(.08f, parameter.AlignmentBaseParam.RetentionTimeAlignmentTolerance);
+            Assert.AreEqual(15f, parameter.RetentionIndexAlignmentTolerance);
+        }
+
         [TestMethod()]
         public void TheSplitSpotJoinSettingsShowAndCommitTheParameter() {
             var parameter = new MsdialGcmsParameter();

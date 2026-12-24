@@ -87,8 +87,9 @@ public sealed class AutomaticRtCorrectionProductionTests
         // s2 and s3 run 0.2 and 0.3 min late, so an uncorrected alignment would put the spots
         // 0.17 min after the reference. The compound at m/z 777.7 is picked in s1 and s2; in s3
         // it lies below the minimum peak height, at original 7.3, and only the gap filling finds
-        // it. The Blank, injected between s1 and s2, runs 0.1 min late.
-        var shifts = new Dictionary<string, double> { ["s1"] = 0d, ["b1"] = 0.1d, ["s2"] = 0.2d, ["s3"] = 0.3d };
+        // it. The Blank, injected between s1 and s2, carries the standards and runs 0.25 min late,
+        // where its neighbours' maps would have it 0.1 min late: only its own standards put it right.
+        var shifts = new Dictionary<string, double> { ["s1"] = 0d, ["b1"] = 0.25d, ["s2"] = 0.2d, ["s3"] = 0.3d };
         foreach (var (name, shift) in shifts) {
             var compounds = standards.Select(standard => (standard.Mz, standard.Rt + shift, 100000d)).ToList();
             if (name is "s1" or "s2" or "s3") {
@@ -129,8 +130,9 @@ public sealed class AutomaticRtCorrectionProductionTests
         var summary = ReadTsv(Path.Combine(output, "automatic_alignment_rt_correction_summary.tsv")).ToDictionary(row => row["File name"]);
         Assert.IsTrue(summary.Values.All(row => row["Run"] == "Run" && row["Reference selection"].Length > 0 && row["Analysis batch"] == "1"));
         Assert.AreEqual("Reference", summary["s1"]["Model source"]);
-        Assert.AreEqual("InterpolatedBlank", summary["b1"]["Model source"]);
-        Assert.AreEqual("Interpolated from file IDs 0 and 2 (analysis batch 1).", summary["b1"]["Note"]);
+        Assert.AreEqual("DetectedAnchors", summary["b1"]["Model source"]);
+        Assert.AreEqual("Corrected with its own user anchors: 3 detected, 3 used.", summary["b1"]["Note"]);
+        StringAssert.Contains(stdout, "Blank files corrected with their own user anchors: 1 of 1.");
 
         // Peak picking stays on the original axis.
         var s3Peaks = ReadTsv(Path.Combine(output, "s3.mdpeak"));

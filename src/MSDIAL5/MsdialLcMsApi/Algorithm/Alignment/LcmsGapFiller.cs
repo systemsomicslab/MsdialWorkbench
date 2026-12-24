@@ -130,7 +130,7 @@ public class LcmsGapFiller : IGapFiller
             if (chromatogram.Time(i) < centralAx - _rtTol) continue;
             if (centralAx + _rtTol < chromatogram.Time(i)) break;
 
-            if (chromatogram.IsBroadPeakTop(i)
+            if (IsPeakTopOfGap(chromatogram, i)
                 && (nearestTopId < 0
                     || Math.Abs(chromatogram.Time(nearestTopId) - centralAx) > Math.Abs(chromatogram.Time(i) - centralAx))) {
                 nearestTopId = i;
@@ -169,6 +169,28 @@ public class LcmsGapFiller : IGapFiller
             }
             return (id, leftId, rightId);
         }
+    }
+
+    /// <summary>
+    /// Whether the point is a peak top that a gap may be filled with. The intensity does not fall over the two points
+    /// before it and falls strictly after it, or it rises strictly before it and does not rise over the two points after
+    /// it. This is the rule of <see cref="GapFiller.GetPeakTopCandidates"/>, which the other data types use.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="Chromatogram.IsBroadPeakTop(int)"/> cannot be used here. It asks for no strict fall, so every point of
+    /// a flat stretch is a top for it. With the row's center in a run of zeros the cell became 0, although the file's
+    /// peak lay beside the center within the tolerance.
+    /// </remarks>
+    /// <param name="chromatogram">The smoothed chromatogram.</param>
+    /// <param name="i">The point to look at. It needs two points on either side.</param>
+    private static bool IsPeakTopOfGap(Chromatogram chromatogram, int i) {
+        var before2 = chromatogram.Intensity(i - 2);
+        var before1 = chromatogram.Intensity(i - 1);
+        var top = chromatogram.Intensity(i);
+        var after1 = chromatogram.Intensity(i + 1);
+        var after2 = chromatogram.Intensity(i + 2);
+        return before2 <= before1 && before1 <= top && top > after1
+            || before1 < top && top >= after1 && after1 >= after2;
     }
 
     private static void SetAlignmentChromPeakFeature(AlignmentChromPeakFeature result, ChromXs center, Chromatogram chromatogram, int id, int leftId, int rightId) {

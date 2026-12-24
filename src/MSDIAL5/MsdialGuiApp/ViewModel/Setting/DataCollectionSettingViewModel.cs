@@ -79,9 +79,13 @@ namespace CompMs.App.Msdial.ViewModel.Setting
                 Ms1Tolerance.ObserveHasErrors,
                 Ms2Tolerance.ObserveHasErrors,
                 MaxChargeNumber.ObserveHasErrors,
+                MaxIsotopesDetectedInMs1Spectrum.ObserveHasErrors,
                 NumberOfThreads.ObserveHasErrors,
                 DataCollectionRangeSettings.Select(vm => vm?.ObserveHasErrors ?? Observable.Return(false)).CombineLatestValuesAreAnyTrue(),
+                DimsDataCollectionSettingViewModel?.ObserveHasErrors ?? Observable.Return(false),
+                ImmsDataCollectionSettingViewModel?.ObserveHasErrors ?? Observable.Return(false),
             }.CombineLatestValuesAreAnyTrue()
+            .Select(hasErrors => hasErrors && !IsReadOnly)
             .ToReadOnlyReactivePropertySlim()
             .AddTo(Disposables);
 

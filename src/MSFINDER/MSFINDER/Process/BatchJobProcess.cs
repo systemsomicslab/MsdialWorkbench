@@ -27,6 +27,8 @@ namespace Rfx.Riken.OsakaUniv
             var timeString = time.Year + "_" + time.Month + "_" + time.Day + "_" + time.Hour + "_" + time.Minute + "_" + time.Second;
             var paramfile = Path.Combine(mainWindowVM.DataStorageBean.ImportFolderPath, "batchparam-" + timeString + ".txt");
             MsFinderIniParcer.Write(param, paramfile);
+            LocalDatabase.WriteUsed(Path.Combine(mainWindowVM.DataStorageBean.ImportFolderPath, "batchdatabases-" + timeString + ".txt"), param,
+                mainWindowVM.UserDefinedStructureDB != null ? param.UserDefinedDbFilePath : string.Empty);
 
             if (param.IsAllProcess == true || param.IsFormulaFinder)
             {

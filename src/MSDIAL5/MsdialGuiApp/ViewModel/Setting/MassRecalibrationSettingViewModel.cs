@@ -42,6 +42,7 @@ namespace CompMs.App.Msdial.ViewModel.Setting
                 SearchPpm.ObserveHasErrors,
                 MinimumCorrectionPpm.ObserveHasErrors,
             }.CombineLatestValuesAreAnyTrue()
+            .Select(hasErrors => hasErrors && !IsReadOnly)
             .ToReadOnlyReactivePropertySlim()
             .AddTo(Disposables);
 

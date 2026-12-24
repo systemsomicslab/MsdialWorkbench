@@ -11,6 +11,7 @@ using CompMs.MsdialLcImMsApi.Parameter;
 using CompMs.MsdialLcmsApi.Parameter;
 using System;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 
 namespace CompMs.App.MsdialConsole.Parser;
@@ -48,10 +49,14 @@ public enum MethodFileMode
 /// with no adducts, and PeakCharacterEstimator falls back to [M+H]+ or [M-H]- when it finds none, so
 /// writing the fallback out states what the run would do and gives the analyst a line to extend.
 ///
+/// ONE VALUE IS NOT THE BUILT-IN DEFAULT. The automatic RT correction starts with 12 anchors at most in
+/// a new method file, as in a new project of the GUI. A file without the line keeps 6, so that the
+/// method files written before run as they did; the template says so at the line.
+///
 /// NOT EVERY KEY THE READER ACCEPTS IS WRITTEN. Aliases, lab-internal switches and keys the mode's
 /// processing does not use are left out, so that the template stays a list of settings worth
 /// choosing.
-/// So are the features that do not work from the Console yet - isotope tracking, CorrDec, the
+/// So are the features that do not work from the Console yet - CorrDec, the
 /// isotope text DB - and the target-detection compound list, which is read and then used by no
 /// process. Each library path sits in the section of the annotation that uses it.
 /// Choices are listed only as the reader accepts them: several arms take a subset of their enum and
@@ -170,6 +175,9 @@ public static class MethodFileTemplate
         RetentionRange(w, p);
         MassRanges(w, p);
         Threads(w, p);
+        w.Comment("0 shares Number of threads among the files processed at once, at least 2 per file. A positive value gives");
+        w.Comment("each file that many threads and processes Number of threads / Threads per file files at once. Results do not change.");
+        w.Value(MsdialLcmsParameter.ThreadsPerFileKey, I(p.ProcessBaseParam.ThreadsPerFile));
         w.Section("Peak detection");
         PeakDetection(w, p);
         ExcludedMasses(w, gcms: false);
@@ -186,7 +194,9 @@ public static class MethodFileTemplate
         w.Section("Alignment");
         LiquidAlignment(w, p, retention: true);
         RefMatchedPeaksOnly(w, p);
+        LadderNoiseRows(w, p);
         Filtering(w, p);
+        IsotopeTracking(w, p.IsotopeTrackingBaseParam);
         w.Section("Retention time correction");
         w.Blank("Compounds library file path for RT correction", "Reference compounds whose retention times anchor the correction.");
         w.Blank("RT correction peak selection file path", "Reviewed anchor-peak selection (TSV), the file rtcorrection takes as --selection.");
@@ -200,6 +210,12 @@ public static class MethodFileTemplate
         w.Choice("RT correction peak selection mode", p.RetentionTimeCorrectionCommon.RetentionTimeCorrectionParam.PeakSelectionMode.ToString(), Enum.GetNames(typeof(RetentionTimeCorrectionPeakSelectionMode)));
         w.Comment("Between 0 and 1.");
         w.Value("RT correction peak selection RT weight", D(p.RetentionTimeCorrectionCommon.RetentionTimeCorrectionParam.PeakSelectionRtWeight));
+        w.Section("Automatic retention time correction for alignment");
+        w.Comment("Learned from the detected peaks and used by the alignment only. Not together with Execute RT correction.");
+        w.Value("Execute automatic RT correction for alignment", B(p.AlignmentBaseParam.AutomaticRtCorrection.Execute));
+        w.Comment("Automatic anchors, spread over the run, are chosen until there are this many; anchors you name count and are always used.");
+        w.Comment("12 is the value of a new method file; a file without this line uses 6.");
+        w.Value("Automatic RT correction maximum anchors", I(AutomaticAlignmentRetentionTimeCorrectionParameter.MaximumAnchorCountOfNewProject));
         LipidRtCheck(w, p.LipidRtCheckParam);
         w.Section("Console output");
         w.Value("Alignment light mode", "False");
@@ -320,6 +336,39 @@ public static class MethodFileTemplate
         w.Value("Smoothing level", I(p.SmoothingLevel));
         w.Value("Minimum peak width", D(p.MinimumDatapoints));
         w.Value("Minimum peak height", D(p.MinimumAmplitude));
+        if (p is MsdialLcmsParameter and not MsdialLcImMsParameter) {
+            w.Comment("LC-MS: remove small spike peaks on the unresolved tail of a larger peak. Off keeps every detected peak. May remove weak coeluting peaks.");
+            w.Value("Remove tailing peak artifacts", B(p.RemoveTailingPeakArtifacts));
+            w.Comment("Preset of the limits below: Conservative, Balanced or Strong. Ignored when the cleanup is off.");
+            w.Value("Tailing peak cleanup strength", p.TailingPeakCleanupStrength.ToString());
+            w.Comment("The limits, all of which a removed peak meets. Blank uses the preset's number, given as Conservative / Balanced / Strong; a number here wins over it.");
+            w.Blank("Tailing peak maximum height", "% of the larger peak's height: 20 / 30 / 50");
+            w.Blank("Tailing peak maximum prominence", "rise above the valley, % of the spike's own height: 20 / 40 / 60");
+            w.Blank("Tailing peak maximum width", "at half of its rise, % of the larger peak's half-height width: 50 / 100 / 150");
+            w.Blank("Tailing peak maximum distance", "from the larger peak's top, in its half-height widths: 6 / 8 / 10");
+            w.Blank("Tailing peak minimum decline", "fall of the tail before the spike, % of the spike's height: 10 / 8 / 4");
+            w.Blank("Tailing peak minimum raw support", "a spike whose raw signal stands out by this many times the noise is kept: 3 / 3 / 3");
+            var ladder = p.PeakPickBaseParam.GetLadderNoiseCleanupOptions();
+            w.Comment("LC-MS: remove ladder noise, small peaks repeated at one m/z by the fluctuation of a persistent ion. Off keeps every detected peak.");
+            w.Comment("This is the first of two steps and does not switch on the second one: see Remove ladder noise at alignment.");
+            w.Value("Remove ladder noise", B(p.PeakPickBaseParam.RemoveLadderNoise));
+            w.Comment("A peak rises above the higher of its valleys by its prominence. The reference ripple is the Nth most prominent of the");
+            w.Comment("other shallow maxima in the window, N being the minimum number of ripples. With fewer ripples every peak stays.");
+            w.Comment("A shallow peak less prominent than this many times the reference ripple is removed (1 to 10)");
+            w.Value("Ladder noise minimum ratio to ripples", D(ladder.MinRippleRatio));
+            w.Comment("A peak at least this prominent, in % of its height, always stays, except in a regular ladder (5 to 80)");
+            w.Value("Ladder noise maximum prominence", D(ladder.MaxProminencePercent));
+            w.Comment("Window in MS1 scans on each side of the peak (30 to 1000)");
+            w.Value("Ladder noise ripple window", I(ladder.RippleWindow));
+            w.Comment("Minimum number of ripples in the window (3 to 20)");
+            w.Value("Ladder noise minimum ripples", I(ladder.MinRipples));
+            w.Comment("Also remove deeper peaks that belong to a long run of equally spaced peaks (a pulsation of the pump or the spray)");
+            w.Value("Remove regular ladders", B(ladder.RemoveRegularLadders));
+            w.Comment("Minimum number of peaks in the run (6 to 50)");
+            w.Value("Regular ladder minimum peaks", I(ladder.MinRegularPeaks));
+            w.Comment("Largest standard deviation of their distances, in % of the mean distance (1 to 30)");
+            w.Value("Regular ladder maximum spacing variation", D(ladder.MaxSpacingVariationPercent));
+        }
         w.Value("Average peak width", F(p.AveragePeakWidth));
         w.Value("Mass slice width", F(p.MassSliceWidth));
     }
@@ -400,7 +449,7 @@ public static class MethodFileTemplate
         w.Choice("Solvent type", p.LipidQueryContainer.SolventType.ToString(), "CH3COONH4", "HCOONH4", "NH4HCO3");
 
         if (generatedLipid) {
-            GeneratedLipidAnnotation(w, retention);
+            GeneratedLipidAnnotation(w, GeneratedLipidAnnotatorSetting.CreateDefaultSearchParameter(), retention);
         }
 
         w.Section("Text-based annotation");
@@ -426,8 +475,13 @@ public static class MethodFileTemplate
         }
     }
 
-    private static void GeneratedLipidAnnotation(Writer w, bool retention) {
-        var s = GeneratedLipidAnnotatorSetting.CreateDefaultSearchParameter();
+    internal static string GeneratedLipidAnnotation(MsRefSearchParameterBase search) {
+        var w = new Writer();
+        GeneratedLipidAnnotation(w, search, retention: true);
+        return w.ToString();
+    }
+
+    private static void GeneratedLipidAnnotation(Writer w, MsRefSearchParameterBase s, bool retention) {
         w.Section("Generated lipid library (Target omics: Lipidomics, Collision type: EAD, OAD or EID)");
         w.Comment("Spectra generated for each lipid the LBM or MSP library matches, which resolve chain, sn-position and double-bond positions.");
         w.Blank("Use generated lipid library", "True | False. Blank follows Target omics and Collision type, as the GUI does.");
@@ -439,7 +493,7 @@ public static class MethodFileTemplate
         w.Value("MS2 tolerance for generated lipid annotation", F(s.Ms2Tolerance));
         w.Value("Mass range begin for generated lipid annotation", F(s.MassRangeBegin));
         w.Value("Mass range end for generated lipid annotation", F(s.MassRangeEnd));
-        w.Value("Relative amplitude cutoff for generated lipid annotation", F(s.RelativeAmpCutoff));
+        w.Value("Relative amplitude cutoff for generated lipid annotation", Percent(s.RelativeAmpCutoff));
         w.Value("Absolute amplitude cutoff for generated lipid annotation", F(s.AbsoluteAmpCutoff));
         w.Value("Square root of weighted dot product cutoff for generated lipid annotation", F(s.WeightedDotProductCutOff));
         w.Value("Square root of simple dot product cutoff for generated lipid annotation", F(s.SimpleDotProductCutOff));
@@ -507,6 +561,44 @@ public static class MethodFileTemplate
         w.Comment("True: only peaks matched to a reference spectrum start an aligned spot. Other peaks still join those spots, and gap");
         w.Comment("filling fills the files without one, but a feature matched in no file gets no spot. This keeps a large study small.");
         w.Choice("Use reference matched peaks only for alignment", B(p.AlignmentBaseParam.UseRefMatchedPeaksOnly), "True", "False");
+    }
+
+    private static void LadderNoiseRows(Writer w, ParameterBase p) {
+        var options = p.AlignmentBaseParam.GetLadderNoiseRowCleanupOptions();
+        w.Comment("LC-MS: remove aligned spots that are ladder noise, many shallow ones at one m/z, each found in a few files only.");
+        w.Comment("A weak compound that only one injection shows can be removed too. Needs four files or more. Off keeps every spot.");
+        w.Comment("This is the second step after Remove ladder noise. Each of the two runs only when its own key is True; the application switches them on together.");
+        w.Value("Remove ladder noise at alignment", B(p.AlignmentBaseParam.RemoveLadderNoise));
+        w.Comment("A spot stays when a peak of it rises above the higher of the two valleys beside it by this much, in % of its height (5 to 80)");
+        w.Value("Alignment ladder noise maximum rise", D(options.MaxRisePercent));
+        w.Comment("A spot stays when more files than this have the peak, or more than a quarter of the files (1 to 100). 2 only where every sample was injected three times or more");
+        w.Value("Alignment ladder noise maximum files", I(options.MaxFiles));
+        w.Comment("A spot stays when there are fewer such shallow spots at its m/z (3 to 1000)");
+        w.Value("Alignment ladder noise minimum rows", I(options.MinRows));
+    }
+
+    private static void IsotopeTracking(Writer w, IsotopeTrackingBaseParameter p) {
+        w.Section("Isotope label tracking");
+        w.Comment("For samples grown or fed with a stable isotope. The alignment table then gives each spot its number of labels (Isotope tracking");
+        w.Comment("weight number) and the ID of the first spot of its group (Isotope tracking parent ID). That is the spot without label or, where");
+        w.Comment("there is one, a low ion one or two mass units below it, numbered -1 or -2.");
+        w.Comment("Natural isotopes are not told apart from labels. One of the spot without label is counted as a label where its mass fits one, and");
+        w.Comment("stays as a spot of its own with 0 labels where it does not, or where the compound is not labeled. A number from 1000 on is a");
+        w.Comment("natural isotope above the fully labeled form.");
+        w.Value("Tracking isotope label", B(p.TrackingIsotopeLabels));
+        w.Comment(string.Join(", ", p.IsotopeTrackingDictionary.IsotopeElements.Select((element, id) => $"{I(id)}: {element.ElementName}")));
+        w.Comment("A label of two or three elements is tracked for identified compounds only: its forms are calculated from the formula. Without a");
+        w.Comment("formula, a spot gets up to 6 labels of 15N and 4 of 34S for each charge.");
+        w.Value("Isotope tracking dictionary ID", I(p.IsotopeTrackingDictionary.SelectedID));
+        w.Comment("File IDs count from 0 in the order of the analysis-files CSV. The files of a raw-data folder come in the order that the disk gives,");
+        w.Comment("so use a CSV. The run names the reference files before it reads them.");
+        w.Comment("Names and MS/MS spectra are taken from the non-labeled reference file and the other files of its class. When the class holds all");
+        w.Comment("samples or the fully labeled reference, only the reference counts: choose the unlabeled file with the best MS/MS spectra.");
+        w.Value("Non labeled reference ID", I(p.NonLabeledReferenceID));
+        w.Comment("With a fully labeled sample, spots that are higher there are not taken as spots without label, and 1000 is added to the number of");
+        w.Comment("a spot above the fully labeled form of an unidentified compound, too. It must be another file.");
+        w.Value("Set fully labeled reference file", B(p.SetFullyLabeledReferenceFile));
+        w.Value("Fully labeled reference ID", I(p.FullyLabeledReferenceID));
     }
 
     private static void MsmsEntropyCleanup(Writer w, ChromDecBaseParameter c) {
@@ -597,7 +689,7 @@ public static class MethodFileTemplate
 
         public void Header(MethodFileMode mode) {
             Comment($"MS-DIAL console method file for the '{CommandName(mode)}' command.");
-            Comment($"Written by MS-DIAL {MsdialBuildIdentity.DisplayVersion}. Every value below is the built-in default.");
+            Comment($"Written by MS-DIAL {MsdialBuildIdentity.DisplayVersion}. Every value below is the built-in default{(mode == MethodFileMode.Lcms ? ", unless a comment says otherwise" : string.Empty)}.");
             Comment("One 'Key: value' per line. Keys are not case-sensitive, and lines starting with # are ignored.");
             Comment("A comment must be on its own line: text after a value is read as part of the value.");
             Comment("A key left blank, or deleted, keeps its built-in default.");

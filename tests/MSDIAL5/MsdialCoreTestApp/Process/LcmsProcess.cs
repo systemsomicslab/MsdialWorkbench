@@ -131,6 +131,12 @@ public sealed class LcmsProcess
         if (automaticAlignmentRtCorrection.Execute && !param.TogetherWithAlignment) {
             return Refuse("Automatic alignment RT correction requires Together with alignment: True.", out refusal);
         }
+        if (RefuseIsotopeTracking(param, isAlignmentLightMode) is { } isotopeTracking) {
+            return Refuse(isotopeTracking, out refusal);
+        }
+        if (RefuseSettingsLightModeIgnores(param, isAlignmentLightMode) is { } ignoredSettings) {
+            return Refuse(ignoredSettings, out refusal);
+        }
         var automaticRtCorrectionPreviewOnly = ConfigParser.ReadAutomaticRtCorrectionPreviewOnly(textMethodFile, out var unusablePreviewValue);
         if (unusablePreviewValue is not null) {
             // Read as False, as an unusable value of any other setting is, this would turn the
@@ -345,6 +351,10 @@ public sealed class LcmsProcess
             Console.Error.WriteLine(replacedOrders);
             return -1;
         }
+        if (RefuseIsotopeTracking(param, isAlignmentLightMode, analysisFiles.Count) is { } missingReference) {
+            Console.Error.WriteLine(missingReference);
+            return -1;
+        }
         if (!param.RetentionTimeCorrectionCommon.RetentionTimeCorrectionParam.ExcuteRtCorrection) {
             IgnoreEarlierRtCorrectionResults(analysisFiles);
         }
@@ -426,7 +436,10 @@ public sealed class LcmsProcess
         // Created before the libraries: the generated lipid annotator looks up the molecule
         // library's match through it, and SetDataBaseMapper fills it once they are all added.
         var dataBaseMapper = new DataBaseMapper();
-        var dbStorage = CreateDataBaseStorage(param, mspDBs, lbmDB, lbmAnnotatorPriority, textDBs, ConfigParser.ReadGeneratedLipidAnnotatorSetting(textMethodFile), dataBaseMapper);
+        DataBaseStorage dbStorage;
+        using (StageTiming.Measure(null, "console database storage")) {
+            dbStorage = CreateDataBaseStorage(param, mspDBs, lbmDB, lbmAnnotatorPriority, textDBs, ConfigParser.ReadGeneratedLipidAnnotatorSetting(textMethodFile), dataBaseMapper);
+        }
         container.DataBaseMapper = dataBaseMapper;
         container.DataBases = dbStorage;
         container.DataBases.SetDataBaseMapper(container.DataBaseMapper);
@@ -450,8 +463,81 @@ public sealed class LcmsProcess
             }
         }
 
+        if (DescribeLadderNoiseCleanup(param, analysisFiles.Count) is { } ladderNoiseCleanup) {
+            Console.WriteLine(ladderNoiseCleanup);
+        }
+        if (DescribeIsotopeTracking(param, analysisFiles) is { } isotopeTracking) {
+            Console.WriteLine(isotopeTracking);
+        }
         Console.WriteLine("Start processing..");
         return ExecuteAsync(container, outputFolder, isProjectSaved, isAlignmentLightMode, exportDetailedAlignmentProvenance, exportAnnotationCandidates, automaticRtCorrectionInputs, recalibrationProcess).Result;
+    }
+
+    /// <summary>
+    /// Which of the two steps of the ladder noise cleanup the run takes; null when its method asks for neither, or
+    /// when it looks for listed compounds only, which are never cleaned.
+    /// </summary>
+    /// <remarks>
+    /// Each step has its own method-file key and one does not switch on the other, whereas the application switches them on
+    /// together. A method file made for the first step alone keeps its result, and the log says what the other one would be.
+    /// </remarks>
+    internal static string? DescribeLadderNoiseCleanup(MsdialLcmsParameter param, int fileCount) {
+        bool first = param.PeakPickBaseParam.RemoveLadderNoise, second = param.AlignmentBaseParam.RemoveLadderNoise;
+        if (!(first || second) || param.CompoundListInTargetMode is { Count: > 0 }) {
+            return null;
+        }
+        var atAlignment = !second ? "off"
+            : !param.TogetherWithAlignment ? "not run, there is no alignment"
+            : fileCount < LadderNoiseRowCleanup.FilesPerDetection ? $"not run, it needs {LadderNoiseRowCleanup.FilesPerDetection} files or more"
+            : "on";
+        return $"Ladder noise cleanup: 'Remove ladder noise' (peak lists) {(first ? "on" : "off")}, 'Remove ladder noise at alignment' (aligned rows) {atAlignment}";
+    }
+
+    /// <summary>
+    /// Why the alignment cannot track isotope labels as the method asks; null when it can, or is not asked to.
+    /// </summary>
+    /// <param name="fileCount">The number of analysis files; null before they are listed.</param>
+    internal static string? RefuseIsotopeTracking(MsdialLcmsParameter param, bool isAlignmentLightMode, int? fileCount = null) {
+        if (!param.TrackingIsotopeLabels || !param.TogetherWithAlignment) {
+            return null;
+        }
+        const string refused = " The run is refused rather than aligned without tracking.";
+        if (isAlignmentLightMode) {
+            return "'Tracking isotope label' and 'Alignment light mode' are both True, but the light mode does not track isotope labels." + refused + " Set one of them to False.";
+        }
+        return param.IsotopeTrackingProblem(fileCount) is { } problem ? problem + refused : null;
+    }
+
+    /// <summary>
+    /// Names the settings that are on and that the light alignment does not apply; null when there are none. It holds one
+    /// peak per spot, so it neither compares samples with blanks nor removes repeated names.
+    /// </summary>
+    internal static string? RefuseSettingsLightModeIgnores(MsdialLcmsParameter param, bool isAlignmentLightMode) {
+        if (!isAlignmentLightMode || !param.TogetherWithAlignment) {
+            return null;
+        }
+        var ignored = new List<string>();
+        if (param.IsRemoveFeatureBasedOnBlankPeakHeightFoldChange) {
+            ignored.Add("'Remove feature based on peak height fold-change'");
+        }
+        if (param.OnlyReportTopHitInMspSearch) {
+            ignored.Add("'Only report top hit for MSP-based annotation'");
+        }
+        return ignored.Count == 0 ? null
+            : $"'Alignment light mode' does not apply {string.Join(" and ", ignored)}. The run is refused rather than aligned without it. Set the light mode or the setting to False.";
+    }
+
+    /// <summary>The label and the names of the reference files, which the method file gives as IDs; null when no labels are tracked.</summary>
+    internal static string? DescribeIsotopeTracking(MsdialLcmsParameter param, IReadOnlyList<AnalysisFileBean> files) {
+        var tracking = param.IsotopeTrackingBaseParam;
+        if (!tracking.TrackingIsotopeLabels || !param.TogetherWithAlignment) {
+            return null;
+        }
+        var label = tracking.IsotopeTrackingDictionary.IsotopeElements[tracking.IsotopeTrackingDictionary.SelectedID].ElementName;
+        var fullyLabeled = tracking.SetFullyLabeledReferenceFile ? Name(tracking.FullyLabeledReferenceID) : "none";
+        return $"Isotope label tracking: {label}, non-labeled reference file {Name(tracking.NonLabeledReferenceID)}, fully labeled reference file {fullyLabeled}";
+
+        string Name(int id) => $"{files[id].AnalysisFileName} (ID {id})";
     }
 
     /// <summary>
@@ -475,12 +561,22 @@ public sealed class LcmsProcess
         GeneratedLipidAnnotatorSetting generatedLipidSetting,
         DataBaseMapper dataBaseMapper) {
 
+        // Stage rows (MSDIAL_STAGE_TIMING) label each library by its kind and its ordinal among the libraries read, as
+        // CommonProcess.ParseLibraries does, never by its id, which is made from the file name of each of several MSPs.
         var dbStorage = DataBaseStorage.CreateEmpty();
-        foreach (var mspDB in mspDBs.Where(db => db.DataBase is { Database.Count: > 0 })) {
+        for (var i = 0; i < mspDBs.Count; i++) {
+            var mspDB = mspDBs[i];
+            if (mspDB.DataBase is not { Database.Count: > 0 }) {
+                continue;
+            }
+            var label = StageTiming.IsEnabled ? StageTiming.LibraryLabel("msp", i + 1) : null;
+            using var timing = StageTiming.Measure(label, "annotator build");
             var annotatorPairs = new List<IAnnotatorParameterPair<MoleculeDataBase>>();
             foreach (var setting in mspDB.AnnotatorSettings) {
                 var targetOmics = setting.TargetOmics ?? param.TargetOmics;
-                var annotator = new LcmsMspAnnotator(mspDB.DataBase, setting.SearchParameter, targetOmics, param.CollistionType, setting.AnnotatorId, setting.Priority, setting.AllowsSuggestions);
+                var annotator = new LcmsMspAnnotator(mspDB.DataBase, setting.SearchParameter, targetOmics, param.CollistionType, setting.AnnotatorId, setting.Priority, setting.AllowsSuggestions) {
+                    StageTimingLabel = label,
+                };
                 annotatorPairs.Add(new MetabolomicsAnnotatorParameterPair(annotator.Save(), new AnnotationQueryFactory(annotator, param.PeakPickBaseParam, setting.SearchParameter, ignoreIsotopicPeak: true)));
             }
             if (annotatorPairs.Count > 0) {
@@ -488,12 +584,21 @@ public sealed class LcmsProcess
             }
         }
         if (lbmDB is { Database.Count: > 0 }) {
-            var lbmAnnotator = new LcmsMspAnnotator(lbmDB, param.LbmSearchParam, TargetOmics.Lipidomics, param.CollistionType, CommonProcess.LbmAnnotatorId(param.LbmFilePath), lbmAnnotatorPriority);
+            var label = StageTiming.IsEnabled ? StageTiming.LibraryLabel("lbm", 1) : null;
+            using var timing = StageTiming.Measure(label, "annotator build");
+            var lbmAnnotator = new LcmsMspAnnotator(lbmDB, param.LbmSearchParam, TargetOmics.Lipidomics, param.CollistionType, CommonProcess.LbmAnnotatorId(param.LbmFilePath), lbmAnnotatorPriority) {
+                StageTimingLabel = label,
+            };
             dbStorage.AddMoleculeDataBase(lbmDB, [
                 new MetabolomicsAnnotatorParameterPair(lbmAnnotator.Save(), new AnnotationQueryFactory(lbmAnnotator, param.PeakPickBaseParam, param.LbmSearchParam, ignoreIsotopicPeak: true)),
             ]);
         }
-        foreach (var textDB in textDBs.Where(db => db.DataBase is { Database.Count: > 0 })) {
+        for (var i = 0; i < textDBs.Count; i++) {
+            var textDB = textDBs[i];
+            if (textDB.DataBase is not { Database.Count: > 0 }) {
+                continue;
+            }
+            using var timing = StageTiming.Measure(StageTiming.IsEnabled ? StageTiming.LibraryLabel("text", i + 1) : null, "annotator build");
             var annotatorPairs = new List<IAnnotatorParameterPair<MoleculeDataBase>>();
             foreach (var setting in textDB.AnnotatorSettings) {
                 var annotator = new LcmsTextDBAnnotator(textDB.DataBase, setting.SearchParameter, setting.AnnotatorId, setting.Priority);
@@ -503,7 +608,9 @@ public sealed class LcmsProcess
                 dbStorage.AddMoleculeDataBase(textDB.DataBase, annotatorPairs);
             }
         }
-        GeneratedLipidLibrary.AddTo(dbStorage, param, generatedLipidSetting, dataBaseMapper);
+        using (StageTiming.Measure(null, "generated lipid build")) {
+            GeneratedLipidLibrary.AddTo(dbStorage, param, generatedLipidSetting, dataBaseMapper);
+        }
         return dbStorage;
     }
 
@@ -902,12 +1009,7 @@ public sealed class LcmsProcess
     // the file named, when one is open elsewhere (an audit under review in a spreadsheet), in
     // which case nothing is removed.
     private static bool RemoveEarlierAudit(string outputFolder) {
-        var names = new[] {
-            AutomaticAlignmentRetentionTimeCorrectionResult.SummaryFileName,
-            AutomaticAlignmentRetentionTimeCorrectionResult.AnchorsFileName,
-            AutomaticAlignmentRetentionTimeCorrectionResult.ExclusionsFileName,
-        };
-        foreach (var path in names.Select(name => Path.Combine(outputFolder, name)).Where(File.Exists)) {
+        foreach (var path in AutomaticAlignmentRetentionTimeCorrectionResult.AuditFileNames.Select(name => Path.Combine(outputFolder, name)).Where(File.Exists)) {
             try {
                 using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) {
                 }
@@ -953,6 +1055,11 @@ public sealed class LcmsProcess
         var projectDataStorage = new ProjectDataStorage(new ProjectParameter(DateTime.Now, outputFolder, Path.ChangeExtension(storage.Parameter.ProjectParam.ProjectFileName, ".mdproject")));
         projectDataStorage.AddStorage(storage);
 
+        if (RemovedPeakWriter.FindNotReplaceable(storage.AnalysisFiles, outputFolder) is { Count: > 0 } tables) {
+            Console.Error.WriteLine($"The list of removed peaks of an earlier run cannot be replaced, because it is open in another program or write-protected: {string.Join(", ", tables)}. Close it and run again.");
+            return -1;
+        }
+
         // An earlier run's recalibration audit must not stay in this run's output folder looking like this run's,
         // whether this run recalibrates or not.
         if (!RemoveEarlierRecalibrationAudit(outputFolder)) {
@@ -963,16 +1070,33 @@ public sealed class LcmsProcess
         var evaluator = FacadeMatchResultEvaluator.FromDataBases(storage.DataBases);
         var annotationProcess = GeneratedLipidLibrary.CreateAnnotationProcess(storage.DataBases, storage.DataBaseMapper, evaluator);
         var providerFactory = new StandardDataProviderFactory(5, false);
-        var process = new FileProcess(providerFactory, storage, annotationProcess, evaluator, recalibrationProcess);
-        // Math.Max(1, ...) as the GUI does (LcmsMethodModel.cs and its four siblings all use
-        // Math.Max(1, UsableNumThreads / 2)). Without it "number of threads: 1" -- a value
-        // ConfigParser accepts -- gives 1/2 = 0 workers, ProcessRunner builds an empty Task array,
+        // In Automatic mode the automatic alignment RT correction reads nothing from a file's raw
+        // data but its MS1 scan times, so they are kept as each file is processed instead of every
+        // file being read again before the alignment. The anchor modes still read each file for
+        // its user anchors.
+        var automaticRtCorrection = storage.Parameter.AlignmentBaseParam.AutomaticRtCorrection;
+        var ms1ScanTimes = storage.Parameter.TogetherWithAlignment
+            && automaticRtCorrection.Execute
+            && automaticRtCorrection.AnchorMode == AutomaticRtCorrectionAnchorMode.Automatic
+            ? new AutomaticRtCorrectionMs1ScanTimes()
+            : null;
+        // LcmsThreadBudget.FileWorkers is at least 1, as the GUI's worker count is (LcmsMethodModel.cs uses the same
+        // budget; its four siblings use Math.Max(1, UsableNumThreads / 2)). Without the floor "number of threads: 1" --
+        // a value ConfigParser accepts -- gives 1/2 = 0 workers, ProcessRunner builds an empty Task array,
         // and RunAllAsync returns having peak-picked nothing. The export stage then either crashes
         // on a missing .pai or, when the raw data already carries .pai files from an earlier run,
         // SILENTLY EXPORTS THE PREVIOUS RUN'S PEAKS AND PEAK IDS under this run's parameters,
         // library list and version string. That is the join-breaking case: the artifacts describe a
         // run that never happened.
-        var runner = new ProcessRunner(process, Math.Max(1, storage.Parameter.NumThreads / 2));
+        var processBase = storage.Parameter.ProcessBaseParam;
+        var fileWorkers = LcmsThreadBudget.FileWorkers(processBase);
+        var threadsPerFile = LcmsThreadBudget.ThreadsPerFile(processBase, fileWorkers, files.Count);
+        Console.WriteLine($"File processing: {Math.Min(fileWorkers, Math.Max(1, files.Count))} of {files.Count} files at once, {threadsPerFile} threads each ({(processBase.NumThreads > 1 && processBase.ThreadsPerFile > 0 ? "Threads per file" : "automatic")}).");
+        var process = new FileProcess(providerFactory, storage, annotationProcess, evaluator, threadsPerFile, recalibrationProcess) {
+            Ms1ScanTimes = ms1ScanTimes,
+            RemovedPeaksFolder = outputFolder,
+        };
+        var runner = new ProcessRunner(process, fileWorkers);
         await runner.RunAllAsync(files, ProcessOption.All, Enumerable.Repeat(default(IProgress<int>?), files.Count), null, default).ConfigureAwait(false);
         if (recalibrationProcess is not null) {
             WriteRecalibrationAudit(outputFolder, files, recalibrationProcess);
@@ -1007,9 +1131,15 @@ public sealed class LcmsProcess
                     automaticRtCorrectionInputs,
                     outputFolder,
                     file => MsdialPeakSerializer.LoadChromatogramPeakFeatures(file.PeakAreaBeanInformationFilePath),
-                    (file, anchors) => AutomaticAlignmentRtCorrectionWorkflow.ReadRawFile(file, providerFactory.Create(file), storage.Parameter, anchors),
+                    (file, anchors) => {
+                        using (StageTiming.Measure(file.AnalysisFileName, "console rt correction read")) {
+                            return ms1ScanTimes?.TryRead(file, storage.Parameter, anchors)
+                                ?? AutomaticAlignmentRtCorrectionWorkflow.ReadRawFile(file, providerFactory.Create(file), storage.Parameter, anchors);
+                        }
+                    },
                     "Run",
-                    ConsoleRtCorrectionReporter.Instance);
+                    ConsoleRtCorrectionReporter.Instance,
+                    storage.AlignmentFiles.First().FileName);
             }
             if (automaticRtCorrectionResult is null) {
                 return -1;
@@ -1042,6 +1172,7 @@ public sealed class LcmsProcess
             IDisposable? alignmentLightMsdecResults = null;
             LipidRtUnitRun? lipidRtRun;
             IReadOnlyList<RemovedIsotopeSpot>? removedIsotopeSpots;
+            IReadOnlyList<RemovedLadderNoiseRow>? removedLadderNoiseRows;
             if (isAlignmentLightMode) {
                 Console.WriteLine("Alignment light mode: streaming peak matrix, file-backed alignment deconvolution access, GUI chromatogram serialization, GUI alignment object serialization, and ion-abundance correlation links are disabled; text exports remain enabled.");
                 Console.WriteLine("Alignment started.");
@@ -1061,6 +1192,7 @@ public sealed class LcmsProcess
                 alignmentLightMsdecResults = lightResult.MsdecResults as IDisposable;
                 lipidRtRun = lightResult.LipidRtRun;
                 removedIsotopeSpots = lightResult.RemovedIsotopeSpots;
+                removedLadderNoiseRows = lightResult.RemovedLadderNoiseRows;
                 Console.WriteLine("Alignment finished.");
             }
             else {
@@ -1070,7 +1202,14 @@ public sealed class LcmsProcess
                 }
                 var factory = new LcmsAlignmentProcessFactory(storage, evaluator) {
                     AlignmentRtCorrection = automaticRtCorrectionResult?.Correction,
+                    // While one file is gap-filled, the next files' raw spectra are decoded on background threads, at
+                    // most half the usable threads less one ahead and within half the available memory. Only when
+                    // a decode runs changes; the outputs do not.
+                    SpectraPrefetch = AlignmentSpectraPrefetch.ForHost(storage.Parameter.ProcessBaseParam, interactiveHost: false),
                 };
+                if (AlignmentSpectraPrefetch.DepthOverride() is int prefetchOverride) {
+                    Console.WriteLine($"Alignment spectra prefetch depth: {prefetchOverride} ({AlignmentSpectraPrefetch.EnvironmentVariable}).");
+                }
                 factory.Progress = CreateConsoleProgressReporter("Alignment");
                 var aligner = factory.CreatePeakAligner();
                 Console.WriteLine("Alignment started.");
@@ -1081,11 +1220,14 @@ public sealed class LcmsProcess
                 Console.WriteLine("Alignment finished.");
                 lipidRtRun = aligner.LipidRtRun;
                 removedIsotopeSpots = aligner.RemovedIsotopeSpots;
+                removedLadderNoiseRows = aligner.RemovedLadderNoiseRows;
                 using (StageTiming.Measure(null, "console alignment save")) {
                     result.Save(alignmentFile);
                 }
                 if (automaticRtCorrectionResult is not null) {
-                    WriteRtCorrectionMap(alignmentFile, automaticRtCorrectionResult.Correction, files);
+                    using (StageTiming.Measure(null, "console rt correction map export")) {
+                        WriteRtCorrectionMap(alignmentFile, automaticRtCorrectionResult.Correction, files);
+                    }
                 }
                 using (StageTiming.Measure(null, "console representative deconvolutions")) {
                     align_decResults = LoadRepresentativeDeconvolutions(storage, result.AlignmentSpotProperties).ToList();
@@ -1099,6 +1241,11 @@ public sealed class LcmsProcess
                 var removedIsotopeFile = RemovedIsotopeSpotWriter.PathFor(outputFolder, alignmentFile.FileName);
                 RemovedIsotopeSpotWriter.Write(removedIsotopeFile, removedIsotopeSpots);
                 Console.WriteLine($"Alignment spots removed as isotopes: {removedIsotopeSpots.Count}, listed in {removedIsotopeFile}");
+            }
+            if (removedLadderNoiseRows is not null) {
+                var removedRowsFile = RemovedLadderNoiseRowWriter.PathFor(outputFolder, alignmentFile.FileName);
+                RemovedLadderNoiseRowWriter.Write(removedRowsFile, removedLadderNoiseRows);
+                Console.WriteLine($"Alignment rows removed as ladder noise: {removedLadderNoiseRows.Count}, listed in {removedRowsFile}");
             }
 
             var align_outputfile = Path.Combine(outputFolder, alignmentFile.FileName + ".mdalign");
@@ -1116,6 +1263,7 @@ public sealed class LcmsProcess
             CollectAlignmentLightExportGarbage(isAlignmentLightMode);
 
             var peakIdOutputFile = Path.Combine(outputFolder, alignmentFile.FileName + ".mdpeakid.tsv");
+            using (StageTiming.Measure(null, "console peak id matrix export"))
             using (var peakIdStream = File.Open(peakIdOutputFile, FileMode.Create, FileAccess.Write)) {
                 var peakIdExporter = new AlignmentPeakIdMatrixExporter();
                 if (alignmentLightPeakStore is null) {
@@ -1129,6 +1277,7 @@ public sealed class LcmsProcess
 
             if (exportAnnotationCandidates) {
                 var candidateOutputFile = Path.Combine(outputFolder, alignmentFile.FileName + ".mdcandidate.tsv");
+                using (StageTiming.Measure(null, "console candidate export"))
                 using (var candidateStream = File.Open(candidateOutputFile, FileMode.Create, FileAccess.Write)) {
                     new AlignmentCandidateExporter(storage.DataBaseMapper, storage.DataBases, storage.Parameter.MachineCategory)
                         .Export(candidateStream, result.AlignmentSpotProperties);
@@ -1138,6 +1287,7 @@ public sealed class LcmsProcess
 
             if (exportDetailedAlignmentProvenance) {
                 var provenanceOutputFile = Path.Combine(outputFolder, alignmentFile.FileName + ".mdprovenance.tsv");
+                using (StageTiming.Measure(null, "console provenance export"))
                 using (var provenanceStream = File.Open(provenanceOutputFile, FileMode.Create, FileAccess.Write)) {
                     var provenanceExporter = new AlignmentProvenanceExporter(rtAxis is null ? null : rtAxis.ToOriginal);
                     if (alignmentLightPeakStore is null) {

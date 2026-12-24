@@ -1,6 +1,7 @@
 ﻿<UserControl x:Class="CompMs.App.Msdial.View.Setting.DataCollectionSettingView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:help="clr-namespace:CompMs.App.Msdial.View.Help"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
              xmlns:vm="clr-namespace:CompMs.App.Msdial.ViewModel.Setting"
@@ -27,6 +28,11 @@
             <Style TargetType="TextBox">
                 <Setter Property="HorizontalContentAlignment" Value="Right"/>
                 <Setter Property="VerticalContentAlignment" Value="Center"/>
+                <Style.Triggers>
+                    <Trigger Property="Validation.HasError" Value="True">
+                        <Setter Property="ToolTip" Value="{Binding Path=(Validation.Errors)/ErrorContent, RelativeSource={RelativeSource Self}}"/>
+                    </Trigger>
+                </Style.Triggers>
             </Style>
         </ResourceDictionary>
     </UserControl.Resources>
@@ -49,6 +55,7 @@
                 </GroupBox.Header>
                 <StackPanel>
                     <ui:LabeledContent PrependLabel="MS1 tolerance:"
+                                       help:SettingHelp.Slug="ms1-tolerance"
                                        AppendLabel="Da">
                         <TextBox Text="{Binding Path=Ms1Tolerance.Value}"
                                  IsReadOnly="{Binding Path=IsReadOnly, Mode=OneTime}">
@@ -58,6 +65,7 @@
                         </TextBox>
                     </ui:LabeledContent>
                     <ui:LabeledContent PrependLabel="MS2 tolerance:"
+                                       help:SettingHelp.Slug="ms2-tolerance"
                                        AppendLabel="Da">
                         <TextBox Text="{Binding Path=Ms2Tolerance.Value}"
                                  IsReadOnly="{Binding Path=IsReadOnly, Mode=OneTime}">
@@ -71,7 +79,24 @@
 
             <GroupBox>
                 <GroupBox.Header>
-                    <TextBlock Text="MS1 selection method" FontStyle="Italic"/>
+                    <StackPanel Orientation="Horizontal" Margin="0">
+                        <TextBlock Text="MS1 selection method" FontStyle="Italic"/>
+                        <help:SettingHelpMark Slug="ms1-selection-method" Margin="4,0,0,0">
+                            <help:SettingHelpMark.Style>
+                                <Style TargetType="help:SettingHelpMark">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Path=CanSetDimsDataCollectionSettingViewModel}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Path=CanSetImmsDataCollectionSettingViewModel}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </help:SettingHelpMark.Style>
+                        </help:SettingHelpMark>
+                    </StackPanel>
                 </GroupBox.Header>
                 <StackPanel>
                     <ContentControl Visibility="{Binding Path=CanSetDimsDataCollectionSettingViewModel, Converter={StaticResource BooleanToVisibility}}">
@@ -81,7 +106,8 @@
                             <RadioButton Content="Average MS1 spectra by m/z" IsChecked="{Binding Path=UseAverageMs1.Value}"/>
                             <RadioButton Content="Sum MS1 spectra by m/z" IsChecked="{Binding Path=UseAccumulateMs1.Value}"/>
 
-                            <ui:LabeledContent PrependLabel="MS1 scan time range">
+                            <ui:LabeledContent PrependLabel="MS1 scan time range"
+                                               help:SettingHelp.Slug="ms1-scan-time-range">
                                 <Grid >
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition/>
@@ -99,8 +125,9 @@
                             </ui:LabeledContent>
 
                             <ui:LabeledContent PrependLabel="Width of mz to average"
+                                               help:SettingHelp.Slug="ms1-average-mz-width"
                                                AppendLabel="Da"
-                                               IsEnabled="{Binding Path=UseAverageMs1.Value, Mode=OneWay}">
+                                               IsEnabled="{Binding Path=IsMassToleranceUsed.Value, Mode=OneWay}">
                                 <TextBox Text="{Binding Path=MassTolerance.Value}"
                                          IsReadOnly="{Binding Path=DataContext.IsReadOnly, Mode=OneTime, RelativeSource={RelativeSource AncestorType=GroupBox}}"/>
                             </ui:LabeledContent>
@@ -112,7 +139,8 @@
                             <RadioButton Content="Average(average all ms1 spectrums)" IsChecked="{Binding Path=UseAverageMs1.Value}"/>
                             <RadioButton Content="TIC(total ion current)" IsChecked="{Binding Path=UseMs1WithHighestTic.Value}"/>
 
-                            <ui:LabeledContent PrependLabel="MS1 scan time range">
+                            <ui:LabeledContent PrependLabel="MS1 scan time range"
+                                               help:SettingHelp.Slug="ms1-scan-time-range">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition/>
@@ -128,6 +156,7 @@
                             </ui:LabeledContent>
 
                             <ui:LabeledContent PrependLabel="Width of m/z to average"
+                                               help:SettingHelp.Slug="ms1-average-mz-width"
                                                AppendLabel="Da"
                                                IsEnabled="{Binding Path=UseAverageMs1.Value, Mode=OneWay}">
                                 <TextBox Text="{Binding Path=MassTolerance.Value}"
@@ -135,6 +164,7 @@
                             </ui:LabeledContent>
 
                             <ui:LabeledContent PrependLabel="Width of drift time to average"
+                                               help:SettingHelp.Slug="ms1-average-drift-width"
                                                AppendLabel="msec"
                                                IsEnabled="{Binding Path=UseAverageMs1.Value, Mode=OneWay}">
                                 <TextBox Text="{Binding Path=DriftTolerance.Value}"
@@ -167,17 +197,20 @@
                             <ItemsControl.Resources>
                                 <DataTemplate DataType="{x:Type vm:RetentionTimeDataCollectionRangeSettingViewModel}">
                                     <StackPanel>
-                                        <ui:LabeledContent PrependLabel="Retention time begin:" AppendLabel="min">
+                                        <ui:LabeledContent PrependLabel="Retention time begin:" AppendLabel="min"
+                                                           help:SettingHelp.Slug="retention-time-begin">
                                             <TextBox Text="{Binding Path=Begin.Value}"
                                                      IsReadOnly="{Binding Path=DataContext.IsReadOnly, Mode=OneTime, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                      ToolTip="You can remove un-wanted retention time range."/>
                                         </ui:LabeledContent>
-                                        <ui:LabeledContent PrependLabel="Retention time range end:" AppendLabel="min">
+                                        <ui:LabeledContent PrependLabel="Retention time range end:" AppendLabel="min"
+                                                           help:SettingHelp.Slug="retention-time-end">
                                             <TextBox Text="{Binding Path=End.Value}"
                                                      IsReadOnly="{Binding Path=DataContext.IsReadOnly, Mode=OneTime, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                      ToolTip="You can remove un-wanted retention time range."/>
                                         </ui:LabeledContent>
                                         <ui:LabeledContent PrependLabel="Accumulation retention time range:" AppendLabel="min"
+                                                           help:SettingHelp.Slug="accumulated-rt-range"
                                                            Visibility="{Binding Path=NeedAccumulation, Mode=OneTime, Converter={StaticResource BooleanToVisibility}}">
                                             <TextBox Name="TextBox_AccumulatedRtRagne"
                                                      Text="{Binding Path=AccumulatedRange.Value}"
@@ -187,12 +220,14 @@
                                 </DataTemplate>
                                 <DataTemplate DataType="{x:Type vm:DriftTimeDataCollectionRangeSettingViewModel}">
                                     <StackPanel>
-                                        <ui:LabeledContent PrependLabel="Drift time begin:" AppendLabel="1/k0">
+                                        <ui:LabeledContent PrependLabel="Drift time begin:" AppendLabel="1/k0"
+                                                           help:SettingHelp.Slug="drift-time-begin">
                                             <TextBox Text="{Binding Path=Begin.Value}"
                                                      IsReadOnly="{Binding Path=DataContext.IsReadOnly, Mode=OneTime, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                      ToolTip="You can remove un-wanted drift time range."/>
                                         </ui:LabeledContent>
-                                        <ui:LabeledContent PrependLabel="Drift time end:" AppendLabel="1/k0">
+                                        <ui:LabeledContent PrependLabel="Drift time end:" AppendLabel="1/k0"
+                                                           help:SettingHelp.Slug="drift-time-end">
                                             <TextBox Text="{Binding Path=End.Value}"
                                                      IsReadOnly="{Binding Path=DataContext.IsReadOnly, Mode=OneTime, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                      ToolTip="You can remove un-wanted drift time range."/>
@@ -201,12 +236,14 @@
                                 </DataTemplate>
                                 <DataTemplate DataType="{x:Type vm:Ms1DataCollectionRangeSettingViewModel}">
                                     <StackPanel>
-                                        <ui:LabeledContent PrependLabel="MS1 mass range begin:" AppendLabel="Da">
+                                        <ui:LabeledContent PrependLabel="MS1 mass range begin:" AppendLabel="Da"
+                                                           help:SettingHelp.Slug="ms1-mass-range-begin">
                                             <TextBox Text="{Binding Path=Begin.Value}"
                                                      IsReadOnly="{Binding Path=DataContext.IsReadOnly, Mode=OneTime, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                      ToolTip="You can remove un-wanted mass range."/>
                                         </ui:LabeledContent>
-                                        <ui:LabeledContent PrependLabel="MS1 mass range end:" AppendLabel="Da">
+                                        <ui:LabeledContent PrependLabel="MS1 mass range end:" AppendLabel="Da"
+                                                           help:SettingHelp.Slug="ms1-mass-range-end">
                                             <TextBox Text="{Binding Path=End.Value}"
                                                      IsReadOnly="{Binding Path=DataContext.IsReadOnly, Mode=OneTime, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                      ToolTip="You can remove un-wanted mass range."/>
@@ -215,12 +252,14 @@
                                 </DataTemplate>
                                 <DataTemplate DataType="{x:Type vm:Ms2DataCollectionRangeSettingViewModel}">
                                     <StackPanel>
-                                        <ui:LabeledContent PrependLabel="MS/MS mass range begin:" AppendLabel="Da">
+                                        <ui:LabeledContent PrependLabel="MS/MS mass range begin:" AppendLabel="Da"
+                                                           help:SettingHelp.Slug="ms2-mass-range-begin">
                                             <TextBox Text="{Binding Path=Begin.Value}"
                                                      IsReadOnly="{Binding Path=DataContext.IsReadOnly, Mode=OneTime, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                      ToolTip="You can remove un-wanted mass range."/>
                                         </ui:LabeledContent>
-                                        <ui:LabeledContent PrependLabel="MS/MS mass range end:" AppendLabel="Da">
+                                        <ui:LabeledContent PrependLabel="MS/MS mass range end:" AppendLabel="Da"
+                                                           help:SettingHelp.Slug="ms2-mass-range-end">
                                             <TextBox Text="{Binding Path=End.Value}"
                                                      IsReadOnly="{Binding Path=DataContext.IsReadOnly, Mode=OneTime, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                      ToolTip="You can remove un-wanted mass range."/>
@@ -229,7 +268,8 @@
                                 </DataTemplate>
                             </ItemsControl.Resources>
                         </ItemsControl>
-                        <ui:LabeledContent PrependLabel="Execute retention time corrections:">
+                        <ui:LabeledContent PrependLabel="Execute retention time corrections:"
+                                           help:SettingHelp.Slug="execute-rt-correction">
                             <CheckBox HorizontalAlignment="Left" 
                                       IsChecked="{Binding Path=ExcuteRtCorrection.Value}" 
                                       IsEnabled="{Binding Path=IsReadOnly, Converter={StaticResource NegativeConverter}}"
@@ -245,10 +285,12 @@
 
                     <StackPanel>
                         <ui:LabeledContent PrependLabel="Maximum number of isotopes:"
+                                           help:SettingHelp.Slug="max-isotopes-ms1"
                                            ToolTip="Set the maximum number of isotope peaks to be detected from the MS1 spectrum. This primarily affects the exported isotope spectra.">
                             <TextBox Text="{Binding Path=MaxIsotopesDetectedInMs1Spectrum.Value}" IsReadOnly="{Binding Path=IsReadOnly, Mode=OneTime}"/>
                         </ui:LabeledContent>
-                        <ui:LabeledContent PrependLabel="Maximum charged number:">
+                        <ui:LabeledContent PrependLabel="Maximum charged number:"
+                                           help:SettingHelp.Slug="max-charge-number">
                             <TextBox Text="{Binding Path=MaxChargeNumber.Value}"
                                      IsReadOnly="{Binding Path=IsReadOnly, Mode=OneTime}">
                                 <ToolTipService.ToolTip>
@@ -256,7 +298,8 @@
                                 </ToolTipService.ToolTip>
                             </TextBox>
                         </ui:LabeledContent>
-                        <ui:LabeledContent PrependLabel="Consider Cl and Br elements:">
+                        <ui:LabeledContent PrependLabel="Consider Cl and Br elements:"
+                                           help:SettingHelp.Slug="consider-cl-br">
                             <CheckBox HorizontalAlignment="Left" 
                                       IsChecked="{Binding Path=IsBrClConsideredForIsotopes.Value}"
                                       IsEnabled="{Binding Path=IsReadOnly, Converter={StaticResource NegativeConverter}}">
@@ -273,7 +316,8 @@
                         <TextBlock Text="Multithreading" FontStyle="Italic"/>
                     </GroupBox.Header>
                     <StackPanel>
-                        <ui:LabeledContent PrependLabel="Number of threads:">
+                        <ui:LabeledContent PrependLabel="Number of threads:"
+                                           help:SettingHelp.Slug="number-of-threads">
                             <TextBox Text="{Binding Path=NumberOfThreads.Value}"
                                      IsReadOnly="{Binding Path=IsReadOnly, Mode=OneTime}">
                                 <ToolTipService.ToolTip>

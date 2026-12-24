@@ -3,6 +3,10 @@ namespace CompMs.MsdialIntegrate.Parser
     public static class MethodParameterKeys
     {
         public const string UseReferenceMatchedPeaksOnlyForAlignment = "use reference matched peaks only for alignment";
+        public const string RemoveLadderNoiseAtAlignment = "remove ladder noise at alignment";
+        public const string AlignmentLadderNoiseMaximumRise = "alignment ladder noise maximum rise";
+        public const string AlignmentLadderNoiseMaximumFiles = "alignment ladder noise maximum files";
+        public const string AlignmentLadderNoiseMinimumRows = "alignment ladder noise minimum rows";
         public const string AccumulatedRtRange = "accumulated rt range";
         public const string AccuracyType = "accuracy type";
         public const string AlignmentIndexType = "alignment index type";
@@ -58,6 +62,23 @@ namespace CompMs.MsdialIntegrate.Parser
         public const string MassSliceWidth = "mass slice width";
         public const string MaxChargeNumber = "max charge number";
         public const string MinimumPeakHeight = "minimum peak height";
+        public const string RemoveTailingPeakArtifacts = "remove tailing peak artifacts";
+        public const string TailingPeakCleanupStrength = "tailing peak cleanup strength";
+        // Each of these wins over the strength's own number, wherever the lines stand in the file.
+        public const string TailingPeakMaximumDistance = "tailing peak maximum distance";
+        public const string TailingPeakMaximumHeight = "tailing peak maximum height";
+        public const string TailingPeakMaximumProminence = "tailing peak maximum prominence";
+        public const string TailingPeakMaximumWidth = "tailing peak maximum width";
+        public const string TailingPeakMinimumDecline = "tailing peak minimum decline";
+        public const string TailingPeakMinimumRawSupport = "tailing peak minimum raw support";
+        public const string RemoveLadderNoise = "remove ladder noise";
+        public const string LadderNoiseMinimumRatioToRipples = "ladder noise minimum ratio to ripples";
+        public const string LadderNoiseMaximumProminence = "ladder noise maximum prominence";
+        public const string LadderNoiseRippleWindow = "ladder noise ripple window";
+        public const string LadderNoiseMinimumRipples = "ladder noise minimum ripples";
+        public const string RemoveRegularLadders = "remove regular ladders";
+        public const string RegularLadderMinimumPeaks = "regular ladder minimum peaks";
+        public const string RegularLadderMaximumSpacingVariation = "regular ladder maximum spacing variation";
         public const string MinimumPeakWidth = "minimum peak width";
         public const string MsMsEntropyCleanup = "ms/ms entropy cleanup";
         public const string MsMsEntropyCleanupProtectedPercentOfBasePeak = "ms/ms entropy cleanup protected percent of base peak";
@@ -87,6 +108,7 @@ namespace CompMs.MsdialIntegrate.Parser
         public const string SpectrumSimilarityFactorForAlignment = "spectrum similarity factor for alignment";
         public const string SpectrumSimilarityToleranceForAlignment = "spectrum similarity tolerance for alignment";
         public const string SplitSpotJoinWindow = "split spot join window";
+        public const string ThreadsPerFile = "threads per file";
         public const string TogetherWithAlignment = "together with alignment";
     }
 }

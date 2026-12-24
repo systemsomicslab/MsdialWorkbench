@@ -129,6 +129,15 @@ internal sealed class ChroChroChromatogram : IDisposable {
                 nonIdealSlopeValue += Math.Abs(_chromatogram.IntensityDifference(j - 1, j));
         }
 
+        // Both searches start at j == peakTopId, where the compared difference is the top-to-edge
+        // difference itself, so a finite difference assigns every index on the first iteration.
+        // An index stays -1 only when that difference is NaN or infinite (non-finite intensities,
+        // or finite ones whose difference overflows). Reject such a candidate instead of reading
+        // outside the chromatogram.
+        if (leftPeakHalfId < 0 || leftPeakFivePercentId < 0 || rightPeakHalfId < 0 || rightPeakFivePercentId < 0) {
+            return null;
+        }
+
         double gaussianNormalize;
         double basePeakValue;
         int peakHalfId;

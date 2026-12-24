@@ -11,6 +11,7 @@ using CompMs.Common.Components;
 using CompMs.Common.Enum;
 using CompMs.Graphics.UI.ProgressBar;
 using CompMs.MsdialCore.Algorithm;
+using CompMs.MsdialCore.Algorithm.Alignment;
 using CompMs.MsdialCore.Algorithm.Annotation;
 using CompMs.MsdialCore.Algorithm.Annotation.LipidRt;
 using CompMs.MsdialCore.Algorithm.MassCalibration;
@@ -21,6 +22,7 @@ using CompMs.MsdialCore.Parser;
 using CompMs.MsdialLcmsApi.Parameter;
 using CompMs.MsdialLcMsApi.Algorithm.Alignment;
 using CompMs.MsdialLcMsApi.Export;
+using CompMs.MsdialLcMsApi.Process;
 using Reactive.Bindings;
 using Reactive.Bindings.Extensions;
 using Reactive.Bindings.Notifiers;
@@ -43,6 +45,13 @@ namespace CompMs.App.Msdial.Model.Lcms
         static LcmsMethodModel() {
             CHROMATOGRAM_SPOT_SERIALIZER = ChromatogramSerializerFactory.CreateSpotSerializer("CSS1", ChromXType.RT);
         }
+
+        /// <summary>
+        /// The most threads the automatic budget gives one file here. Each MS/MS deconvolution thread holds one
+        /// feature's chromatograms, which on dense all-ion data is large, so raising "Number of threads" on a laptop
+        /// with one file must not multiply that without limit. "Threads per file", when set, is not limited by it.
+        /// </summary>
+        private const int AutomaticThreadsPerFileCeiling = 4;
 
         private readonly IDataProviderFactory<AnalysisFileBean> _providerFactory;
         private readonly BrowsingDataProviderFactory _browsingProviderFactory;
@@ -269,6 +278,8 @@ namespace CompMs.App.Msdial.Model.Lcms
             var stopwatch = Stopwatch.StartNew();
             var lipidRtRuns = new List<(string Unit, LipidRtUnitRun? Run)>();
             string? recalibrationNotice = null;
+            IReadOnlyList<PeakCleanupSummary> cleanups = [];
+            (int Count, AlignmentFileBeanModel File)? removedRows = null;
 
             // Run Identification
             if (processOption.HasFlag(ProcessOption.Identification)) {
@@ -297,12 +308,16 @@ namespace CompMs.App.Msdial.Model.Lcms
                         return;
                     }
                 }
-                var processor = new MsdialLcMsApi.Process.FileProcess(_providerFactory, _storage, annotationProcess, _matchResultEvaluator, recalibration);
-                var runner = new ProcessRunner(processor, Math.Max(1, _storage.Parameter.ProcessBaseParam.UsableNumThreads / 2));
+                // At the default of 2 threads: one file at a time, on 2 threads, as before the budget.
+                var fileWorkers = LcmsThreadBudget.FileWorkers(_storage.Parameter.ProcessBaseParam);
+                var threadsPerFile = LcmsThreadBudget.ThreadsPerFile(_storage.Parameter.ProcessBaseParam, fileWorkers, _storage.AnalysisFiles.Count, AutomaticThreadsPerFileCeiling);
+                var processor = new MsdialLcMsApi.Process.FileProcess(_providerFactory, _storage, annotationProcess, _matchResultEvaluator, threadsPerFile, recalibration);
+                var runner = new ProcessRunner(processor, fileWorkers);
                 if (!ProcessFiles(_storage.AnalysisFiles, runner, processOption)) {
                     return;
                 }
                 lipidRtRuns.AddRange(processor.LipidRtFailures.Select(failure => (failure.File, (LipidRtUnitRun?)failure.Run)));
+                cleanups = processor.PeakCleanups;
                 if (recalibration is not null) {
                     recalibrationNotice = WriteRecalibrationAudit(parameter.ProjectFolderPath, recalibration);
                 }
@@ -316,7 +331,7 @@ namespace CompMs.App.Msdial.Model.Lcms
             
             // Run Alignment
             if (processOption.HasFlag(ProcessOption.Alignment)) {
-                if (!ProcessAlignment(_storage, lipidRtRuns))
+                if (!ProcessAlignment(_storage, lipidRtRuns, out removedRows))
                     return;
             }
             stopwatch.Stop();
@@ -331,8 +346,38 @@ namespace CompMs.App.Msdial.Model.Lcms
             if (recalibrationNotice is not null) {
                 _broker.Publish(new ShortMessageRequest(recalibrationNotice));
             }
+            if (CreatePeakCleanupNotice(cleanups, removedRows) is { } cleanupNotice) {
+                _broker.Publish(cleanupNotice);
+            }
 
             await LoadAnalysisFileAsync(AnalysisFileModelCollection.AnalysisFiles.FirstOrDefault(), token).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// What to tell the person after a run with a peak cleanup: how many peaks it removed, in all and from each file,
+        /// how many alignment rows the second step of the ladder noise cleanup removed, and where both are listed. Null
+        /// when no cleanup ran.
+        /// </summary>
+        /// <param name="removedRows">The rows removed from the alignment in the file; null when that step did not run.</param>
+        internal static MessageRequest? CreatePeakCleanupNotice(IReadOnlyList<PeakCleanupSummary> cleanups, (int Count, AlignmentFileBeanModel File)? removedRows) {
+            var content = new List<string>();
+            if (cleanups.Count > 0) {
+                content.Add($"{PeakCleanupSummary.Describe(cleanups)}. Each file's removed peaks are listed with the reason in [file]{RemovedPeakWriter.FileSuffix} in {Path.GetDirectoryName(cleanups[0].TablePath)}.");
+            }
+            if (removedRows is var (count, alignment)) {
+                content.Add($"Alignment rows removed as ladder noise: {count}. The removed rows are listed in {alignment.FileName}{RemovedLadderNoiseRowWriter.FileSuffix} in {Path.GetDirectoryName(alignment.FilePath)}.");
+            }
+            if (content.Count == 0) {
+                return null;
+            }
+            return new MessageRequest
+            {
+                Caption = "Peak cleanup",
+                Content = string.Join(Environment.NewLine, content),
+                Details = cleanups.Count == 0 ? null : string.Join(Environment.NewLine, cleanups.Select(file => $"{file.FileName}: {file.Describe()}"
+                    + (file.TableError is null ? string.Empty : $"; the list could not be written: {file.TableError}"))),
+                Severity = cleanups.Any(file => file.TableError is not null) ? MessageSeverity.Warning : MessageSeverity.Information,
+            };
         }
 
         // False, having told the person, when an earlier run's recalibration audit in the project folder cannot be
@@ -405,12 +450,19 @@ namespace CompMs.App.Msdial.Model.Lcms
         }
 
         public bool ProcessAlignment(IMsdialDataStorage<MsdialLcmsParameter> storage) {
-            return ProcessAlignment(storage, null);
+            return ProcessAlignment(storage, null, out _);
         }
 
         /// <param name="lipidRtRuns">Receives what the lipid RT check did on the alignment (hook B), when not null.</param>
-        private bool ProcessAlignment(IMsdialDataStorage<MsdialLcmsParameter> storage, List<(string Unit, LipidRtUnitRun? Run)>? lipidRtRuns) {
+        /// <param name="removedRows">The rows that the ladder noise cleanup removed from the alignment; null when it did not run.</param>
+        private bool ProcessAlignment(IMsdialDataStorage<MsdialLcmsParameter> storage, List<(string Unit, LipidRtUnitRun? Run)>? lipidRtRuns, out (int Count, AlignmentFileBeanModel File)? removedRows) {
+            removedRows = null;
             (string Unit, LipidRtUnitRun? Run)? lipidRtRun = null;
+            (int, AlignmentFileBeanModel)? removed = null;
+            if (storage.Parameter.IsotopeTrackingProblem(storage.AnalysisFiles.Count) is { } isotopeTrackingProblem) {
+                _broker.Publish(new ShortMessageRequest($"{isotopeTrackingProblem} The files were not aligned."));
+                return false;
+            }
             // The automatic alignment RT correction is made here as the Console makes it, by the same
             // library code: its settings and anchor library are checked before anything is read, and a
             // run that cannot apply it stops rather than aligning without it.
@@ -453,6 +505,9 @@ namespace CompMs.App.Msdial.Model.Lcms
                     {
                         Progress = new Progress<int>(v => vm.CurrentValue = v),
                         AlignmentRtCorrection = rtCorrection,
+                        // None at the default 2 threads; with more, at most one file ahead unless three times the
+                        // first file's decoded size is free (AlignmentSpectraPrefetch, OrderedPrefetcher).
+                        SpectraPrefetch = MsdialCore.Algorithm.Alignment.AlignmentSpectraPrefetch.ForHost(storage.Parameter.ProcessBaseParam, interactiveHost: true),
                     };
 
                     var aligner = factory.CreatePeakAligner();
@@ -460,6 +515,7 @@ namespace CompMs.App.Msdial.Model.Lcms
 
                     var result = await Task.Run(() => alignmentFileModel.RunAlignment(aligner, CHROMATOGRAM_SPOT_SERIALIZER)).ConfigureAwait(false);
                     lipidRtRun = (alignmentFileModel.FileName, aligner.LipidRtRun);
+                    removed = aligner.RemovedLadderNoiseRows is { } rows ? (rows.Count, alignmentFileModel) : null;
 
                     if (storage.DataBases.ProteomicsDataBases.Any()) {
                         new ProteomeDataAnnotator().MappingToProteinDatabase(
@@ -479,18 +535,20 @@ namespace CompMs.App.Msdial.Model.Lcms
                     await Task.WhenAll(tasks).ConfigureAwait(false);
                 });
             _broker.Publish(request);
+            removedRows = removed;
             if (lipidRtRun.HasValue) {
                 lipidRtRuns?.Add(lipidRtRun.Value);
             }
+            var alignmentFile = AlignmentFiles.Files.Last().AlignmentFileBean;
             if (rtCorrectionFailed) {
-                PublishRtCorrectionMessage(
+                RtCorrectionReport.Announce(_broker, alignmentFile,
                     "The alignment was not made: the automatic alignment RT correction failed." + Environment.NewLine + Environment.NewLine
                     + string.Join(Environment.NewLine, rtCorrectionReporter.Lines.Select(line => line.Line)),
                     MessageSeverity.Error);
                 return false;
             }
             if (rtCorrectionInputs is not null && (request.Result ?? false)) {
-                PublishRtCorrectionMessage(
+                RtCorrectionReport.Announce(_broker, alignmentFile,
                     string.Join(Environment.NewLine, rtCorrectionReporter.Lines.Select(line => line.Line)),
                     rtCorrectionReporter.HasWarnings ? MessageSeverity.Warning : MessageSeverity.Information);
             }

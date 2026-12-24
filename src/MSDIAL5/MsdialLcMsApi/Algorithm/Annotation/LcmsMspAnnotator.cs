@@ -7,8 +7,11 @@ using CompMs.Common.Interfaces;
 using CompMs.Common.Parameter;
 using CompMs.MsdialCore.Algorithm.Annotation;
 using CompMs.MsdialCore.DataObj;
+using CompMs.MsdialCore.Utility;
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 
 namespace CompMs.MsdialLcMsApi.Algorithm.Annotation
 {
@@ -22,6 +25,8 @@ namespace CompMs.MsdialLcMsApi.Algorithm.Annotation
             scorer = new MsReferenceScorer(annotatorID, priority, omics, SourceType.MspDB, CollisionType.CID, true, mspDB.DataBaseSource);
             evaluator = new MsScanMatchResultEvaluator(parameter);
             AllowsSuggestions = allowsSuggestions;
+            searcher = new Lazy<MassReferenceSearcher<MoleculeMsReference>>(BuildSearcher, LazyThreadSafetyMode.ExecutionAndPublication);
+            searcherWithRt = new Lazy<MassRtReferenceSearcher<MoleculeMsReference>>(BuildSearcherWithRt, LazyThreadSafetyMode.ExecutionAndPublication);
         }
 
         /// <param name="allowsSuggestions">False keeps only reference matches; see <see cref="AllowsSuggestions"/>.</param>
@@ -32,6 +37,8 @@ namespace CompMs.MsdialLcMsApi.Algorithm.Annotation
             scorer = new MsReferenceScorer(annotatorID, priority, omics, SourceType.MspDB, type, true, mspDB.DataBaseSource);
             evaluator = new MsScanMatchResultEvaluator(parameter);
             AllowsSuggestions = allowsSuggestions;
+            searcher = new Lazy<MassReferenceSearcher<MoleculeMsReference>>(BuildSearcher, LazyThreadSafetyMode.ExecutionAndPublication);
+            searcherWithRt = new Lazy<MassRtReferenceSearcher<MoleculeMsReference>>(BuildSearcherWithRt, LazyThreadSafetyMode.ExecutionAndPublication);
         }
 
         public string Id { get; }
@@ -52,6 +59,16 @@ namespace CompMs.MsdialLcMsApi.Algorithm.Annotation
         /// suggests again. The stored results are unaffected; only a re-annotation would differ.
         /// </remarks>
         public bool AllowsSuggestions { get; }
+
+        /// <summary>
+        /// The library's label in the stage timing rows (MSDIAL_STAGE_TIMING) of this annotator's searcher builds, its
+        /// kind and ordinal (<see cref="StageTiming.LibraryLabel"/>); null writes rows without one.
+        /// </summary>
+        /// <remarks>
+        /// Never the annotator's id or the library's id: either can be a library's file name or path, and the file
+        /// names of private libraries must not reach the timing CSV. Not saved; timing only.
+        /// </remarks>
+        public string? StageTimingLabel { get; set; }
 
         private readonly IMatchResultRefer<MoleculeMsReference, MsScanMatchResult> ReferObject;
         private readonly IReferenceScorer<IAnnotationQuery<MsScanMatchResult>, MoleculeMsReference, MsScanMatchResult> scorer;
@@ -106,13 +123,29 @@ namespace CompMs.MsdialLcMsApi.Algorithm.Annotation
             }
         }
 
-        private MassReferenceSearcher<MoleculeMsReference> Searcher
-            => searcher ?? (searcher = new MassReferenceSearcher<MoleculeMsReference>(db));
-        private MassReferenceSearcher<MoleculeMsReference> searcher;
+        // Each searcher sorts the whole library by precursor m/z, and is built at the first search that needs it, which
+        // may never come (a run without RT filtering never builds the RT one). Several peaks of a file are annotated at
+        // once, so the first searches of a run arrive together: under Lazy one of them builds the searcher while the
+        // others wait for it, where each used to sort a library of millions of records for itself and keep the last.
+        // Every build gives the same list, since the sort is stable, so this changes no result.
+        // Each build is a stage timing row "searcher build".
+        private MassReferenceSearcher<MoleculeMsReference> Searcher => searcher.Value;
+        private readonly Lazy<MassReferenceSearcher<MoleculeMsReference>> searcher;
 
-        private MassRtReferenceSearcher<MoleculeMsReference> SearcherWithRt
-            => searcherWithRt ?? (searcherWithRt = new MassRtReferenceSearcher<MoleculeMsReference>(db));
-        private MassRtReferenceSearcher<MoleculeMsReference> searcherWithRt;
+        private MassRtReferenceSearcher<MoleculeMsReference> SearcherWithRt => searcherWithRt.Value;
+        private readonly Lazy<MassRtReferenceSearcher<MoleculeMsReference>> searcherWithRt;
+
+        private MassReferenceSearcher<MoleculeMsReference> BuildSearcher() {
+            using (StageTiming.Measure(StageTimingLabel, "searcher build", "mass")) {
+                return new MassReferenceSearcher<MoleculeMsReference>(db);
+            }
+        }
+
+        private MassRtReferenceSearcher<MoleculeMsReference> BuildSearcherWithRt() {
+            using (StageTiming.Measure(StageTimingLabel, "searcher build", "mass+rt")) {
+                return new MassRtReferenceSearcher<MoleculeMsReference>(db);
+            }
+        }
 
         public MsScanMatchResult SelectTopHit(IEnumerable<MsScanMatchResult> results) {
             return evaluator.SelectTopHit(results);

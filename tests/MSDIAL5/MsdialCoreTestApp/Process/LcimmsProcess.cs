@@ -6,6 +6,7 @@ using CompMs.Common.DataObj.Result;
 using CompMs.Common.Enum;
 using CompMs.Common.Extension;
 using CompMs.MsdialCore.Algorithm;
+using CompMs.MsdialCore.Algorithm.Alignment;
 using CompMs.MsdialCore.Algorithm.Annotation;
 using CompMs.MsdialCore.DataObj;
 using CompMs.MsdialCore.Export;
@@ -112,13 +113,7 @@ public sealed class LcimmsProcess {
                 try {
                     var peak_container = await ChromatogramPeakFeatureCollection.LoadAsync(file.PeakAreaBeanInformationFilePath).ConfigureAwait(false);
 
-                    var peak_outputfile = Path.Combine(outputFolder, file.AnalysisFileName + ".mdpeak");
-                    using var stream = File.Open(peak_outputfile, FileMode.Create, FileAccess.Write);
-                    peakExporterFactory.CreateExporter(providerFactory, peak_accessor).Export(stream, file, peak_container, new ExportStyle());
-
-                    var peak_outputmspfile = Path.Combine(outputFolder, file.AnalysisFileName + ".mdmsp");
-                    using var mspstream = File.Open(peak_outputmspfile, FileMode.Create, FileAccess.Write);
-                    peak_MspExporter.Export(mspstream, file, peak_container, new ExportStyle());
+                    ExportPeakFile(file, peak_container, outputFolder, peakExporterFactory, providerFactory, peak_accessor, peak_MspExporter);
                 }
                 finally {
                     sem.Release();
@@ -138,6 +133,11 @@ public sealed class LcimmsProcess {
             aligner.ProviderFactory = providerFactory;
             var result = aligner.Alignment(files, alignmentFile, serializer);
             result.Save(alignmentFile);
+            if (aligner.RemovedIsotopeSpots is { } removedIsotopeSpots) {
+                var removedIsotopeFile = RemovedIsotopeSpotWriter.PathFor(outputFolder, alignmentFile.FileName);
+                RemovedIsotopeSpotWriter.Write(removedIsotopeFile, removedIsotopeSpots);
+                Console.WriteLine($"Alignment spots removed as isotopes: {removedIsotopeSpots.Count}, listed in {removedIsotopeFile}");
+            }
             var align_decResults = LoadRepresentativeDeconvolutions(files, result.AlignmentSpotProperties).ToList();
             MsdecResultsWriter.Write(alignmentFile.SpectraFilePath, align_decResults);
 
@@ -152,7 +152,7 @@ public sealed class LcimmsProcess {
             IAlignmentSpectraExporter align_mspexporter = new AlignmentMspExporter(storage.DataBaseMapper, storage.Parameter);
             var align_outputmspfile = Path.Combine(outputFolder, alignmentFile.FileName + ".mdmsp");
             using var streammsp = File.Open(align_outputmspfile, FileMode.Create, FileAccess.Write);
-            align_mspexporter.BatchExport(streammsp, result.AlignmentSpotProperties, align_decResults);
+            ExportAlignmentSpectra(streammsp, result.AlignmentSpotProperties, align_decResults, align_mspexporter);
 
             if (storage.Parameter.IsExportedAsMzTabM) {
                 var mztabm_filename = alignmentFile.FileName + ".mzTab";
@@ -184,6 +184,24 @@ public sealed class LcimmsProcess {
         }
 
         return 0;
+    }
+
+    internal static void ExportPeakFile(AnalysisFileBean file, ChromatogramPeakFeatureCollection peaks, string outputFolder,
+        AnalysisCSVExporterFactory tableFactory, IDataProviderFactory<AnalysisFileBean> providerFactory, IAnalysisMetadataAccessor accessor,
+        IAnalysisExporter<ChromatogramPeakFeatureCollection> mspExporter) {
+        // Export drift features when present, just as the LC-IM GUI does. RT parents carry default, empty MS/MS results.
+        peaks = peaks.Flatten();
+        using (var stream = File.Open(Path.Combine(outputFolder, file.AnalysisFileName + ".mdpeak"), FileMode.Create, FileAccess.Write)) {
+            tableFactory.CreateExporterWithIndex(providerFactory, accessor, feature => feature.MasterPeakID).Export(stream, file, peaks, new ExportStyle());
+        }
+        using var mspStream = File.Open(Path.Combine(outputFolder, file.AnalysisFileName + ".mdmsp"), FileMode.Create, FileAccess.Write);
+        mspExporter.Export(mspStream, file, peaks, new ExportStyle());
+    }
+
+    internal static void ExportAlignmentSpectra(Stream stream, IReadOnlyList<AlignmentSpotProperty> spots,
+        IReadOnlyList<MSDecResult> results, IAlignmentSpectraExporter exporter) {
+        var flattened = spots.SelectMany(spot => spot.IsMultiLayeredData() ? spot.AlignmentDriftSpotFeatures : [spot]).ToList();
+        exporter.BatchExport(stream, flattened, results);
     }
 
     /// <summary>

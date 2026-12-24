@@ -1,6 +1,7 @@
 ﻿<UserControl x:Class="CompMs.App.Msdial.View.Setting.DatasetParameterSettingView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:help="clr-namespace:CompMs.App.Msdial.View.Help"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
              xmlns:ui="clr-namespace:CompMs.Graphics.UI;assembly=ChartDrawing"
@@ -39,7 +40,10 @@
                      Margin="8,0"/>
         </ui:LabeledContent>
 
-        <GroupBox Header="Ionization type" Padding="4" IsEnabled="{Binding IsReadOnly, Converter={StaticResource NegativeConverter}}">
+        <GroupBox Header="Ionization type"
+                  HeaderTemplate="{StaticResource HeaderWithHelp}"
+                  help:SettingHelp.Slug="ionization-type"
+                  Padding="4" IsEnabled="{Binding IsReadOnly, Converter={StaticResource NegativeConverter}}">
             <StackPanel>
                 <RadioButton Name="RadioButton_ESI"
                              Content="Soft ionization (LC/MS, LC/MS/MS, or precursor-oriented GC/MS/MS)"
@@ -55,7 +59,10 @@
             </StackPanel>
         </GroupBox>
 
-        <GroupBox Header="Separation type" Padding="4" IsEnabled="{Binding IsReadOnly, Converter={StaticResource NegativeConverter}}">
+        <GroupBox Header="Separation type"
+                  HeaderTemplate="{StaticResource HeaderWithHelp}"
+                  help:SettingHelp.Slug="separation-type"
+                  Padding="4" IsEnabled="{Binding IsReadOnly, Converter={StaticResource NegativeConverter}}">
             <Grid IsEnabled="{Binding IsChecked, ElementName=RadioButton_ESI}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*"/>
@@ -107,6 +114,8 @@
         </GroupBox>
 
         <GroupBox Header="Collision type"
+                  HeaderTemplate="{StaticResource HeaderWithHelp}"
+                  help:SettingHelp.Slug="collision-type"
                   IsEnabled="{Binding IsReadOnly, Converter={StaticResource NegativeConverter}}">
             <UniformGrid Columns="6" IsEnabled="{Binding IsChecked, ElementName=RadioButton_ESI}">
                 <UniformGrid.Resources>
@@ -137,6 +146,8 @@
 
             <GroupBox Name="GroupBox_DataType"
                       Header="Data type (MS1)"
+                      HeaderTemplate="{StaticResource HeaderWithHelp}"
+                      help:SettingHelp.Slug="data-type-ms1"
                       Padding="4"
                       IsEnabled="{Binding IsReadOnly, Converter={StaticResource NegativeConverter}}"
                       Grid.Column="0">
@@ -186,6 +197,8 @@
 
             <GroupBox Name="GroupBox_DataTypeMS2"
                       Header="Data type (MS/MS)"
+                      HeaderTemplate="{StaticResource HeaderWithHelp}"
+                      help:SettingHelp.Slug="data-type-ms2"
                       IsEnabled="{Binding Ionization.Value, Converter={StaticResource EnumToBoolean}, ConverterParameter=ESI, Mode=TwoWay}"
                       Padding="4"
                       Grid.Column="1">
@@ -228,6 +241,8 @@
 
             <GroupBox Name="GroupBox_IonMode"
                       Header="Ion mode"
+                      HeaderTemplate="{StaticResource HeaderWithHelp}"
+                      help:SettingHelp.Slug="ion-mode"
                       Padding="4"
                       IsEnabled="{Binding IsReadOnly, Converter={StaticResource NegativeConverter}}"
                       Grid.Column="0">
@@ -248,6 +263,8 @@
 
             <GroupBox Name="GroupBox_TargetOmics"
                       Header="Target omics"
+                      HeaderTemplate="{StaticResource HeaderWithHelp}"
+                      help:SettingHelp.Slug="target-omics"
                       Padding="4"
                       IsEnabled="{Binding IsReadOnly, Converter={StaticResource NegativeConverter}}"
                       Grid.Column="1">

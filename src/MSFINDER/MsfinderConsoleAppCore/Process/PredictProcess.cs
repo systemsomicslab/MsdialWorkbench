@@ -115,6 +115,9 @@ namespace Riken.Metabolomics.MsfinderConsoleApp.Process {
             }
             #endregion
 
+            LocalDatabase.WriteUsed(Path.Combine(outputfolder, "Databases-" + dateString + ".txt"), this.param,
+                this.userDefinedStructureDB != null ? this.param.UserDefinedDbFilePath : string.Empty);
+
             //checking libraries
             var errorMessage = string.Empty;
             if (!FileStorageUtility.IsLibrariesImported(this.param,
@@ -484,16 +487,19 @@ namespace Riken.Metabolomics.MsfinderConsoleApp.Process {
                     ChemOntologyDbParser.ConvertInChIKeyToChemicalOntology(this.chemicalOntologies, this.fragmentOntologyDB);
             },
             () => {
-                this.existFormulaDB = FileStorageUtility.GetExistFormulaDB();
+                this.existFormulaDB = FileStorageUtility.GetExistFormulaDB(this.param.FormulaDbFileName);
             },
             () => {
-                this.existStructureDB = FileStorageUtility.GetExistStructureDB();
+                this.existStructureDB = FileStorageUtility.GetExistStructureDB(this.param.StructureDbFileName);
             },
             () => {
                 this.eiFragmentDB = FileStorageUtility.GetEiFragmentDB();
             },
             () => {
-                this.mineStructureDB = FileStorageUtility.GetMinesStructureDB();
+                // 640,000 entries, about 700 MB of memory: read only when the structure search may ask for them.
+                this.mineStructureDB = this.param.IsMinesAllTime || this.param.IsMinesOnlyUseForNecessary
+                    ? FileStorageUtility.GetMinesStructureDB()
+                    : new List<ExistStructureQuery>();
             }
             ,
             () => {
@@ -511,6 +517,7 @@ namespace Riken.Metabolomics.MsfinderConsoleApp.Process {
                     var userDefinedDb = ExistStructureDbParcer.ReadExistStructureDB(this.param.UserDefinedDbFilePath);
                     ExistStructureDbParcer.SetExistStructureDbInfoToUserDefinedDB(this.existStructureDB, userDefinedDb);
                     this.userDefinedStructureDB = userDefinedDb;
+                    LocalDatabase.KeepChecksum(this.param.UserDefinedDbFilePath);
                 }
             }
         }

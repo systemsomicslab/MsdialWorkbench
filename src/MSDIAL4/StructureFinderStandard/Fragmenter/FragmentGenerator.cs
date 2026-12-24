@@ -64,21 +64,27 @@ namespace Riken.Metabolomics.StructureFinder.Fragmenter
             var frequentlySplitableBonds = getFrequentlySplitableBonds(structure.BondDictionary);
             var splitBondsList = getSplitBondsList(splitableBonds, treeDepthMax, frequentlySplitableBonds);
             var idMaxima = new FragmentIdMaxima(structure.AtomDictionary, structure.BondDictionary);
+            var workingFragment = new Fragment(); // its dictionaries are cleared and used again for every fragment
 			foreach (var splitBonds in splitBondsList) {
 				foreach (var bond in splitBonds.Bonds) {
 					foreach (var atom in bond.ConnectedAtoms) {
 
-						fragmentCandidate = new Fragment();
-						fragmentCandidate = RecFragmentGerenator(fragmentCandidate, atom, splitBonds.Bonds, structure.AtomDictionary, structure.BondDictionary, idMaxima);
+						workingFragment.AtomDictionary.Clear();
+						workingFragment.BondDictionary.Clear();
+						workingFragment.CleavedAtomDictionary.Clear();
+						workingFragment.CleavedBondDictionary.Clear();
+						fragmentCandidate = RecFragmentGerenator(workingFragment, atom, splitBonds.Bonds, structure.AtomDictionary, structure.BondDictionary, idMaxima);
                         if (fragmentCandidate.CleavedBondDictionary.Count != splitBonds.Bonds.Count) continue; //check if fragment is done by means of the given bond pairs
 
                         var exactMass = fragmentCandidate.AtomDictionary.Values.Sum(n => n.AtomMass);
                         //Console.WriteLine(exactMass);
                         if (exactMass < 20 || exactMass < massMin - 30) continue;
 
-                        var fragmentHash = generateFragmentHash(fragmentCandidate.AtomDictionary, fragmentCandidate.BondDictionary);
+                        var heavyAtomIDs = Fragment.GetHeavyAtomIDs(fragmentCandidate.AtomDictionary);
+                        var fragmentHash = generateFragmentHash(heavyAtomIDs);
                         if (fragmentDoneList.Add(fragmentHash)) {
 
+                            fragmentCandidate = Fragment.Pack(workingFragment, heavyAtomIDs);
                             fragmentCandidate.TreeDepth = splitBonds.TreeDepth;
                             fragmentCandidate.ExactMass = exactMass;
                             fragmentCandidate.BondDissociationEnergy = BondEnergyCalculator.TotalBondEnergy(fragmentCandidate.CleavedBondDictionary);
@@ -551,18 +557,8 @@ namespace Riken.Metabolomics.StructureFinder.Fragmenter
 		/// <summary>
 		/// Generates the fragment hash key to check the replicates.
 		/// </summary>
-		private static string generateFragmentHash(Dictionary<int, AtomProperty> atomDictionary, Dictionary<int, BondProperty> bondDictionary)
+		private static string generateFragmentHash(int[] heavyAtomIDs)
         {
-            var atomList = new List<int>();
-            foreach (var element in atomDictionary) {
-                var atomID = element.Key;
-                var atomProperty = element.Value;
-
-                if (atomProperty.AtomString == "H") continue;
-                atomList.Add(atomID);
-            }
-            atomList.Sort();
-
             //var bondList = new List<int>();
             //foreach (var element in bondDictionary) {
             //    var bondID = element.Key;
@@ -574,7 +570,7 @@ namespace Riken.Metabolomics.StructureFinder.Fragmenter
             //bondList.Sort();
 
             // The same string as appending each ID to a string, without copying the growing string every time.
-            var hash = string.Concat(atomList);
+            var hash = string.Concat(heavyAtomIDs);
             //hash += "-";
             //foreach (var bond in bondList) {
             //    hash += bond.ToString();

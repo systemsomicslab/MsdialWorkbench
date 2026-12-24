@@ -206,6 +206,23 @@ public sealed class MethodFileValidationTests
         StringAssert.Contains(output, "only LC-MS runs have");
     }
 
+    /// <summary>Whatever the reference IDs are: a run of these modes does not read them.</summary>
+    [TestMethod]
+    [DataRow("gcms")]
+    [DataRow("dims")]
+    [DataRow("imms")]
+    [DataRow("lcimms")]
+    public void IsotopeLabelTrackingOutsideLcmsIsReportedAsNotUsed(string mode) {
+        var method = Write("method.txt", "Tracking isotope label: True\nNon labeled reference ID: 99\nIsotope tracking dictionary ID: 1\n");
+
+        var (exitCode, output) = Validate(mode, method);
+
+        Assert.AreNotEqual(MethodFileValidation.WouldBeRefused, exitCode, output);
+        foreach (var line in new[] { "Tracking isotope label: True", "Non labeled reference ID: 99", "Isotope tracking dictionary ID: 1" }) {
+            StringAssert.Contains(output, $"'{line}' is not used: only LC-MS alignment tracks isotope labels");
+        }
+    }
+
     [TestMethod]
     public void AnMspAnnotatorSettingsValueTheRunRefusesIsRefused() {
         Write("annotators.tsv", "msp_file_path\tsuggestions\nlibrary.msp\tflase\n");
