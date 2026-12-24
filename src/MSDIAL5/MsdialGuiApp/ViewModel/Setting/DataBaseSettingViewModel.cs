@@ -33,8 +33,11 @@ namespace CompMs.App.Msdial.ViewModel.Setting
         public DataBaseSettingViewModel(
             DataBaseSettingModel model,
             IObservable<DataBaseSettingModel> notEditableModel,
-            IObservable<DataBaseSettingModel> isEditableModel) {
+            IObservable<DataBaseSettingModel> isEditableModel,
+            bool canSearchFasta = true) {
             Model = model;
+            _canSearchFasta = canSearchFasta;
+            DBSources = AllDBSources.Where(src => canSearchFasta || src != DataBaseSource.Fasta).ToList().AsReadOnly();
 
             DataBasePath = Model.ToReactivePropertyAsSynchronized(m => m.DataBasePath)
                 .SetValidateAttribute(() => DataBasePath)
@@ -44,8 +47,9 @@ namespace CompMs.App.Msdial.ViewModel.Setting
 
             var validDBSources = DBSources.Where(src => src != DataBaseSource.None).ToArray();
             DBSource = model.ToReactivePropertyAsSynchronized(m => m.DBSource)
-                .SetValidateNotifyError(src => validDBSources.Contains(src) ? null : "Unknown database")
+                .SetValidateNotifyError(src => validDBSources.Contains(src) ? null : src == DataBaseSource.Fasta ? FastaIsNotSearched : "Unknown database")
                 .AddTo(Disposables);
+            IsFastaNotSearched = DBSource.Select(src => src == DataBaseSource.Fasta && !canSearchFasta).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
             DBSource.Where(src => src == DataBaseSource.EieioLipid)
                 .Subscribe(_ => DataBaseID.Value = "EieioDatabase")
                 .AddTo(Disposables);
@@ -135,7 +139,7 @@ namespace CompMs.App.Msdial.ViewModel.Setting
                 .AddTo(Disposables);
 
             IsProteomicsDataBase = DBSource
-                .Select(src => src == DataBaseSource.Fasta)
+                .Select(src => src == DataBaseSource.Fasta && canSearchFasta)
                 .ToReadOnlyReactivePropertySlim()
                 .AddTo(Disposables);
 
@@ -144,6 +148,11 @@ namespace CompMs.App.Msdial.ViewModel.Setting
                 .ToReadOnlyReactivePropertySlim()
                 .AddTo(Disposables);
         }
+
+        /// <summary>Shown where the file of a FASTA library is chosen in a project that cannot search it.</summary>
+        public static string FastaIsNotSearched { get; } = "A FASTA library is searched only in LC-MS without ion mobility. Choose another library, or remove this one.";
+
+        private readonly bool _canSearchFasta;
 
         public DataBaseSettingModel Model { get; }
 
@@ -157,7 +166,13 @@ namespace CompMs.App.Msdial.ViewModel.Setting
 
         public ReactiveProperty<DataBaseSource> DBSource { get; }
 
-        public ReadOnlyCollection<DataBaseSource> DBSources { get; } = new ReadOnlyCollection<DataBaseSource>([
+        /// <summary>The file has a FASTA library, which this kind of project cannot search.</summary>
+        public ReadOnlyReactivePropertySlim<bool> IsFastaNotSearched { get; }
+
+        /// <summary>The types that can be chosen in this kind of project.</summary>
+        public ReadOnlyCollection<DataBaseSource> DBSources { get; }
+
+        private static readonly DataBaseSource[] AllDBSources = [
             DataBaseSource.None,
             DataBaseSource.Msp,
             DataBaseSource.PredictedMsp,
@@ -167,7 +182,7 @@ namespace CompMs.App.Msdial.ViewModel.Setting
             DataBaseSource.EieioLipid,
             DataBaseSource.OadLipid,
             DataBaseSource.EidLipid
-        ]);
+        ];
 
         public ProteomicsParameterVM ProteomicsParameterVM { get; }
 
@@ -206,7 +221,8 @@ namespace CompMs.App.Msdial.ViewModel.Setting
         private static readonly string TextExtension = "Text library(*.txt)|*.txt";
         /// <summary>The files with spectra or masses of molecules; the program itself loads the one of the lipids.</summary>
         internal static string MoleculeFileFilter { get; } = string.Join("|", MspExtension, TextExtension, "All(*)|*");
-        private List<string> OrderingExtensions() {
+        /// <summary>The kinds of files of the "Browse" dialog, the one of the chosen type first.</summary>
+        internal List<string> OrderingExtensions() {
             var filters = new List<string>
             {
                  MspExtension,
@@ -233,6 +249,9 @@ namespace CompMs.App.Msdial.ViewModel.Setting
                     filters.Remove(MspExtension);
                     filters.Insert(0, MspExtension);
                     break;
+            }
+            if (!_canSearchFasta) {
+                filters.Remove(FastaExtension);
             }
             return filters;
         }
@@ -286,10 +305,12 @@ namespace CompMs.App.Msdial.ViewModel.Setting
     {
         private readonly IObservable<DataBaseSettingModel> notEditableModel;
         private readonly IObservable<DataBaseSettingModel> isEditableModel;
+        private readonly bool canSearchFasta;
 
-        public DataBaseSettingViewModelFactory(IObservable<DataBaseSettingModel> isEditableModel, IObservable<DataBaseSettingModel> notEditableModel) {
+        public DataBaseSettingViewModelFactory(IObservable<DataBaseSettingModel> isEditableModel, IObservable<DataBaseSettingModel> notEditableModel, bool canSearchFasta) {
             this.isEditableModel = isEditableModel;
             this.notEditableModel = notEditableModel;
+            this.canSearchFasta = canSearchFasta;
         }
 
         public IDataBaseSettingViewModel Create(DataBaseSettingModel model) {
@@ -297,7 +318,7 @@ namespace CompMs.App.Msdial.ViewModel.Setting
                 return new LoadedDataBaseSettingViewModel(model);
             }
             else {
-                return new DataBaseSettingViewModel(model, notEditableModel, isEditableModel.StartWith(model));
+                return new DataBaseSettingViewModel(model, notEditableModel, isEditableModel.StartWith(model), canSearchFasta);
             }
         }  
     }

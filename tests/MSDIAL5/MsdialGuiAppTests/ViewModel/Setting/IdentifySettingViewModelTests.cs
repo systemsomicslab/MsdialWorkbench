@@ -145,6 +145,8 @@ namespace CompMs.App.Msdial.ViewModel.Setting.Tests
 
     class MockAnnotatorSettingModelFactory : IAnnotatorSettingModelFactory
     {
+        public bool CanSearchFasta => true;
+
         public IAnnotatorSettingModel Create(DataBaseSettingModel dataBaseSettingModel, string annotatorID, MsRefSearchParameterBase searchParameter) {
             return new MockAnnotatorSettingModel(dataBaseSettingModel, annotatorID);
         }
