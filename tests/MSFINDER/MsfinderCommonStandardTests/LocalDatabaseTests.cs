@@ -42,7 +42,8 @@ public class LocalDatabaseTests
             Assert.AreEqual(FileStorageUtility.GetResourcesPath("ExistFormulaLib"), LocalDatabase.Formula.Find(setting));
             Assert.IsNull(LocalDatabase.Structure.Problem(setting));
         }
-        Assert.AreEqual("MsfinderStructureDB-VS15.esd", LocalDatabase.Structure.ShippedFile);
+        Assert.AreEqual("MsfinderStructureDB-VS16.esd", LocalDatabase.Structure.ShippedFile);
+        Assert.AreEqual("MsfinderFormulaDB-VS14.efd", LocalDatabase.Formula.ShippedFile);
         Assert.AreEqual(string.Empty, new AnalysisParamOfMsfinder().StructureDbFileName + new AnalysisParamOfMsfinder().FormulaDbFileName);
     }
 
@@ -51,6 +52,22 @@ public class LocalDatabaseTests
     [DataRow(Small + ".esd")]
     [DataRow("unittestdatabase.ESD")]
     public void NamedFile_IsFound(string setting) => Assert.AreEqual(StructureFile, LocalDatabase.Structure.Find(setting));
+
+    /// <summary>
+    /// A setting that names a database of an earlier version keeps it, and where that file is missing it is an
+    /// error: never the newer database in its place.
+    /// </summary>
+    [TestMethod]
+    public void SettingThatNamesAnEarlierDatabase_DoesNotGetTheNewOne() {
+        var path = IniTestFiles.NewTempIni("StructureDbFileName=MsfinderStructureDB-VS15.esd", "FormulaDbFileName=MsfinderFormulaDB-VS13.efd");
+        var param = MsFinderIniParcer.Read(path);
+        File.Delete(path);
+
+        Assert.AreEqual(Path.Combine(Resources, "MsfinderFormulaDB-VS13.efd"), LocalDatabase.Formula.Find(param.FormulaDbFileName));
+        var structure = LocalDatabase.Structure.Find(param.StructureDbFileName);
+        Assert.AreEqual(File.Exists(Path.Combine(Resources, "MsfinderStructureDB-VS15.esd")) ? "MsfinderStructureDB-VS15.esd" : null, Path.GetFileName(structure));
+        Assert.AreEqual(structure == null, LocalDatabase.Structure.Problem(param.StructureDbFileName) != null);
+    }
 
     [TestMethod]
     [DataRow("MsfinderStructureDB-VS99")]
@@ -109,8 +126,8 @@ public class LocalDatabaseTests
         File.WriteAllText(library, "abc");
         LocalDatabase.KeepChecksum(library);
         File.WriteAllText(library, "abcd");
-        FileStorageUtility.GetExistFormulaDB();
-        var param = new AnalysisParamOfMsfinder { StructureDbFileName = Small, IsMinesOnlyUseForNecessary = true };
+        FileStorageUtility.GetExistFormulaDB("MsfinderFormulaDB-VS13");
+        var param = new AnalysisParamOfMsfinder { StructureDbFileName = Small, FormulaDbFileName = "MsfinderFormulaDB-VS13", IsMinesOnlyUseForNecessary = true };
 
         LocalDatabase.WriteUsed(path, param, library);
 
@@ -118,7 +135,7 @@ public class LocalDatabaseTests
             "Database\tFile\tSHA-256",
             $"Structure\t{Small}.esd\tnot read",
             "Formula\tMsfinderFormulaDB-VS13.efd\t03af07e0e539fea8deda7e06a1dbb5f1776833357b5c12461d4eb303b83f3c84",
-            "Compound classes\tInchikeyClassyfireDB-VS5.icd\tnot read",
+            "Compound classes\tInchikeyClassyfireDB-VS6.icd\tnot read",
             "Structure (MINEs)\tMINEs-StructureDB-vs1.msd\tnot read",
             $"Structure (user-defined)\t{Path.GetFileName(library)}\tba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
         }, File.ReadAllLines(path));
