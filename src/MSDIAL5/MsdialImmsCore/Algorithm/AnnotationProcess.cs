@@ -106,15 +106,22 @@ public sealed class AnnotationProcess
         if (matches.Count > 0) {
             var best = population.RecordOn(matches.Argmax(result => result.TotalScore));
             chromPeakFeature.MSRawID2MspBasedMatchResult[msdecResult.RawSpectrumID] = best;
-            chromPeakFeature.MatchResults.AddMspResult(msdecResult.RawSpectrumID, best);
+            AddMspResult(chromPeakFeature, msdecResult, best);
             DataAccess.SetMoleculeMsProperty(chromPeakFeature, mspAnnotator.Refer(best), best);
         }
         else if (results.Count > 0) {
             var best = population.RecordOn(results.Argmax(result => result.TotalScore));
             chromPeakFeature.MSRawID2MspBasedMatchResult[msdecResult.RawSpectrumID] = best;
-            chromPeakFeature.MatchResults.AddMspResult(msdecResult.RawSpectrumID, best);
+            AddMspResult(chromPeakFeature, msdecResult, best);
             DataAccess.SetMoleculeMsPropertyAsSuggested(chromPeakFeature, mspAnnotator.Refer(best), best);
         }
+    }
+
+    // Two energies can share one spectrum number, which MsScanMatchResultContainer.AddMspResult refuses. Both results are
+    // kept; the number refers to the later one, as in ChromatogramPeakFeature.MSRawID2MspBasedMatchResult.
+    private static void AddMspResult(ChromatogramPeakFeature chromPeakFeature, MSDecResult msdecResult, MsScanMatchResult result) {
+        chromPeakFeature.MatchResults.AddResult(result);
+        chromPeakFeature.MatchResults.MSRawID2MspBasedMatchResult[msdecResult.RawSpectrumID] = result;
     }
 
     private static void SetTextDBAnnotationResult(

@@ -23,15 +23,17 @@ namespace CompMs.MsdialImmsCore.Algorithm.Tests;
 /// <summary>
 /// The readers of a multi-energy AIF file take the spectrum of an annotated peak from the energy its annotation was
 /// made at. IMMS did not record that energy, so a name found at one energy was shown with the spectrum of another.
+/// An empty spectrum has the peak's own spectrum number at every energy, and the second MSP result then stopped the run.
 /// </summary>
 [TestClass]
 public sealed class AnnotationProcessTests
 {
     [TestMethod]
-    [DataRow("msp")]
-    [DataRow("text")]
-    [DataRow("factory")]
-    public void EachAnnotationRecordsTheEnergyItWasMadeAt(string source) {
+    [DataRow("msp", false)]
+    [DataRow("msp", true)]
+    [DataRow("text", false)]
+    [DataRow("factory", false)]
+    public void EachAnnotationRecordsTheEnergyItWasMadeAt(string source, bool isSpectrumNumberShared) {
         var search = new MsRefSearchParameterBase {
             Ms1Tolerance = 0.01f, Ms2Tolerance = 0.05f, MassRangeBegin = 0f, MassRangeEnd = 2000f,
             MinimumSpectrumMatch = 1, TotalScoreCutoff = 0f,
@@ -46,7 +48,7 @@ public sealed class AnnotationProcessTests
         var peak = new ChromatogramPeakFeature(new BaseChromatogramPeakFeature { Mass = 200.1d }) { PrecursorMz = 200.1d, PeakCharacter = new IonFeatureCharacter { IsotopeWeightNumber = 0 } };
 
         foreach (var energy in new[] { 10d, 40d }) {
-            var spectrum = new MSDecResult { PrecursorMz = 200.1d, RawSpectrumID = (int)energy, Spectrum = Spectrum() };
+            var spectrum = new MSDecResult { PrecursorMz = 200.1d, RawSpectrumID = isSpectrumNumberShared ? 1 : (int)energy, Spectrum = Spectrum() };
             new AnnotationProcess().Run(
                 new SingleSpectrumProvider(), [peak], [spectrum], energy, factories,
                 source == "msp" ? msp : null, source == "text" ? text : null,
