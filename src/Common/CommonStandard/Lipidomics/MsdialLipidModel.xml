@@ -307,7 +307,7 @@
     </Lipid>
     <Lipid>
         <Name>LDGTA</Name>
-        <Abbreviation>LDGTA</Abbreviation>
+        <Abbreviation ParserKey="LDGTA">MGTA</Abbreviation>
         <Chains>
             <Total>1</Total>
             <Capacity>2</Capacity>

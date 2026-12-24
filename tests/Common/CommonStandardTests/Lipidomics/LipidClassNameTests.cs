@@ -17,6 +17,12 @@ namespace CompMs.Common.Lipidomics.Tests
         [DataRow(LbmClass.PEtOH, "PEtOH", "PEth", "8:0_8:0")]
         [DataRow(LbmClass.MLCL, "MLCL", "LCL", "12:0/12:0_12:0")]
         [DataRow(LbmClass.LDGTS, "LDGTS", "MGTS", "8:0")]
+        [DataRow(LbmClass.LDGCC, "LDGCC", "MGCC", "18:1")]
+        [DataRow(LbmClass.LDGTA, "LDGTA", "MGTA", "18:1")]
+        [DataRow(LbmClass.PMeOH, "PMeOH", "PMe", "16:0_18:1")]
+        [DataRow(LbmClass.PBtOH, "PBtOH", "PBut", "16:0_18:1")]
+        [DataRow(LbmClass.BisMeLPA, "BisMeLPA", "LPA-Me2", "18:1")]
+        [DataRow(LbmClass.bmPC, "bmPC", "PC-betaMe", "16:0_18:1")]
         [DataRow(LbmClass.HexCer_NS, "HexCer", "Hex-Cer", "16:1;O2/12:0")]
         [DataRow(LbmClass.HexCer_NDS, "HexCer", "Hex-Cer", "16:0;O2/12:0")]
         [DataRow(LbmClass.HexCer_AP, "HexCer", "Hex-Cer", "16:1;O3/12:0(2OH)")]
@@ -327,7 +333,7 @@ namespace CompMs.Common.Lipidomics.Tests
         }
 
         [DataTestMethod]
-        [DataRow(LbmClass.LDGTA, "LDGTA 18:1")]
+        [DataRow(LbmClass.LDGTA, "LDGTS 18:1")]
         [DataRow(LbmClass.DGTS, "DGTS 16:0_18:1")]
         [DataRow(LbmClass.Hex2Cer, "Hex2Cer 42:1;O2")]
         [DataRow(LbmClass.Hex3Cer, "Hex3Cer 42:1;O2")]
@@ -551,6 +557,7 @@ namespace CompMs.Common.Lipidomics.Tests
 
         [DataTestMethod]
         [DataRow("LDGTS 18:1", "MGTS 18:1")]
+        [DataRow("LDGTA 18:1", "MGTA 18:1")]
         [DataRow("HexCer 18:1;O2/24:0", "Hex-Cer 18:1;O2/24:0")]
         [DataRow("SHexCer 18:1;O2/18:1", "SHex-Cer 18:1;O2/18:1")]
         [DataRow("PC_d5 16:0_18:1", "PC[D5] 34:1|PC[D5] 16:0_18:1")]
