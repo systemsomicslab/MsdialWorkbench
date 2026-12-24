@@ -134,6 +134,9 @@ public sealed class LcmsProcess
         if (RefuseIsotopeTracking(param, isAlignmentLightMode) is { } isotopeTracking) {
             return Refuse(isotopeTracking, out refusal);
         }
+        if (RefuseSettingsLightModeIgnores(param, isAlignmentLightMode) is { } ignoredSettings) {
+            return Refuse(ignoredSettings, out refusal);
+        }
         var automaticRtCorrectionPreviewOnly = ConfigParser.ReadAutomaticRtCorrectionPreviewOnly(textMethodFile, out var unusablePreviewValue);
         if (unusablePreviewValue is not null) {
             // Read as False, as an unusable value of any other setting is, this would turn the
@@ -503,6 +506,25 @@ public sealed class LcmsProcess
             return "'Tracking isotope label' and 'Alignment light mode' are both True, but the light mode does not track isotope labels." + refused + " Set one of them to False.";
         }
         return param.IsotopeTrackingProblem(fileCount) is { } problem ? problem + refused : null;
+    }
+
+    /// <summary>
+    /// Names the settings that are on and that the light alignment does not apply; null when there are none. It holds one
+    /// peak per spot, so it neither compares samples with blanks nor removes repeated names.
+    /// </summary>
+    internal static string? RefuseSettingsLightModeIgnores(MsdialLcmsParameter param, bool isAlignmentLightMode) {
+        if (!isAlignmentLightMode || !param.TogetherWithAlignment) {
+            return null;
+        }
+        var ignored = new List<string>();
+        if (param.IsRemoveFeatureBasedOnBlankPeakHeightFoldChange) {
+            ignored.Add("'Remove feature based on peak height fold-change'");
+        }
+        if (param.OnlyReportTopHitInMspSearch) {
+            ignored.Add("'Only report top hit for MSP-based annotation'");
+        }
+        return ignored.Count == 0 ? null
+            : $"'Alignment light mode' does not apply {string.Join(" and ", ignored)}. The run is refused rather than aligned without it. Set the light mode or the setting to False.";
     }
 
     /// <summary>The label and the names of the reference files, which the method file gives as IDs; null when no labels are tracked.</summary>

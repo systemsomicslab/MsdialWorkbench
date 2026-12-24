@@ -79,6 +79,18 @@ public sealed class MspRelativeAmplitudeCutoffTests
     }
 
     [TestMethod]
+    public void TheTemplateWritesTheGeneratedLipidRelativeAmplitudeCutoffAsTheReaderReadsIt()
+    {
+        var search = new MsRefSearchParameterBase { RelativeAmpCutoff = 0.025f };
+        using var directory = new TemporaryDirectory();
+        var method = directory.CreateFile("method.txt", MethodFileTemplate.GeneratedLipidAnnotation(search));
+
+        var setting = ConfigParser.ReadGeneratedLipidAnnotatorSetting(method);
+
+        Assert.AreEqual(0.025f, setting.SearchParameter.RelativeAmpCutoff, 1e-7f);
+    }
+
+    [TestMethod]
     public void MspAnnotatorTableRelativeAmplitudeCutoffIsReadAsPercentAndALeftOutCellKeepsTheMethodValue()
     {
         using var directory = new TemporaryDirectory();

@@ -107,7 +107,7 @@ public sealed class FileProcess : IFileProcessor
         progress?.Report(100);
     }
 
-    private static Task SaveToFileAsync(AnalysisFileBean file, ChromatogramPeakFeatureCollection chromPeakFeatures, IReadOnlyList<MSDecResultCollection> mSDecResultCollections) {
+    internal static async Task SaveToFileAsync(AnalysisFileBean file, ChromatogramPeakFeatureCollection chromPeakFeatures, IReadOnlyList<MSDecResultCollection> mSDecResultCollections) {
         Task t1, t2;
 
         t1 = chromPeakFeatures.SerializeAsync(file);
@@ -120,6 +120,13 @@ public sealed class FileProcess : IFileProcessor
             t2 = Task.WhenAll(mSDecResultCollections.Select(mSDecResultCollection => mSDecResultCollection.SerializeWithCEAsync(file)));
         }
 
-        return Task.WhenAll(t1, t2);
+        await Task.WhenAll(t1, t2).ConfigureAwait(false);
+        if (mSDecResultCollections.Count > 1) {
+            // Written in completion order; readers that fall back to "the first" CE file need one fixed order.
+            file.DeconvolutionFilePathList = mSDecResultCollections
+                .OrderBy(collection => collection.CollisionEnergy)
+                .Select(collection => collection.GetDeconvolutionFilePathWithCE(file))
+                .ToList();
+        }
     }
 }

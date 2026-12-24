@@ -245,6 +245,9 @@ Implemented bridge:
 - LC-MS Console still writes alignment representative spectra `.dcl`.
 - LC-MS Console forces ion-abundance correlation links off in alignment-light
   mode.
+- LC-MS Console refuses alignment-light mode with `Remove feature based on peak
+  height fold-change: True` or `Only report top hit for MSP-based annotation:
+  True`, which the light alignment does not apply.
 
 ### Phase 2: refiner-light mode
 

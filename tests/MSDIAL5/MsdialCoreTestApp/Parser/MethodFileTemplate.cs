@@ -336,7 +336,7 @@ public static class MethodFileTemplate
         w.Value("Smoothing level", I(p.SmoothingLevel));
         w.Value("Minimum peak width", D(p.MinimumDatapoints));
         w.Value("Minimum peak height", D(p.MinimumAmplitude));
-        if (p is not MsdialDimsParameter) {
+        if (p is MsdialLcmsParameter and not MsdialLcImMsParameter) {
             w.Comment("LC-MS: remove small spike peaks on the unresolved tail of a larger peak. Off keeps every detected peak. May remove weak coeluting peaks.");
             w.Value("Remove tailing peak artifacts", B(p.RemoveTailingPeakArtifacts));
             w.Comment("Preset of the limits below: Conservative, Balanced or Strong. Ignored when the cleanup is off.");
@@ -348,8 +348,6 @@ public static class MethodFileTemplate
             w.Blank("Tailing peak maximum distance", "from the larger peak's top, in its half-height widths: 6 / 8 / 10");
             w.Blank("Tailing peak minimum decline", "fall of the tail before the spike, % of the spike's height: 10 / 8 / 4");
             w.Blank("Tailing peak minimum raw support", "a spike whose raw signal stands out by this many times the noise is kept: 3 / 3 / 3");
-        }
-        if (p is MsdialLcmsParameter and not MsdialLcImMsParameter) {
             var ladder = p.PeakPickBaseParam.GetLadderNoiseCleanupOptions();
             w.Comment("LC-MS: remove ladder noise, small peaks repeated at one m/z by the fluctuation of a persistent ion. Off keeps every detected peak.");
             w.Comment("This is the first of two steps and does not switch on the second one: see Remove ladder noise at alignment.");
@@ -451,7 +449,7 @@ public static class MethodFileTemplate
         w.Choice("Solvent type", p.LipidQueryContainer.SolventType.ToString(), "CH3COONH4", "HCOONH4", "NH4HCO3");
 
         if (generatedLipid) {
-            GeneratedLipidAnnotation(w, retention);
+            GeneratedLipidAnnotation(w, GeneratedLipidAnnotatorSetting.CreateDefaultSearchParameter(), retention);
         }
 
         w.Section("Text-based annotation");
@@ -477,8 +475,13 @@ public static class MethodFileTemplate
         }
     }
 
-    private static void GeneratedLipidAnnotation(Writer w, bool retention) {
-        var s = GeneratedLipidAnnotatorSetting.CreateDefaultSearchParameter();
+    internal static string GeneratedLipidAnnotation(MsRefSearchParameterBase search) {
+        var w = new Writer();
+        GeneratedLipidAnnotation(w, search, retention: true);
+        return w.ToString();
+    }
+
+    private static void GeneratedLipidAnnotation(Writer w, MsRefSearchParameterBase s, bool retention) {
         w.Section("Generated lipid library (Target omics: Lipidomics, Collision type: EAD, OAD or EID)");
         w.Comment("Spectra generated for each lipid the LBM or MSP library matches, which resolve chain, sn-position and double-bond positions.");
         w.Blank("Use generated lipid library", "True | False. Blank follows Target omics and Collision type, as the GUI does.");
@@ -490,7 +493,7 @@ public static class MethodFileTemplate
         w.Value("MS2 tolerance for generated lipid annotation", F(s.Ms2Tolerance));
         w.Value("Mass range begin for generated lipid annotation", F(s.MassRangeBegin));
         w.Value("Mass range end for generated lipid annotation", F(s.MassRangeEnd));
-        w.Value("Relative amplitude cutoff for generated lipid annotation", F(s.RelativeAmpCutoff));
+        w.Value("Relative amplitude cutoff for generated lipid annotation", Percent(s.RelativeAmpCutoff));
         w.Value("Absolute amplitude cutoff for generated lipid annotation", F(s.AbsoluteAmpCutoff));
         w.Value("Square root of weighted dot product cutoff for generated lipid annotation", F(s.WeightedDotProductCutOff));
         w.Value("Square root of simple dot product cutoff for generated lipid annotation", F(s.SimpleDotProductCutOff));
