@@ -138,6 +138,28 @@ public sealed class GcmsMassPresentationTests
         Assert.AreEqual("Mass", grid.Columns[0].SortMemberPath);
     }
 
+    [TestMethod]
+    public void ThePeakTableShowsTheQuantMassAsTheAlignmentTableDoes() {
+        RunWithAppResources((_, _) => {
+            var view = new GcmsAnalysisPeakTableView { DataContext = new { IsNominalMass = (bool?)false } };
+            WithOffscreenWindow(view, window => {
+                var grid = Descendants<DataGrid>(view).Single();
+                var row = new { QuantifiedChromatogramPeak = new { PeakFeature = new BaseChromatogramPeakFeature { Mass = 73.04321d } } };
+                grid.ItemsSource = new[] { row };
+                window.UpdateLayout();
+                var column = grid.Columns.Single(c => Equals(c.Header, "Quant mass"));
+                Assert.AreEqual("73.0432", ((TextBlock)column.GetCellContent(row)).Text);
+                Assert.AreEqual("QuantifiedChromatogramPeak.PeakFeature.Mass", column.SortMemberPath);
+                Assert.AreEqual(73.04321d, column.OnCopyingCellClipboardContent(row), "copying keeps the full value");
+
+                view.DataContext = new { IsNominalMass = (bool?)true };
+                window.UpdateLayout();
+                Assert.AreEqual("73", ((TextBlock)column.GetCellContent(row)).Text);
+                Assert.AreEqual(73.04321d, column.OnCopyingCellClipboardContent(row), "copying keeps the full value");
+            });
+        });
+    }
+
     [STATestMethod]
     public void PlotLabelsOnlyUseNominalFormattingWhenTheSelectedPropertyIsMass() {
         var view = (StackPanel)XamlReader.Parse("""

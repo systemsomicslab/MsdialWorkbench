@@ -7,6 +7,7 @@ using CompMs.Common.Enum;
 using CompMs.MsdialCore.DataObj;
 using CompMs.MsdialCore.Parameter;
 using CompMs.MsdialGcMsApi.Parameter;
+using CompMs.MsdialLcImMsApi.Parameter;
 using CompMs.MsdialLcmsApi.Parameter;
 using CompMs.MsdialLcMsApi.Algorithm.Alignment;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -178,6 +179,48 @@ public class AutomaticRtCorrectionSettingModelTests
         var model = new AutomaticRtCorrectionSettingModel(new MsdialGcmsParameter(), Files(), isReadOnly: false);
         Assert.IsFalse(model.IsAvailable);
         Assert.IsNull(model.Validate(0.015d));
+    }
+
+    /// <summary>The LC-IM-MS parameter derives from the LC-MS one, but its alignment runs no correction.</summary>
+    [TestMethod]
+    public void AnLcImMsProjectDoesNotOfferItAndChoosesItsReferenceFileOnThePage() {
+        var parameter = new MsdialLcImMsParameter();
+        parameter.AlignmentBaseParam.AutomaticRtCorrection.Execute = true;
+        var files = Files();
+        var alignments = new AlignmentFileBeanModelCollection(new List<AlignmentFileBean>(), files);
+        var model = new AlignmentParameterSettingModel(parameter, DateTime.Now, files, alignments, ProcessOption.All);
+        using var vm = new AlignmentParameterSettingViewModel(model, Observable.Return(true));
+
+        Assert.IsFalse(model.AutomaticRtCorrection.IsAvailable);
+        Assert.IsTrue(vm.IsReferenceFileChosenHere.Value);
+    }
+
+    /// <summary>An older version could save it as on, and the exported parameter text then said the alignment runs it.</summary>
+    [TestMethod]
+    public void CommittingAnLcImMsProjectTurnsOffACorrectionSavedAsOn() {
+        var parameter = new MsdialLcImMsParameter();
+        parameter.AlignmentBaseParam.AutomaticRtCorrection.Execute = true;
+
+        new AutomaticRtCorrectionSettingModel(parameter, Files(), isReadOnly: true).Commit();
+        Assert.IsTrue(parameter.AlignmentBaseParam.AutomaticRtCorrection.Execute, "a read-only page changes nothing");
+
+        new AutomaticRtCorrectionSettingModel(parameter, Files(), isReadOnly: false).Commit();
+        Assert.IsFalse(parameter.AlignmentBaseParam.AutomaticRtCorrection.Execute);
+    }
+
+    /// <summary>Without an alignment, LC-IM-MS still loses the saved correction and LC-MS keeps the one it had.</summary>
+    [TestMethod]
+    public void ApplyingSettingsWithoutAnAlignmentTurnsOffOnlyACorrectionTheProjectCannotRun() {
+        foreach (var (parameter, expected) in new (ParameterBase, bool)[] { (new MsdialLcImMsParameter(), false), (new MsdialLcmsParameter(), true) }) {
+            parameter.AlignmentBaseParam.AutomaticRtCorrection.Execute = true;
+            var files = Files();
+            var alignments = new AlignmentFileBeanModelCollection(new List<AlignmentFileBean>(), files);
+            var model = new AlignmentParameterSettingModel(parameter, DateTime.Now, files, alignments, ProcessOption.All) { ShouldRunAlignment = false };
+
+            Assert.IsTrue(model.TryCommit());
+
+            Assert.AreEqual(expected, parameter.AlignmentBaseParam.AutomaticRtCorrection.Execute, parameter.GetType().Name);
+        }
     }
 
     [TestMethod]
