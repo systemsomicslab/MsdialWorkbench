@@ -44,7 +44,7 @@ public class BasicSettingViewTests
     [DataRow(MachineCategory.GCMS, TargetOmics.Metabolomics, "Mass accuracy:|Minimum peak height:|MSP file:|RI or RT:|Index file:")]
     public void ThePageShowsTheRowsOfItsKindOfProject(MachineCategory category, TargetOmics omics, string rows) => OnBasicPage(category, omics, (window, _) => {
         Assert.AreEqual(rows, string.Join("|", Rows(window).Select(row => row.PrependLabel)));
-        foreach (var row in Rows(window).Where(row => !Equals(row.PrependLabel, "Instrument:"))) {
+        foreach (var row in Rows(window)) {
             Assert.IsNotNull(SettingHelp.GetSlug(row), $"{row.PrependLabel} has no help mark.");
         }
         Assert.IsTrue(Texts(window).Any(text => text.StartsWith("Your data:")));
