@@ -48,7 +48,8 @@
 
             <DataTemplate DataType="{x:Type vm:InstrumentToleranceViewModel}">
                 <StackPanel>
-                    <ui:LabeledContent PrependLabel="Instrument:">
+                    <ui:LabeledContent PrependLabel="Instrument:"
+                                       help:SettingHelp.Slug="instrument-tolerances">
                         <ComboBox ItemsSource="{Binding Instruments, Mode=OneTime}"
                                   SelectedItem="{Binding Instrument.Value}"
                                   AutomationProperties.Name="Instrument"

@@ -78,7 +78,8 @@ public class SettingHelpViewTests
                 if (page is MobilitySettingViewModel) return; // The mobility page is not covered yet.
                 if (mode == "GC-MS" && page is not BasicSettingViewModel) return; // Nor are the other pages of GC-MS.
                 var missing = Settings(window).Where(setting => setting.Marks != 1).Select(setting => setting.Label);
-                Assert.AreEqual(string.Empty, string.Join(", ", missing.Except(_withoutMark)), $"{name}: settings without a help mark. Add them to SettingHelpTopics.tsv and set help:SettingHelp.Slug on their rows.");
+                // On the basic settings every row has a mark: "Instrument" is a setting there, not a note about the study.
+                Assert.AreEqual(string.Empty, string.Join(", ", missing.Except(page is BasicSettingViewModel ? [] : _withoutMark)), $"{name}: settings without a help mark. Add them to SettingHelpTopics.tsv and set help:SettingHelp.Slug on their rows.");
             });
         }
         OnWindowsOpenedFromThePages(window => shown.UnionWith(Marks(window).Select(mark => mark.Slug!)));
@@ -152,7 +153,7 @@ public class SettingHelpViewTests
         SettingHelp.Launcher = opened.Add;
         try {
             var expected = new Queue<string>([
-                "measurement-parameters", "index", "data-collection", "peak-detection", "spectrum-deconvolution", "identification",
+                "measurement-parameters", "basic-settings", "data-collection", "peak-detection", "spectrum-deconvolution", "identification",
                 "mass-recalibration", "adduct-ion", "alignment-parameters", "isotope-tracking",
             ]);
             OnSettingsWindow("LC-MS", TargetOmics.Metabolomics, (window, page) => {
