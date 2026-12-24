@@ -748,10 +748,37 @@ namespace CompMs.MsdialIntegrate.Parser
         public const string SampleMaxOverBlankAverageKey = "Sample max / blank average";
         public const string SampleAverageOverBlankAverageKey = "Sample average / blank average";
 
+        // Tail spikes and ladder noise are removed in LC-MS only (PeakSpottingCore, LadderNoiseRowCleanup).
+        private static readonly HashSet<string> LcmsPeakCleanupKeys = new HashSet<string>(StringComparer.Ordinal) {
+            MethodParameterKeys.RemoveTailingPeakArtifacts,
+            MethodParameterKeys.TailingPeakCleanupStrength,
+            MethodParameterKeys.TailingPeakMaximumHeight,
+            MethodParameterKeys.TailingPeakMaximumProminence,
+            MethodParameterKeys.TailingPeakMaximumWidth,
+            MethodParameterKeys.TailingPeakMaximumDistance,
+            MethodParameterKeys.TailingPeakMinimumDecline,
+            MethodParameterKeys.TailingPeakMinimumRawSupport,
+            MethodParameterKeys.RemoveLadderNoise,
+            MethodParameterKeys.LadderNoiseMinimumRatioToRipples,
+            MethodParameterKeys.LadderNoiseMaximumProminence,
+            MethodParameterKeys.LadderNoiseRippleWindow,
+            MethodParameterKeys.LadderNoiseMinimumRipples,
+            MethodParameterKeys.RemoveRegularLadders,
+            MethodParameterKeys.RegularLadderMinimumPeaks,
+            MethodParameterKeys.RegularLadderMaximumSpacingVariation,
+            MethodParameterKeys.RemoveLadderNoiseAtAlignment,
+            MethodParameterKeys.AlignmentLadderNoiseMaximumRise,
+            MethodParameterKeys.AlignmentLadderNoiseMaximumFiles,
+            MethodParameterKeys.AlignmentLadderNoiseMinimumRows,
+        };
+
         public static MethodKeyOutcome ReadCommonParameter(ParameterBase param, string method, string value) {
             if (value.IsEmptyOrNull()) return false;
             if (method.IsEmptyOrNull()) return false;
             method = CanonicalKey(method);
+            if (LcmsPeakCleanupKeys.Contains(method) && (!(param is MsdialLcmsParameter) || param is MsdialLcImMsParameter)) {
+                return MethodKeyOutcome.NotApplicable;
+            }
             var valueLower = value.ToLowerInvariant();
             switch (method) {
                 //Data type
