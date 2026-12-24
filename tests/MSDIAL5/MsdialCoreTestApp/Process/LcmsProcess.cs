@@ -460,6 +460,9 @@ public sealed class LcmsProcess
             }
         }
 
+        if (DescribeDividedRowJoin(param, isAlignmentLightMode) is { } dividedRowJoin) {
+            Console.WriteLine(dividedRowJoin);
+        }
         if (DescribeLadderNoiseCleanup(param, analysisFiles.Count) is { } ladderNoiseCleanup) {
             Console.WriteLine(ladderNoiseCleanup);
         }
@@ -468,6 +471,16 @@ public sealed class LcmsProcess
         }
         Console.WriteLine("Start processing..");
         return ExecuteAsync(container, outputFolder, isProjectSaved, isAlignmentLightMode, exportDetailedAlignmentProvenance, exportAnnotationCandidates, automaticRtCorrectionInputs, recalibrationProcess).Result;
+    }
+
+    /// <summary>Whether the run joins divided rows; null when its method does not ask for it.</summary>
+    internal static string? DescribeDividedRowJoin(MsdialLcmsParameter param, bool isAlignmentLightMode) {
+        if (!param.AlignmentBaseParam.JoinDividedRows) {
+            return null;
+        }
+        return "'Join divided rows at alignment': " + (!param.TogetherWithAlignment ? "not run, there is no alignment"
+            : isAlignmentLightMode ? "not run, the alignment light mode does not do it"
+            : "on");
     }
 
     /// <summary>

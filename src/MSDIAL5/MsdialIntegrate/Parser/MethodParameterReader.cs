@@ -1011,6 +1011,7 @@ namespace CompMs.MsdialIntegrate.Parser
                 case MethodParameterKeys.Ms1FactorForAlignment: return Number(valueLower, v => param.Ms1AlignmentFactor = (float)v);
                 case MethodParameterKeys.ForceInsertPeaksInGapFilling: return TrueOrFalse(valueLower, v => param.IsForceInsertForGapFilling = v);
                 case MethodParameterKeys.UseReferenceMatchedPeaksOnlyForAlignment: return TrueOrFalse(valueLower, v => param.AlignmentBaseParam.UseRefMatchedPeaksOnly = v);
+                case MethodParameterKeys.JoinDividedRowsAtAlignment: return TrueOrFalse(valueLower, v => param.AlignmentBaseParam.JoinDividedRows = v);
                 case MethodParameterKeys.RemoveLadderNoiseAtAlignment: return TrueOrFalse(valueLower, v => param.AlignmentBaseParam.RemoveLadderNoise = v);
                 case MethodParameterKeys.AlignmentLadderNoiseMaximumRise: return NumberFrom(LadderNoiseRowCleanupOptions.MaxRisePercentLowerBound, LadderNoiseRowCleanupOptions.MaxRisePercentUpperBound, valueLower, v => param.AlignmentBaseParam.LadderNoiseMaxRisePercent = v);
                 case MethodParameterKeys.AlignmentLadderNoiseMaximumFiles: return CountFrom(LadderNoiseRowCleanupOptions.MaxFilesLowerBound, LadderNoiseRowCleanupOptions.MaxFilesUpperBound, valueLower, v => param.AlignmentBaseParam.LadderNoiseMaxFiles = v);
