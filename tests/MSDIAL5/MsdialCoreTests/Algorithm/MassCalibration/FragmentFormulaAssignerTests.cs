@@ -63,6 +63,8 @@ public class FragmentFormulaAssignerTests
     [DataRow("[MH]+")]
     [DataRow("[MNa]+")]
     [DataRow("[2M H]+")]
+    [DataRow("[MM]+")]
+    [DataRow("[MTHM]+")]
     public void ATermWithoutItsSignGivesNoAssigner(string adduct) {
         Assert.IsNull(FragmentFormulaAssigner.FromReference(Record("C6H12O6", adduct)));
     }
