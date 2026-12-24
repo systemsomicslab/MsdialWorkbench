@@ -83,26 +83,9 @@ namespace Rfx.Riken.OsakaUniv
             if (!trimedAdductName.Contains('+') && !trimedAdductName.Contains('-'))
                 return string.Empty;
 
-            var isCharacterMappeared = false;
-            var isNextEquationAppreared = false;
-            var contentString = string.Empty;
-
-            for (int i = 0; i < trimedAdductName.Length; i++) {
-                if (trimedAdductName[i] == 'M') {
-                    isCharacterMappeared = true;
-                    continue;
-                }
-
-                //if (isCharacterMappeared && (trimedAdductName[i] == '-' || trimedAdductName[i] == '+')) {
-                //    isNextEquationAppreared = true;
-                //    continue;
-                //}
-
-                if (isCharacterMappeared) {
-                    contentString += trimedAdductName[i];
-                }
-            }
-            return contentString.Trim();
+            // Only the first M is the molecule; a later one belongs to a term such as DMSO or Mg.
+            var molecule = trimedAdductName.IndexOf('M');
+            return molecule < 0 ? string.Empty : trimedAdductName.Substring(molecule + 1).Trim();
         }
 
         public static void SetAccurateMassAndIsotopeRatio(AdductIon adductIonBean)

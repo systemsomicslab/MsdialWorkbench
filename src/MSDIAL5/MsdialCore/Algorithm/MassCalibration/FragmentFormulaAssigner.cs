@@ -1,4 +1,5 @@
 using CompMs.Common.Components;
+using CompMs.Common.Parser;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -137,10 +138,7 @@ public sealed class FragmentFormulaAssigner
             return null;
         }
         var ion = molecule.ToDictionary(pair => pair.Key, pair => pair.Value * adduct.AdductIonXmer);
-        var content = AdductContent(adduct.AdductIonName);
-        if (content is null) {
-            return null;
-        }
+        var content = AdductIonParser.GetAdductContent(adduct.AdductIonName);
         // The terms must read the whole content, each starting where the one before it ended, so no text is left unread.
         var consumed = 0;
         foreach (Match term in AdductTerm.Matches(content)) {
@@ -239,25 +237,6 @@ public sealed class FragmentFormulaAssigner
     }
 
     private double IonMz(double neutralMass) => neutralMass - _chargeSign * ElectronMass;
-
-    // The adduct's terms after the molecule, such as "-H-H2O" in [M-H-H2O]-, or null when the name does not read "[",
-    // an optional multiplier and "M" before them. The terms are read from the name here because MS-DIAL's own reader
-    // of this part drops every letter M, which turns DMSO into DSO.
-    private static string? AdductContent(string name) {
-        var open = name.IndexOf('[');
-        var close = name.IndexOf(']');
-        if (open < 0 || close < open) {
-            return null;
-        }
-        var index = open + 1;
-        while (index < close && char.IsDigit(name[index])) {
-            index++;
-        }
-        if (index == close || name[index] != 'M') {
-            return null;
-        }
-        return name.Substring(index + 1, close - index - 1).Trim();
-    }
 
     // The elements of a formula such as C6H13NO2, or null when it holds anything else.
     internal static Dictionary<string, int>? ReadElements(string? text) {
