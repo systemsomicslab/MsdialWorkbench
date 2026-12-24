@@ -184,6 +184,9 @@
                     <TextBlock Text="This file was not found."
                                Visibility="{Binding IsFileMissing.Value, Converter={StaticResource BooleanToVisibility}}"
                                Foreground="Red" Margin="5,4"/>
+                    <TextBlock Text="{x:Static vm:DataBaseSettingViewModel.FastaIsNotSearched}"
+                               Visibility="{Binding IsFastaNotSearched.Value, Converter={StaticResource BooleanToVisibility}}"
+                               Foreground="Red" TextWrapping="Wrap" Margin="5,4"/>
                     <WrapPanel Visibility="{Binding IsTypeUnknown.Value, Converter={StaticResource BooleanToVisibility}}" Margin="5,4">
                         <TextBlock Text="The ending of this file is not known. Choose the database type on the page Identification."
                                    Foreground="Red" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0"/>

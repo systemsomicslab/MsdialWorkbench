@@ -39,7 +39,8 @@ namespace CompMs.App.Msdial.ViewModel.Setting
                 removedAnnotator.Select(dvm => dvm.Model.DataBaseSettingModel)
                     .Where(dm => AnnotatorViewModels.All(avm => avm.Model.DataBaseSettingModel != dm)),
                 addedAnnotator.Select(dvm => dvm.Model.DataBaseSettingModel)
-                    .Where(dm => AnnotatorViewModels.Any(avm => avm.Model.DataBaseSettingModel == dm)));
+                    .Where(dm => AnnotatorViewModels.Any(avm => avm.Model.DataBaseSettingModel == dm)),
+                model.CanSearchFasta);
             DataBaseViewModels = this.model.DataBaseModels.ToReadOnlyReactiveCollection(dataBaseFactory.Create).AddTo(Disposables);
             var addedDataBase = DataBaseViewModels.ObserveAddChanged();
             var removedDataBase = DataBaseViewModels.ObserveRemoveChanged();

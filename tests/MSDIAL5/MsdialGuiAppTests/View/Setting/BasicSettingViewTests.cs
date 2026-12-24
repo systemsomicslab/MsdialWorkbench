@@ -3,6 +3,7 @@ using CompMs.App.Msdial.Utility.Tests;
 using CompMs.App.Msdial.View.Help;
 using CompMs.App.Msdial.ViewModel.Setting;
 using CompMs.App.Msdial.ViewModel.Setting.Tests;
+using CompMs.Common.DataObj.Result;
 using CompMs.Common.Enum;
 using CompMs.Graphics.UI;
 using CompMs.MsdialCore.DataObj;
@@ -158,6 +159,39 @@ public class BasicSettingViewTests
         Press(window, "Remove");
         Assert.AreEqual("None", Name().Text);
         Assert.IsTrue(SaysEnough(window) && !Texts(window).Contains(missing));
+    });
+
+    [TestMethod]
+    [TestCategory("UI")]
+    public void AFastaLibraryIsNamedAsOneThatIsNotSearched() => OnBasicPage(MachineCategory.LCIMMS, TargetOmics.Metabolomics, (window, wizard) => {
+        const string notSearched = "A FASTA library is searched only in LC-MS without ion mobility. Choose another library, or remove this one.";
+        var identification = wizard.MethodSettingViewModel.Value!.SettingViewModels.OfType<IdentifySettingViewModel>().Single();
+        var file = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.fasta");
+        File.WriteAllText(file, string.Empty);
+        try {
+            identification.AddDataBase(file);
+            Update(window);
+            Assert.IsTrue(Texts(window).Contains(notSearched));
+            Assert.IsFalse(Texts(window).Any(text => text.StartsWith("The ending of this file is not known.") || text == "This file was not found." || text == ToCorrect));
+            Assert.IsFalse(SaysEnough(window) || Button(window, "Run").IsEnabled);
+
+            Show<IdentifySettingViewModel>(window, wizard);
+            Assert.IsTrue(Texts(window).Contains(notSearched), "The page of the libraries says it too.");
+            Assert.IsFalse(Visible<GroupBox>(window).Any(group => Equals(group.Header, "Peptide database setting")));
+            var type = Visible<ComboBox>(window).Single(box => box.ItemsSource is IEnumerable<DataBaseSource>);
+            CollectionAssert.DoesNotContain(type.Items, DataBaseSource.Fasta);
+            Assert.AreEqual((-1, true), (type.SelectedIndex, Validation.GetHasError(type)), "No type is chosen, and the box is marked.");
+            var library = (DataBaseSettingViewModel)identification.DataBaseViewModels.Single();
+            Assert.AreEqual(DataBaseSource.Fasta, library.DBSource.Value);
+            type.SelectedItem = DataBaseSource.Msp;
+            Update(window);
+            Assert.AreEqual(DataBaseSource.Msp, library.DBSource.Value);
+            Assert.IsFalse(Texts(window).Contains(notSearched));
+            Assert.IsTrue(Button(window, "Run").IsEnabled);
+        }
+        finally {
+            File.Delete(file);
+        }
     });
 
     [DataTestMethod]

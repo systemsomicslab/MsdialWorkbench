@@ -38,6 +38,9 @@ namespace CompMs.App.Msdial.Model.Setting
 
     public interface IAnnotatorSettingModelFactory
     {
+        /// <summary>Whether this kind of project can search a FASTA library. Only LC-MS without ion mobility has a search for peptides.</summary>
+        bool CanSearchFasta { get; }
+
         IAnnotatorSettingModel Create(DataBaseSettingModel dataBaseSettingModel, string annotatorID, MsRefSearchParameterBase? searchParameter);
     }
 }
