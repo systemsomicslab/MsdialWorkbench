@@ -298,6 +298,7 @@ namespace Rfx.Riken.OsakaUniv
             structureScoreCutOff = 0;
             scoreCutOffForSpectralMatch = 80;
             DiagnosticRules = new MsfinderDiagnosticRuleSettings();
+            OrganismContext = new MsfinderOrganismContextSettings();
         }
 
         #region Properties
@@ -1009,6 +1010,9 @@ namespace Rfx.Riken.OsakaUniv
 
         /// <summary>Settings of the experimental diagnostic-ion rules; all at their defaults means off.</summary>
         public MsfinderDiagnosticRuleSettings DiagnosticRules { get; set; }
+
+        /// <summary>The organism of the sample, for the console's structure ranking; no organism means off.</summary>
+        public MsfinderOrganismContextSettings OrganismContext { get; set; }
 
         public LipidQueryBean LipidQueryBean {
             get {
