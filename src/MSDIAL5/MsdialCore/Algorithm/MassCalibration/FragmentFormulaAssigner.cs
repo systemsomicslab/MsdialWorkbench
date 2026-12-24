@@ -139,6 +139,10 @@ public sealed class FragmentFormulaAssigner
         }
         var ion = molecule.ToDictionary(pair => pair.Key, pair => pair.Value * adduct.AdductIonXmer);
         var content = AdductIonParser.GetAdductContent(adduct.AdductIonName);
+        // Nothing after the molecule is right for [M]+, but [MH]+ gives nothing too: its term has no sign to be read by.
+        if (content.Length == 0 && !adduct.AdductIonName.Split(']')[0].TrimEnd().EndsWith("M", StringComparison.Ordinal)) {
+            return null;
+        }
         // The terms must read the whole content, each starting where the one before it ended, so no text is left unread.
         var consumed = 0;
         foreach (Match term in AdductTerm.Matches(content)) {
