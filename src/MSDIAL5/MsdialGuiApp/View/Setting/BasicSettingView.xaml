@@ -265,14 +265,14 @@
                                     AutomationProperties.AutomationId="Button_BrowseMsp"
                                     Margin="4,0,0,0" Padding="8,1"
                                     DockPanel.Dock="Right"/>
-                            <TextBox Text="{Binding MspFilePath.Value}"
+                            <TextBox x:Name="MspBox" Text="{Binding MspFilePath.Value}"
                                      ToolTip="{Binding MspFilePath.Value}"
                                      ToolTipService.IsEnabled="{Binding Text.Length, RelativeSource={RelativeSource Self}}"
                                      AutomationProperties.AutomationId="TextBox_MspFilePath" AutomationProperties.Name="MSP file"
                                      HorizontalContentAlignment="Left"/>
                         </DockPanel>
                     </ui:LabeledContent>
-                    <TextBlock Text="Your library of EI spectra. Without it no compound gets a name."
+                    <TextBlock Text="Your library of EI spectra. Without it no compound gets a name." Tag="{Binding ElementName=MspBox}"
                                Style="{StaticResource Sentence}"/>
                     <ui:LabeledContent PrependLabel="RI or RT:"
                                        help:SettingHelp.Slug="gcms-retention-type">

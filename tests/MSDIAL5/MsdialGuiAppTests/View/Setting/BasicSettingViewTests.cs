@@ -162,6 +162,63 @@ public class BasicSettingViewTests
 
     [DataTestMethod]
     [TestCategory("UI")]
+    [DataRow(ProcessOption.All)]
+    [DataRow(ProcessOption.Identification | ProcessOption.Alignment)]
+    public void TheLibraryFileOfGcmsThatIsNotThereIsMarkedOnBothPages(ProcessOption option) => OnBasicPage(MachineCategory.GCMS, TargetOmics.Metabolomics, (window, wizard) => {
+        const string missing = "This file was not found.", sentence = "Your library of EI spectra.";
+        var identification = wizard.MethodSettingViewModel.Value!.SettingViewModels.OfType<GcmsIdentificationSettingViewModel>().Single();
+        identification.UseRT.Value = true;
+        Update(window);
+        TextBox Library() => Box(window, "TextBox_MspFilePath");
+        bool SaysMissing() => Visible<TextBlock>(AdornerLayer.GetAdornerLayer(Library())).Any(text => text.Text == missing && text.Foreground == Brushes.Red);
+        bool SaysSentence() => Texts(window).Any(text => text.StartsWith(sentence));
+        void AssertBasicPage(bool isMissing) {
+            Assert.AreEqual((isMissing, isMissing, !isMissing), (Validation.GetHasError(Library()), SaysMissing(), SaysSentence()));
+            Assert.AreEqual((!isMissing, !isMissing, !isMissing), (SaysEnough(window), Button(window, "Next").IsEnabled, Button(window, "Run").IsEnabled));
+            Assert.IsFalse(Texts(window).Contains(ToCorrect), "It is corrected here, not on the page Identification.");
+        }
+
+        AssertBasicPage(isMissing: false);
+        Type(Library(), "missing.msp");
+        AssertBasicPage(isMissing: true);
+        Assert.AreEqual("missing.msp", Library().ToolTip);
+
+        Show<GcmsIdentificationSettingViewModel>(window, wizard);
+        Assert.AreEqual("missing.msp", Library().Text);
+        Assert.IsTrue(Validation.GetHasError(Library()) && SaysMissing());
+        Assert.AreEqual(missing, Library().ToolTip);
+        Assert.IsFalse(Button(window, "Next").IsEnabled || Button(window, "Run").IsEnabled);
+        Show<GcmsAlignmentParameterSettingViewModel>(window, wizard);
+        Assert.IsTrue(Texts(window).Contains(ToCorrect) && Button(window, "Identification").IsEnabled, "The other pages name the page.");
+
+        Show<GcmsIdentificationSettingViewModel>(window, wizard);
+        Type(Library(), string.Empty);
+        Assert.IsFalse(Validation.GetHasError(Library()) || SaysMissing());
+        Assert.IsTrue(Button(window, "Next").IsEnabled && Button(window, "Run").IsEnabled);
+        Show<BasicSettingViewModel>(window, wizard);
+        AssertBasicPage(isMissing: false);
+        Type(Library(), typeof(BasicSettingViewTests).Assembly.Location);
+        AssertBasicPage(isMissing: false);
+    }, option);
+
+    /// <summary>The alignment does not read the library, and the box cannot be changed.</summary>
+    [TestMethod]
+    [TestCategory("UI")]
+    public void AnAlignmentOfGcmsRunsWithoutTheLibraryFile() => OnBasicPage(MachineCategory.GCMS, TargetOmics.Metabolomics, (window, wizard) => {
+        var identification = wizard.MethodSettingViewModel.Value!.SettingViewModels.OfType<GcmsIdentificationSettingViewModel>().Single();
+        identification.UseRT.Value = true;
+        identification.MspFilePath.Value = "missing.msp";
+        Update(window);
+        Assert.IsFalse(Box(window, "TextBox_MspFilePath").IsEnabled);
+        Assert.IsFalse(Validation.GetHasError(Box(window, "TextBox_MspFilePath")), "Nothing is wrong with this run.");
+        Assert.IsTrue(Button(window, "Next").IsEnabled && Button(window, "Run").IsEnabled);
+        Assert.IsFalse(Texts(window).Contains(ToCorrect));
+        Show<GcmsIdentificationSettingViewModel>(window, wizard);
+        Assert.AreEqual(("missing.msp", false, false), (Box(window, "TextBox_MspFilePath").Text, Box(window, "TextBox_MspFilePath").IsEnabled, Validation.GetHasError(Box(window, "TextBox_MspFilePath"))));
+    }, ProcessOption.Alignment);
+
+    [DataTestMethod]
+    [TestCategory("UI")]
     [DataRow(12d)]
     [DataRow(18d)]
     public void TheOtherPagesFollowBelowAHeaderThatIsNoPage(double fontSize) => OnBasicPage(MachineCategory.LCMS, TargetOmics.Metabolomics, (window, wizard) => {
