@@ -135,6 +135,42 @@ public class BasicSettingViewTests
         Assert.IsFalse(Texts(window).Contains(ToCorrect), "This page marks the error itself.");
     });
 
+    /// <summary>The page has the choice of the method, but not the boxes that go with it. Those are on the page "Data collection".</summary>
+    [DataTestMethod]
+    [TestCategory("UI")]
+    [DataRow(MachineCategory.IFMS, "TIC(total ion current)", "Average MS1 spectra by m/z", "Width of mz to average")]
+    [DataRow(MachineCategory.IMMS, "TIC(total ion current)", "Average(average all ms1 spectrums)", "Width of drift time to average")]
+    public void AWrongBoxOfTheChosenMethodIsNamedWithItsPage(MachineCategory category, string oneScanThere, string averageThere, string width) => OnBasicPage(category, TargetOmics.Metabolomics, (window, wizard) => {
+        const string oneScan = "Scan with the highest total signal (TIC)", average = "Average of all scans";
+        TextBox Width() => Visible<LabeledContent>(window).Where(row => Equals(row.PrependLabel, width)).SelectMany(Visible<TextBox>).Single();
+        bool IsChosen(string name) => Visible<RadioButton>(window).Single(button => Equals(button.Content, name)).IsChecked == true;
+
+        Choose(window, average);
+        Show<DataCollectionSettingViewModel>(window, wizard);
+        Assert.IsTrue(IsChosen(averageThere));
+        Type(Width(), "wide");
+        Assert.IsFalse(Button(window, "Run").IsEnabled || Button(window, "Next").IsEnabled);
+        Assert.IsFalse(Texts(window).Contains(ToCorrect), "This page marks the error itself.");
+
+        Show<BasicSettingViewModel>(window, wizard);
+        Assert.IsTrue(IsChosen(average) && Texts(window).Contains(ToCorrect));
+        Assert.IsFalse(SaysEnough(window) || Button(window, "Run").IsEnabled);
+        Choose(window, oneScan);
+        Assert.IsFalse(Texts(window).Contains(ToCorrect), "One scan needs no width.");
+        Assert.IsTrue(SaysEnough(window) && Button(window, "Run").IsEnabled);
+        Choose(window, average);
+        Press(window, "Data collection");
+        Assert.IsInstanceOfType(wizard.SelectedSettingViewModel.Value, typeof(DataCollectionSettingViewModel));
+        Assert.AreEqual("wide", Width().Text);
+        Type(Width(), "0.02");
+        Assert.IsTrue(Button(window, "Run").IsEnabled && Button(window, "Next").IsEnabled);
+
+        Choose(window, oneScanThere);
+        Assert.IsFalse(Width().IsEnabled);
+        Show<BasicSettingViewModel>(window, wizard);
+        Assert.IsTrue(IsChosen(oneScan) && SaysEnough(window));
+    });
+
     [TestMethod]
     [TestCategory("UI")]
     public void TheRowOfTheLibrarySaysWhatIsWrongWithTheFile() => OnBasicPage(MachineCategory.LCMS, TargetOmics.Metabolomics, (window, wizard) => {

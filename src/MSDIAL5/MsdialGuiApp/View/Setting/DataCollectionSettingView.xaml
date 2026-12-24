@@ -28,6 +28,11 @@
             <Style TargetType="TextBox">
                 <Setter Property="HorizontalContentAlignment" Value="Right"/>
                 <Setter Property="VerticalContentAlignment" Value="Center"/>
+                <Style.Triggers>
+                    <Trigger Property="Validation.HasError" Value="True">
+                        <Setter Property="ToolTip" Value="{Binding Path=(Validation.Errors)/ErrorContent, RelativeSource={RelativeSource Self}}"/>
+                    </Trigger>
+                </Style.Triggers>
             </Style>
         </ResourceDictionary>
     </UserControl.Resources>
@@ -122,7 +127,7 @@
                             <ui:LabeledContent PrependLabel="Width of mz to average"
                                                help:SettingHelp.Slug="ms1-average-mz-width"
                                                AppendLabel="Da"
-                                               IsEnabled="{Binding Path=UseAverageMs1.Value, Mode=OneWay}">
+                                               IsEnabled="{Binding Path=IsMassToleranceUsed.Value, Mode=OneWay}">
                                 <TextBox Text="{Binding Path=MassTolerance.Value}"
                                          IsReadOnly="{Binding Path=DataContext.IsReadOnly, Mode=OneTime, RelativeSource={RelativeSource AncestorType=GroupBox}}"/>
                             </ui:LabeledContent>

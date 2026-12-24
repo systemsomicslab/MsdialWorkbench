@@ -82,6 +82,8 @@ namespace CompMs.App.Msdial.ViewModel.Setting
                 MaxIsotopesDetectedInMs1Spectrum.ObserveHasErrors,
                 NumberOfThreads.ObserveHasErrors,
                 DataCollectionRangeSettings.Select(vm => vm?.ObserveHasErrors ?? Observable.Return(false)).CombineLatestValuesAreAnyTrue(),
+                DimsDataCollectionSettingViewModel?.ObserveHasErrors ?? Observable.Return(false),
+                ImmsDataCollectionSettingViewModel?.ObserveHasErrors ?? Observable.Return(false),
             }.CombineLatestValuesAreAnyTrue()
             .Select(hasErrors => hasErrors && !IsReadOnly)
             .ToReadOnlyReactivePropertySlim()
