@@ -142,9 +142,8 @@ namespace CompMs.App.Msdial.ViewModel.Setting
 
             IsEnabled = isEnabled.ToReadOnlyReactivePropertySlim().AddTo(Disposables);
 
-            ObserveHasErrors = new[]
+            var boxesHaveErrors = new[]
             {
-                UseRI.SelectSwitch(p => p ? RiDictionarySettingViewModel.IsImported.Inverse() : Observable.Return(false)),
                 MspFilePath.ObserveHasErrors,
                 SearchParameter.RiTolerance.ObserveHasErrors,
                 SearchParameter.RtTolerance.ObserveHasErrors,
@@ -155,8 +154,15 @@ namespace CompMs.App.Msdial.ViewModel.Setting
                 SearchParameter.SimpleDotProductCutOff.ObserveHasErrors,
                 SearchParameter.ReverseDotProductCutOff.ObserveHasErrors,
                 SearchParameter.TotalScoreCutoff.ObserveHasErrors,
-            }.CombineLatestValuesAreAllFalse()
-            .Inverse()
+            }.CombineLatestValuesAreAnyTrue();
+
+            // A missing index counts also when the page is only shown: an alignment by retention index cannot do without it.
+            // It is set where the identification runs again.
+            ObserveHasErrors = new[]
+            {
+                UseRI.SelectSwitch(p => p ? RiDictionarySettingViewModel.IsImported.Inverse() : Observable.Return(false)),
+                boxesHaveErrors.Select(hasErrors => hasErrors && !IsReadOnly),
+            }.CombineLatestValuesAreAnyTrue()
             .ToReadOnlyReactivePropertySlim()
             .AddTo(Disposables);
 

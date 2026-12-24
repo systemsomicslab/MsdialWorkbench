@@ -122,6 +122,7 @@ namespace CompMs.App.Msdial.ViewModel.Setting
                 annotatorsDoesnotHaveError,
             }.CombineLatestValuesAreAllTrue()
             .Inverse()
+            .Select(hasErrors => hasErrors && !IsReadOnly)
             .ToReadOnlyReactivePropertySlim()
             .AddTo(Disposables);
 
@@ -227,6 +228,10 @@ namespace CompMs.App.Msdial.ViewModel.Setting
         public ReactiveProperty<IAnnotatorSettingViewModel?> AnnotatorViewModel { get; }
 
         public ReactiveCommand AddDataBaseCommand { get; }
+
+        /// <summary>Adds the library in a file, as "Add" and then "Browse" do.</summary>
+        public void AddDataBase(string path) => model.AddDataBase().DataBasePath = path;
+
         public ReactiveCommand RemoveDataBaseCommand { get; }
         public ReactiveCommand AddAnnotatorCommand { get; }
         public ReactiveCommand RemoveAnnotatorCommand { get; }

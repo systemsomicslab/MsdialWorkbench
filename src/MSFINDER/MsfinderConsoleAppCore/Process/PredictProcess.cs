@@ -493,7 +493,10 @@ namespace Riken.Metabolomics.MsfinderConsoleApp.Process {
                 this.eiFragmentDB = FileStorageUtility.GetEiFragmentDB();
             },
             () => {
-                this.mineStructureDB = FileStorageUtility.GetMinesStructureDB();
+                // 640,000 entries, about 700 MB of memory: read only when the structure search may ask for them.
+                this.mineStructureDB = this.param.IsMinesAllTime || this.param.IsMinesOnlyUseForNecessary
+                    ? FileStorageUtility.GetMinesStructureDB()
+                    : new List<ExistStructureQuery>();
             }
             ,
             () => {

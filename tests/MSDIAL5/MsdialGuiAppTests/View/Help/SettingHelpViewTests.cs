@@ -12,6 +12,8 @@ using CompMs.MsdialCore.DataObj;
 using CompMs.MsdialCore.Parameter;
 using CompMs.MsdialDimsCore.DataObj;
 using CompMs.MsdialDimsCore.Parameter;
+using CompMs.MsdialGcMsApi.DataObj;
+using CompMs.MsdialGcMsApi.Parameter;
 using CompMs.MsdialImmsCore.DataObj;
 using CompMs.MsdialImmsCore.Parameter;
 using CompMs.MsdialLcImMsApi.DataObj;
@@ -59,6 +61,7 @@ public class SettingHelpViewTests
     private static readonly (string, TargetOmics)[] _projects = [
         ("LC-MS", TargetOmics.Metabolomics), ("LC-MS", TargetOmics.Lipidomics), ("LC-MS", TargetOmics.Proteomics),
         ("DIMS", TargetOmics.Metabolomics), ("IMMS", TargetOmics.Metabolomics), ("LC-IM-MS", TargetOmics.Metabolomics),
+        ("GC-MS", TargetOmics.Metabolomics),
     ];
 
     [TestMethod]
@@ -73,6 +76,7 @@ public class SettingHelpViewTests
                 shown.UnionWith(marks.Select(mark => mark.Slug!));
 
                 if (page is MobilitySettingViewModel) return; // The mobility page is not covered yet.
+                if (mode == "GC-MS" && page is not BasicSettingViewModel) return; // Nor are the other pages of GC-MS.
                 var missing = Settings(window).Where(setting => setting.Marks != 1).Select(setting => setting.Label);
                 Assert.AreEqual(string.Empty, string.Join(", ", missing.Except(_withoutMark)), $"{name}: settings without a help mark. Add them to SettingHelpTopics.tsv and set help:SettingHelp.Slug on their rows.");
             });
@@ -148,7 +152,7 @@ public class SettingHelpViewTests
         SettingHelp.Launcher = opened.Add;
         try {
             var expected = new Queue<string>([
-                "measurement-parameters", "data-collection", "peak-detection", "spectrum-deconvolution", "identification",
+                "measurement-parameters", "index", "data-collection", "peak-detection", "spectrum-deconvolution", "identification",
                 "mass-recalibration", "adduct-ion", "alignment-parameters", "isotope-tracking",
             ]);
             OnSettingsWindow("LC-MS", TargetOmics.Metabolomics, (window, page) => {
@@ -256,12 +260,14 @@ public class SettingHelpViewTests
             var date = new DateTime(2026, 12, 23);
             using var measurement = new DatasetParameterSettingViewModel(new DatasetParameterSettingModel(date, new DatasetFileSettingModel(date), _ => { }, new MessageBroker()), Observable.Return(true));
             var model = CreateModel(mode, omics);
-            var identifyModel = (IdentifySettingModel)model.IdentifySettingModel!;
-            AddLibrary(identifyModel, omics);
+            if (model.IdentifySettingModel is IdentifySettingModel identifyModel) {
+                AddLibrary(identifyModel, omics);
+            }
             using var method = new MethodSettingViewModel(model, Observable.Return(true));
-            var identify = method.SettingViewModels.OfType<IdentifySettingViewModel>().Single();
-            identify.DataBaseViewModel.Value = identify.DataBaseViewModels.Last();
-            identify.AnnotatorViewModel.Value = identify.AnnotatorViewModels.Last();
+            if (method.SettingViewModels.OfType<IdentifySettingViewModel>().SingleOrDefault() is { } identify) {
+                identify.DataBaseViewModel.Value = identify.DataBaseViewModels.Last();
+                identify.AnnotatorViewModel.Value = identify.AnnotatorViewModels.Last();
+            }
 
             var wizard = new Wizard(measurement, method);
             var window = new ProjectSettingDialog { DataContext = wizard, FontSize = fontSize, Height = 1400, ShowActivated = false, };
@@ -327,6 +333,7 @@ public class SettingHelpViewTests
             "DIMS" => new MsdialDimsDataStorage { AnalysisFiles = files, MsdialDimsParameter = new MsdialDimsParameter() },
             "IMMS" => new MsdialImmsDataStorage { AnalysisFiles = files, MsdialImmsParameter = new MsdialImmsParameter() },
             "LC-IM-MS" => new MsdialLcImMsDataStorage { AnalysisFiles = files, MsdialLcImMsParameter = new MsdialLcImMsParameter() },
+            "GC-MS" => new MsdialGcmsDataStorage { AnalysisFiles = files, MsdialGcmsParameter = new MsdialGcmsParameter { RetentionType = RetentionType.RI } },
             _ => throw new ArgumentException(mode),
         };
         storage.Parameter.ProjectParam.TargetOmics = omics;
