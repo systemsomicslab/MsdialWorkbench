@@ -411,7 +411,11 @@ namespace CompMs.App.MsdialConsole.Parser
                             : $"the last line applied was used: '{repeated.Used}'";
                     Console.WriteLine($"Method file '{name}': the parameter '{repeated.Key}' is written on {repeated.Count} lines; {used}.");
                 }
-                foreach (var (key, _) in _notApplicable) {
+                var lcmsOnly = _notApplicable.Select(entry => entry.Key).Where(key => !IsAcquisitionTypeKey(key) && !IsAutomaticRtCorrectionKey(key)).ToList();
+                if (lcmsOnly.Count > 0) {
+                    Console.WriteLine($"Method file '{name}': {lcmsOnly.Count} parameter(s) apply to LC-MS only and had NO EFFECT in this mode: {string.Join(", ", lcmsOnly)}");
+                }
+                foreach (var key in _notApplicable.Select(entry => entry.Key).Except(lcmsOnly)) {
                     Console.WriteLine(IsAcquisitionTypeKey(key)
                         ? $"Method file '{name}': '{key}' had NO EFFECT. A method file does not set the acquisition type: give it for each file in the analysis-files CSV (acquisition_type: DDA, SWATH or AIF), or with --acquisitiontype for a raw-data folder."
                         : $"Method file '{name}': '{key}' belongs to the automatic alignment RT correction, which only LC-MS runs have; it had NO EFFECT in this mode.");

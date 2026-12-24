@@ -48,6 +48,23 @@ public sealed class PeakCleanupKeysOutsideLcmsTests
     }
 
     [TestMethod]
+    public void TheConsoleSaysTheyApplyToLcmsOnlyAndDoesNotNameTheRtCorrection() {
+        var original = Console.Out;
+        using var output = new StringWriter();
+        try {
+            Console.SetOut(output);
+            Read(MethodFileMode.Gcms);
+        }
+        finally {
+            Console.SetOut(original);
+        }
+
+        var message = output.ToString();
+        StringAssert.Contains(message, "20 parameter(s) apply to LC-MS only and had NO EFFECT in this mode: Remove tailing peak artifacts, ");
+        Assert.IsFalse(message.Contains("RT correction", StringComparison.Ordinal), message);
+    }
+
+    [TestMethod]
     public void AreAppliedInLcms() {
         var record = Read(MethodFileMode.Lcms);
 

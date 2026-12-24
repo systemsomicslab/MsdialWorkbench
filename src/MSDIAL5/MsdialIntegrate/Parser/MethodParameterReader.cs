@@ -92,7 +92,7 @@ namespace CompMs.MsdialIntegrate.Parser
             public static MethodKeyOutcome UnusableValue => new MethodKeyOutcome(UNUSABLE);
             /// <summary>
             /// A key this Console knows and the mode being read has no use for: the automatic
-            /// alignment RT correction's keys outside LC-MS. Neither applied nor a misspelling.
+            /// alignment RT correction's keys outside LC-MS, and those of the tail spike and ladder noise cleanups. Neither applied nor a misspelling.
             /// </summary>
             public static MethodKeyOutcome NotApplicable => new MethodKeyOutcome(NOT_APPLICABLE);
 
