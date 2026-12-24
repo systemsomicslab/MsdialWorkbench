@@ -3403,14 +3403,14 @@ namespace CompMs.Common.Lipidomics
 
                             if (foundCount >= 2)
                             { // now I set 2 as the correct level
-                                var molecule = LipidMsmsCharacterizationUtility.getNacylphospholipidMoleculeObjAsLevel2("LNAPS", LbmClass.LNAPS, sn1Carbon, sn1Double,
+                                var molecule = LipidMsmsCharacterizationUtility.getNacylphospholipidMoleculeObjAsLevel2("LPS-N[FA]", LbmClass.LNAPS, sn1Carbon, sn1Double,
                                     sn2Carbon, sn2Double, averageIntensity);
                                 candidates.Add(molecule);
                             }
                         }
                     }
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LNAPS", LbmClass.LNAPS, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LPS-N[FA]", LbmClass.LNAPS, "", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
             }
@@ -3466,7 +3466,7 @@ namespace CompMs.Common.Lipidomics
 
                                 if (foundCount == 0)
                                 { // LNAPS should become 0
-                                    var molecule = LipidMsmsCharacterizationUtility.getNacylphospholipidMoleculeObjAsLevel2("LNAPS", LbmClass.LNAPS, sn1Carbon, sn1Double,
+                                    var molecule = LipidMsmsCharacterizationUtility.getNacylphospholipidMoleculeObjAsLevel2("LPS-N[FA]", LbmClass.LNAPS, sn1Carbon, sn1Double,
                                         sn2Carbon, sn2Double, averageIntensity);
                                     candidates.Add(molecule);
                                 }
@@ -3474,7 +3474,7 @@ namespace CompMs.Common.Lipidomics
                         }
                     }
                     if (candidates.Count == 0) return null;
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LNAPS", LbmClass.LNAPS, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LPS-N[FA]", LbmClass.LNAPS, "", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
             }
@@ -3583,7 +3583,7 @@ namespace CompMs.Common.Lipidomics
 
                             if (foundCount >= 2)
                             { // now I set 2 as the correct level
-                                var molecule = LipidMsmsCharacterizationUtility.getNacylphospholipidMoleculeObjAsLevel2("LNAPE", LbmClass.LNAPE, sn1Carbon, sn1Double,
+                                var molecule = LipidMsmsCharacterizationUtility.getNacylphospholipidMoleculeObjAsLevel2("LPE-N[FA]", LbmClass.LNAPE, sn1Carbon, sn1Double,
                                     sn2Carbon, sn2Double, averageIntensity);
                                 candidates.Add(molecule);
                             }
@@ -3593,7 +3593,7 @@ namespace CompMs.Common.Lipidomics
                     //var molecule0 = getLipidAnnotaionAsLevel1("LNAPE", LbmClass.LNAPE, totalCarbon, totalDoubleBond, score, "");
                     //candidates.Add(molecule0);
                     if (candidates.Count == 0) return null;
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LNAPE", LbmClass.LNAPE, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LPE-N[FA]", LbmClass.LNAPE, "", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
             }
@@ -7639,7 +7639,7 @@ AdductIon adduct)
                     //averageIntensity);
                     //candidates.Add(molecule);
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LDGTS", LbmClass.LDGTS, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("MGTS", LbmClass.LDGTS, "", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 1);
 
                 }
@@ -7664,7 +7664,7 @@ AdductIon adduct)
                     //averageIntensity);
                     //candidates.Add(molecule);
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LDGTS", LbmClass.LDGTS, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("MGTS", LbmClass.LDGTS, "", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 1);
 
                 }
@@ -7701,7 +7701,7 @@ AdductIon adduct)
 
                     if (foundCount >= 1)
                     { //
-                        return LipidMsmsCharacterizationUtility.returnAnnotationResult("LDGTS", LbmClass.LDGTS, "", theoreticalMz, adduct,
+                        return LipidMsmsCharacterizationUtility.returnAnnotationResult("MGTS", LbmClass.LDGTS, "", theoreticalMz, adduct,
                            totalCarbon, totalDoubleBond, 0, candidates, 1);
                     }
                 }
@@ -7821,7 +7821,7 @@ AdductIon adduct)
                     //averageIntensity);
                     //candidates.Add(molecule);
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LDGCC", LbmClass.LDGCC, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("MGCC", LbmClass.LDGCC, "", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 1);
 
                 }
@@ -8237,7 +8237,7 @@ AdductIon adduct)
 
                             if (foundCount == 2)
                             { // now I set 2 as the correct level
-                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PEtOH", LbmClass.PEtOH, sn1Carbon, sn1Double, sn2Carbon, sn2Double, averageIntensity);
+                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PEth", LbmClass.PEtOH, sn1Carbon, sn1Double, sn2Carbon, sn2Double, averageIntensity);
                                 candidates.Add(molecule);
                             }
                         }
@@ -8246,7 +8246,7 @@ AdductIon adduct)
                     //var molecule0 = getLipidAnnotaionAsLevel1("PEtOH", LbmClass.PEtOH, totalCarbon, totalDoubleBond, score, "");
                     //candidates.Add(molecule0);
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PEtOH", LbmClass.PEtOH, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PEth", LbmClass.PEtOH, "", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
             }
@@ -8284,7 +8284,7 @@ AdductIon adduct)
 
                             if (foundCount == 2)
                             { //
-                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PEtOH", LbmClass.PEtOH, sn1Carbon, sn1Double, sn2Carbon, sn2Double, averageIntensity);
+                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PEth", LbmClass.PEtOH, sn1Carbon, sn1Double, sn2Carbon, sn2Double, averageIntensity);
                                 candidates.Add(molecule);
                             }
                         }
@@ -8292,7 +8292,7 @@ AdductIon adduct)
 
                     if (isClassIonFound == false && candidates.Count == 0) return null;
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PEtOH", LbmClass.PEtOH, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PEth", LbmClass.PEtOH, "", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
             }
@@ -8342,13 +8342,13 @@ AdductIon adduct)
 
                             if (foundCount == 2)
                             { // now I set 2 as the correct level
-                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PMeOH", LbmClass.PMeOH, sn1Carbon, sn1Double, sn2Carbon, sn2Double, averageIntensity);
+                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PMe", LbmClass.PMeOH, sn1Carbon, sn1Double, sn2Carbon, sn2Double, averageIntensity);
                                 candidates.Add(molecule);
                             }
                         }
                     }
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PMeOH", LbmClass.PMeOH, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PMe", LbmClass.PMeOH, "", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
             }
@@ -8393,7 +8393,7 @@ AdductIon adduct)
 
                             if (foundCount == 2)
                             { //
-                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PMeOH", LbmClass.PMeOH, sn1Carbon, sn1Double, sn2Carbon, sn2Double, averageIntensity);
+                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PMe", LbmClass.PMeOH, sn1Carbon, sn1Double, sn2Carbon, sn2Double, averageIntensity);
                                 candidates.Add(molecule);
                             }
                         }
@@ -8401,7 +8401,7 @@ AdductIon adduct)
 
                     if (isClassIonFound == false && candidates.Count == 0) return null;
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PMeOH", LbmClass.PMeOH, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PMe", LbmClass.PMeOH, "", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
             }
@@ -8451,13 +8451,13 @@ AdductIon adduct)
 
                             if (foundCount == 2)
                             { // now I set 2 as the correct level
-                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PBtOH", LbmClass.PBtOH, sn1Carbon, sn1Double, sn2Carbon, sn2Double, averageIntensity);
+                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PBut", LbmClass.PBtOH, sn1Carbon, sn1Double, sn2Carbon, sn2Double, averageIntensity);
                                 candidates.Add(molecule);
                             }
                         }
                     }
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PBtOH", LbmClass.PBtOH, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PBut", LbmClass.PBtOH, "", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
             }
@@ -8495,7 +8495,7 @@ AdductIon adduct)
 
                             if (foundCount == 2)
                             { //
-                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PBtOH", LbmClass.PBtOH, sn1Carbon, sn1Double, sn2Carbon, sn2Double, averageIntensity);
+                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PBut", LbmClass.PBtOH, sn1Carbon, sn1Double, sn2Carbon, sn2Double, averageIntensity);
                                 candidates.Add(molecule);
                             }
                         }
@@ -8503,7 +8503,7 @@ AdductIon adduct)
 
                     if (isClassIonFound == false && candidates.Count == 0) return null;
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PBtOH", LbmClass.PBtOH, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PBut", LbmClass.PBtOH, "", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
             }
@@ -9156,19 +9156,19 @@ AdductIon adduct)
 
                                     if (foundCount == 3 && foundCount2 == 2)
                                     {
-                                        var molecule = LipidMsmsCharacterizationUtility.getLysocardiolipinMoleculeObjAsLevel2("MLCL", LbmClass.MLCL, sn1Carbon, sn2Carbon,
+                                        var molecule = LipidMsmsCharacterizationUtility.getLysocardiolipinMoleculeObjAsLevel2("LCL", LbmClass.MLCL, sn1Carbon, sn2Carbon,
                                                     sn3Carbon, sn1Double, sn2Double, sn3Double, averageIntensity);
                                         candidates.Add(molecule);
                                     }
                                     else if (foundCount < 3 && foundCount >= 0 && foundCount2 == 2)
                                     {
-                                        var molecule = LipidMsmsCharacterizationUtility.getCardiolipinMoleculeObjAsLevel2_0("MLCL", LbmClass.MLCL, sn1Carbon, sn1Double,
+                                        var molecule = LipidMsmsCharacterizationUtility.getCardiolipinMoleculeObjAsLevel2_0("LCL", LbmClass.MLCL, sn1Carbon, sn1Double,
                                             sn2Carbon + sn3Carbon, sn2Double + sn3Double, averageIntensity2);
                                         candidates.Add(molecule);
                                     }
                                     else if (foundCount == 3 && foundCount2 < 2)
                                     {
-                                        var molecule = LipidMsmsCharacterizationUtility.getTriacylglycerolMoleculeObjAsLevel2("MLCL", LbmClass.MLCL, sn1Carbon, sn1Double,
+                                        var molecule = LipidMsmsCharacterizationUtility.getTriacylglycerolMoleculeObjAsLevel2("LCL", LbmClass.MLCL, sn1Carbon, sn1Double,
                                                         sn2Carbon, sn2Double, sn3Carbon, sn3Double, averageIntensity);
                                         candidates.Add(molecule);
                                     }
@@ -9179,7 +9179,7 @@ AdductIon adduct)
                     }
                     if (candidates.Count == 0) return null;
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("MLCL", LbmClass.MLCL, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LCL", LbmClass.MLCL, "", theoreticalMz, adduct,
                        totalCarbon, totalDoubleBond, 0, candidates, 3);
                 }
             }
@@ -10099,7 +10099,7 @@ AdductIon adduct)
                             if (foundCount >= 2 ||
                                 (sphCarbon == 18 && LipidMsmsCharacterizationUtility.checkFragmentExistence(spectrum, new SpectrumPeak() { Mass = sph2, Intensity = 20 }, ms2Tolerance)))
                             { // 
-                                var molecule = LipidMsmsCharacterizationUtility.getCeramideMoleculeObjAsLevel2("HexCer", LbmClass.HexCer_NS, "d", sphCarbon, sphDouble,
+                                var molecule = LipidMsmsCharacterizationUtility.getCeramideMoleculeObjAsLevel2("Hex-Cer", LbmClass.HexCer_NS, "d", sphCarbon, sphDouble,
                                     acylCarbon, acylDouble, averageIntensity);
                                 candidates.Add(molecule);
                             }
@@ -10113,7 +10113,7 @@ AdductIon adduct)
                     //    candidates.Add(molecule0);
                     //}
                     if (candidates.Count == 0) return null;
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("HexCer", LbmClass.HexCer_NS, "d", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("Hex-Cer", LbmClass.HexCer_NS, "d", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
                 else if (adductform == "[M+Na]+")
@@ -10141,14 +10141,14 @@ AdductIon adduct)
 
                             if (foundCount == 1)
                             { // 
-                                var molecule = LipidMsmsCharacterizationUtility.getCeramideMoleculeObjAsLevel2("HexCer", LbmClass.HexCer_NS, "d", sphCarbon, sphDouble,
+                                var molecule = LipidMsmsCharacterizationUtility.getCeramideMoleculeObjAsLevel2("Hex-Cer", LbmClass.HexCer_NS, "d", sphCarbon, sphDouble,
                                     acylCarbon, acylDouble, averageIntensity);
                                 candidates.Add(molecule);
                             }
                         }
                     }
                     if (candidates.Count == 0) return null;
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("HexCer", LbmClass.HexCer_NS, "d", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("Hex-Cer", LbmClass.HexCer_NS, "d", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
             }
@@ -10208,7 +10208,7 @@ AdductIon adduct)
                             if (foundCount >= 2)
                             {
                                 { // 
-                                    var molecule = LipidMsmsCharacterizationUtility.getCeramideMoleculeObjAsLevel2("HexCer", LbmClass.HexCer_NS, "d", sphCarbon, sphDouble,
+                                    var molecule = LipidMsmsCharacterizationUtility.getCeramideMoleculeObjAsLevel2("Hex-Cer", LbmClass.HexCer_NS, "d", sphCarbon, sphDouble,
                                         acylCarbon, acylDouble, averageIntensity);
                                     candidates.Add(molecule);
                                 }
@@ -10223,7 +10223,7 @@ AdductIon adduct)
                     //    candidates.Add(molecule0);
                     //}
                     if (candidates.Count == 0) return null;
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("HexCer", LbmClass.HexCer_NS, "d", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("Hex-Cer", LbmClass.HexCer_NS, "d", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
             }
@@ -10290,7 +10290,7 @@ AdductIon adduct)
                                 (sphCarbon == 18 && LipidMsmsCharacterizationUtility.checkFragmentExistence(spectrum, new SpectrumPeak() { Mass = sph2, Intensity = 15 }, ms2Tolerance)))
                             { // 
                                 //var header = sphDouble == 0 ? "HexCer-HDS" : "HexCer-HS";
-                                var header = "HexCer";
+                                var header = "Hex-Cer";
                                 var lbm = sphDouble == 0 ? LbmClass.HexCer_HDS : LbmClass.HexCer_HS;
 
                                 var molecule = LipidMsmsCharacterizationUtility.getCeramideoxMoleculeObjAsLevel2(header, lbm, "d", sphCarbon, sphDouble,
@@ -10302,7 +10302,7 @@ AdductIon adduct)
                     }
 
                     //var headerString = totalDoubleBond == 0 ? "HexCer-HDS" : "HexCer-HS";
-                    var headerString = "HexCer";
+                    var headerString = "Hex-Cer";
                     var lbmClass = totalDoubleBond == 0 ? LbmClass.HexCer_HDS : LbmClass.HexCer_HS;
 
                     return LipidMsmsCharacterizationUtility.returnAnnotationResult(headerString, lbmClass, "d", theoreticalMz, adduct,
@@ -10333,7 +10333,7 @@ AdductIon adduct)
 
                             if (foundCount == 1)
                             { // 
-                                var header = "HexCer";
+                                var header = "Hex-Cer";
                                 var lbm = sphDouble == 0 ? LbmClass.HexCer_HDS : LbmClass.HexCer_HS;
 
                                 var molecule = LipidMsmsCharacterizationUtility.getCeramideoxMoleculeObjAsLevel2(header, lbm, "d", sphCarbon, sphDouble,
@@ -10344,7 +10344,7 @@ AdductIon adduct)
                     }
                     if (candidates.Count == 0) return null;
 
-                    var headerString = "HexCer";
+                    var headerString = "Hex-Cer";
                     var lbmClass = totalDoubleBond == 0 ? LbmClass.HexCer_HDS : LbmClass.HexCer_HS;
 
                     return LipidMsmsCharacterizationUtility.returnAnnotationResult(headerString, lbmClass, "d", theoreticalMz, adduct,
@@ -10402,7 +10402,7 @@ AdductIon adduct)
                             {
                                 { // 
                                   //var header = sphDouble == 0 ? "HexCer-HDS" : "HexCer-HS";
-                                    var header = "HexCer";
+                                    var header = "Hex-Cer";
                                     var lbm = sphDouble == 0 ? LbmClass.HexCer_HDS : LbmClass.HexCer_HS;
 
                                     var molecule = LipidMsmsCharacterizationUtility.getCeramideoxMoleculeObjAsLevel2(header, lbm, "d", sphCarbon, sphDouble,
@@ -10414,7 +10414,7 @@ AdductIon adduct)
                     }
 
                     //var headerString = totalDoubleBond == 0 ? "HexCer-HDS" : "HexCer-HS";
-                    var headerString = "HexCer";
+                    var headerString = "Hex-Cer";
                     var lbmClass = totalDoubleBond == 0 ? LbmClass.HexCer_HDS : LbmClass.HexCer_HS;
 
                     return LipidMsmsCharacterizationUtility.returnAnnotationResult(headerString, lbmClass, "d", theoreticalMz, adduct,
@@ -10476,7 +10476,7 @@ AdductIon adduct)
 
                         if (foundCount == 2)
                         { // 
-                            var molecule = LipidMsmsCharacterizationUtility.getCeramideMoleculeObjAsLevel2("HexCer", LbmClass.HexCer_NDS, "d", sphCarbon, sphDouble,
+                            var molecule = LipidMsmsCharacterizationUtility.getCeramideMoleculeObjAsLevel2("Hex-Cer", LbmClass.HexCer_NDS, "d", sphCarbon, sphDouble,
                                 acylCarbon, acylDouble, averageIntensity);
                             candidates.Add(molecule);
                         }
@@ -10489,7 +10489,7 @@ AdductIon adduct)
                     //    candidates.Add(molecule0);
                     //}
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("HexCer", LbmClass.HexCer_NDS, "d", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("Hex-Cer", LbmClass.HexCer_NDS, "d", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
                 else if (adductform == "[M+Na]+")
@@ -10517,14 +10517,14 @@ AdductIon adduct)
 
                             if (foundCount == 1)
                             { // 
-                                var molecule = LipidMsmsCharacterizationUtility.getCeramideMoleculeObjAsLevel2("HexCer", LbmClass.HexCer_NDS, "d", sphCarbon, sphDouble,
+                                var molecule = LipidMsmsCharacterizationUtility.getCeramideMoleculeObjAsLevel2("Hex-Cer", LbmClass.HexCer_NDS, "d", sphCarbon, sphDouble,
                                      acylCarbon, acylDouble, averageIntensity);
                                 candidates.Add(molecule);
                             }
                         }
                     }
                     if (candidates.Count == 0) return null;
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("HexCer", LbmClass.HexCer_NDS, "d", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("Hex-Cer", LbmClass.HexCer_NDS, "d", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
             }
@@ -10582,7 +10582,7 @@ AdductIon adduct)
 
                         if (foundCount >= 2)
                         { // the diagnostic acyl ion must be observed for level 2 annotation
-                            var molecule = LipidMsmsCharacterizationUtility.getCeramideMoleculeObjAsLevel2("HexCer", LbmClass.HexCer_NDS, "d", sphCarbon, sphDouble,
+                            var molecule = LipidMsmsCharacterizationUtility.getCeramideMoleculeObjAsLevel2("Hex-Cer", LbmClass.HexCer_NDS, "d", sphCarbon, sphDouble,
                                 acylCarbon, acylDouble, averageIntensity);
                             candidates.Add(molecule);
                         }
@@ -10596,7 +10596,7 @@ AdductIon adduct)
                     //    candidates.Add(molecule0);
                     //}
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("HexCer", LbmClass.HexCer_NDS, "d", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("Hex-Cer", LbmClass.HexCer_NDS, "d", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
             }
@@ -11749,13 +11749,13 @@ AdductIon adduct)
 
                         if (foundCount >= 2)
                         { // 
-                            var molecule = LipidMsmsCharacterizationUtility.getCeramideoxMoleculeObjAsLevel2("Cer_d9", LbmClass.Cer_AH_d9, "t", sphCarbon, sphDouble,
+                            var molecule = LipidMsmsCharacterizationUtility.getCeramideoxMoleculeObjAsLevel2("Cer", LbmClass.Cer_AH_d9, "t", sphCarbon, sphDouble,
                                 acylCarbon, acylDouble, 1, averageIntensity);
                             candidates.Add(molecule);
                         }
                     }
                 }
-                return LipidMsmsCharacterizationUtility.returnAnnotationResult("Cer_d9", LbmClass.Cer_AH_d9, "t", theoreticalMz, adduct,
+                return LipidMsmsCharacterizationUtility.returnAnnotationResult("Cer", LbmClass.Cer_AH_d9, "t", theoreticalMz, adduct,
                     totalCarbon, totalDoubleBond, 1, candidates, 2);
             }
             else
@@ -11806,7 +11806,7 @@ AdductIon adduct)
 
                             if (foundCount >= 3)
                             { // the diagnostic acyl ion must be observed for level 2 annotation
-                                var molecule = LipidMsmsCharacterizationUtility.getCeramideoxMoleculeObjAsLevel2("Cer_d9", LbmClass.Cer_AH_d9, "t", sphCarbon, sphDouble,
+                                var molecule = LipidMsmsCharacterizationUtility.getCeramideoxMoleculeObjAsLevel2("Cer", LbmClass.Cer_AH_d9, "t", sphCarbon, sphDouble,
                                     acylCarbon, acylDouble, 1, averageIntensity);
                                 candidates.Add(molecule);
                             }
@@ -11814,7 +11814,7 @@ AdductIon adduct)
                     }
                     if (candidates.Count == 0) return null;
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("Cer_d9", LbmClass.Cer_AH_d9, "t", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("Cer", LbmClass.Cer_AH_d9, "t", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 1, candidates, 2);
                 }
 
@@ -11875,13 +11875,13 @@ AdductIon adduct)
 
                             if (foundCount >= 2)
                             { // 
-                                var molecule = LipidMsmsCharacterizationUtility.getCeramideMoleculeObjAsLevel2("Cer_d9", LbmClass.Cer_NH_d9, "t", sphCarbon, sphDouble,
+                                var molecule = LipidMsmsCharacterizationUtility.getCeramideMoleculeObjAsLevel2("Cer", LbmClass.Cer_NH_d9, "t", sphCarbon, sphDouble,
                                     acylCarbon, acylDouble, averageIntensity);
                                 candidates.Add(molecule);
                             }
                         }
                     }
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("Cer_d9", LbmClass.Cer_NH_d9, "t", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("Cer", LbmClass.Cer_NH_d9, "t", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
             }
@@ -11937,7 +11937,7 @@ AdductIon adduct)
 
                             if (foundCount >= 2)
                             { // the diagnostic acyl ion must be observed for level 2 annotation
-                                var molecule = LipidMsmsCharacterizationUtility.getCeramideMoleculeObjAsLevel2("Cer_d9", LbmClass.Cer_NH_d9, "t", sphCarbon, sphDouble,
+                                var molecule = LipidMsmsCharacterizationUtility.getCeramideMoleculeObjAsLevel2("Cer", LbmClass.Cer_NH_d9, "t", sphCarbon, sphDouble,
                                     acylCarbon, acylDouble, averageIntensity);
                                 candidates.Add(molecule);
                             }
@@ -11945,7 +11945,7 @@ AdductIon adduct)
                     }
 
                     if (candidates.Count == 0) return null;
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("Cer_d9", LbmClass.Cer_NH_d9, "t", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("Cer", LbmClass.Cer_NH_d9, "t", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
             }
@@ -12008,7 +12008,7 @@ AdductIon adduct)
 
                             if (foundCount >= 2)
                             { // 
-                                var molecule = LipidMsmsCharacterizationUtility.getCeramideoxMoleculeObjAsLevel2("HexCer", LbmClass.HexCer_AP, "t", sphCarbon, sphDouble,
+                                var molecule = LipidMsmsCharacterizationUtility.getCeramideoxMoleculeObjAsLevel2("Hex-Cer", LbmClass.HexCer_AP, "t", sphCarbon, sphDouble,
                                     acylCarbon, acylDouble, 1, averageIntensity);
                                 candidates.Add(molecule);
                             }
@@ -12025,7 +12025,7 @@ AdductIon adduct)
                     //return LipidMsmsCharacterizationUtility.returnAnnotationResult("HexCer-AP", LbmClass.HexCer_AP, "t", theoreticalMz, adduct,
                     //    totalCarbon, totalDoubleBond, 0, candidates);
                     if (candidates.Count == 0) return null;
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("HexCer", LbmClass.HexCer_AP, "t", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("Hex-Cer", LbmClass.HexCer_AP, "t", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 1, candidates, 2);
                 }
                 else if (adductform == "[M+Na]+")
@@ -12053,13 +12053,13 @@ AdductIon adduct)
 
                             if (foundCount == 1)
                             { // 
-                                var molecule = LipidMsmsCharacterizationUtility.getCeramideoxMoleculeObjAsLevel2("HexCer", LbmClass.HexCer_AP, "t", sphCarbon, sphDouble,
+                                var molecule = LipidMsmsCharacterizationUtility.getCeramideoxMoleculeObjAsLevel2("Hex-Cer", LbmClass.HexCer_AP, "t", sphCarbon, sphDouble,
                                     acylCarbon, acylDouble, 1, averageIntensity);
                                 candidates.Add(molecule);
                             }
                         }
                     }
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("HexCer", LbmClass.HexCer_AP, "t", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("Hex-Cer", LbmClass.HexCer_AP, "t", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 1, candidates, 2);
                 }
             }
@@ -12116,7 +12116,7 @@ AdductIon adduct)
 
                             if (foundCount >= 2)
                             { // the diagnostic acyl ion must be observed for level 2 annotation
-                                var molecule = LipidMsmsCharacterizationUtility.getCeramideoxMoleculeObjAsLevel2("HexCer", LbmClass.HexCer_AP, "t", sphCarbon, sphDouble,
+                                var molecule = LipidMsmsCharacterizationUtility.getCeramideoxMoleculeObjAsLevel2("Hex-Cer", LbmClass.HexCer_AP, "t", sphCarbon, sphDouble,
                                     acylCarbon, acylDouble, 1, averageIntensity);
                                 candidates.Add(molecule);
                             }
@@ -12130,7 +12130,7 @@ AdductIon adduct)
                     //    candidates.Add(molecule0);
                     //}
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("HexCer", LbmClass.HexCer_AP, "t", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("Hex-Cer", LbmClass.HexCer_AP, "t", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 1, candidates, 2);
                 }
 
@@ -13162,7 +13162,7 @@ AdductIon adduct)
                                     if (foundCount >= 1)
                                     { // the diagnostic acyl ion must be observed for level 2 annotation
 
-                                        var molecule = LipidMsmsCharacterizationUtility.getEsterceramideMoleculeObjAsLevel2_0("HexCer", LbmClass.HexCer_EOS, "d", sphCarbon,
+                                        var molecule = LipidMsmsCharacterizationUtility.getEsterceramideMoleculeObjAsLevel2_0("Hex-Cer", LbmClass.HexCer_EOS, "d", sphCarbon,
                                             sphDouble, omegaAcylCarbon, omegaAcylDouble, averageIntensity);
                                         candidates.Add(molecule);
                                     }
@@ -13182,7 +13182,7 @@ AdductIon adduct)
                     var extraOxygen = 2;
                     totalDoubleBond = totalDoubleBond + 1;
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("HexCer", LbmClass.HexCer_EOS, "d", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("Hex-Cer", LbmClass.HexCer_EOS, "d", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, extraOxygen, candidates, 3);
                 }
             }
@@ -13233,7 +13233,7 @@ AdductIon adduct)
 
                             if (foundCount >= 1)
                             { // 
-                                var molecule = LipidMsmsCharacterizationUtility.getEsterceramideMoleculeObjAsLevel2_1("HexCer", LbmClass.HexCer_EOS, "d", sphCarbon, sphDouble,
+                                var molecule = LipidMsmsCharacterizationUtility.getEsterceramideMoleculeObjAsLevel2_1("Hex-Cer", LbmClass.HexCer_EOS, "d", sphCarbon, sphDouble,
                                     acylCarbon, acylDouble, averageIntensity);
                                 candidates.Add(molecule);
                             }
@@ -13243,7 +13243,7 @@ AdductIon adduct)
                     var extraOxygen = 2;
                     totalDoubleBond = totalDoubleBond + 1;
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("HexCer", LbmClass.HexCer_EOS, "d", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("Hex-Cer", LbmClass.HexCer_EOS, "d", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, extraOxygen, candidates, 3);
                 }
                 else if (adductform == "[M+Na]+")
@@ -13272,7 +13272,7 @@ AdductIon adduct)
 
                             if (foundCount == 1)
                             { // 
-                                var molecule = LipidMsmsCharacterizationUtility.getEsterceramideMoleculeObjAsLevel2_1("HexCer", LbmClass.HexCer_EOS, "d", sphCarbon, sphDouble,
+                                var molecule = LipidMsmsCharacterizationUtility.getEsterceramideMoleculeObjAsLevel2_1("Hex-Cer", LbmClass.HexCer_EOS, "d", sphCarbon, sphDouble,
                                     acylCarbon, acylDouble, averageIntensity);
                                 candidates.Add(molecule);
                             }
@@ -13282,7 +13282,7 @@ AdductIon adduct)
                     var extraOxygen = 2;
                     totalDoubleBond = totalDoubleBond + 1;
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("HexCer", LbmClass.HexCer_EOS, "d", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("Hex-Cer", LbmClass.HexCer_EOS, "d", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, extraOxygen, candidates, 3);
                 }
             }
@@ -13729,7 +13729,7 @@ AdductIon adduct)
 
                                     if (foundCount >= 4 && isSphLossFound)
                                     {
-                                        var molecule = LipidMsmsCharacterizationUtility.getAcylhexceramideMoleculeObjAsLevel2("AHexCer", LbmClass.AHexCer, "d", sphCarbon, sphDouble,
+                                        var molecule = LipidMsmsCharacterizationUtility.getAcylhexceramideMoleculeObjAsLevel2("AHex-Cer", LbmClass.AHexCer, "d", sphCarbon, sphDouble,
                                         acylCarbon, acylDouble, extCarbon, extDouble, averageIntensity, acylOxidized);
                                         candidates.Add(molecule);
                                     }
@@ -13745,7 +13745,7 @@ AdductIon adduct)
                     //    candidates.Add(molecule0);
                     //}
                     if (candidates.Count == 0) return null;
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("AHexCer", LbmClass.AHexCer, "d", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("AHex-Cer", LbmClass.AHexCer, "d", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 1, candidates, 3);
                 }
             }
@@ -13838,7 +13838,7 @@ AdductIon adduct)
                                         var molecule =
                                             LipidMsmsCharacterizationUtility
                                                 .getAcylhexceramideMoleculeObjAsLevel2(
-                                                    "AHexCer", LbmClass.AHexCer, "d",
+                                                    "AHex-Cer", LbmClass.AHexCer, "d",
                                                     sphCarbon, sphDouble,
                                                     acylCarbon, acylDouble,
                                                     extCarbon, extDouble,
@@ -13853,7 +13853,7 @@ AdductIon adduct)
                                         var molecule =
                                             LipidMsmsCharacterizationUtility
                                                 .getAcylhexceramideMoleculeObjAsLevel2_0(
-                                                    "AHexCer", LbmClass.AHexCer, "d",
+                                                    "AHex-Cer", LbmClass.AHexCer, "d",
                                                     sphCarbon + acylCarbon,
                                                     sphDouble + acylDouble,
                                                     extCarbon, extDouble,
@@ -13867,7 +13867,7 @@ AdductIon adduct)
                         }
                     }
                     if (candidates.Count == 0) return null;
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("AHexCer", LbmClass.AHexCer, "d", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("AHex-Cer", LbmClass.AHexCer, "d", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 1, candidates, 3);
                 }
             }
@@ -13957,13 +13957,13 @@ AdductIon adduct)
 
                                     if (sphQueryFoundCount >= 1 && ceramideQueryFoundCount >= 1)
                                     {
-                                        var molecule = LipidMsmsCharacterizationUtility.getAcylhexceramideMoleculeObjAsLevel2("ASHexCer", LbmClass.ASHexCer, hydrogenString, sphCarbon, sphDouble,
+                                        var molecule = LipidMsmsCharacterizationUtility.getAcylhexceramideMoleculeObjAsLevel2("ASHex-Cer", LbmClass.ASHexCer, hydrogenString, sphCarbon, sphDouble,
                                         acylCarbon, acylDouble, extCarbon, extDouble, ceramideQueryAverageInt + sphQueryAverageInt, acylOxidized);
                                         candidates.Add(molecule);
                                     }
                                     else if (ceramideQueryFoundCount >= 1)
                                     {
-                                        var molecule = LipidMsmsCharacterizationUtility.getAcylhexceramideMoleculeObjAsLevel2_0("ASHexCer", LbmClass.ASHexCer, hydrogenString, sphCarbon + acylCarbon, sphDouble + acylDouble,
+                                        var molecule = LipidMsmsCharacterizationUtility.getAcylhexceramideMoleculeObjAsLevel2_0("ASHex-Cer", LbmClass.ASHexCer, hydrogenString, sphCarbon + acylCarbon, sphDouble + acylDouble,
                                         extCarbon, extDouble, ceramideQueryAverageInt, acylOxidized);
                                         candidates.Add(molecule);
                                     }
@@ -13972,7 +13972,7 @@ AdductIon adduct)
                         }
                     }
                     if (candidates.Count == 0) return null;
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("ASHexCer", LbmClass.ASHexCer, hydrogenString, theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("ASHex-Cer", LbmClass.ASHexCer, hydrogenString, theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 1, candidates, 3);
                 }
             }
@@ -14042,7 +14042,7 @@ AdductIon adduct)
                                         //}
                                         //else
                                         //{
-                                        var molecule = LipidMsmsCharacterizationUtility.getAcylhexceramideMoleculeObjAsLevel2_0("ASHexCer", LbmClass.ASHexCer, hydrogenString,
+                                        var molecule = LipidMsmsCharacterizationUtility.getAcylhexceramideMoleculeObjAsLevel2_0("ASHex-Cer", LbmClass.ASHexCer, hydrogenString,
                                             ceramideCarbon, ceramideDouble,
                                         extCarbon, extDouble, queryExtAcylAverageInt, acylOxidized);
                                         candidates.Add(molecule);
@@ -14054,7 +14054,7 @@ AdductIon adduct)
                     }
                     if (candidates.Count == 0) return null;
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("ASHexCer", LbmClass.ASHexCer, hydrogenString, theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("ASHex-Cer", LbmClass.ASHexCer, hydrogenString, theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, acylOxidized, candidates, 3);
                 }
             }
@@ -14123,7 +14123,7 @@ AdductIon adduct)
 
                                 if (foundCount >= 1)
                                 { // 
-                                    var molecule = LipidMsmsCharacterizationUtility.getCeramideMoleculeObjAsLevel2("SHexCer", LbmClass.SHexCer, hydrogenString, sphCarbon, sphDouble,
+                                    var molecule = LipidMsmsCharacterizationUtility.getCeramideMoleculeObjAsLevel2("SHex-Cer", LbmClass.SHexCer, hydrogenString, sphCarbon, sphDouble,
                                         acylCarbon, acylDouble, averageIntensity);
                                     candidates.Add(molecule);
                                 }
@@ -14162,14 +14162,14 @@ AdductIon adduct)
 
                                 if (foundCount >= 1)
                                 { // 
-                                    var molecule = LipidMsmsCharacterizationUtility.getCeramideoxMoleculeObjAsLevel2("SHexCer", LbmClass.SHexCer, hydrogenString, sphCarbon, sphDouble,
+                                    var molecule = LipidMsmsCharacterizationUtility.getCeramideoxMoleculeObjAsLevel2("SHex-Cer", LbmClass.SHexCer, hydrogenString, sphCarbon, sphDouble,
                                         acylCarbon, acylDouble, acylOxidized, averageIntensity);
                                     candidates.Add(molecule);
                                 }
                             }
                         }
                     }
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("SHexCer", LbmClass.SHexCer, hydrogenString, theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("SHex-Cer", LbmClass.SHexCer, hydrogenString, theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, acylOxidized, candidates, 2);
                 }
             }
@@ -14195,7 +14195,7 @@ AdductIon adduct)
                     var sphOxidized = 2;
                     var acylOxidized = totalOxidized - sphOxidized;
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("SHexCer", LbmClass.SHexCer, hydrogenString, theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("SHex-Cer", LbmClass.SHexCer, hydrogenString, theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, acylOxidized, candidates, 2);
                 }
 
@@ -15182,7 +15182,7 @@ AdductIon adduct)
                                 var molecule =
                                     LipidMsmsCharacterizationUtility
                                         .getCeramideoxMoleculeObjAsLevel2(
-                                            "PE-Cer", LbmClass.PE_Cer, hydrogenString,
+                                            "CerPE", LbmClass.PE_Cer, hydrogenString,
                                             sphCarbon, sphDouble,
                                             acylCarbon, acylDouble,
                                             acylOxidized, averageIntensity);
@@ -15213,7 +15213,7 @@ AdductIon adduct)
 
                     }
                     var result = LipidMsmsCharacterizationUtility.returnAnnotationResult(
-                            "PE-Cer", LbmClass.PE_Cer, hydrogenString,
+                            "CerPE", LbmClass.PE_Cer, hydrogenString,
                             theoreticalMz, adduct,
                             totalCarbon, totalDoubleBond,
                             acylOxidized, candidates, 2);
@@ -15283,14 +15283,14 @@ AdductIon adduct)
 
                                 if (foundCount == 1)
                                 { // now I set 2 as the correct level
-                                    var molecule = LipidMsmsCharacterizationUtility.getCeramideMoleculeObjAsLevel2("PI-Cer", LbmClass.PI_Cer, hydrogenString1, sphCarbon, sphDouble,
+                                    var molecule = LipidMsmsCharacterizationUtility.getCeramideMoleculeObjAsLevel2("IPC", LbmClass.PI_Cer, hydrogenString1, sphCarbon, sphDouble,
                                         acylCarbon, acylDouble, averageIntensity);
                                     candidates.Add(molecule);
                                 }
                             }
                         }
 
-                        return LipidMsmsCharacterizationUtility.returnAnnotationResult("PI-Cer", LbmClass.PI_Cer, hydrogenString, theoreticalMz, adduct,
+                        return LipidMsmsCharacterizationUtility.returnAnnotationResult("IPC", LbmClass.PI_Cer, hydrogenString, theoreticalMz, adduct,
                             totalCarbon, totalDoubleBond, acylOxidyzed, candidates, 2);
                     }
                     else
@@ -15318,14 +15318,14 @@ AdductIon adduct)
 
                                 if (foundCount == 1)
                                 { // now I set 2 as the correct level
-                                    var molecule = LipidMsmsCharacterizationUtility.getCeramideoxMoleculeObjAsLevel2("PI-Cer", LbmClass.PI_Cer, hydrogenString, sphCarbon, sphDouble,
+                                    var molecule = LipidMsmsCharacterizationUtility.getCeramideoxMoleculeObjAsLevel2("IPC", LbmClass.PI_Cer, hydrogenString, sphCarbon, sphDouble,
                                         acylCarbon, acylDouble, acylOxidized, averageIntensity);
                                     candidates.Add(molecule);
                                 }
                             }
                         }
 
-                        return LipidMsmsCharacterizationUtility.returnAnnotationResult("PI-Cer", LbmClass.PI_Cer, hydrogenString, theoreticalMz, adduct,
+                        return LipidMsmsCharacterizationUtility.returnAnnotationResult("IPC", LbmClass.PI_Cer, hydrogenString, theoreticalMz, adduct,
                             totalCarbon, totalDoubleBond, acylOxidyzed, candidates, 2);
                     }
 
@@ -15352,7 +15352,7 @@ AdductIon adduct)
                 var acylOxidyzed = totalOxdyzed - sphOxidized;
 
 
-                return LipidMsmsCharacterizationUtility.returnAnnotationResult("PI-Cer", LbmClass.PI_Cer, hydrogenString, theoreticalMz, adduct,
+                return LipidMsmsCharacterizationUtility.returnAnnotationResult("IPC", LbmClass.PI_Cer, hydrogenString, theoreticalMz, adduct,
                     totalCarbon, totalDoubleBond, acylOxidyzed, candidates, 2);
             }
             return null;
@@ -17565,13 +17565,13 @@ AdductIon adduct)
 
                             if (foundCount == 2)
                             { // now I set 2 as the correct level
-                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("MMPE", LbmClass.MMPE, sn1Carbon, sn1Double,
+                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PE-NMe", LbmClass.MMPE, sn1Carbon, sn1Double,
                                     sn2Carbon, sn2Double, averageIntensity);
                                 candidates.Add(molecule);
                             }
                         }
                     }
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("MMPE", LbmClass.MMPE, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PE-NMe", LbmClass.MMPE, "", theoreticalMz, adduct,
                        totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
             }
@@ -17615,7 +17615,7 @@ AdductIon adduct)
 
                             if (foundCount == 2)
                             { // now I set 2 as the correct level
-                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("MMPE", LbmClass.MMPE, sn1Carbon, sn1Double,
+                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PE-NMe", LbmClass.MMPE, sn1Carbon, sn1Double,
                                     sn2Carbon, sn2Double, averageIntensity);
                                 candidates.Add(molecule);
                             }
@@ -17624,7 +17624,7 @@ AdductIon adduct)
 
                     if (isClassIonFound == false && candidates.Count == 0) return null;
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("MMPE", LbmClass.MMPE, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PE-NMe", LbmClass.MMPE, "", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
             }
@@ -17675,13 +17675,13 @@ AdductIon adduct)
 
                             if (foundCount == 2)
                             { // now I set 2 as the correct level
-                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("DMPE", LbmClass.DMPE, sn1Carbon, sn1Double,
+                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PE-NMe2", LbmClass.DMPE, sn1Carbon, sn1Double,
                                     sn2Carbon, sn2Double, averageIntensity);
                                 candidates.Add(molecule);
                             }
                         }
                     }
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("DMPE", LbmClass.DMPE, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PE-NMe2", LbmClass.DMPE, "", theoreticalMz, adduct,
                        totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
             }
@@ -17725,7 +17725,7 @@ AdductIon adduct)
 
                             if (foundCount == 2)
                             { // now I set 2 as the correct level
-                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("DMPE", LbmClass.DMPE, sn1Carbon, sn1Double,
+                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PE-NMe2", LbmClass.DMPE, sn1Carbon, sn1Double,
                                     sn2Carbon, sn2Double, averageIntensity);
                                 candidates.Add(molecule);
                             }
@@ -17734,7 +17734,7 @@ AdductIon adduct)
 
                     if (isClassIonFound == false && candidates.Count == 0) return null;
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("DMPE", LbmClass.DMPE, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PE-NMe2", LbmClass.DMPE, "", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
             }
@@ -18346,7 +18346,7 @@ AdductIon adduct)
 
                     var candidates = new List<LipidMolecule>();
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("NATau", LbmClass.NATau, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("NAT", LbmClass.NATau, "", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, totalOxidized, candidates, 1);
                 }
             }
@@ -18365,7 +18365,7 @@ AdductIon adduct)
 
                 var candidates = new List<LipidMolecule>();
 
-                return LipidMsmsCharacterizationUtility.returnAnnotationResult("NATau", LbmClass.NATau, "", theoreticalMz, adduct,
+                return LipidMsmsCharacterizationUtility.returnAnnotationResult("NAT", LbmClass.NATau, "", theoreticalMz, adduct,
                     totalCarbon, totalDoubleBond, totalOxidized, candidates, 1);
             }
             return null;
@@ -18488,13 +18488,13 @@ AdductIon adduct)
 
                             if (foundCount >= 2)
                             { // now I set 2 as the correct level
-                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PC_d5", LbmClass.PC_d5, sn1Carbon, sn1Double,
+                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PC[D5]", LbmClass.PC_d5, sn1Carbon, sn1Double,
                                     sn2Carbon, sn2Double, averageIntensity);
                                 candidates.Add(molecule);
                             }
                         }
                     }
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PC_d5", LbmClass.PC_d5, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PC[D5]", LbmClass.PC_d5, "", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
 
                 }
@@ -18537,13 +18537,13 @@ AdductIon adduct)
 
                             if (foundCount >= 2)
                             { // now I set 2 as the correct level
-                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PC_d5", LbmClass.PC_d5, sn1Carbon, sn1Double,
+                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PC[D5]", LbmClass.PC_d5, sn1Carbon, sn1Double,
                                     sn2Carbon, sn2Double, averageIntensity);
                                 candidates.Add(molecule);
                             }
                         }
                     }
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PC_d5", LbmClass.PC_d5, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PC[D5]", LbmClass.PC_d5, "", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
             }
@@ -18589,13 +18589,13 @@ AdductIon adduct)
 
                             if (foundCount == 2)
                             { // now I set 2 as the correct level
-                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PC_d5", LbmClass.PC_d5, sn1Carbon, sn1Double,
+                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PC[D5]", LbmClass.PC_d5, sn1Carbon, sn1Double,
                                     sn2Carbon, sn2Double, averageIntensity);
                                 candidates.Add(molecule);
                             }
                         }
                     }
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PC_d5", LbmClass.PC_d5, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PC[D5]", LbmClass.PC_d5, "", theoreticalMz, adduct,
                            totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
                 else if (adduct.AdductIonName == "[M+HCO3]-")
@@ -18635,20 +18635,20 @@ AdductIon adduct)
                                 LipidMsmsCharacterizationUtility.countFragmentExistence(spectrum, query2, ms2Tolerance, out int foundCount2, out double averageIntensity2);
                                 if (foundCount2 == 1)
                                 {
-                                    var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel3("PC_d5", LbmClass.PC_d5, sn1Carbon, sn1Double,
+                                    var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel3("PC[D5]", LbmClass.PC_d5, sn1Carbon, sn1Double,
                                         sn2Carbon, sn2Double, averageIntensity2);
                                     candidates.Add(molecule);
                                 }
                                 else
                                 {
-                                    var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PC_d5", LbmClass.PC_d5, sn1Carbon, sn1Double,
+                                    var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PC[D5]", LbmClass.PC_d5, sn1Carbon, sn1Double,
                                         sn2Carbon, sn2Double, averageIntensity);
                                     candidates.Add(molecule);
                                 }
                             }
                         }
                     }
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PC_d5", LbmClass.PC_d5, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PC[D5]", LbmClass.PC_d5, "", theoreticalMz, adduct,
                            totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
             }
@@ -18699,13 +18699,13 @@ AdductIon adduct)
 
                             if (foundCount == 2)
                             { // now I set 2 as the correct level
-                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PE_d5", LbmClass.PE_d5, sn1Carbon, sn1Double,
+                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PE[D5]", LbmClass.PE_d5, sn1Carbon, sn1Double,
                                     sn2Carbon, sn2Double, averageIntensity);
                                 candidates.Add(molecule);
                             }
                         }
                     }
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PE_d5", LbmClass.PE_d5, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PE[D5]", LbmClass.PE_d5, "", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
                 //addMT
@@ -18744,13 +18744,13 @@ AdductIon adduct)
 
                             if (foundCount == 2)
                             { // now I set 2 as the correct level
-                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PE_d5", LbmClass.PE_d5, sn1Carbon, sn1Double,
+                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PE[D5]", LbmClass.PE_d5, sn1Carbon, sn1Double,
                                     sn2Carbon, sn2Double, averageIntensity);
                                 candidates.Add(molecule);
                             }
                         }
                     }
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PE_d5", LbmClass.PE_d5, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PE[D5]", LbmClass.PE_d5, "", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
             }
@@ -18794,7 +18794,7 @@ AdductIon adduct)
 
                             if (foundCount == 2)
                             { // now I set 2 as the correct level
-                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PE_d5", LbmClass.PE_d5, sn1Carbon, sn1Double,
+                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PE[D5]", LbmClass.PE_d5, sn1Carbon, sn1Double,
                                     sn2Carbon, sn2Double, averageIntensity);
                                 candidates.Add(molecule);
                             }
@@ -18803,7 +18803,7 @@ AdductIon adduct)
 
                     if (isClassIonFound == false && candidates.Count == 0) return null;
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PE_d5", LbmClass.PE_d5, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PE[D5]", LbmClass.PE_d5, "", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
             }
@@ -18859,13 +18859,13 @@ AdductIon adduct)
 
                             if (foundCount >= 2)
                             { // now I set 2 as the correct level
-                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PS_d5", LbmClass.PS_d5, sn1Carbon, sn1Double,
+                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PS[D5]", LbmClass.PS_d5, sn1Carbon, sn1Double,
                                     sn2Carbon, sn2Double, averageIntensity);
                                 candidates.Add(molecule);
                             }
                         }
                     }
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PS_d5", LbmClass.PS_d5, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PS[D5]", LbmClass.PS_d5, "", theoreticalMz, adduct,
                        totalCarbon, totalDoubleBond, 0, candidates, 2);
 
                 }
@@ -18883,7 +18883,7 @@ AdductIon adduct)
                     //var molecule = getLipidAnnotaionAsLevel1("PS_d5", LbmClass.PS_d5, totalCarbon, totalDoubleBond, score, "");
                     //candidates.Add(molecule);
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PS_d5", LbmClass.PS_d5, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PS[D5]", LbmClass.PS_d5, "", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
             }
@@ -18929,13 +18929,13 @@ AdductIon adduct)
 
                             if (foundCount == 2)
                             { // now I set 2 as the correct level
-                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PS_d5", LbmClass.PS_d5, sn1Carbon, sn1Double,
+                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PS[D5]", LbmClass.PS_d5, sn1Carbon, sn1Double,
                                     sn2Carbon, sn2Double, averageIntensity);
                                 candidates.Add(molecule);
                             }
                         }
                     }
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PS_d5", LbmClass.PS_d5, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PS[D5]", LbmClass.PS_d5, "", theoreticalMz, adduct,
                        totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
             }
@@ -18987,13 +18987,13 @@ AdductIon adduct)
 
                             if (foundCount == 2 && averageIntensity < 30)
                             { // average intensity < 30 is nessesarry to distinguish it from BMP
-                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PG_d5", LbmClass.PG_d5, sn1Carbon, sn1Double,
+                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PG[D5]", LbmClass.PG_d5, sn1Carbon, sn1Double,
                                     sn2Carbon, sn2Double, averageIntensity);
                                 candidates.Add(molecule);
                             }
                         }
                     }
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PG_d5", LbmClass.PG_d5, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PG[D5]", LbmClass.PG_d5, "", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
                 else if (adduct.AdductIonName == "[M+Na]+")
@@ -19009,7 +19009,7 @@ AdductIon adduct)
                     // from here, acyl level annotation is executed.
                     var candidates = new List<LipidMolecule>();
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PG_d5", LbmClass.PG_d5, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PG[D5]", LbmClass.PG_d5, "", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
 
                 }
@@ -19048,7 +19048,7 @@ AdductIon adduct)
 
                             if (foundCount == 2)
                             { // now I set 2 as the correct level
-                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PG_d5", LbmClass.PG_d5, sn1Carbon, sn1Double,
+                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PG[D5]", LbmClass.PG_d5, sn1Carbon, sn1Double,
                                     sn2Carbon, sn2Double, averageIntensity);
                                 candidates.Add(molecule);
                             }
@@ -19057,7 +19057,7 @@ AdductIon adduct)
                     //if (isClassIonFound == false && candidates.Count == 0) return null;
                     if (candidates.Count == 0) return null;
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PG_d5", LbmClass.PG_d5, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PG[D5]", LbmClass.PG_d5, "", theoreticalMz, adduct,
                       totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
             }
@@ -19111,7 +19111,7 @@ AdductIon adduct)
                     //}
                     #endregion
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PI_d5", LbmClass.PI_d5, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PI[D5]", LbmClass.PI_d5, "", theoreticalMz, adduct,
                        totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
                 else if (adduct.AdductIonName == "[M+Na]+")
@@ -19133,7 +19133,7 @@ AdductIon adduct)
                     //var molecule = getLipidAnnotaionAsLevel1("PI_d5", LbmClass.PI_d5, totalCarbon, totalDoubleBond, score, "");
                     //candidates.Add(molecule);
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PI_d5", LbmClass.PI_d5, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PI[D5]", LbmClass.PI_d5, "", theoreticalMz, adduct,
                        totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
 
@@ -19175,13 +19175,13 @@ AdductIon adduct)
 
                             if (foundCount == 2)
                             { // now I set 2 as the correct level
-                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PI_d5", LbmClass.PI_d5, sn1Carbon, sn1Double,
+                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PI[D5]", LbmClass.PI_d5, sn1Carbon, sn1Double,
                                     sn2Carbon, sn2Double, averageIntensity);
                                 candidates.Add(molecule);
                             }
                         }
                     }
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PI_d5", LbmClass.PI_d5, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PI[D5]", LbmClass.PI_d5, "", theoreticalMz, adduct,
                       totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
             }
@@ -19230,11 +19230,11 @@ AdductIon adduct)
 
                     var score = 0.0;
                     if (totalCarbon < 30) score = score + 1.0;
-                    var molecule = LipidMsmsCharacterizationUtility.getSingleacylchainwithsuffixMoleculeObjAsLevel2("LPC_d5", LbmClass.LPC_d5, totalCarbon, totalDoubleBond,
+                    var molecule = LipidMsmsCharacterizationUtility.getSingleacylchainwithsuffixMoleculeObjAsLevel2("LPC[D5]", LbmClass.LPC_d5, totalCarbon, totalDoubleBond,
                     score, chainSuffix);
                     candidates.Add(molecule);
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LPC_d5", LbmClass.LPC_d5, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LPC[D5]", LbmClass.LPC_d5, "", theoreticalMz, adduct,
                        totalCarbon, totalDoubleBond, 0, candidates, 1);
 
                 }
@@ -19254,11 +19254,11 @@ AdductIon adduct)
                     var candidates = new List<LipidMolecule>();
                     var score = 0.0;
                     if (totalCarbon < 30) score = score + 1.0;
-                    var molecule = LipidMsmsCharacterizationUtility.getSingleacylchainMoleculeObjAsLevel2("LPC_d5", LbmClass.LPC_d5, totalCarbon, totalDoubleBond,
+                    var molecule = LipidMsmsCharacterizationUtility.getSingleacylchainMoleculeObjAsLevel2("LPC[D5]", LbmClass.LPC_d5, totalCarbon, totalDoubleBond,
                     score);
                     candidates.Add(molecule);
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LPC_d5", LbmClass.LPC_d5, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LPC[D5]", LbmClass.LPC_d5, "", theoreticalMz, adduct,
                        totalCarbon, totalDoubleBond, 0, candidates, 1);
                 }
             }
@@ -19286,7 +19286,7 @@ AdductIon adduct)
                     //score);
                     //candidates.Add(molecule);
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LPC_d5", LbmClass.LPC_d5, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LPC[D5]", LbmClass.LPC_d5, "", theoreticalMz, adduct,
                        totalCarbon, totalDoubleBond, 0, candidates, 1);
 
                 }
@@ -19306,11 +19306,11 @@ AdductIon adduct)
                     var candidates = new List<LipidMolecule>();
                     var score = 0.0;
                     if (totalCarbon < 30) score = score + 1.0;
-                    var molecule = LipidMsmsCharacterizationUtility.getSingleacylchainMoleculeObjAsLevel2("LPC_d5", LbmClass.LPC_d5, totalCarbon, totalDoubleBond,
+                    var molecule = LipidMsmsCharacterizationUtility.getSingleacylchainMoleculeObjAsLevel2("LPC[D5]", LbmClass.LPC_d5, totalCarbon, totalDoubleBond,
                     score);
                     candidates.Add(molecule);
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LPC_d5", LbmClass.LPC_d5, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LPC[D5]", LbmClass.LPC_d5, "", theoreticalMz, adduct,
                        totalCarbon, totalDoubleBond, 0, candidates, 1);
                 }
             }
@@ -19363,7 +19363,7 @@ AdductIon adduct)
 
 
                     var candidates = new List<LipidMolecule>();
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LPE_d5", LbmClass.LPE_d5, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LPE[D5]", LbmClass.LPE_d5, "", theoreticalMz, adduct,
                        totalCarbon, totalDoubleBond, 0, candidates, 1);
                 }
                 else if (adduct.AdductIonName == "[M+Na]+")
@@ -19404,7 +19404,7 @@ AdductIon adduct)
                     //var molecule = getSingleacylchainMoleculeObjAsLevel2("LPE_d5", LbmClass.LPE_d5, totalCarbon, totalDoubleBond,
                     //score);
                     //candidates.Add(molecule);
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LPE_d5", LbmClass.LPE_d5, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LPE[D5]", LbmClass.LPE_d5, "", theoreticalMz, adduct,
                        totalCarbon, totalDoubleBond, 0, candidates, 1);
                 }
             }
@@ -19432,7 +19432,7 @@ AdductIon adduct)
                     //var molecule = getSingleacylchainMoleculeObjAsLevel2("LPE_d5", LbmClass.LPE_d5, totalCarbon, totalDoubleBond,
                     //score);
                     //candidates.Add(molecule);
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LPE_d5", LbmClass.LPE_d5, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LPE[D5]", LbmClass.LPE_d5, "", theoreticalMz, adduct,
                        totalCarbon, totalDoubleBond, 0, candidates, 1);
                 }
             }
@@ -19468,7 +19468,7 @@ AdductIon adduct)
                     //var molecule = getSingleacylchainMoleculeObjAsLevel2("LPG_d5", LbmClass.LPG_d5, totalCarbon, totalDoubleBond,
                     //averageIntensity);
                     //candidates.Add(molecule);
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LPG_d5", LbmClass.LPG_d5, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LPG[D5]", LbmClass.LPG_d5, "", theoreticalMz, adduct,
                        totalCarbon, totalDoubleBond, 0, candidates, 1);
                 }
             }
@@ -19483,7 +19483,7 @@ AdductIon adduct)
                     if (isClassIonFound == false) return null;
 
                     var candidates = new List<LipidMolecule>();
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LPG_d5", LbmClass.LPG_d5, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LPG[D5]", LbmClass.LPG_d5, "", theoreticalMz, adduct,
                        totalCarbon, totalDoubleBond, 0, candidates, 1);
                 }
             }
@@ -19529,7 +19529,7 @@ AdductIon adduct)
                     //var molecule = getSingleacylchainMoleculeObjAsLevel2("LPI_d5", LbmClass.LPI_d5, totalCarbon, totalDoubleBond,
                     //averageIntensity);
                     //candidates.Add(molecule);
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LPI_d5", LbmClass.LPI_d5, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LPI[D5]", LbmClass.LPI_d5, "", theoreticalMz, adduct,
                        totalCarbon, totalDoubleBond, 0, candidates, 1);
                 }
             }
@@ -19544,7 +19544,7 @@ AdductIon adduct)
                     if (isClassIonFound == false) return null;
 
                     var candidates = new List<LipidMolecule>();
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LPI_d5", LbmClass.LPI_d5, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LPI[D5]", LbmClass.LPI_d5, "", theoreticalMz, adduct,
                        totalCarbon, totalDoubleBond, 0, candidates, 1);
                 }
             }
@@ -19580,7 +19580,7 @@ AdductIon adduct)
                     //var molecule = getSingleacylchainMoleculeObjAsLevel2("LPS_d5", LbmClass.LPS_d5, totalCarbon, totalDoubleBond,
                     //averageIntensity);
                     //candidates.Add(molecule);
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LPS_d5", LbmClass.LPS_d5, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LPS[D5]", LbmClass.LPS_d5, "", theoreticalMz, adduct,
                        totalCarbon, totalDoubleBond, 0, candidates, 1);
                 }
             }
@@ -19595,7 +19595,7 @@ AdductIon adduct)
                     if (isClassIonFound == false) return null;
 
                     var candidates = new List<LipidMolecule>();
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LPS_d5", LbmClass.LPS_d5, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LPS[D5]", LbmClass.LPS_d5, "", theoreticalMz, adduct,
                        totalCarbon, totalDoubleBond, 0, candidates, 1);
                 }
             }
@@ -19647,7 +19647,7 @@ AdductIon adduct)
                             LipidMsmsCharacterizationUtility.countFragmentExistence(spectrum, query, ms2Tolerance, out foundCount, out averageIntensity);
                             if (foundCount == 2)
                             {
-                                var molecule = LipidMsmsCharacterizationUtility.getDiacylglycerolMoleculeObjAsLevel2("DG_d5", LbmClass.DG_d5, sn1Carbon, sn1Double,
+                                var molecule = LipidMsmsCharacterizationUtility.getDiacylglycerolMoleculeObjAsLevel2("DG[D5]", LbmClass.DG_d5, sn1Carbon, sn1Double,
                                 sn2Carbon, sn2Double,
                                 averageIntensity);
                                 candidates.Add(molecule);
@@ -19657,7 +19657,7 @@ AdductIon adduct)
                     if (candidates == null || candidates.Count == 0)
                         return null;
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("DG_d5", LbmClass.DG_d5, string.Empty, theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("DG[D5]", LbmClass.DG_d5, string.Empty, theoreticalMz, adduct,
 
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
@@ -19668,7 +19668,7 @@ AdductIon adduct)
                     /// DG[M+Na]+ is cannot determine acyl chain
 
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("DG_d5", LbmClass.DG_d5, string.Empty, theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("DG[D5]", LbmClass.DG_d5, string.Empty, theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
 
                 }
@@ -19736,7 +19736,7 @@ AdductIon adduct)
 
                                     if (foundCount == 3)
                                     { // these three chains must be observed.
-                                        var molecule = LipidMsmsCharacterizationUtility.getTriacylglycerolMoleculeObjAsLevel2("TG_d5", LbmClass.TG_d5, sn1Carbon, sn1Double,
+                                        var molecule = LipidMsmsCharacterizationUtility.getTriacylglycerolMoleculeObjAsLevel2("TG[D5]", LbmClass.TG_d5, sn1Carbon, sn1Double,
                                             sn2Carbon, sn2Double, sn3Carbon, sn3Double, averageIntensity);
                                         candidates.Add(molecule);
                                     }
@@ -19745,7 +19745,7 @@ AdductIon adduct)
                         }
                     }
                     if (candidates == null || candidates.Count == 0) return null;
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("TG_d5", LbmClass.TG_d5, string.Empty, theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("TG[D5]", LbmClass.TG_d5, string.Empty, theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 3);
                 }
                 else if (adduct.AdductIonName == "[M+Na]+")
@@ -19805,7 +19805,7 @@ AdductIon adduct)
 
                                         if (foundCount2 == 3)
                                         {
-                                            var molecule = LipidMsmsCharacterizationUtility.getTriacylglycerolMoleculeObjAsLevel2("TG_d5", LbmClass.TG_d5, sn1Carbon, sn1Double,
+                                            var molecule = LipidMsmsCharacterizationUtility.getTriacylglycerolMoleculeObjAsLevel2("TG[D5]", LbmClass.TG_d5, sn1Carbon, sn1Double,
                                             sn2Carbon, sn2Double, sn3Carbon, sn3Double, averageIntensity2);
                                             candidates.Add(molecule);
                                         }
@@ -19813,7 +19813,7 @@ AdductIon adduct)
                                     else
                                         if (foundCount == 3)
                                         { // these three chains must be observed.
-                                            var molecule = LipidMsmsCharacterizationUtility.getTriacylglycerolMoleculeObjAsLevel2("TG_d5", LbmClass.TG_d5, sn1Carbon, sn1Double,
+                                            var molecule = LipidMsmsCharacterizationUtility.getTriacylglycerolMoleculeObjAsLevel2("TG[D5]", LbmClass.TG_d5, sn1Carbon, sn1Double,
                                                 sn2Carbon, sn2Double, sn3Carbon, sn3Double, averageIntensity);
                                             candidates.Add(molecule);
                                         }
@@ -19822,7 +19822,7 @@ AdductIon adduct)
                         }
                     }
                     if (candidates == null || candidates.Count == 0) return null;
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("TG_d5", LbmClass.TG_d5, string.Empty, theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("TG[D5]", LbmClass.TG_d5, string.Empty, theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 3);
                 }
             }
@@ -19881,13 +19881,13 @@ AdductIon adduct)
 
                             if (foundCount == 1)
                             { // the diagnostic acyl ion must be observed for level 2 annotation
-                                var molecule = LipidMsmsCharacterizationUtility.getCeramideMoleculeObjAsLevel2("SM_d9", LbmClass.SM_d9, "d", sphCarbon, sphDouble,
+                                var molecule = LipidMsmsCharacterizationUtility.getCeramideMoleculeObjAsLevel2("SM[D9]", LbmClass.SM_d9, "d", sphCarbon, sphDouble,
                                     acylCarbon, acylDouble, averageIntensity);
                                 candidates.Add(molecule);
                             }
                         }
                     }
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("SM_d9", LbmClass.SM_d9, "d", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("SM[D9]", LbmClass.SM_d9, "d", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
 
                 }
@@ -19921,7 +19921,7 @@ AdductIon adduct)
 
                     // from here, acyl level annotation is executed.
                     var candidates = new List<LipidMolecule>();
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("SM_d9", LbmClass.SM_d9, "d", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("SM[D9]", LbmClass.SM_d9, "d", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
             }
@@ -19970,13 +19970,13 @@ AdductIon adduct)
 
                             if (foundCount == 1)
                             { // the diagnostic acyl ion must be observed for level 2 annotation
-                                var molecule = LipidMsmsCharacterizationUtility.getCeramideMoleculeObjAsLevel2("SM_d9", LbmClass.SM_d9, "d", sphCarbon, sphDouble,
+                                var molecule = LipidMsmsCharacterizationUtility.getCeramideMoleculeObjAsLevel2("SM[D9]", LbmClass.SM_d9, "d", sphCarbon, sphDouble,
                                     acylCarbon, acylDouble, averageIntensity);
                                 candidates.Add(molecule);
                             }
                         }
                     }
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("SM_d9", LbmClass.SM_d9, "d", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("SM[D9]", LbmClass.SM_d9, "d", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
                 else if (adduct.AdductIonName == "[M+HCO3]-")
@@ -20023,13 +20023,13 @@ AdductIon adduct)
 
                             if (foundCount == 1)
                             { // the diagnostic acyl ion must be observed for level 2 annotation
-                                var molecule = LipidMsmsCharacterizationUtility.getCeramideMoleculeObjAsLevel2("SM_d9", LbmClass.SM_d9, "d", sphCarbon, sphDouble,
+                                var molecule = LipidMsmsCharacterizationUtility.getCeramideMoleculeObjAsLevel2("SM[D9]", LbmClass.SM_d9, "d", sphCarbon, sphDouble,
                                     acylCarbon, acylDouble, averageIntensity);
                                 candidates.Add(molecule);
                             }
                         }
                     }
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("SM_d9", LbmClass.SM_d9, "d", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("SM[D9]", LbmClass.SM_d9, "d", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
             }
@@ -20091,7 +20091,7 @@ AdductIon adduct)
 
                             if (foundCount >= foundCountThresh)
                             { // 
-                                var molecule = LipidMsmsCharacterizationUtility.getCeramideMoleculeObjAsLevel2("Cer_d7", LbmClass.Cer_NS_d7, "d", sphCarbon, sphDouble,
+                                var molecule = LipidMsmsCharacterizationUtility.getCeramideMoleculeObjAsLevel2("Cer", LbmClass.Cer_NS_d7, "d", sphCarbon, sphDouble,
                                     acylCarbon, acylDouble, averageIntensity);
                                 candidates.Add(molecule);
                             }
@@ -20099,7 +20099,7 @@ AdductIon adduct)
                     }
                     if (candidates.Count == 0) return null;
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("Cer_d7", LbmClass.Cer_NS_d7, "d", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("Cer", LbmClass.Cer_NS_d7, "d", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
                 else if (adductform == "[M+Na]+")
@@ -20134,14 +20134,14 @@ AdductIon adduct)
 
                             if (foundCount == 1)
                             { // 
-                                var molecule = LipidMsmsCharacterizationUtility.getCeramideMoleculeObjAsLevel2("Cer_d7", LbmClass.Cer_NS_d7, "d", sphCarbon, sphDouble,
+                                var molecule = LipidMsmsCharacterizationUtility.getCeramideMoleculeObjAsLevel2("Cer", LbmClass.Cer_NS_d7, "d", sphCarbon, sphDouble,
                                     acylCarbon, acylDouble, averageIntensity);
                                 candidates.Add(molecule);
                             }
                         }
                     }
                     if (candidates.Count == 0) return null;
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("Cer_d7", LbmClass.Cer_NS_d7, "d", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("Cer", LbmClass.Cer_NS_d7, "d", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
             }
@@ -20212,14 +20212,14 @@ AdductIon adduct)
 
                             if (foundCount >= 2)
                             { // the diagnostic acyl ion must be observed for level 2 annotation
-                                var molecule = LipidMsmsCharacterizationUtility.getCeramideMoleculeObjAsLevel2("Cer_d7", LbmClass.Cer_NS_d7, "d", sphCarbon, sphDouble,
+                                var molecule = LipidMsmsCharacterizationUtility.getCeramideMoleculeObjAsLevel2("Cer", LbmClass.Cer_NS_d7, "d", sphCarbon, sphDouble,
                                     acylCarbon, acylDouble, averageIntensity);
                                 candidates.Add(molecule);
                             }
                         }
                     }
                     if (candidates.Count == 0) return null;
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("Cer_d7", LbmClass.Cer_NS_d7, "d", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("Cer", LbmClass.Cer_NS_d7, "d", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
             }
@@ -20246,7 +20246,7 @@ AdductIon adduct)
 
                     var candidates = new List<LipidMolecule>();
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("CE_d7", LbmClass.CE_d7, string.Empty, theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("CE[D7]", LbmClass.CE_d7, string.Empty, theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 1);
                 }
                 else if (adduct.AdductIonName == "[M+Na]+")
@@ -20262,7 +20262,7 @@ AdductIon adduct)
 
                     var candidates = new List<LipidMolecule>();
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("CE_d7", LbmClass.CE_d7, string.Empty, theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("CE[D7]", LbmClass.CE_d7, string.Empty, theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 1);
                 }
 
@@ -20321,13 +20321,13 @@ AdductIon adduct)
 
                             if (foundCount >= 2)
                             { // now I set 2 as the correct level
-                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("bmPC", LbmClass.bmPC, sn1Carbon, sn1Double,
+                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PC-betaMe", LbmClass.bmPC, sn1Carbon, sn1Double,
                                     sn2Carbon, sn2Double, averageIntensity);
                                 candidates.Add(molecule);
                             }
                         }
                     }
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("bmPC", LbmClass.bmPC, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PC-betaMe", LbmClass.bmPC, "", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
                 //addMT
@@ -20367,13 +20367,13 @@ AdductIon adduct)
 
                             if (foundCount >= 2)
                             { // now I set 2 as the correct level
-                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("bmPC", LbmClass.bmPC, sn1Carbon, sn1Double,
+                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PC-betaMe", LbmClass.bmPC, sn1Carbon, sn1Double,
                                     sn2Carbon, sn2Double, averageIntensity);
                                 candidates.Add(molecule);
                             }
                         }
                     }
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("bmPC", LbmClass.bmPC, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PC-betaMe", LbmClass.bmPC, "", theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
             }
@@ -20420,13 +20420,13 @@ AdductIon adduct)
 
                             if (foundCount == 2)
                             { // now I set 2 as the correct level
-                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("bmPC", LbmClass.bmPC, sn1Carbon, sn1Double,
+                                var molecule = LipidMsmsCharacterizationUtility.getPhospholipidMoleculeObjAsLevel2("PC-betaMe", LbmClass.bmPC, sn1Carbon, sn1Double,
                                     sn2Carbon, sn2Double, averageIntensity);
                                 candidates.Add(molecule);
                             }
                         }
                     }
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("bmPC", LbmClass.bmPC, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("PC-betaMe", LbmClass.bmPC, "", theoreticalMz, adduct,
                            totalCarbon, totalDoubleBond, 0, candidates, 2);
                 }
             }
@@ -20810,7 +20810,7 @@ AdductIon adduct)
 
                     var candidates = new List<LipidMolecule>();
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("BisMeLPA", LbmClass.BisMeLPA, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LPA-Me2", LbmClass.BisMeLPA, "", theoreticalMz, adduct,
                     totalCarbon, totalDoubleBond, totalOxidized, candidates, 1);
                 }
             }
@@ -20829,7 +20829,7 @@ AdductIon adduct)
                     if (isClassIonFound1 == false || isClassIonFound2 == false) return null;
                     var candidates = new List<LipidMolecule>();
 
-                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("BisMeLPA", LbmClass.BisMeLPA, "", theoreticalMz, adduct,
+                    return LipidMsmsCharacterizationUtility.returnAnnotationResult("LPA-Me2", LbmClass.BisMeLPA, "", theoreticalMz, adduct,
                     totalCarbon, totalDoubleBond, totalOxidized, candidates, 1);
                 }
             }
