@@ -126,7 +126,7 @@ public class Ms1SelectionBoxTests
             Assert.IsTrue(model.TryCommit());
             CollectionAssert.AreEqual(Used(values), Stored(project.Dataset.Storage.Parameter));
 
-            // A parameter file takes the place of what is in the boxes, also of a text that is no number.
+            // Other numbers in a parameter file take the place of what is in the boxes, also of a text that is no number.
             Type(Boxes(window)[1], "late");
             Assert.IsFalse(project.Window.RunCommand.CanExecute());
             model.LoadParameter(CreateParameter(separation, other));
