@@ -66,16 +66,16 @@ namespace CompMs.App.Msdial.ViewModel.Setting
                 .Where(path => !string.IsNullOrEmpty(path))
                 .Select(path => Path.GetExtension(path))
                 .Subscribe(ext => {
-                    if (Regex.IsMatch(ext, @"\.msp\d*")) {
+                    if (Regex.IsMatch(ext, @"\.msp\d*", RegexOptions.IgnoreCase)) {
                         model.DBSource = DataBaseSource.Msp;
                     }
-                    else if (Regex.IsMatch(ext, @"\.lbm\d*")) {
+                    else if (Regex.IsMatch(ext, @"\.lbm\d*", RegexOptions.IgnoreCase)) {
                         model.DBSource = DataBaseSource.Lbm;
                     }
-                    else if (Regex.IsMatch(ext, @"\.txt")) {
+                    else if (Regex.IsMatch(ext, @"\.txt", RegexOptions.IgnoreCase)) {
                         model.DBSource = DataBaseSource.Text;
                     }
-                    else if (Regex.IsMatch(ext, @"\.fa(sta)?")) {
+                    else if (Regex.IsMatch(ext, @"\.fa(sta)?", RegexOptions.IgnoreCase)) {
                         model.DBSource = DataBaseSource.Fasta;
                     }
                 }).AddTo(Disposables);
@@ -262,7 +262,8 @@ namespace CompMs.App.Msdial.ViewModel.Setting
             Model = model;
             DataBaseID = Observable.Return(model.DataBaseID).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
             DBSource = Observable.Return(model.DBSource).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
-            ObserveHasErrors = Observable.Return(false).ToReadOnlyReactivePropertySlim(false).AddTo(Disposables);
+            // A loaded library has no error. Observable.Return would end the flag, and it is combined with others.
+            ObserveHasErrors = Observable.Never<bool>().ToReadOnlyReactivePropertySlim(false).AddTo(Disposables);
         }
 
         public DataBaseSettingModel Model { get; }
