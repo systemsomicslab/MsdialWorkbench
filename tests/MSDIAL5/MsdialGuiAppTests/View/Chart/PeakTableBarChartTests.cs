@@ -15,7 +15,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 namespace CompMs.App.Msdial.View.Chart.Tests;
@@ -118,12 +117,28 @@ public class PeakTableBarChartTests
                 root.UpdateLayout();
             }
 
+            // The color the chart's drawing fills at a point, read from what it drew rather than from a bitmap
+            // rendered of it, which on some desktops (a remote session) comes out empty.
             Color PixelAt(int x, int y) {
-                var bitmap = new RenderTargetBitmap(200, 50, 96, 96, PixelFormats.Pbgra32);
-                bitmap.Render(chart);
-                var pixel = new byte[4];
-                bitmap.CopyPixels(new Int32Rect(x, y, 1, 1), pixel, 4, 0);
-                return Color.FromArgb(pixel[3], pixel[2], pixel[1], pixel[0]);
+                var color = Colors.Transparent;
+                Visit(VisualTreeHelper.GetDrawing(chart), new Point(x + .5, y + .5));
+                return color;
+
+                void Visit(Drawing? drawing, Point point) {
+                    switch (drawing) {
+                        case DrawingGroup group:
+                            if (group.ClipGeometry is { } clip && !clip.FillContains(point)) {
+                                return;
+                            }
+                            foreach (var child in group.Children) {
+                                Visit(child, point);
+                            }
+                            break;
+                        case GeometryDrawing { Brush: SolidColorBrush brush } geometry when geometry.Geometry.FillContains(point):
+                            color = brush.Color;
+                            break;
+                    }
+                }
             }
         });
         TestApplication.WaitForBackgroundWork();
