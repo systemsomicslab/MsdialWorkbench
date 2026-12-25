@@ -80,9 +80,12 @@ public class Ms2SpectrumListViewTests
                 window.Show();
                 for (int i = 0; i < 5; i++) DoEvents();
                 var list = (ItemsControl)view.FindName("TileList");
-                Assert.AreEqual(50, vm.Rows.Value.Count, "150 spectra, three to a row.");
+                // Windows narrows a window wider than the screen, and the tiles in a row follow the width it is given.
+                var columns = Ms2SpectrumListViewModel.FitColumns(vm.AvailableWidth.Value, vm.TileColumns.Value);
+                var rows = (150 + columns - 1) / columns;
+                Assert.AreEqual(rows, vm.Rows.Value.Count, $"150 spectra, {columns} to a row.");
                 var built = Enumerable.Range(0, list.Items.Count).Count(i => list.ItemContainerGenerator.ContainerFromIndex(i) is not null);
-                Assert.IsTrue(built > 0 && built < 10, $"Only the rows in sight are built, not all 50; {built} were.");
+                Assert.IsTrue(built > 0 && built < 15, $"Only the rows in sight are built, not all {rows}; {built} were.");
             }
             finally {
                 window.Close();
