@@ -258,7 +258,36 @@ namespace CompMs.App.MsdialConsole.Process
                 || ErrorHandler.IsFileExist(param.LbmFilePath);
         }
 
+        /// <remarks>
+        /// The library files are read at once, each on its own thread, and the libraries are made from them in the
+        /// order and with the console lines of reading them one after another (<see cref="LibraryFileReads"/>), so the
+        /// run waits for its largest library instead of for the sum. The environment variable
+        /// MSDIAL_LIBRARY_LOAD_SEQUENTIAL=1 reads them one after another, as before.
+        /// </remarks>
         public static void ParseLibraries(ParameterBase param, float targetMz, IReadOnlyList<MspAnnotatorSetting> mspAnnotatorSettings, IReadOnlyList<TextAnnotatorSetting> textAnnotatorSettings,
+            out IupacDatabase iupacDB, out List<MspDataBaseAnnotatorSetting> mspDBs, out List<TextDataBaseAnnotatorSetting> textDBs,
+            out List<MoleculeMsReference> isotopeTextDB, out List<MoleculeMsReference> compoundsInTargetMode,
+            out MoleculeDataBase? lbmDB) {
+
+            // With the stage timing on, the whole load is the row "console library load", and each read writes its rows
+            // under its kind and ordinal among the libraries read (msp#1, msp#2, lbm#1, text#1). A library is never named
+            // there by its id or file name: the file names of private libraries must not reach the timing CSV.
+            using (StageTiming.Measure(null, "console library load")) {
+                ParseLibraries(param, targetMz, mspAnnotatorSettings, textAnnotatorSettings, !LibraryFileReads.SequentialRequested(), null,
+                    out iupacDB, out mspDBs, out textDBs, out isotopeTextDB, out compoundsInTargetMode, out lbmDB);
+            }
+            var liveBytes = StageTiming.LiveManagedBytes(null, "console library live heap");
+            if (liveBytes.HasValue) {
+                Console.WriteLine($"Stage timing: managed heap after the library load, after a full collection: {liveBytes.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)} bytes.");
+            }
+        }
+
+        /// <summary>
+        /// As the public overload, reading the library files with <paramref name="read"/>, at once when
+        /// <paramref name="readAtOnce"/> is true.
+        /// </summary>
+        internal static void ParseLibraries(ParameterBase param, float targetMz, IReadOnlyList<MspAnnotatorSetting> mspAnnotatorSettings, IReadOnlyList<TextAnnotatorSetting> textAnnotatorSettings,
+            bool readAtOnce, LibraryFileReader? read,
             out IupacDatabase iupacDB, out List<MspDataBaseAnnotatorSetting> mspDBs, out List<TextDataBaseAnnotatorSetting> textDBs,
             out List<MoleculeMsReference> isotopeTextDB, out List<MoleculeMsReference> compoundsInTargetMode,
             out MoleculeDataBase? lbmDB) {
@@ -275,69 +304,122 @@ namespace CompMs.App.MsdialConsole.Process
             var mspFileGroups = effectiveMspSettings
                 .GroupBy(setting => Path.GetFullPath(setting.MspFilePath), StringComparer.OrdinalIgnoreCase)
                 .ToList();
+            var mspFileExists = mspFileGroups.Select(group => ErrorHandler.IsFileExist(group.Key)).ToList();
+            var lbmFileExists = ErrorHandler.IsFileExist(param.LbmFilePath);
+
+            // The text DB settings are worked out before any file is read, so that every read can start at once. Should
+            // that throw, it is thrown where it always was: after the MSP and LBM files.
+            List<TextAnnotatorSetting>? effectiveTextSettings = null;
+            List<IGrouping<string, TextAnnotatorSetting>>? textFileGroups = null;
+            List<bool>? textFileExists = null;
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo? textSettingsFailure = null;
+            try {
+                effectiveTextSettings = textAnnotatorSettings?
+                    .Where(setting => !setting.TextDbFilePath.IsEmptyOrNull())
+                    .ToList() ?? new List<TextAnnotatorSetting>();
+                if (effectiveTextSettings.Count == 0 && ErrorHandler.IsFileExist(param.TextDBFilePath)) {
+                    effectiveTextSettings.Add(new TextAnnotatorSetting(param.TextDBFilePath, param.TextDBFilePath, 2, param.TextDbSearchParam));
+                }
+
+                textFileGroups = effectiveTextSettings
+                    .GroupBy(setting => Path.GetFullPath(setting.TextDbFilePath), StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                textFileExists = textFileGroups.Select(group => ErrorHandler.IsFileExist(group.Key)).ToList();
+            }
+            catch (Exception ex) {
+                textSettingsFailure = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex);
+                textFileGroups = null;
+                textFileExists = null;
+            }
+
+            // Every file read, in the order in which the libraries are made below.
+            var readPaths = new List<string>();
+            readPaths.AddRange(mspFileGroups.Where((group, i) => mspFileExists[i]).Select(group => group.Key));
+            if (lbmFileExists) {
+                readPaths.Add(param.LbmFilePath);
+            }
+            if (textFileGroups is not null && textFileExists is not null) {
+                readPaths.AddRange(textFileGroups.Where((group, i) => textFileExists[i]).Select(group => group.Key));
+            }
+
+            // Stage timing labels: the kind and the ordinal among the files of that kind read.
+            var labelOf = new Dictionary<string, string>(StringComparer.Ordinal);
+            var mspOrdinal = 0;
             for (var i = 0; i < mspFileGroups.Count; i++) {
-                var group = mspFileGroups[i];
-                var mspFilePath = group.Key;
-                if (!ErrorHandler.IsFileExist(mspFilePath)) {
-                    Console.WriteLine($"MSP file was not found: {mspFilePath}");
-                    continue;
-                }
-
-                var mspList = LibraryHandler.ReadMsLibrary(mspFilePath, param, out var mspError);
-                var dbId = mspFileGroups.Count == 1 && effectiveMspSettings.Count == 1 && effectiveMspSettings[0].AnnotatorId == param.MspFilePath
-                    ? "MspDB"
-                    : GetSafeDataBaseId("MspDB", mspFilePath, i + 1);
-                // One file is one library, so the kind belongs to the group rather than to each
-                // annotator in it. Two annotators over the same file that disagree is a mistake in
-                // the settings file, and it is named rather than silently resolved.
-                var declaredKinds = group.Select(setting => setting.DataBaseSource).Distinct().ToList();
-                if (declaredKinds.Count > 1) {
-                    Console.WriteLine(
-                        $"Annotators over {Path.GetFileName(mspFilePath)} disagree about library_kind "
-                        + $"({string.Join(", ", declaredKinds)}); using {declaredKinds[0]}.");
-                }
-                var mspDB = new MoleculeDataBase(mspList, dbId, declaredKinds[0], SourceType.MspDB, mspFilePath);
-                if (mspError != string.Empty) {
-                    Console.WriteLine(mspError);
-                }
-                mspDBs.Add(new MspDataBaseAnnotatorSetting(mspDB, group.ToList()));
-            }
-
-            if (ErrorHandler.IsFileExist(param.LbmFilePath)) {
-                var lbmList = LibraryHandler.ReadMsLibrary(param.LbmFilePath, param, out var lbmError);
-                lbmDB = new MoleculeDataBase(lbmList, "LbmDB", DataBaseSource.Lbm, SourceType.MspDB, param.LbmFilePath);
-                if (lbmError != string.Empty) {
-                    Console.WriteLine(lbmError);
+                if (mspFileExists[i] && !labelOf.ContainsKey(mspFileGroups[i].Key)) {
+                    labelOf[mspFileGroups[i].Key] = StageTiming.LibraryLabel("msp", ++mspOrdinal);
                 }
             }
-
-            var effectiveTextSettings = textAnnotatorSettings?
-                .Where(setting => !setting.TextDbFilePath.IsEmptyOrNull())
-                .ToList() ?? new List<TextAnnotatorSetting>();
-            if (effectiveTextSettings.Count == 0 && ErrorHandler.IsFileExist(param.TextDBFilePath)) {
-                effectiveTextSettings.Add(new TextAnnotatorSetting(param.TextDBFilePath, param.TextDBFilePath, 2, param.TextDbSearchParam));
+            if (lbmFileExists && !labelOf.ContainsKey(param.LbmFilePath)) {
+                labelOf[param.LbmFilePath] = StageTiming.LibraryLabel("lbm", 1);
             }
+            if (textFileGroups is not null && textFileExists is not null) {
+                var textOrdinal = 0;
+                for (var i = 0; i < textFileGroups.Count; i++) {
+                    if (textFileExists[i] && !labelOf.ContainsKey(textFileGroups[i].Key)) {
+                        labelOf[textFileGroups[i].Key] = StageTiming.LibraryLabel("text", ++textOrdinal);
+                    }
+                }
+            }
+            LibraryFileReader effectiveRead = read ?? ((string path, ParameterBase p, out string error) => LibraryHandler.ReadMsLibrary(path, p, out error, labelOf[path]));
 
-            var textFileGroups = effectiveTextSettings
-                .GroupBy(setting => Path.GetFullPath(setting.TextDbFilePath), StringComparer.OrdinalIgnoreCase)
-                .ToList();
-            for (var i = 0; i < textFileGroups.Count; i++) {
-                var group = textFileGroups[i];
-                var textDbFilePath = group.Key;
-                if (!ErrorHandler.IsFileExist(textDbFilePath)) {
-                    Console.WriteLine($"Text DB file was not found: {textDbFilePath}");
-                    continue;
+            using (var reads = LibraryFileReads.Start(readPaths, param, effectiveRead, readAtOnce)) {
+                var nextRead = 0;
+                for (var i = 0; i < mspFileGroups.Count; i++) {
+                    var group = mspFileGroups[i];
+                    var mspFilePath = group.Key;
+                    if (!mspFileExists[i]) {
+                        Console.WriteLine($"MSP file was not found: {mspFilePath}");
+                        continue;
+                    }
+
+                    var mspList = reads.Take(nextRead++, out var mspError);
+                    var dbId = mspFileGroups.Count == 1 && effectiveMspSettings.Count == 1 && effectiveMspSettings[0].AnnotatorId == param.MspFilePath
+                        ? "MspDB"
+                        : GetSafeDataBaseId("MspDB", mspFilePath, i + 1);
+                    // One file is one library, so the kind belongs to the group rather than to each
+                    // annotator in it. Two annotators over the same file that disagree is a mistake in
+                    // the settings file, and it is named rather than silently resolved.
+                    var declaredKinds = group.Select(setting => setting.DataBaseSource).Distinct().ToList();
+                    if (declaredKinds.Count > 1) {
+                        Console.WriteLine(
+                            $"Annotators over {Path.GetFileName(mspFilePath)} disagree about library_kind "
+                            + $"({string.Join(", ", declaredKinds)}); using {declaredKinds[0]}.");
+                    }
+                    var mspDB = new MoleculeDataBase(mspList, dbId, declaredKinds[0], SourceType.MspDB, mspFilePath);
+                    if (mspError != string.Empty) {
+                        Console.WriteLine(mspError);
+                    }
+                    mspDBs.Add(new MspDataBaseAnnotatorSetting(mspDB, group.ToList()));
                 }
 
-                var txtList = LibraryHandler.ReadMsLibrary(textDbFilePath, param, out var txtError);
-                var dbId = textFileGroups.Count == 1 && effectiveTextSettings.Count == 1 && effectiveTextSettings[0].AnnotatorId == param.TextDBFilePath
-                    ? "TextDB"
-                    : GetSafeDataBaseId("TextDB", textDbFilePath, i + 1);
-                var txtDB = new MoleculeDataBase(txtList, dbId, DataBaseSource.Text, SourceType.TextDB, textDbFilePath);
-                if (txtError != string.Empty) {
-                    Console.WriteLine(txtError);
+                if (lbmFileExists) {
+                    var lbmList = reads.Take(nextRead++, out var lbmError);
+                    lbmDB = new MoleculeDataBase(lbmList, "LbmDB", DataBaseSource.Lbm, SourceType.MspDB, param.LbmFilePath);
+                    if (lbmError != string.Empty) {
+                        Console.WriteLine(lbmError);
+                    }
                 }
-                textDBs.Add(new TextDataBaseAnnotatorSetting(txtDB, group.ToList()));
+
+                textSettingsFailure?.Throw();
+                for (var i = 0; i < textFileGroups!.Count; i++) {
+                    var group = textFileGroups[i];
+                    var textDbFilePath = group.Key;
+                    if (!textFileExists![i]) {
+                        Console.WriteLine($"Text DB file was not found: {textDbFilePath}");
+                        continue;
+                    }
+
+                    var txtList = reads.Take(nextRead++, out var txtError);
+                    var dbId = textFileGroups.Count == 1 && effectiveTextSettings!.Count == 1 && effectiveTextSettings[0].AnnotatorId == param.TextDBFilePath
+                        ? "TextDB"
+                        : GetSafeDataBaseId("TextDB", textDbFilePath, i + 1);
+                    var txtDB = new MoleculeDataBase(txtList, dbId, DataBaseSource.Text, SourceType.TextDB, textDbFilePath);
+                    if (txtError != string.Empty) {
+                        Console.WriteLine(txtError);
+                    }
+                    textDBs.Add(new TextDataBaseAnnotatorSetting(txtDB, group.ToList()));
+                }
             }
 
             if (ErrorHandler.IsFileExist(param.IsotopeTextDBFilePath)) {
@@ -390,12 +472,30 @@ namespace CompMs.App.MsdialConsole.Process
         /// <summary>
         /// Writes the project file with each of its datasets.
         /// </summary>
+        /// <remarks>
+        /// Each dataset file is written to a hidden temporary file in its own folder and renamed into place when the
+        /// dataset is complete (<see cref="TemporaryFilePlacement.BesideTarget"/>): the default, the system temporary
+        /// folder, made the end of every save a copy of the library file (gigabytes with large libraries) from that
+        /// folder's volume to the project's, and left the temporary files behind when a save failed. The bytes written
+        /// are the same.
+        /// <para>
+        /// The libraries (.dbs) are serialized ahead on a background thread while the entries are written and deflated,
+        /// in their order, on the saving thread (<see cref="DataBaseSaveOptions.Pipelined(long)"/>), when the memory for
+        /// it is available (<see cref="DataBaseSavePipelineGuard"/>); otherwise one after another as before. The bytes
+        /// written are the same either way.
+        /// </para>
+        /// </remarks>
         /// <returns>False when a dataset could not be saved; the error output names it.</returns>
-        public static async Task<bool> SaveProjectAsync(ProjectDataStorage project) {
+        public static Task<bool> SaveProjectAsync(ProjectDataStorage project) {
+            return SaveProjectAsync(project, DataBaseSavePipelineGuard.Choose());
+        }
+
+        /// <param name="dataBaseSaveOptions">How each dataset writes its libraries.</param>
+        internal static async Task<bool> SaveProjectAsync(ProjectDataStorage project, DataBaseSaveOptions dataBaseSaveOptions) {
             using var stream = File.Open(project.ProjectParameter.FilePath, FileMode.Create);
             using IStreamManager streamManager = new ZipStreamManager(stream, ZipArchiveMode.Create);
             var saved = true;
-            await project.Save(streamManager, new MsdialIntegrateSerializer(), file => new DirectoryTreeStreamManager(file), parameter => {
+            await project.Save(streamManager, new MsdialIntegrateSerializer(dataBaseSaveOptions), file => new DirectoryTreeStreamManager(file, TemporaryFilePlacement.BesideTarget), parameter => {
                 Console.Error.WriteLine($"Save {parameter.ProjectFileName} failed");
                 saved = false;
             }).ConfigureAwait(false);

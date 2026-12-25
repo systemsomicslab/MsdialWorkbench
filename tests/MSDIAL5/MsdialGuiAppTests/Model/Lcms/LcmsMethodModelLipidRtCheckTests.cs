@@ -108,7 +108,9 @@ namespace CompMs.App.Msdial.Model.Lcms.Tests
                 });
                 Assert.IsNotNull(setting, "an alignment result is loaded: " + string.Join("; ", failures.Select(f => f.Content)));
 
-                var run = await setting!.RunAsync();
+                // The window's Run button starts the run on the UI thread, and the run refreshes the spots' views, which belong to
+                // that thread. Awaited from the test's own thread, it would refresh them on a thread-pool thread.
+                var run = await Application.Current.Dispatcher.InvokeAsync(() => setting!.RunAsync()).Task.Unwrap();
                 Assert.IsNotNull(run);
                 Assert.IsTrue(run!.Ran, run.Describe());
 

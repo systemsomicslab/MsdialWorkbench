@@ -19,20 +19,35 @@ namespace CompMs.MsdialCore.Algorithm.Alignment
         }
     }
 
+    public static class DetectionPercentage
+    {
+        /// <summary>Whether <paramref name="detected"/> of <paramref name="total"/> files are at least <paramref name="percent"/>
+        /// (0 to 100) of them.</summary>
+        /// <remarks>
+        /// As in MS-DIAL 4, the percentage of the files is compared, as a float, which is how the setting is stored. A number of
+        /// files calculated from the setting is not exact: 80% of 5 files came out above 4.
+        /// </remarks>
+        public static bool IsReached(int detected, int total, float percent) => (float)(100d * detected / total) >= percent;
+    }
+
     // The detection filters count a peak as detected by its PeakID. Until gap filling it has the sign of MasterPeakID in
     // every mode. Gap filling can then count a peak joined from its file as not detected (PeakID -2, MasterPeakID kept),
     // which the GC-MS gap filler does for a peak with no signal at the spot's quant mass, so PeakAligner applies these
     // filters again after gap filling.
     public class PeakCountFilter : ISpotFilter
     {
-        private readonly double threshold;
-        public PeakCountFilter(double threshold) {
-            this.threshold = threshold;
+        private readonly float percent;
+        private readonly int fileCount;
+        /// <param name="percent">From 0 to 100.</param>
+        /// <param name="fileCount">The number of all files.</param>
+        public PeakCountFilter(float percent, int fileCount) {
+            this.percent = percent;
+            this.fileCount = fileCount;
         }
 
         public IEnumerable<AlignmentSpotProperty> Filter(IEnumerable<AlignmentSpotProperty> spots) {
             foreach (var spot in spots) {
-                if (spot.AlignedPeakProperties.Count(peak => peak.PeakID >= 0) >= threshold) {
+                if (DetectionPercentage.IsReached(spot.AlignedPeakProperties.Count(peak => peak.PeakID >= 0), fileCount, percent)) {
                     yield return spot;
                 }
             }
@@ -61,17 +76,20 @@ namespace CompMs.MsdialCore.Algorithm.Alignment
     public class DetectedNumberFilter : ISpotFilter
     {
         private readonly IReadOnlyDictionary<int, string> FileID_ClassName;
-        private readonly IReadOnlyDictionary<string, double> Group_Threshold;
-        public DetectedNumberFilter(IReadOnlyDictionary<int, string> FileID_ClassName, double threshold) {
+        private readonly IReadOnlyDictionary<string, int> Group_FileCount;
+        private readonly float percent;
+        /// <param name="percent">From 0 to 100.</param>
+        public DetectedNumberFilter(IReadOnlyDictionary<int, string> FileID_ClassName, float percent) {
             this.FileID_ClassName = FileID_ClassName;
-            Group_Threshold = FileID_ClassName.Values.GroupBy(v => v).ToDictionary(group => group.Key, group => (group.Count() * threshold));
+            this.percent = percent;
+            Group_FileCount = FileID_ClassName.Values.GroupBy(v => v).ToDictionary(group => group.Key, group => group.Count());
         }
 
         public IEnumerable<AlignmentSpotProperty> Filter(IEnumerable<AlignmentSpotProperty> spots) {
             foreach (var spot in spots) {
                 var satisfied = spot.AlignedPeakProperties
                     .GroupBy(peak => FileID_ClassName[peak.FileID])
-                    .Any(group => Group_Threshold[group.Key] <= group.Count(peak => peak.PeakID >= 0));
+                    .Any(group => DetectionPercentage.IsReached(group.Count(peak => peak.PeakID >= 0), Group_FileCount[group.Key], percent));
                 if (satisfied)
                     yield return spot;
             }
@@ -119,14 +137,16 @@ namespace CompMs.MsdialCore.Algorithm.Alignment
                     .Where(peak => FileID2AnalysisFileType[peak.FileID] == AnalysisFileType.Blank)
                     .DefaultIfEmpty()
                     .Average(peak => peak?.PeakHeightTop) ?? 0d;
+                var blankThresh = blankAve * FoldChangeForBlankFiltering;
                 if (blankAve == 0) {
                     var nonMinValue = spot.AlignedPeakProperties
-                        .Where(peak => peak.PeakHeightTop < MINIMUM_PEAK_HEIGHT)
+                        .Where(peak => peak.PeakHeightTop > MINIMUM_PEAK_HEIGHT)
                         .DefaultIfEmpty()
                         .Min(peak => peak?.PeakHeightTop);
-                    blankAve = nonMinValue * 0.1 ?? 1.0;
+                    // A tenth of that height stands in for the blanks. With a single division, a sample value that equals the
+                    // limit, such as the only height at a fold change of 10, is not filtered because of rounding.
+                    blankThresh = nonMinValue / (10d / FoldChangeForBlankFiltering) ?? FoldChangeForBlankFiltering;
                 }
-                var blankThresh = blankAve * FoldChangeForBlankFiltering;
 
                 var samplePeaks = spot.AlignedPeakProperties
                     .Where(peak => FileID2AnalysisFileType[peak.FileID] == AnalysisFileType.Sample)

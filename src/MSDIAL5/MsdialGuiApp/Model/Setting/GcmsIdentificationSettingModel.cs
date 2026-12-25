@@ -355,11 +355,16 @@ namespace CompMs.App.Msdial.Model.Setting
             MspFilePath = parameter.ReferenceFileParam.MspFilePath;
             RiTolerance = parameter.RefSpecMatchBaseParam.MspSearchParam.RiTolerance;
             SearchParameter.RtTolerance = parameter.RefSpecMatchBaseParam.MspSearchParam.RtTolerance;
+            SearchParameter.MassRangeBegin = parameter.RefSpecMatchBaseParam.MspSearchParam.MassRangeBegin;
+            SearchParameter.MassRangeEnd = parameter.RefSpecMatchBaseParam.MspSearchParam.MassRangeEnd;
             SearchParameter.Ms1Tolerance = parameter.RefSpecMatchBaseParam.MspSearchParam.Ms1Tolerance;
             SearchParameter.SquaredWeightedDotProductCutOff = parameter.RefSpecMatchBaseParam.MspSearchParam.SquaredWeightedDotProductCutOff;
+            SearchParameter.SquaredSimpleDotProductCutOff = parameter.RefSpecMatchBaseParam.MspSearchParam.SquaredSimpleDotProductCutOff;
+            SearchParameter.SquaredReverseDotProductCutOff = parameter.RefSpecMatchBaseParam.MspSearchParam.SquaredReverseDotProductCutOff;
             SearchParameter.TotalScoreCutoff = parameter.RefSpecMatchBaseParam.MspSearchParam.TotalScoreCutoff;
             SearchParameter.IsUseTimeForAnnotationScoring = parameter.RefSpecMatchBaseParam.MspSearchParam.IsUseTimeForAnnotationScoring;
             SearchParameter.IsUseTimeForAnnotationFiltering = parameter.RefSpecMatchBaseParam.MspSearchParam.IsUseTimeForAnnotationFiltering;
+            OnPropertyChanged(nameof(SearchParameter)); // It does not announce its own changes, so the boxes are told here.
             OnlyReportTopHit = parameter.RefSpecMatchBaseParam.OnlyReportTopHitInMspSearch;
         }
     }

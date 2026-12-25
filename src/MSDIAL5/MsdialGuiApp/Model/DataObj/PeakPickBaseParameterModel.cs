@@ -1,4 +1,5 @@
-﻿using CompMs.Common.Query;
+﻿using CompMs.Common.Algorithm.PeakPick;
+using CompMs.Common.Query;
 using CompMs.CommonSourceGenerator.MVVM;
 using CompMs.MsdialCore.Parameter;
 using System.Collections.Generic;
@@ -18,6 +19,8 @@ public partial class PeakPickBaseParameterModel
     partial void Initialized() {
         ExcludedMzQueries = new ReadOnlyObservableCollection<MzSearchQuery>(_excludedMzQueries);
         LoadExcludedMassList(_innerModel.ExcludedMassList);
+        LoadTailingPeakCleanup(_innerModel);
+        LoadLadderNoiseCleanup(_innerModel);
     }
 
     partial void Committed() {
@@ -29,6 +32,10 @@ public partial class PeakPickBaseParameterModel
         SmoothingLevel = parameter.SmoothingLevel;
         MinimumAmplitude = parameter.MinimumAmplitude;
         MinimumDatapoints = parameter.MinimumDatapoints;
+        RemoveTailingPeakArtifacts = parameter.RemoveTailingPeakArtifacts;
+        LoadTailingPeakCleanup(parameter);
+        RemoveLadderNoise = parameter.RemoveLadderNoise;
+        LoadLadderNoiseCleanup(parameter);
         MassSliceWidth = parameter.MassSliceWidth;
         RetentionTimeBegin = parameter.RetentionTimeBegin;
         RetentionTimeEnd = parameter.RetentionTimeEnd;
@@ -43,6 +50,52 @@ public partial class PeakPickBaseParameterModel
 
         LoadExcludedMassList(parameter.ExcludedMassList);
         MaxIsotopesDetectedInMs1Spectrum = parameter.MaxIsotopesDetectedInMs1Spectrum;
+    }
+
+    /// <summary>
+    /// Shows every limit as a number, also those the parameter leaves to its strength, so that nothing the cleanup
+    /// uses is hidden. Committing them does not change what the parameter does.
+    /// </summary>
+    internal void LoadTailingPeakCleanup(PeakPickBaseParameter parameter) {
+        TailingPeakCleanupStrength = parameter.TailingPeakCleanupStrength;
+        SetTailingPeakCleanup(parameter.GetTailingPeakCleanupOptions());
+    }
+
+    /// <summary>Fills in the limits of a preset, which can be changed afterwards.</summary>
+    public void ApplyTailingPeakCleanupPreset(TailingPeakCleanupStrength strength) {
+        TailingPeakCleanupStrength = strength;
+        SetTailingPeakCleanup(TailingPeakCleanupOptions.ForStrength(strength));
+    }
+
+    /// <summary>The preset the numbers are, or null when they are of no preset.</summary>
+    public TailingPeakCleanupStrength? FindTailingPeakCleanupPreset() {
+        if (TailingPeakMaxHeightPercent is not { } height || TailingPeakMaxProminencePercent is not { } prominence
+            || TailingPeakMaxWidthPercent is not { } width || TailingPeakMaxDistance is not { } distance
+            || TailingPeakMinDeclinePercent is not { } decline || TailingPeakMinRawSupport is not { } support) {
+            return null;
+        }
+        return new TailingPeakCleanupOptions(height, prominence, width, distance, decline, support).FindPreset();
+    }
+
+    private void SetTailingPeakCleanup(TailingPeakCleanupOptions options) {
+        TailingPeakMaxHeightPercent = options.MaxHeightPercent;
+        TailingPeakMaxProminencePercent = options.MaxProminencePercent;
+        TailingPeakMaxWidthPercent = options.MaxWidthPercent;
+        TailingPeakMaxDistance = options.MaxDistance;
+        TailingPeakMinDeclinePercent = options.MinDeclinePercent;
+        TailingPeakMinRawSupport = options.MinRawSupport;
+    }
+
+    /// <summary>Shows every setting as a value, also those a project made before them leaves to the default.</summary>
+    private void LoadLadderNoiseCleanup(PeakPickBaseParameter parameter) {
+        var options = parameter.GetLadderNoiseCleanupOptions();
+        LadderNoiseMinRippleRatio = options.MinRippleRatio;
+        LadderNoiseMaxProminencePercent = options.MaxProminencePercent;
+        LadderNoiseRippleWindow = options.RippleWindow;
+        LadderNoiseMinRipples = options.MinRipples;
+        RemoveRegularLadders = options.RemoveRegularLadders;
+        RegularLadderMinPeaks = options.MinRegularPeaks;
+        RegularLadderMaxSpacingVariationPercent = options.MaxSpacingVariationPercent;
     }
 
     internal void LoadExcludedMassList(IEnumerable<MzSearchQuery> queries) {

@@ -1,4 +1,5 @@
 ﻿using CompMs.App.Msdial.Model.DataObj;
+using CompMs.App.Msdial.Utility;
 using CompMs.Common.Components;
 using CompMs.Common.DataObj;
 using CompMs.Common.Enum;
@@ -14,10 +15,11 @@ namespace CompMs.App.Msdial.Model.Loader
 {
     public class EicLoader : IChromatogramLoader<ChromatogramPeakFeatureModel>, IWholeChromatogramLoader<(double mass, double tolerance)>, IWholeChromatogramLoader<MzRange>
     {
-        public EicLoader(AnalysisFileBean file, IDataProvider provider, PeakPickBaseParameter peakPickParameter, IonMode ionMode, ChromXType chromXType, ChromXUnit chromXUnit, double rangeBegin, double rangeEnd, bool isConstantRange = true) {
+        public EicLoader(AnalysisFileBean file, IDataProvider provider, PeakPickBaseParameter peakPickParameter, IonMode ionMode, ChromXType chromXType, ChromXUnit chromXUnit, double rangeBegin, double rangeEnd, bool isConstantRange = true, bool? isNominalMass = null) {
             _peakPickParameter = peakPickParameter;
             _ionMode = ionMode;
             _isConstantRange = isConstantRange;
+            _isNominalMass = isNominalMass;
 
             _rawSpectraTask = Task.Run(async () => new RawSpectra(await provider.LoadMs1SpectrumsAsync(default).ConfigureAwait(false), ionMode, file.AcquisitionType));
             _chromatogramRange = new ChromatogramRange(rangeBegin, rangeEnd, chromXType, chromXUnit);
@@ -35,6 +37,7 @@ namespace CompMs.App.Msdial.Model.Loader
         protected readonly PeakPickBaseParameter _peakPickParameter;
         private readonly IonMode _ionMode;
         private readonly bool _isConstantRange;
+        private readonly bool? _isNominalMass;
         private readonly Task<RawSpectra> _rawSpectraTask;
         private readonly ChromatogramRange _chromatogramRange;
 
@@ -47,7 +50,8 @@ namespace CompMs.App.Msdial.Model.Loader
                 var eic = await LoadEicCoreAsync(target, token).ConfigureAwait(false);
                 token.ThrowIfCancellationRequested();
                 var peak = eic.AsPeak(target.ChromXLeftValue, target.ChromXs.GetChromByType(_chromatogramRange.Type).Value, target.ChromXRightValue);
-                var description = $"EIC chromatogram of {target.Mass:N4} tolerance [Da]: {MzTolerance:F} Max intensity: {peak?.GetTop().Intensity ?? 0d:F0}";
+                var mass = MassDisplayFormat.Format(target.Mass, _isNominalMass, "N4");
+                var description = $"EIC chromatogram of {mass} tolerance [Da]: {MzTolerance:F} Max intensity: {peak?.GetTop().Intensity ?? 0d:F0}";
                 return new PeakChromatogram(eic, peak, string.Empty, Colors.Black, description);
             }
             return new PeakChromatogram(new Chromatogram(Array.Empty<ValuePeak>(), _chromatogramRange.Type, _chromatogramRange.Unit), null, string.Empty, Colors.Black);
@@ -85,8 +89,8 @@ namespace CompMs.App.Msdial.Model.Loader
 
         PeakChromatogram IChromatogramLoader<ChromatogramPeakFeatureModel>.EmptyChromatogram => new PeakChromatogram(new Chromatogram(Array.Empty<ValuePeak>(), _chromatogramRange.Type, _chromatogramRange.Unit), null, string.Empty, Colors.Black);
 
-        public static EicLoader BuildForAllRange(AnalysisFileBean file, IDataProvider provider, ParameterBase parameter, ChromXType chromXType, ChromXUnit chromXUnit, double rangeBegin, double rangeEnd) {
-            return new EicLoader(file, provider, parameter.PeakPickBaseParam, parameter.IonMode, chromXType, chromXUnit, rangeBegin, rangeEnd);
+        public static EicLoader BuildForAllRange(AnalysisFileBean file, IDataProvider provider, ParameterBase parameter, ChromXType chromXType, ChromXUnit chromXUnit, double rangeBegin, double rangeEnd, bool? isNominalMass = null) {
+            return new EicLoader(file, provider, parameter.PeakPickBaseParam, parameter.IonMode, chromXType, chromXUnit, rangeBegin, rangeEnd, isNominalMass: isNominalMass);
         }
 
         public static EicLoader BuildForPeakRange(AnalysisFileBean file, IDataProvider provider, ParameterBase parameter, ChromXType chromXType, ChromXUnit chromXUnit, double rangeBegin, double rangeEnd) {

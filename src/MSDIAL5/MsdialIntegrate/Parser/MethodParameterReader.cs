@@ -1,8 +1,10 @@
+using CompMs.Common.Algorithm.PeakPick;
 using CompMs.Common.DataObj.Property;
 using CompMs.Common.Enum;
 using CompMs.Common.Extension;
 using CompMs.Common.Parser;
 using CompMs.Common.Query;
+using CompMs.MsdialCore.Algorithm.Alignment;
 using CompMs.MsdialCore.DataObj;
 using CompMs.MsdialCore.MSDec;
 using CompMs.MsdialCore.Parameter;
@@ -117,6 +119,26 @@ namespace CompMs.MsdialIntegrate.Parser
                 return Assign(parsed, assign);
             }
             return MethodKeyOutcome.UnusableValue;
+        }
+
+        /// <summary>
+        /// Read a number between two bounds, both included; any other number is unusable.
+        /// </summary>
+        private static MethodKeyOutcome NumberFrom(double lowerBound, double upperBound, string text, Action<double> assign) {
+            return Number(text, v => {
+                if (!(v >= lowerBound && v <= upperBound)) throw new FormatException($"The value must be from {lowerBound} to {upperBound}, not {v}.");
+                assign(v);
+            });
+        }
+
+        /// <summary>
+        /// Read a whole number between two bounds, both included; any other number is unusable.
+        /// </summary>
+        private static MethodKeyOutcome CountFrom(int lowerBound, int upperBound, string text, Action<int> assign) {
+            return Count(text, v => {
+                if (v < lowerBound || v > upperBound) throw new FormatException($"The value must be from {lowerBound} to {upperBound}, not {v}.");
+                assign(v);
+            });
         }
 
         /// <summary>
@@ -683,6 +705,13 @@ namespace CompMs.MsdialIntegrate.Parser
                     return MassRecalibrationSearchWindowLine(key, value, v => lcms.MassRecalibrationParam.SearchPpm = v);
                 case MethodParameterKeys.MassRecalibrationMinimumCorrectionPpm:
                     return MassRecalibrationMinimumCorrectionLine(key, value, v => lcms.MassRecalibrationParam.MinimumCorrectionPpm = v);
+                // LC-MS file processing alone sizes its per-file threads from this, so the other modes do not read it.
+                // 0 is the automatic budget, as a file without the key gets; a negative count is refused.
+                case MethodParameterKeys.ThreadsPerFile:
+                    return Count(value, v => {
+                        if (v < 0) throw new FormatException($"Threads per file must be 0 (automatic) or positive, not {v}.");
+                        lcms.ProcessBaseParam.ThreadsPerFile = v;
+                    });
                 default:
                     return MethodKeyOutcome.UnknownKey;
             }
@@ -847,6 +876,23 @@ namespace CompMs.MsdialIntegrate.Parser
                 case "average peak width": return Count(valueLower, v => param.AveragePeakWidth = v);
                 case MethodParameterKeys.MinimumPeakWidth: return Count(valueLower, v => param.MinimumDatapoints = v);
                 case MethodParameterKeys.MinimumPeakHeight: return Count(valueLower, v => param.MinimumAmplitude = v);
+                case MethodParameterKeys.RemoveTailingPeakArtifacts: return TrueOrFalse(valueLower, v => param.RemoveTailingPeakArtifacts = v);
+                case MethodParameterKeys.TailingPeakCleanupStrength:
+                    return Named<TailingPeakCleanupStrength>(value, v => param.TailingPeakCleanupStrength = v);
+                case MethodParameterKeys.TailingPeakMaximumHeight: return NumberFrom(0d, TailingPeakCleanupOptions.PercentUpperBound, valueLower, v => param.PeakPickBaseParam.TailingPeakMaxHeightPercent = v);
+                case MethodParameterKeys.TailingPeakMaximumProminence: return NumberFrom(0d, TailingPeakCleanupOptions.PercentUpperBound, valueLower, v => param.PeakPickBaseParam.TailingPeakMaxProminencePercent = v);
+                case MethodParameterKeys.TailingPeakMaximumWidth: return NumberFrom(0d, TailingPeakCleanupOptions.WidthPercentUpperBound, valueLower, v => param.PeakPickBaseParam.TailingPeakMaxWidthPercent = v);
+                case MethodParameterKeys.TailingPeakMaximumDistance: return NumberFrom(0d, TailingPeakCleanupOptions.DistanceUpperBound, valueLower, v => param.PeakPickBaseParam.TailingPeakMaxDistance = v);
+                case MethodParameterKeys.TailingPeakMinimumDecline: return NumberFrom(0d, TailingPeakCleanupOptions.PercentUpperBound, valueLower, v => param.PeakPickBaseParam.TailingPeakMinDeclinePercent = v);
+                case MethodParameterKeys.TailingPeakMinimumRawSupport: return NumberFrom(0d, TailingPeakCleanupOptions.RawSupportUpperBound, valueLower, v => param.PeakPickBaseParam.TailingPeakMinRawSupport = v);
+                case MethodParameterKeys.RemoveLadderNoise: return TrueOrFalse(valueLower, v => param.PeakPickBaseParam.RemoveLadderNoise = v);
+                case MethodParameterKeys.LadderNoiseMinimumRatioToRipples: return NumberFrom(LadderNoiseCleanupOptions.MinRippleRatioLowerBound, LadderNoiseCleanupOptions.MinRippleRatioUpperBound, valueLower, v => param.PeakPickBaseParam.LadderNoiseMinRippleRatio = v);
+                case MethodParameterKeys.LadderNoiseMaximumProminence: return NumberFrom(LadderNoiseCleanupOptions.MaxProminencePercentLowerBound, LadderNoiseCleanupOptions.MaxProminencePercentUpperBound, valueLower, v => param.PeakPickBaseParam.LadderNoiseMaxProminencePercent = v);
+                case MethodParameterKeys.LadderNoiseRippleWindow: return CountFrom(LadderNoiseCleanupOptions.RippleWindowLowerBound, LadderNoiseCleanupOptions.RippleWindowUpperBound, valueLower, v => param.PeakPickBaseParam.LadderNoiseRippleWindow = v);
+                case MethodParameterKeys.LadderNoiseMinimumRipples: return CountFrom(LadderNoiseCleanupOptions.MinRipplesLowerBound, LadderNoiseCleanupOptions.MinRipplesUpperBound, valueLower, v => param.PeakPickBaseParam.LadderNoiseMinRipples = v);
+                case MethodParameterKeys.RemoveRegularLadders: return TrueOrFalse(valueLower, v => param.PeakPickBaseParam.RemoveRegularLadders = v);
+                case MethodParameterKeys.RegularLadderMinimumPeaks: return CountFrom(LadderNoiseCleanupOptions.MinRegularPeaksLowerBound, LadderNoiseCleanupOptions.MinRegularPeaksUpperBound, valueLower, v => param.PeakPickBaseParam.RegularLadderMinPeaks = v);
+                case MethodParameterKeys.RegularLadderMaximumSpacingVariation: return NumberFrom(LadderNoiseCleanupOptions.MaxSpacingVariationPercentLowerBound, LadderNoiseCleanupOptions.MaxSpacingVariationPercentUpperBound, valueLower, v => param.PeakPickBaseParam.RegularLadderMaxSpacingVariationPercent = v);
                 case MethodParameterKeys.MassSliceWidth: return Number(valueLower, v => param.MassSliceWidth = (float)v);
                 case MethodParameterKeys.MaxChargeNumber: return Count(valueLower, v => param.MaxChargeNumber = v);
                 case MethodParameterKeys.SearchedAdductIons: return SearchedAdductIons(value, adducts => param.SearchedAdductIons = adducts);
@@ -965,6 +1011,10 @@ namespace CompMs.MsdialIntegrate.Parser
                 case MethodParameterKeys.Ms1FactorForAlignment: return Number(valueLower, v => param.Ms1AlignmentFactor = (float)v);
                 case MethodParameterKeys.ForceInsertPeaksInGapFilling: return TrueOrFalse(valueLower, v => param.IsForceInsertForGapFilling = v);
                 case MethodParameterKeys.UseReferenceMatchedPeaksOnlyForAlignment: return TrueOrFalse(valueLower, v => param.AlignmentBaseParam.UseRefMatchedPeaksOnly = v);
+                case MethodParameterKeys.RemoveLadderNoiseAtAlignment: return TrueOrFalse(valueLower, v => param.AlignmentBaseParam.RemoveLadderNoise = v);
+                case MethodParameterKeys.AlignmentLadderNoiseMaximumRise: return NumberFrom(LadderNoiseRowCleanupOptions.MaxRisePercentLowerBound, LadderNoiseRowCleanupOptions.MaxRisePercentUpperBound, valueLower, v => param.AlignmentBaseParam.LadderNoiseMaxRisePercent = v);
+                case MethodParameterKeys.AlignmentLadderNoiseMaximumFiles: return CountFrom(LadderNoiseRowCleanupOptions.MaxFilesLowerBound, LadderNoiseRowCleanupOptions.MaxFilesUpperBound, valueLower, v => param.AlignmentBaseParam.LadderNoiseMaxFiles = v);
+                case MethodParameterKeys.AlignmentLadderNoiseMinimumRows: return CountFrom(LadderNoiseRowCleanupOptions.MinRowsLowerBound, LadderNoiseRowCleanupOptions.MinRowsUpperBound, valueLower, v => param.AlignmentBaseParam.LadderNoiseMinRows = v);
                 case MethodParameterKeys.TogetherWithAlignment: return TrueOrFalse(valueLower, v => param.TogetherWithAlignment = v);
                 case MethodParameterKeys.ExportAsMztabMFormat: return TrueOrFalse(valueLower, v => param.IsExportedAsMzTabM = v);
 

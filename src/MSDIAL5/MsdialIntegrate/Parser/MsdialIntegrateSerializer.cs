@@ -37,7 +37,23 @@ namespace CompMs.MsdialIntegrate.Parser
             }
         }
 
+        private readonly DataBaseSaveOptions _dataBaseSaveOptions;
+
+        public MsdialIntegrateSerializer() : this(DataBaseSaveOptions.Serial) {
+
+        }
+
+        /// <param name="dataBaseSaveOptions">How a saved dataset writes its libraries (.dbs); the bytes are the same either way.</param>
+        public MsdialIntegrateSerializer(DataBaseSaveOptions dataBaseSaveOptions) {
+            _dataBaseSaveOptions = dataBaseSaveOptions ?? throw new System.ArgumentNullException(nameof(dataBaseSaveOptions));
+        }
+
         public Task SaveAsync(IMsdialDataStorage<ParameterBase> dataStorage, IStreamManager streamManager, string projectTitle, string prefix) {
+            // Every dataset type derives from MsdialDataStorageBase, which takes the options; any other storage saves
+            // as it always has.
+            if (_dataBaseSaveOptions.IsPipelined && dataStorage is MsdialDataStorageBase storage) {
+                return storage.SaveAsync(streamManager, projectTitle, prefix, _dataBaseSaveOptions);
+            }
             return dataStorage.SaveAsync(streamManager, projectTitle, prefix);
         }
 

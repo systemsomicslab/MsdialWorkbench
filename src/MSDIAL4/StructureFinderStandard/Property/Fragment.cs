@@ -49,6 +49,58 @@ namespace Riken.Metabolomics.StructureFinder.Property
 			this.cleavedBondDictionary = new Dictionary<int, BondProperty>();
 		}
 
+        // A structure above 800 Da has thousands of fragments of a hundred atoms and bonds, and only the few that are
+        // matched to a peak are read again. Fragments made by Pack therefore keep their atoms and bonds as arrays, in
+        // the order they were found, and build the dictionaries when they are asked for.
+        private AtomProperty[] packedAtoms;
+        private BondProperty[] packedBonds;
+        private int[] heavyAtomIDs;
+
+        /// <summary>
+        /// Copies a fragment that was built in dictionaries used again for the next one.
+        /// <paramref name="heavyAtomIDs"/> are the IDs of its atoms except hydrogens, in ascending order.
+        /// </summary>
+        internal static Fragment Pack(Fragment source, int[] heavyAtomIDs)
+        {
+            return new Fragment(source, heavyAtomIDs);
+        }
+
+        private Fragment(Fragment source, int[] heavyAtomIDs)
+        {
+            packedAtoms = new AtomProperty[source.atomDictionary.Count];
+            source.atomDictionary.Values.CopyTo(packedAtoms, 0);
+            packedBonds = new BondProperty[source.bondDictionary.Count];
+            source.bondDictionary.Values.CopyTo(packedBonds, 0);
+            cleavedAtomDictionary = new Dictionary<int, AtomProperty>(source.cleavedAtomDictionary.Count);
+            foreach (var pair in source.cleavedAtomDictionary) cleavedAtomDictionary.Add(pair.Key, pair.Value);
+            cleavedBondDictionary = new Dictionary<int, BondProperty>(source.cleavedBondDictionary.Count);
+            foreach (var pair in source.cleavedBondDictionary) cleavedBondDictionary.Add(pair.Key, pair.Value);
+            this.heavyAtomIDs = heavyAtomIDs;
+        }
+
+        /// <summary>
+        /// The IDs of the atoms except hydrogens, in ascending order.
+        /// </summary>
+        internal int[] HeavyAtomIDs
+        {
+            get
+            {
+                if (heavyAtomIDs == null) heavyAtomIDs = GetHeavyAtomIDs(AtomDictionary);
+                return heavyAtomIDs;
+            }
+        }
+
+        internal static int[] GetHeavyAtomIDs(Dictionary<int, AtomProperty> atomDictionary)
+        {
+            var count = 0;
+            foreach (var atom in atomDictionary.Values) if (atom.AtomString != "H") count++;
+            var ids = new int[count];
+            count = 0;
+            foreach (var pair in atomDictionary) if (pair.Value.AtomString != "H") ids[count++] = pair.Key;
+            Array.Sort(ids);
+            return ids;
+        }
+
         #region prop
         public float ExactMass
         {
@@ -76,14 +128,28 @@ namespace Riken.Metabolomics.StructureFinder.Property
 
         public Dictionary<int, AtomProperty> AtomDictionary
         {
-            get { return atomDictionary; }
-            set { atomDictionary = value; }
+            get
+            {
+                if (atomDictionary == null && packedAtoms != null) {
+                    atomDictionary = new Dictionary<int, AtomProperty>(packedAtoms.Length);
+                    foreach (var atom in packedAtoms) atomDictionary.Add(atom.AtomID, atom);
+                }
+                return atomDictionary;
+            }
+            set { atomDictionary = value; packedAtoms = null; heavyAtomIDs = null; }
         }
 
         public Dictionary<int, BondProperty> BondDictionary
         {
-            get { return bondDictionary; }
-            set { bondDictionary = value; }
+            get
+            {
+                if (bondDictionary == null && packedBonds != null) {
+                    bondDictionary = new Dictionary<int, BondProperty>(packedBonds.Length);
+                    foreach (var bond in packedBonds) bondDictionary.Add(bond.BondID, bond);
+                }
+                return bondDictionary;
+            }
+            set { bondDictionary = value; packedBonds = null; }
         }
 
         public Dictionary<int, AtomProperty> CleavedAtomDictionary

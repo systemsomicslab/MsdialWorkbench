@@ -1,3 +1,4 @@
+using CompMs.App.Msdial.Model.Core;
 using CompMs.App.Msdial.Model.DataObj;
 using CompMs.App.Msdial.Utility.Tests;
 using CompMs.App.Msdial.View.Setting;
@@ -7,7 +8,9 @@ using CompMs.MsdialCore.DataObj;
 using CompMs.MsdialCore.Parameter;
 using CompMs.MsdialGcMsApi.Parameter;
 using CompMs.MsdialLcmsApi.Parameter;
+using CompMs.MsdialLcMsApi.Algorithm.Alignment;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Reactive.Bindings.Notifiers;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -18,6 +21,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace CompMs.App.Msdial.Model.Setting.Tests;
 
@@ -86,6 +90,45 @@ public class AutomaticRtCorrectionSettingModelTests
 
         model.Commit();
         CollectionAssert.AreEqual(before, Values(parameter.AlignmentBaseParam.AutomaticRtCorrection));
+    }
+
+    [TestMethod]
+    public void ANewProjectStartsWithTwelveAnchors() {
+        var date = new DateTime(2026, 12, 23);
+        var files = new DatasetFileSettingModel(date);
+        files.SetFiles(new[] { Path.Combine(Path.GetTempPath(), "s0.mzML"), Path.Combine(Path.GetTempPath(), "s1.mzML") });
+        DatasetModel? dataset = null;
+        var wizard = new DatasetParameterSettingModel(date, files, created => dataset = created, new MessageBroker());
+
+        wizard.Prepare();
+
+        var parameter = dataset!.Storage.Parameter;
+        Assert.IsInstanceOfType(parameter, typeof(MsdialLcmsParameter));
+        Assert.AreEqual(12, new AutomaticRtCorrectionSettingModel(parameter, Files(), isReadOnly: false).MaximumAnchorCount);
+        var others = new AutomaticAlignmentRetentionTimeCorrectionParameter { MaximumAnchorCount = 12 };
+        CollectionAssert.AreEqual(Values(others), Values(parameter.AlignmentBaseParam.AutomaticRtCorrection), "nothing else differs");
+    }
+
+    [TestMethod]
+    [DataRow(6)]
+    [DataRow(9)]
+    public void AnExistingProjectKeepsItsMaximum(int saved) {
+        var parameter = new MsdialLcmsParameter();
+        parameter.AlignmentBaseParam.AutomaticRtCorrection.MaximumAnchorCount = saved;
+        var model = new AutomaticRtCorrectionSettingModel(parameter, Files(), isReadOnly: false);
+        Assert.AreEqual(saved, model.MaximumAnchorCount);
+
+        model.Commit();
+
+        Assert.AreEqual(saved, parameter.AlignmentBaseParam.AutomaticRtCorrection.MaximumAnchorCount);
+    }
+
+    [TestMethod]
+    public void AProjectWithoutTheSettingsKeepsSix() {
+        var parameter = new MsdialLcmsParameter();
+        parameter.AlignmentBaseParam.AutomaticRtCorrection = null!; // as MessagePack loads it
+
+        Assert.AreEqual(6, new AutomaticRtCorrectionSettingModel(parameter, Files(), isReadOnly: false).MaximumAnchorCount);
     }
 
     [TestMethod]
@@ -160,6 +203,18 @@ public class AutomaticRtCorrectionSettingModelTests
                 view.UpdateLayout();
                 var execute = Descendants(view).OfType<CheckBox>().Distinct().Single(c => AutomationProperties.GetAutomationId(c) == "CheckBox_ExecuteAutomaticRtCorrection");
                 Assert.AreEqual(true, execute.IsChecked);
+
+                ComboBox Choices(string id) => Descendants(view).OfType<ComboBox>().Distinct().Single(c => AutomationProperties.GetAutomationId(c) == id);
+                var modes = Choices("ComboBox_AutomaticRtCorrectionAnchorMode");
+                Assert.AreEqual("Hybrid", modes.Text);
+                CollectionAssert.AreEqual(new[] { "Automatic", "User only", "Hybrid" }, vm.AutomaticRtCorrection.AnchorModes.Select(choice => choice.Label).ToArray());
+                modes.SelectedIndex = 1;
+                Assert.AreEqual(AutomaticRtCorrectionAnchorMode.UserOnly, model.AutomaticRtCorrection.AnchorMode, "the choice reaches the setting");
+                var selections = Choices("ComboBox_AutomaticRtCorrectionPeakSelection");
+                Assert.AreEqual("Weighted (intensity and RT)", selections.Text);
+                CollectionAssert.AreEqual(new[] { "Highest intensity", "Closest to the library RT", "Weighted (intensity and RT)" }, vm.AutomaticRtCorrection.PeakSelectionModes.Select(choice => choice.Label).ToArray());
+                selections.SelectedIndex = 0;
+                Assert.AreEqual(RetentionTimeCorrectionPeakSelectionMode.HighestIntensity, model.AutomaticRtCorrection.AnchorPeakSelectionMode);
             });
             Assert.AreEqual(0, errors.Count, string.Join(Environment.NewLine, errors));
             Assert.AreEqual("0.7", vm.AutomaticRtCorrection.AnchorPeakSelectionRtWeight.Value);
@@ -169,6 +224,87 @@ public class AutomaticRtCorrectionSettingModelTests
             Assert.IsTrue(vm.ObserveHasErrors.Value, "NaN is refused");
             vm.AutomaticRtCorrection.OutlierMadThreshold.Value = "3.5";
             Assert.IsFalse(vm.ObserveHasErrors.Value);
+        });
+        TestApplication.WaitForBackgroundWork();
+    }
+
+    // The correction brings its own reference file: the ordinary list, which has no effect then, gives
+    // way to a line that says so and names the file of the last corrected alignment.
+    [TestMethod]
+    public void WhileTheCorrectionIsOn_TheOrdinaryReferenceFileSaysWhereItComesFrom() {
+        TestApplication.Ensure();
+        var folder = Path.Combine(Path.GetTempPath(), $"msdial-reference-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(folder);
+        try {
+            Application.Current.Dispatcher.Invoke(() => {
+                var parameter = ConsoleParameter("anchors.txt");
+                parameter.AlignmentBaseParam.AutomaticRtCorrection.ReferenceFileId = -1;
+                parameter.AlignmentReferenceFileID = 2;
+                var files = Files();
+                var results = new List<AlignmentFileBean>();
+                var alignments = new AlignmentFileBeanModelCollection(results, files);
+                var model = new AlignmentParameterSettingModel(parameter, DateTime.Now, files, alignments, ProcessOption.All);
+                using var vm = new AlignmentParameterSettingViewModel(model, Observable.Return(true));
+                var view = new AlignmentParameterSettingView { DataContext = vm, };
+                view.Measure(new Size(800, 2000));
+                view.Arrange(new Rect(0, 0, 800, 2000));
+                view.UpdateLayout();
+                var list = Descendants(view).OfType<ComboBox>().Distinct().Single(c => AutomationProperties.GetAutomationId(c) == "ComboBox_AlignmentReferenceFile");
+                var line = Descendants(view).OfType<TextBox>().Distinct().Single(c => AutomationProperties.GetAutomationId(c) == "TextBox_ReferenceFileOfCorrection");
+
+                Assert.AreEqual(2, model.ReferenceFile.AnalysisFileId, "opening the page does not change the file");
+                Assert.AreEqual(Visibility.Collapsed, list.Visibility);
+                Assert.AreEqual(Visibility.Visible, line.Visibility);
+                Assert.IsFalse(line.IsEnabled);
+                Assert.AreEqual("Set by the automatic RT correction", line.Text);
+
+                // An alignment runs: the correction chooses file 1 and leaves its map beside the result.
+                var result = new AlignmentFileBean { FileName = "Result1", FilePath = Path.Combine(folder, "Result1.arf2"), };
+                alignments.Add(result);
+                var correction = new AlignmentRetentionTimeCorrectionCollection(1, new Dictionary<int, IAlignmentRetentionTimeCorrectionModel>());
+                AlignmentRetentionTimeCorrectionMapFile.Write(AlignmentRetentionTimeCorrectionMapFile.PathFor(result), correction, files);
+                parameter.AlignmentReferenceFileID = 1;
+                model.UpdateReferenceFile();
+                view.UpdateLayout();
+                Assert.AreEqual($"Set by the automatic RT correction (last time: {files[1].AnalysisFileName})", line.Text);
+
+                vm.AutomaticRtCorrection.Reference.Value = vm.AutomaticRtCorrection.ReferenceChoices.Single(choice => choice.FileId == 2);
+                Assert.AreEqual($"{files[2].AnalysisFileName} (named in the automatic RT correction below)", vm.ReferenceFileOfCorrection.Value);
+
+                vm.AutomaticRtCorrection.Execute.Value = false;
+                // The view model posts its changes to the dispatcher.
+                Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
+                Assert.AreEqual(Visibility.Visible, list.Visibility);
+                Assert.AreEqual(Visibility.Collapsed, line.Visibility);
+                Assert.AreSame(files[1], list.SelectedItem, "the file the last alignment used, not the one before it");
+            });
+            TestApplication.WaitForBackgroundWork();
+        }
+        finally {
+            Directory.Delete(folder, true);
+        }
+    }
+
+    [TestMethod]
+    public void ThePanelOpensWhenTheCorrectionIsSwitchedOnWhileThePageIsShown() {
+        TestApplication.Ensure();
+        Application.Current.Dispatcher.Invoke(() => {
+            var files = Files();
+            var alignments = new AlignmentFileBeanModelCollection(new List<AlignmentFileBean>(), files);
+            var model = new AlignmentParameterSettingModel(new MsdialLcmsParameter(), DateTime.Now, files, alignments, ProcessOption.All);
+            using var vm = new AlignmentParameterSettingViewModel(model, Observable.Return(true));
+            var view = new AlignmentParameterSettingView { DataContext = vm, };
+            view.Measure(new Size(800, 2000));
+            view.Arrange(new Rect(0, 0, 800, 2000));
+            view.UpdateLayout();
+            var expander = Descendants(view).OfType<Expander>().Distinct().Single(e => AutomationProperties.GetAutomationId(e) == "Expander_AutomaticRtCorrection");
+            Assert.IsFalse(expander.IsExpanded);
+
+            model.AutomaticRtCorrection.Execute = true; // as a loaded parameter or method file sets it
+            Assert.IsTrue(expander.IsExpanded);
+
+            model.AutomaticRtCorrection.Execute = false;
+            Assert.IsTrue(expander.IsExpanded, "only the person closes it");
         });
         TestApplication.WaitForBackgroundWork();
     }

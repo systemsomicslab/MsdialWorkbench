@@ -1,6 +1,7 @@
 <UserControl x:Class="CompMs.App.Msdial.View.Setting.MassRecalibrationSettingView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:help="clr-namespace:CompMs.App.Msdial.View.Help"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:vm="clr-namespace:CompMs.App.Msdial.ViewModel.Setting"
@@ -35,7 +36,8 @@
                 <TextBlock Text="Mass recalibration (LC-MS)" FontStyle="Italic"/>
             </GroupBox.Header>
             <StackPanel>
-                <ui:LabeledContent PrependLabel="Recalibrate MS1 and MS2 m/z:">
+                <ui:LabeledContent PrependLabel="Recalibrate MS1 and MS2 m/z:"
+                                   help:SettingHelp.Slug="mass-recalibration">
                     <CheckBox HorizontalAlignment="Left"
                               IsChecked="{Binding Path=Recalibrate.Value}"
                               IsEnabled="{Binding Path=IsReadOnly, Converter={StaticResource NegativeConverter}}">
@@ -45,7 +47,8 @@
                         </CheckBox.ToolTip>
                     </CheckBox>
                 </ui:LabeledContent>
-                <ui:LabeledContent PrependLabel="Search window:" AppendLabel="ppm">
+                <ui:LabeledContent PrependLabel="Search window:" AppendLabel="ppm"
+                                   help:SettingHelp.Slug="mass-recalibration-search-window">
                     <TextBox Text="{Binding Path=SearchPpm.Value}"
                              IsReadOnly="{Binding Path=IsReadOnly, Mode=OneTime}"
                              IsEnabled="{Binding Path=Recalibrate.Value}">
@@ -55,7 +58,8 @@
                         </TextBox.ToolTip>
                     </TextBox>
                 </ui:LabeledContent>
-                <ui:LabeledContent PrependLabel="Minimum correction:" AppendLabel="ppm">
+                <ui:LabeledContent PrependLabel="Minimum correction:" AppendLabel="ppm"
+                                   help:SettingHelp.Slug="mass-recalibration-minimum-correction">
                     <TextBox Text="{Binding Path=MinimumCorrectionPpm.Value}"
                              IsReadOnly="{Binding Path=IsReadOnly, Mode=OneTime}"
                              IsEnabled="{Binding Path=Recalibrate.Value}">

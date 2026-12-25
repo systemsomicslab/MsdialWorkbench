@@ -39,7 +39,8 @@ namespace CompMs.App.Msdial.ViewModel.Setting
                 removedAnnotator.Select(dvm => dvm.Model.DataBaseSettingModel)
                     .Where(dm => AnnotatorViewModels.All(avm => avm.Model.DataBaseSettingModel != dm)),
                 addedAnnotator.Select(dvm => dvm.Model.DataBaseSettingModel)
-                    .Where(dm => AnnotatorViewModels.Any(avm => avm.Model.DataBaseSettingModel == dm)));
+                    .Where(dm => AnnotatorViewModels.Any(avm => avm.Model.DataBaseSettingModel == dm)),
+                model.CanSearchFasta);
             DataBaseViewModels = this.model.DataBaseModels.ToReadOnlyReactiveCollection(dataBaseFactory.Create).AddTo(Disposables);
             var addedDataBase = DataBaseViewModels.ObserveAddChanged();
             var removedDataBase = DataBaseViewModels.ObserveRemoveChanged();
@@ -122,6 +123,7 @@ namespace CompMs.App.Msdial.ViewModel.Setting
                 annotatorsDoesnotHaveError,
             }.CombineLatestValuesAreAllTrue()
             .Inverse()
+            .Select(hasErrors => hasErrors && !IsReadOnly)
             .ToReadOnlyReactivePropertySlim()
             .AddTo(Disposables);
 
@@ -227,6 +229,10 @@ namespace CompMs.App.Msdial.ViewModel.Setting
         public ReactiveProperty<IAnnotatorSettingViewModel?> AnnotatorViewModel { get; }
 
         public ReactiveCommand AddDataBaseCommand { get; }
+
+        /// <summary>Adds the library in a file, as "Add" and then "Browse" do.</summary>
+        public void AddDataBase(string path) => model.AddDataBase().DataBasePath = path;
+
         public ReactiveCommand RemoveDataBaseCommand { get; }
         public ReactiveCommand AddAnnotatorCommand { get; }
         public ReactiveCommand RemoveAnnotatorCommand { get; }

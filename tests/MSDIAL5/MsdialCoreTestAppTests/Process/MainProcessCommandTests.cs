@@ -37,6 +37,49 @@ public sealed class MainProcessCommandTests
     }
 
     [TestMethod]
+    [DataRow("gcms")]
+    [DataRow("lcms")]
+    [DataRow("lcimms")]
+    [DataRow("dims")]
+    [DataRow("imms")]
+    public void ProcessingCommand_MakesTheOutputFolderBeforeItProcesses(string command) {
+        var root = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        var input = Directory.CreateDirectory(Path.Combine(root, "raw")).FullName;
+        var method = Path.Combine(root, "method.txt");
+        var output = Path.Combine(root, "results", "first run");
+        try {
+            File.WriteAllText(method, string.Empty);
+
+            BuildProcessingRoot().Parse([command, "-i", input, "-o", output, "-m", method]).Invoke();
+
+            Assert.IsTrue(Directory.Exists(output));
+        }
+        finally {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [TestMethod]
+    public void Lcms_WritesItsResultsIntoAnOutputFolderThatDidNotExist() {
+        var root = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        var input = Directory.CreateDirectory(Path.Combine(root, "raw")).FullName;
+        var method = Path.Combine(root, "method.txt");
+        var output = Path.Combine(root, "results", "first run");
+        try {
+            SyntheticLcmsMzml.Write(Path.Combine(input, "sample.mzML"), new[] { (200.1, 0.5, 100000d), (300.2, 1d, 100000d) }, end: 1.5);
+            File.WriteAllText(method, "Together with alignment: False");
+
+            var exitCode = BuildProcessingRoot().Parse(["lcms", "-i", input, "-o", output, "-m", method, "--acquisitiontype", "DDA"]).Invoke();
+
+            Assert.AreEqual(0, exitCode);
+            Assert.IsTrue(File.Exists(Path.Combine(output, "sample.mdpeak")));
+        }
+        finally {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [TestMethod]
     public void Root_DoesNotExposePartialFeatureInventoryCommands() {
         var root = BuildRoot();
 
@@ -212,6 +255,16 @@ public sealed class MainProcessCommandTests
         var output = new StringWriter();
         var exitCode = root.Parse([command, "--help"]).Invoke(new InvocationConfiguration { Output = output });
         return (exitCode, output.ToString());
+    }
+
+    private static RootCommand BuildProcessingRoot() {
+        var root = new RootCommand("test");
+        MainProcess.SetGcmsCommand(root);
+        MainProcess.SetLcmsCommand(root);
+        MainProcess.SetLcimmsCommand(root);
+        MainProcess.SetDimsCommand(root);
+        MainProcess.SetImmsCommand(root);
+        return root;
     }
 
     private static RootCommand BuildRoot() {

@@ -77,15 +77,27 @@
                 <StackPanel>
                     <ui:ExecutableBar Label="MSP file:"
                                       ButtonContent="Browse"
-                                      Command="{Binding BrowseMspCommand, Mode=OneTime}"
-                                      Style="{StaticResource AlignedExecutableBar}">
+                                      Command="{Binding BrowseMspCommand, Mode=OneTime}">
+                        <ui:ExecutableBar.Style>
+                            <Style TargetType="ui:ExecutableBar" BasedOn="{StaticResource AlignedExecutableBar}">
+                                <Style.Triggers>
+                                    <!-- Room for the reason, which is written below the box. -->
+                                    <DataTrigger Binding="{Binding (Validation.HasError), ElementName=MspBox}" Value="True">
+                                        <Setter Property="Margin" Value="0,0,0,12"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ui:ExecutableBar.Style>
                         <ui:ExecutableBar.ToolTip>
                             <TextBlock>
                                 If you select FAMEs as RI, you do not have to select a msp since MS-DIAL has the Fiehn library internally.<LineBreak /> 
                                 But of course, you can select your own MSP file from here.
                             </TextBlock>
                         </ui:ExecutableBar.ToolTip>
-                        <TextBox Text="{Binding Path=MspFilePath.Value}" />
+                        <TextBox x:Name="MspBox" Text="{Binding Path=MspFilePath.Value}"
+                                 AutomationProperties.AutomationId="TextBox_MspFilePath" AutomationProperties.Name="MSP file"
+                                 HorizontalContentAlignment="Right" VerticalContentAlignment="Center"
+                                 Style="{StaticResource ToolTipErrorStyle}"/>
                     </ui:ExecutableBar>
                     <ui:LabeledContent PrependLabel="Retention index tolerance:">
                         <TextBox Text="{Binding SearchParameter.RiTolerance.Value}" IsReadOnly="{Binding IsReadOnly, Mode=OneTime}"/>

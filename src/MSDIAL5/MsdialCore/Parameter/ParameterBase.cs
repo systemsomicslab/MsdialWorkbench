@@ -1,5 +1,6 @@
 ﻿using CompMs.Common;
 using CompMs.Common.Components;
+using CompMs.Common.Algorithm.PeakPick;
 using CompMs.Common.DataObj.Property;
 using CompMs.Common.Enum;
 using CompMs.Common.Extension;
@@ -9,6 +10,7 @@ using CompMs.Common.Proteomics.DataObj;
 using CompMs.Common.Proteomics.Parser;
 using CompMs.Common.Query;
 using CompMs.Common.Utility;
+using CompMs.MsdialCore.Algorithm.Alignment;
 using CompMs.MsdialCore.DataObj;
 using CompMs.MsdialCore.Properties;
 using MessagePack;
@@ -180,6 +182,10 @@ namespace CompMs.MsdialCore.Parameter
         public double MinimumAmplitude { get => PeakPickBaseParam.MinimumAmplitude; set => PeakPickBaseParam.MinimumAmplitude = value; }
         [IgnoreMember]
         public double MinimumDatapoints { get => PeakPickBaseParam.MinimumDatapoints; set => PeakPickBaseParam.MinimumDatapoints = value; }
+        [IgnoreMember]
+        public bool RemoveTailingPeakArtifacts { get => PeakPickBaseParam.RemoveTailingPeakArtifacts; set => PeakPickBaseParam.RemoveTailingPeakArtifacts = value; }
+        [IgnoreMember]
+        public TailingPeakCleanupStrength TailingPeakCleanupStrength { get => PeakPickBaseParam.TailingPeakCleanupStrength; set => PeakPickBaseParam.TailingPeakCleanupStrength = value; }
         [IgnoreMember]
         public float MassSliceWidth { get => PeakPickBaseParam.MassSliceWidth; set => PeakPickBaseParam.MassSliceWidth = value; }
         [IgnoreMember]
@@ -463,6 +469,15 @@ namespace CompMs.MsdialCore.Parameter
         [IgnoreMember]
         public int FullyLabeledReferenceID { get => IsotopeTrackingBaseParam.FullyLabeledReferenceID; set => IsotopeTrackingBaseParam.FullyLabeledReferenceID = value; }
 
+        /// <summary>Why the alignment cannot track isotope labels with these settings; null when it can, or is not asked to.</summary>
+        /// <param name="fileCount">The number of analysis files, whose IDs count from zero; null before they are known.</param>
+        public string? IsotopeTrackingProblem(int? fileCount = null) {
+            if (!TrackingIsotopeLabels) {
+                return null;
+            }
+            return AlignmentBaseParam.UseRefMatchedPeaksOnly ? IsotopeTrackingBaseParameter.NeedsEveryPeak : IsotopeTrackingBaseParam.Problem(fileCount);
+        }
+
 
         // others
         [Key(15)]
@@ -641,6 +656,24 @@ namespace CompMs.MsdialCore.Parameter
             pStrings.Add(String.Join(": ", new string[] { "Smoothing level", SmoothingLevel.ToString() }));
             pStrings.Add(String.Join(": ", new string[] { "Minimum peak height", MinimumAmplitude.ToString() }));
             pStrings.Add(String.Join(": ", new string[] { "Minimum peak width", MinimumDatapoints.ToString() }));
+            pStrings.Add(String.Join(": ", new string[] { "Remove tailing peak artifacts", RemoveTailingPeakArtifacts.ToString() }));
+            pStrings.Add(String.Join(": ", new string[] { "Tailing peak cleanup strength", TailingPeakCleanupStrength.ToString() }));
+            var tailingPeakCleanup = PeakPickBaseParam.GetTailingPeakCleanupOptions();
+            pStrings.Add(FormattableString.Invariant($"Tailing peak maximum height: {tailingPeakCleanup.MaxHeightPercent}"));
+            pStrings.Add(FormattableString.Invariant($"Tailing peak maximum prominence: {tailingPeakCleanup.MaxProminencePercent}"));
+            pStrings.Add(FormattableString.Invariant($"Tailing peak maximum width: {tailingPeakCleanup.MaxWidthPercent}"));
+            pStrings.Add(FormattableString.Invariant($"Tailing peak maximum distance: {tailingPeakCleanup.MaxDistance}"));
+            pStrings.Add(FormattableString.Invariant($"Tailing peak minimum decline: {tailingPeakCleanup.MinDeclinePercent}"));
+            pStrings.Add(FormattableString.Invariant($"Tailing peak minimum raw support: {tailingPeakCleanup.MinRawSupport}"));
+            var ladderNoiseCleanup = PeakPickBaseParam.GetLadderNoiseCleanupOptions();
+            pStrings.Add($"Remove ladder noise: {PeakPickBaseParam.RemoveLadderNoise}");
+            pStrings.Add(FormattableString.Invariant($"Ladder noise minimum ratio to ripples: {ladderNoiseCleanup.MinRippleRatio}"));
+            pStrings.Add(FormattableString.Invariant($"Ladder noise maximum prominence: {ladderNoiseCleanup.MaxProminencePercent}"));
+            pStrings.Add(FormattableString.Invariant($"Ladder noise ripple window: {ladderNoiseCleanup.RippleWindow}"));
+            pStrings.Add(FormattableString.Invariant($"Ladder noise minimum ripples: {ladderNoiseCleanup.MinRipples}"));
+            pStrings.Add($"Remove regular ladders: {ladderNoiseCleanup.RemoveRegularLadders}");
+            pStrings.Add(FormattableString.Invariant($"Regular ladder minimum peaks: {ladderNoiseCleanup.MinRegularPeaks}"));
+            pStrings.Add(FormattableString.Invariant($"Regular ladder maximum spacing variation: {ladderNoiseCleanup.MaxSpacingVariationPercent}"));
             pStrings.Add(String.Join(": ", new string[] { "Average peak width", AveragePeakWidth.ToString() }));
             pStrings.Add(String.Join(": ", new string[] { "Mass slice width", MassSliceWidth.ToString() }));
             pStrings.Add(String.Join(": ", new string[] { "Retention time begin", RetentionTimeBegin.ToString() }));
@@ -720,6 +753,12 @@ namespace CompMs.MsdialCore.Parameter
             pStrings.Add("\r\n");
             pStrings.Add("# Alignment parameters");
             pStrings.Add(String.Join(": ", new string[] { "Alignment reference file ID", AlignmentReferenceFileID.ToString() }));
+            // A comment for the reader: a method file is read without it.
+            if (AlignmentBaseParam.AutomaticRtCorrection.Execute) {
+                pStrings.Add(AlignmentBaseParam.AutomaticRtCorrection.ReferenceFileId >= 0
+                    ? "# The automatic RT correction is on: aligning sets the alignment reference file to the one the correction names below."
+                    : "# The automatic RT correction is on: aligning sets the alignment reference file to the one the correction chooses.");
+            }
             pStrings.Add(String.Join(": ", new string[] { "Retention time tolerance for alignment", RetentionTimeAlignmentTolerance.ToString() }));
             pStrings.Add(String.Join(": ", new string[] { "Retention time factor for alignment", RetentionTimeAlignmentFactor.ToString() }));
             pStrings.Add(String.Join(": ", new string[] { "Spectrum similarity tolerance for alignment", SpectrumSimilarityAlignmentTolerance.ToString() }));
@@ -728,6 +767,11 @@ namespace CompMs.MsdialCore.Parameter
             pStrings.Add(String.Join(": ", new string[] { "MS1 factor for alignment", Ms1AlignmentFactor.ToString() }));
             pStrings.Add(String.Join(": ", new string[] { "Force insert peaks in gap filling", IsForceInsertForGapFilling.ToString() }));
             pStrings.Add(String.Join(": ", new string[] { "Use reference matched peaks only for alignment", AlignmentBaseParam.UseRefMatchedPeaksOnly.ToString() }));
+            var ladderNoiseRowCleanup = AlignmentBaseParam.GetLadderNoiseRowCleanupOptions();
+            pStrings.Add($"Remove ladder noise at alignment: {AlignmentBaseParam.RemoveLadderNoise}");
+            pStrings.Add(FormattableString.Invariant($"Alignment ladder noise maximum rise: {ladderNoiseRowCleanup.MaxRisePercent}"));
+            pStrings.Add(FormattableString.Invariant($"Alignment ladder noise maximum files: {ladderNoiseRowCleanup.MaxFiles}"));
+            pStrings.Add(FormattableString.Invariant($"Alignment ladder noise minimum rows: {ladderNoiseRowCleanup.MinRows}"));
             pStrings.Add(String.Join(": ", new string[] { "Execute automatic RT correction for alignment", AlignmentBaseParam.AutomaticRtCorrection.Execute.ToString() }));
             pStrings.Add(String.Join(": ", new string[] { "Automatic RT correction reference file ID", AlignmentBaseParam.AutomaticRtCorrection.ReferenceFileId.ToString(CultureInfo.InvariantCulture) }));
             pStrings.Add(String.Join(": ", new string[] { "Automatic RT correction RT bin width", AlignmentBaseParam.AutomaticRtCorrection.RtBinWidth.ToString(CultureInfo.InvariantCulture) }));
@@ -856,18 +900,18 @@ namespace CompMs.MsdialCore.Parameter
     }
 
     [MessagePackObject]
-    public class IsotopeTrackingDictionary {
+    public class IsotopeTrackingDictionary : IMessagePackSerializationCallbackReceiver {
        
         public IsotopeTrackingDictionary() {
             IsotopeElements = new List<IsotopeElement>() {
                 new IsotopeElement() { ElementName = "13C", MassDifference = 1.003354838F },
                 new IsotopeElement() { ElementName = "15N", MassDifference = 0.997034893F },
                 new IsotopeElement() { ElementName = "34S", MassDifference = 1.9957959F },
-                new IsotopeElement() { ElementName = "18O", MassDifference = 1.9979535F },
+                new IsotopeElement() { ElementName = "18O", MassDifference = 2.00424638F },
                 new IsotopeElement() { ElementName = "13C+15N", MassDifference = 2.000389731F },
                 new IsotopeElement() { ElementName = "13C+34S", MassDifference = 2.999150738F },
                 new IsotopeElement() { ElementName = "15N+34S", MassDifference = 2.992830793F },
-                new IsotopeElement() { ElementName = "13C+15S+34S", MassDifference = 3.996185631F },
+                new IsotopeElement() { ElementName = "13C+15N+34S", MassDifference = 3.996185631F },
                 new IsotopeElement() { ElementName = "Deuterium", MassDifference = 1.006276745F }
             };
         }
@@ -876,6 +920,21 @@ namespace CompMs.MsdialCore.Parameter
         public List<IsotopeElement> IsotopeElements { get; set; } = new List<IsotopeElement>();
         [Key(1)]
         public int SelectedID { get; set; } = 0;
+
+        void IMessagePackSerializationCallbackReceiver.OnBeforeSerialize() { }
+
+        // The list is saved with the parameters. Files written before its correction have the 81Br-79Br difference for
+        // 18O and "13C+15S+34S", a name that the label counts and the export do not know.
+        void IMessagePackSerializationCallbackReceiver.OnAfterDeserialize() {
+            foreach (var element in IsotopeElements) {
+                if (element.ElementName == "18O" && element.MassDifference == 1.9979535F) {
+                    element.MassDifference = 2.00424638F;
+                }
+                else if (element.ElementName == "13C+15S+34S") {
+                    element.ElementName = "13C+15N+34S";
+                }
+            }
+        }
     }
 
     [MessagePackObject]
@@ -1036,6 +1095,7 @@ namespace CompMs.MsdialCore.Parameter
         public CollisionType CollisionType { get; set; } = CollisionType.HCD;
         [Key(8)]
         public float FalseDiscoveryRateForPeptide { get; set; } = 1.0F; //%
+        /// <summary>Stored only: no limit is applied to proteins, so no settings page shows it.</summary>
         [Key(9)]
         public float FalseDiscoveryRateForProtein { get; set; } = 1.0F; //%
         [Key(10)]
@@ -1183,6 +1243,18 @@ namespace CompMs.MsdialCore.Parameter
         [Key(1)]
         public int NumThreads { get; set; } = 2;
 
+        /// <summary>
+        /// The threads each file's peak spotting, MS/MS deconvolution and annotation may use, or 0 to size them from
+        /// <see cref="NumThreads"/> and the number of files processed at once. LC-MS reads it; the other modes do not.
+        /// </summary>
+        /// <remarks>
+        /// 0, the default, is what a project or method file without the setting gets. A positive value also sets how
+        /// many files are processed at once, NumThreads divided by it. "Number of threads: 1" keeps every stage on one
+        /// thread whatever this says. Each stage writes its results by index, so the value never changes a result.
+        /// </remarks>
+        [Key(2)]
+        public int ThreadsPerFile { get; set; } = 0;
+
         [IgnoreMember]
         public int UsableNumThreads => Math.Max(1, Math.Min(Environment.ProcessorCount, NumThreads));
     }
@@ -1248,6 +1320,70 @@ namespace CompMs.MsdialCore.Parameter
         [Key(16)]
         public int MaxIsotopesDetectedInMs1Spectrum { get; set; } = 2;
 
+        // Opt-in so existing projects and methods retain their original peak lists.
+        [Key(17)]
+        public bool RemoveTailingPeakArtifacts { get; set; } = false;
+        [Key(18)]
+        public TailingPeakCleanupStrength TailingPeakCleanupStrength { get; set; } = TailingPeakCleanupStrength.Conservative;
+
+        // The limits of the tail cleanup, each on its own; TailingPeakCleanupOptions says what they mean. A limit nobody
+        // set is null and is the one of the strength above. It is null in every project and method file made before the
+        // limits could be set, so those keep the peak list their strength gives.
+        [Key(19)]
+        public double? TailingPeakMaxHeightPercent { get; set; }
+        [Key(20)]
+        public double? TailingPeakMaxProminencePercent { get; set; }
+        [Key(21)]
+        public double? TailingPeakMaxWidthPercent { get; set; }
+        [Key(22)]
+        public double? TailingPeakMaxDistance { get; set; }
+        [Key(23)]
+        public double? TailingPeakMinDeclinePercent { get; set; }
+        [Key(24)]
+        public double? TailingPeakMinRawSupport { get; set; }
+
+        /// <summary>The limits the tail cleanup uses: those set above, the others from the strength.</summary>
+        public TailingPeakCleanupOptions GetTailingPeakCleanupOptions() {
+            var preset = TailingPeakCleanupOptions.ForStrength(TailingPeakCleanupStrength);
+            return new TailingPeakCleanupOptions(
+                TailingPeakMaxHeightPercent ?? preset.MaxHeightPercent,
+                TailingPeakMaxProminencePercent ?? preset.MaxProminencePercent,
+                TailingPeakMaxWidthPercent ?? preset.MaxWidthPercent,
+                TailingPeakMaxDistance ?? preset.MaxDistance,
+                TailingPeakMinDeclinePercent ?? preset.MinDeclinePercent,
+                TailingPeakMinRawSupport ?? preset.MinRawSupport);
+        }
+
+        // The cleanup of ladder noise, small peaks repeated at one m/z. Off in every project and method file that does not
+        // mention it. A setting is null in a project made before it existed and then has the default, as a new one has.
+        // LadderNoiseCleanupOptions says what each means.
+        [Key(25)]
+        public bool RemoveLadderNoise { get; set; }
+        [Key(26)]
+        public double? LadderNoiseMinRippleRatio { get; set; } = LadderNoiseCleanupOptions.DefaultMinRippleRatio;
+        [Key(27)]
+        public double? LadderNoiseMaxProminencePercent { get; set; } = LadderNoiseCleanupOptions.DefaultMaxProminencePercent;
+        [Key(28)]
+        public int? LadderNoiseRippleWindow { get; set; } = LadderNoiseCleanupOptions.DefaultRippleWindow;
+        [Key(29)]
+        public int? LadderNoiseMinRipples { get; set; } = LadderNoiseCleanupOptions.DefaultMinRipples;
+        [Key(30)]
+        public bool? RemoveRegularLadders { get; set; } = true;
+        [Key(31)]
+        public int? RegularLadderMinPeaks { get; set; } = LadderNoiseCleanupOptions.DefaultMinRegularPeaks;
+        [Key(32)]
+        public double? RegularLadderMaxSpacingVariationPercent { get; set; } = LadderNoiseCleanupOptions.DefaultMaxSpacingVariationPercent;
+
+        /// <summary>The settings the ladder noise cleanup uses: those set above, the others by default.</summary>
+        public LadderNoiseCleanupOptions GetLadderNoiseCleanupOptions() => new(
+            LadderNoiseMinRippleRatio ?? LadderNoiseCleanupOptions.DefaultMinRippleRatio,
+            LadderNoiseMaxProminencePercent ?? LadderNoiseCleanupOptions.DefaultMaxProminencePercent,
+            LadderNoiseRippleWindow ?? LadderNoiseCleanupOptions.DefaultRippleWindow,
+            LadderNoiseMinRipples ?? LadderNoiseCleanupOptions.DefaultMinRipples,
+            RemoveRegularLadders ?? true,
+            RegularLadderMinPeaks ?? LadderNoiseCleanupOptions.DefaultMinRegularPeaks,
+            RegularLadderMaxSpacingVariationPercent ?? LadderNoiseCleanupOptions.DefaultMaxSpacingVariationPercent);
+
         public bool ShouldExclude(double mass) {
             foreach (var query in ExcludedMassList) {
                 if (Math.Abs(query.Mass - mass) < query.MassTolerance) {
@@ -1303,6 +1439,24 @@ namespace CompMs.MsdialCore.Parameter
             set => _automaticRtCorrection = value;
         }
         private AutomaticAlignmentRetentionTimeCorrectionParameter _automaticRtCorrection = new AutomaticAlignmentRetentionTimeCorrectionParameter();
+
+        // The cleanup of the rows of ladder noise. Off in every project and method file that does not mention it. A number
+        // is null in a project made before it existed and then has the default. LadderNoiseRowCleanupOptions says what
+        // each means.
+        [Key(11)]
+        public bool RemoveLadderNoise { get; set; }
+        [Key(12)]
+        public double? LadderNoiseMaxRisePercent { get; set; } = LadderNoiseRowCleanupOptions.DefaultMaxRisePercent;
+        [Key(13)]
+        public int? LadderNoiseMaxFiles { get; set; } = LadderNoiseRowCleanupOptions.DefaultMaxFiles;
+        [Key(14)]
+        public int? LadderNoiseMinRows { get; set; } = LadderNoiseRowCleanupOptions.DefaultMinRows;
+
+        /// <summary>The settings the cleanup uses: those set above, the others by default.</summary>
+        public LadderNoiseRowCleanupOptions GetLadderNoiseRowCleanupOptions() => new(
+            LadderNoiseMaxRisePercent ?? LadderNoiseRowCleanupOptions.DefaultMaxRisePercent,
+            LadderNoiseMaxFiles ?? LadderNoiseRowCleanupOptions.DefaultMaxFiles,
+            LadderNoiseMinRows ?? LadderNoiseRowCleanupOptions.DefaultMinRows);
     }
 
     /// <summary>
@@ -1322,8 +1476,19 @@ namespace CompMs.MsdialCore.Parameter
         public float MatchRtTolerance { get; set; } = 0.5F;
         [Key(4)]
         public int MinimumAnchorCount { get; set; } = 3;
+        /// <summary>
+        /// Automatic anchors are chosen until there are this many, user anchors included. 6 is what a
+        /// method file without the key (in the Console and imported in the GUI) and a project saved without
+        /// this parameter run with, so it stays the initialiser; what is made new starts with <see cref="MaximumAnchorCountOfNewProject"/>.
+        /// </summary>
         [Key(5)]
         public int MaximumAnchorCount { get; set; } = 6;
+
+        /// <summary>
+        /// <see cref="MaximumAnchorCount"/> of a new LC-MS project in the GUI and of the Console's
+        /// method-file template.
+        /// </summary>
+        public const int MaximumAnchorCountOfNewProject = 12;
         [Key(6)]
         public float MinimumSampleCoverage { get; set; } = 0.5F;
         [Key(7)]
@@ -1500,6 +1665,10 @@ namespace CompMs.MsdialCore.Parameter
         public double TargetCE { get; set; } = 0; // used for AIF deconvolution. Zero means that min CE is used for MS1 
         [Key(9)]
         public float RelativeAmplitudeCutoff { get; set; } = 0;
+        /// <summary>
+        /// Stored only: no algorithm reads it, so no settings page shows it. The acquisition type of a file decides
+        /// (<see cref="DataObj.AnalysisFileBean.IsDoMs2ChromDeconvolution"/>).
+        /// </summary>
         [Key(10)]
         public bool ExecuteChromDeconvolution { get; set; } = true;
 
@@ -1679,6 +1848,10 @@ namespace CompMs.MsdialCore.Parameter
     public class IsotopeTrackingBaseParameter {
         [Key(0)]
         public bool TrackingIsotopeLabels { get; set; } = false;
+        /// <summary>
+        /// Stored only: the isotope tracking searches all compounds and does not read this or
+        /// <see cref="ReferenceBaseParameter.IsotopeTextDBFilePath"/>, so no settings page shows them.
+        /// </summary>
         [Key(1)]
         public bool UseTargetFormulaLibrary { get; set; } = false;
         [Key(2)]
@@ -1689,6 +1862,35 @@ namespace CompMs.MsdialCore.Parameter
         public bool SetFullyLabeledReferenceFile { get; set; } = false;
         [Key(5)]
         public int FullyLabeledReferenceID { get; set; } = 0;
+
+        /// <summary>Why labels cannot be tracked in an alignment that uses reference-matched peaks only.</summary>
+        public const string NeedsEveryPeak = "Isotope label tracking: the alignment uses reference-matched peaks only, and a labeled form matches no reference, so it would get no spot.";
+
+        /// <summary>Why the labels cannot be tracked with these values, or null when they can.</summary>
+        /// <param name="fileCount">The number of analysis files, whose IDs count from zero; null before they are known.</param>
+        public string? Problem(int? fileCount = null) {
+            var elements = IsotopeTrackingDictionary.IsotopeElements;
+            var label = IsotopeTrackingDictionary.SelectedID;
+            if (label < 0 || label >= elements.Count) {
+                return $"Isotope label tracking: {label} is not the ID of a label. The IDs are {string.Join(", ", elements.Select((element, id) => $"{id} ({element.ElementName})"))}.";
+            }
+            if (NotAFile(NonLabeledReferenceID)) {
+                return $"Isotope label tracking: the non-labeled reference ID, {NonLabeledReferenceID}, is not the ID of an analysis file{Range()}.";
+            }
+            if (!SetFullyLabeledReferenceFile) {
+                return null;
+            }
+            if (NotAFile(FullyLabeledReferenceID)) {
+                return $"Isotope label tracking: the fully labeled reference ID, {FullyLabeledReferenceID}, is not the ID of an analysis file{Range()}.";
+            }
+            if (FullyLabeledReferenceID == NonLabeledReferenceID) {
+                return $"Isotope label tracking: the fully labeled reference file must be another file than the non-labeled one; both IDs are {NonLabeledReferenceID}.";
+            }
+            return null;
+
+            bool NotAFile(int id) => id < 0 || id >= fileCount;
+            string Range() => fileCount is int count ? $" (0 to {count - 1})" : string.Empty;
+        }
     }
 
     [MessagePackObject]

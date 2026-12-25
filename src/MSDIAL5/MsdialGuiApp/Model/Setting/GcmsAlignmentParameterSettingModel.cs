@@ -226,8 +226,15 @@ namespace CompMs.App.Msdial.Model.Setting
             postProcessParameter.IsKeepRefMatchedMetaboliteFeatures = IsKeepRefMatchedMetaboliteFeatures;
             postProcessParameter.IsKeepRemovableFeaturesAndAssignedTagForChecking = IsKeepRemovableFeaturesAndAssignedTagForChecking;
             postProcessParameter.IsForceInsertForGapFilling = IsForceInsertForGapFilling;
-            RtEqualityParameter.Commit();
-            RiEqualityParameter.Commit();
+            // Both write the one stored factor, so that of the chosen index, the only one shown, is written last.
+            if (IndexType == AlignmentIndexType.RT) {
+                RiEqualityParameter.Commit();
+                RtEqualityParameter.Commit();
+            }
+            else {
+                RtEqualityParameter.Commit();
+                RiEqualityParameter.Commit();
+            }
             EiEqualityParameter.Commit();
             _parameter.AlignmentIndexType = IndexType;
             _parameter.RefSpecMatchBaseParam.IsIdentificationOnlyPerformedForAlignmentFile = IsIdentificationOnlyPerformedForAlignmentFile;

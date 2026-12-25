@@ -203,6 +203,7 @@ namespace Rfx.Riken.OsakaUniv
                     Parallel.For(0, reported.Count, i => setFragmentProperties(reported[i], fragmentData));
                 }
             }
+            fragmentData.Dispose();
 
             return formulaResults;
         }
@@ -223,6 +224,7 @@ namespace Rfx.Riken.OsakaUniv
             // One deadline for the whole search of this spectrum (see SearchDeadline). Carbon counts not started
             // when it passes are skipped, and the ones in progress stop enumerating and scoring at their next check.
             var deadline = new SearchDeadline(param.FormulaPredictionTimeOut);
+            var reportedRanks = new ReportedRanks(maxReportNumber);
 
             Parallel.For(1, maxCnum, (c, state) => {
                 if (deadline.HasPassed) {
@@ -230,7 +232,7 @@ namespace Rfx.Riken.OsakaUniv
                     return;
                 }
                 resultsByCarbon[c] = getFormulaResults(c, rawData, param, mass, ms1Tol, m1Intensity, m2Intensity, adduct, isotopeCheck,
-                    maxReportNumber, existFormulaDB, fragmentData, deadline);
+                    reportedRanks, existFormulaDB, fragmentData, deadline);
             });
             if (deadline.HasPassed) Debug.WriteLine("Formula prediction stopped at the time-out.");
 
@@ -244,7 +246,7 @@ namespace Rfx.Riken.OsakaUniv
         }
 
         private List<FormulaResult> getFormulaResults(int c, RawData rawData, AnalysisParamOfMsfinder param, double mass, double ms1Tol, double m1Intensity, double m2Intensity,
-            AdductIon adduct, bool isotopeCheck, int maxReportNumber,
+            AdductIon adduct, bool isotopeCheck, ReportedRanks reportedRanks,
             List<ExistFormulaQuery> existFormulaDB, SpectrumFragmentData fragmentData, SearchDeadline deadline) {
 
             var formulaResults = new List<FormulaResult>();
@@ -357,13 +359,16 @@ namespace Rfx.Riken.OsakaUniv
                                                     }
                                                     else if (SevenGoldenRulesCheck.Check(c, h, n, o, p, s, f, cl, br, i, si,
                                                         this.valenceCheck, this.coverRange, this.probabilityCheck, isHydrogenShiftAdduct)) {
-                                                        // The rules are checked on the counts first, so a Formula (mass and formula string)
-                                                        // is built only for the candidates that are scored.
-                                                        pending.Add(new PendingCandidate(new Formula(c, h, n, o, p, s, f, cl, br, i, si), false));
+                                                        // The rules are checked on the counts first, so a Formula is built only for the
+                                                        // candidates that are scored. Its formula string is added when the candidate is kept.
+                                                        pending.Add(new PendingCandidate(new Formula() {
+                                                            Cnum = c, Hnum = h, Nnum = n, Onum = o, Pnum = p, Snum = s, Fnum = f, Clnum = cl, Brnum = br, Inum = i, Sinum = si,
+                                                            Mass = FormulaCalculateUtility.GetExactMass(c, h, n, o, p, s, f, cl, br, i, si)
+                                                        }, false));
                                                     }
 
                                                     if (pending.Count >= PendingBatchSize
-                                                        && !scorePendingCandidates(pending, formulaResults, deadline, param, mass, ms1Tol, m1Intensity, m2Intensity,
+                                                        && !scorePendingCandidates(pending, formulaResults, reportedRanks, deadline, param, mass, ms1Tol, m1Intensity, m2Intensity,
                                                             isotopeCheck, adduct, existFormulaDB, fragmentData)) {
                                                         return formulaResults;
                                                     }
@@ -378,7 +383,7 @@ namespace Rfx.Riken.OsakaUniv
                 }
             }
 
-            scorePendingCandidates(pending, formulaResults, deadline, param, mass, ms1Tol, m1Intensity, m2Intensity, isotopeCheck, adduct,
+            scorePendingCandidates(pending, formulaResults, reportedRanks, deadline, param, mass, ms1Tol, m1Intensity, m2Intensity, isotopeCheck, adduct,
                 existFormulaDB, fragmentData);
             return formulaResults;
         }
@@ -399,9 +404,9 @@ namespace Rfx.Riken.OsakaUniv
         /// Scores a batch of candidates of one carbon count in parallel, appends their results to
         /// <paramref name="formulaResults"/> in enumeration order and empties the batch. When the time-out passes,
         /// scoring stops, only the results of the leading candidates that were all scored are appended, and the
-        /// method returns false.
+        /// method returns false. Candidates that cannot be among the reported ones (see ReportedRanks) are dropped.
         /// </summary>
-        private bool scorePendingCandidates(List<PendingCandidate> pending, List<FormulaResult> formulaResults, SearchDeadline deadline,
+        private bool scorePendingCandidates(List<PendingCandidate> pending, List<FormulaResult> formulaResults, ReportedRanks reportedRanks, SearchDeadline deadline,
             AnalysisParamOfMsfinder param, double mass, double ms1Tol, double m1Intensity, double m2Intensity, bool isotopeCheck, AdductIon adduct,
             List<ExistFormulaQuery> existFormulaDB, SpectrumFragmentData fragmentData) {
 
@@ -415,16 +420,93 @@ namespace Rfx.Riken.OsakaUniv
                 }
                 var candidate = pending[k];
                 scored[k] = candidate.NeedsRuleCheck
-                    ? tryGetFormulaResultCandidate(candidate.Formula, param, mass, ms1Tol, m1Intensity, m2Intensity, isotopeCheck, adduct, existFormulaDB, fragmentData)
-                    : getScoredFormulaResult(candidate.Formula, param, mass, ms1Tol, m1Intensity, m2Intensity, isotopeCheck, adduct, existFormulaDB, fragmentData);
+                    ? tryGetFormulaResultCandidate(candidate.Formula, param, mass, ms1Tol, m1Intensity, m2Intensity, isotopeCheck, adduct, existFormulaDB, fragmentData, reportedRanks)
+                    : getScoredFormulaResult(candidate.Formula, param, mass, ms1Tol, m1Intensity, m2Intensity, isotopeCheck, adduct, existFormulaDB, fragmentData, reportedRanks);
             });
             var end = loopResult.LowestBreakIteration.HasValue ? (int)loopResult.LowestBreakIteration.Value : pending.Count;
 
             for (int k = 0; k < end; k++) {
                 if (scored[k] != null) formulaResults.Add(scored[k]);
             }
+            reportedRanks.Trim(formulaResults);
             pending.Clear();
             return loopResult.IsCompleted;
+        }
+
+        /// <summary>
+        /// The scores a candidate has to reach to be reported. Only the best FormulaMaximumReportNumber candidates of a
+        /// spectrum are reported, and above 800 Da a spectrum has thousands of candidates, so a candidate whose
+        /// score is below that many scores already found is dropped instead of being kept until the final ranking.
+        /// <para>
+        /// The candidates of all carbon counts share one instance. The limit only rises while the search runs, and
+        /// only candidates strictly below it are dropped, so the reported candidates and their order, ties included,
+        /// are the same as when all candidates are kept, whatever order the threads work in.
+        /// </para>
+        /// </summary>
+        private sealed class ReportedRanks {
+            /// <summary>Report numbers above this keep every candidate, as before.</summary>
+            private const int MaxTrackedNumber = 10000;
+
+            private readonly int reportNumber;
+            private readonly object syncObj = new object();
+            private readonly double[] heap; // the best scores so far, the lowest first
+            private int count;
+            private double limit = double.NegativeInfinity;
+
+            public ReportedRanks(int reportNumber) {
+                if (reportNumber > 0 && reportNumber <= MaxTrackedNumber) {
+                    this.reportNumber = reportNumber;
+                    heap = new double[reportNumber];
+                }
+            }
+
+            /// <summary>True when a candidate that scores at most <paramref name="score"/> cannot be reported.</summary>
+            public bool IsBelow(double score) {
+                return score < System.Threading.Volatile.Read(ref limit);
+            }
+
+            public void Add(double score) {
+                if (heap == null || double.IsNaN(score)) return;
+                if (score <= System.Threading.Volatile.Read(ref limit)) return;
+                lock (syncObj) {
+                    if (count < reportNumber) {
+                        // sift up
+                        var i = count++;
+                        while (i > 0 && heap[(i - 1) / 2] > score) {
+                            heap[i] = heap[(i - 1) / 2];
+                            i = (i - 1) / 2;
+                        }
+                        heap[i] = score;
+                    }
+                    else if (score > heap[0]) {
+                        // replace the lowest and sift down
+                        var i = 0;
+                        while (true) {
+                            var child = 2 * i + 1;
+                            if (child >= count) break;
+                            if (child + 1 < count && heap[child + 1] < heap[child]) child++;
+                            if (heap[child] >= score) break;
+                            heap[i] = heap[child];
+                            i = child;
+                        }
+                        heap[i] = score;
+                    }
+                    if (count == reportNumber) System.Threading.Volatile.Write(ref limit, heap[0]);
+                }
+            }
+
+            /// <summary>
+            /// Drops the results that cannot be reported and keeps the order of the others, except that a list with many
+            /// results at the limit is cut to the report number in the order of the final ranking (stable by score).
+            /// </summary>
+            public void Trim(List<FormulaResult> results) {
+                if (heap == null) return;
+                results.RemoveAll(n => IsBelow(Math.Abs(n.TotalScore)));
+                if (results.Count <= 2 * reportNumber) return;
+                var best = results.OrderByDescending(n => Math.Abs(n.TotalScore)).Take(reportNumber).ToList();
+                results.Clear();
+                results.AddRange(best);
+            }
         }
 
         /// <summary>
@@ -634,10 +716,17 @@ namespace Rfx.Riken.OsakaUniv
 
         private void tryExistFormulaDbSearch(Formula formula, List<ExistFormulaQuery> queryDB, out string resourceNames, out int resourceRecords, out List<int> pubchemCIDs)
         {
-            pubchemCIDs = new List<int>();
-            resourceNames = string.Empty;
-            resourceRecords = 0;
+            var existFormula = findExistFormula(formula, queryDB);
+            resourceNames = existFormula == null ? string.Empty : existFormula.ResourceNames;
+            resourceRecords = existFormula == null ? 0 : existFormula.ResourceNumber;
+            pubchemCIDs = existFormula == null ? new List<int>() : existFormula.PubchemCidList;
+        }
 
+        /// <summary>
+        /// The entry of the formula database for <paramref name="formula"/>, or null.
+        /// </summary>
+        private ExistFormulaQuery findExistFormula(Formula formula, List<ExistFormulaQuery> queryDB)
+        {
             var cFormula = MolecularFormulaUtility.ConvertTmsMeoxSubtractedFormula(formula);
             var mass = cFormula.Mass;
             var tol = 0.00005;
@@ -650,14 +739,9 @@ namespace Rfx.Riken.OsakaUniv
 
                 var qFormula = queryDB[i].Formula;
 
-                if (MolecularFormulaUtility.isFormulaMatch(cFormula, qFormula))
-                {
-                    resourceNames = queryDB[i].ResourceNames;
-                    resourceRecords = queryDB[i].ResourceNumber;
-                    pubchemCIDs = queryDB[i].PubchemCidList;
-                    break;
-                }
+                if (MolecularFormulaUtility.isFormulaMatch(cFormula, qFormula)) return queryDB[i];
             }
+            return null;
         }
 
         private int getQueryStartIndex(double mass, double tol, List<ExistFormulaQuery> queryDB)
@@ -960,28 +1044,38 @@ namespace Rfx.Riken.OsakaUniv
 
             var fragmentData = new SpectrumFragmentData(refinedPeaklist, neutralLosses, productIonDB, neutralLossDB, param, adduct);
             var formulaResult = tryGetFormulaResultCandidate(formula, param, mass, ms1Tol, m1Intensity, m2Intensity, isotopeCheck, adduct,
-                existFormulaDB, fragmentData);
+                existFormulaDB, fragmentData, new ReportedRanks(0));
             if (formulaResult != null) setFragmentProperties(formulaResult, fragmentData);
             return formulaResult;
         }
 
         private FormulaResult tryGetFormulaResultCandidate(Formula formula, AnalysisParamOfMsfinder param,
             double mass, double ms1Tol, double m1Intensity, double m2Intensity, bool isotopeCheck, AdductIon adduct,
-            List<ExistFormulaQuery> existFormulaDB, SpectrumFragmentData fragmentData) {
+            List<ExistFormulaQuery> existFormulaDB, SpectrumFragmentData fragmentData, ReportedRanks reportedRanks) {
 
             if (!SevenGoldenRulesCheck.Check(formula, this.valenceCheck, this.coverRange, this.probabilityCheck, adduct)) return null;
-            return getScoredFormulaResult(formula, param, mass, ms1Tol, m1Intensity, m2Intensity, isotopeCheck, adduct, existFormulaDB, fragmentData);
+            return getScoredFormulaResult(formula, param, mass, ms1Tol, m1Intensity, m2Intensity, isotopeCheck, adduct, existFormulaDB, fragmentData, reportedRanks);
         }
 
         /// <summary>
-        /// Scores a candidate formula that has passed the seven golden rules.
+        /// Scores a candidate formula that has passed the seven golden rules. Returns null when it cannot be among the
+        /// reported candidates (see <see cref="ReportedRanks"/>).
         /// </summary>
         private FormulaResult getScoredFormulaResult(Formula formula, AnalysisParamOfMsfinder param,
             double mass, double ms1Tol, double m1Intensity, double m2Intensity, bool isotopeCheck, AdductIon adduct,
-            List<ExistFormulaQuery> existFormulaDB, SpectrumFragmentData fragmentData) {
+            List<ExistFormulaQuery> existFormulaDB, SpectrumFragmentData fragmentData, ReportedRanks reportedRanks) {
 
             var ms2Tol = param.Mass2Tolerance;
             var massTolType = param.MassTolType;
+
+            var fragmentScores = default(FragmentScores);
+            if (!param.CanExcuteMS2AdductSearch) {
+                if (!tryGetFragmentScores(formula, param, mass, ms1Tol, m1Intensity, m2Intensity, isotopeCheck, existFormulaDB, fragmentData, reportedRanks, out fragmentScores))
+                    return null;
+            }
+            if (formula.FormulaString == null)
+                formula.FormulaString = FormulaCalculateUtility.GetFormulaString(formula.Cnum, formula.Hnum, formula.Nnum, formula.Onum, formula.Pnum,
+                    formula.Snum, formula.Fnum, formula.Clnum, formula.Brnum, formula.Inum, formula.Sinum, formula.TmsCount, formula.MeoxCount);
 
             var formulaResult = getFormulaResult(formula, param, mass, ms1Tol, m1Intensity, m2Intensity, isotopeCheck, existFormulaDB);
             if (param.CanExcuteMS2AdductSearch) {
@@ -997,10 +1091,53 @@ namespace Rfx.Riken.OsakaUniv
                 setFragmentProperties(formulaResult, refinedPeaklist, fragmentData.NeutralLosses, fragmentData.ProductIonDB, fragmentData.NeutralLossDB, ms2Tol, massTolType, adduct);
             }
             else {
-                setFragmentScores(formulaResult, fragmentData);
+                setFragmentScores(formulaResult, fragmentScores, fragmentData);
             }
             formulaResult.TotalScore = Math.Round(Scoring.TotalScore(formulaResult), 3);
+            reportedRanks.Add(Math.Abs(formulaResult.TotalScore));
             return formulaResult;
+        }
+
+        private struct FragmentScores {
+            public int ProductIonNum;
+            public int NeutralLossHits;
+        }
+
+        /// <summary>
+        /// Counts the assigned product ions and neutral losses of a candidate, the slow part of scoring, unless the
+        /// candidate cannot be reported even if every remaining peak were assigned; then it returns false.
+        /// </summary>
+        /// <remarks>
+        /// The score is a sum of parts that are not negative and rises with the number of assigned peaks, so the score
+        /// computed with the highest possible counts, in the same steps as the real one, is never below the real one.
+        /// </remarks>
+        private bool tryGetFragmentScores(Formula formula, AnalysisParamOfMsfinder param, double mass, double ms1Tol, double m1Intensity, double m2Intensity,
+            bool isotopeCheck, List<ExistFormulaQuery> existFormulaDB, SpectrumFragmentData fragmentData, ReportedRanks reportedRanks, out FragmentScores scores) {
+
+            scores = default(FragmentScores);
+            if (!fragmentData.IsPrepared) return true;
+
+            var massDiffScore = getMassDiffScore(Math.Round(formula.Mass - mass, 7), ms1Tol);
+            var isotopicScore = getIsotopicScore(Math.Round(SevenGoldenRulesCheck.GetM1IsotopicAbundance(formula), 4),
+                Math.Round(SevenGoldenRulesCheck.GetM2IsotopicAbundance(formula), 4), m1Intensity, m2Intensity, isotopeCheck, param.IsotopicAbundanceTolerance);
+            var existFormula = findExistFormula(formula, existFormulaDB);
+            var databaseScore = existFormula == null ? Scoring.DatabaseScore(0, string.Empty) : Scoring.DatabaseScore(existFormula.ResourceNumber, existFormula.ResourceNames);
+
+            Func<int, int, double> getTotalScore = (productIonNum, neutralLossHits) =>
+                Math.Round(massDiffScore + isotopicScore + getProductIonScore(productIonNum, fragmentData) + getNeutralLossScore(neutralLossHits, fragmentData) + databaseScore, 3);
+
+            var maxProductIonNum = fragmentData.ProductIonQuery.PeakCount;
+            if (reportedRanks.IsBelow(getTotalScore(maxProductIonNum, fragmentData.MaxNeutralLossHits))) return false;
+
+            var hits = FragmentAssigner.CountUniqueNeutralLossFormulas(fragmentData.NeutralLossQuery, formula);
+            if (reportedRanks.IsBelow(getTotalScore(maxProductIonNum, hits))) return false;
+
+            var num = FragmentAssigner.CountProductIons(fragmentData.ProductIonQuery, formula, possibleNum => reportedRanks.IsBelow(getTotalScore(possibleNum, hits)));
+            if (num < 0) return false;
+
+            scores.ProductIonNum = num;
+            scores.NeutralLossHits = hits;
+            return true;
         }
 
         /// <summary>
@@ -1009,24 +1146,31 @@ namespace Rfx.Riken.OsakaUniv
         /// product-ion and neutral-loss lists. Most candidates are scored and then dropped, so the lists are built
         /// only for the reported ones (see GetFormulaCandidateList).
         /// </summary>
-        private static void setFragmentScores(FormulaResult formulaResult, SpectrumFragmentData fragmentData)
+        private static void setFragmentScores(FormulaResult formulaResult, FragmentScores scores, SpectrumFragmentData fragmentData)
         {
             if (!fragmentData.IsPrepared) return;
 
-            var productIonNum = FragmentAssigner.CountProductIons(fragmentData.ProductIonQuery, formulaResult.Formula);
-            formulaResult.ProductIonNum = productIonNum;
-            formulaResult.NeutralLossHits = FragmentAssigner.CountUniqueNeutralLossFormulas(fragmentData.NeutralLossQuery, formulaResult.Formula);
+            formulaResult.ProductIonNum = scores.ProductIonNum;
+            formulaResult.NeutralLossHits = scores.NeutralLossHits;
             formulaResult.NeutralLossNum = fragmentData.NeutralLossNum;
 
-            formulaResult.ProductIonScore = Math.Round(Scoring.FragmentHitsScore(fragmentData.RefinedPeaklist.Count, fragmentData.MonoisotopicPeakCount, productIonNum), 3);
-            formulaResult.NeutralLossScore = Math.Round(Scoring.NeutralLossScore(formulaResult.NeutralLossHits, formulaResult.NeutralLossNum), 3);
+            formulaResult.ProductIonScore = getProductIonScore(scores.ProductIonNum, fragmentData);
+            formulaResult.NeutralLossScore = getNeutralLossScore(scores.NeutralLossHits, fragmentData);
+        }
+
+        private static double getProductIonScore(int productIonNum, SpectrumFragmentData fragmentData) {
+            return Math.Round(Scoring.FragmentHitsScore(fragmentData.RefinedPeaklist.Count, fragmentData.MonoisotopicPeakCount, productIonNum), 3);
+        }
+
+        private static double getNeutralLossScore(int neutralLossHits, SpectrumFragmentData fragmentData) {
+            return Math.Round(Scoring.NeutralLossScore(neutralLossHits, fragmentData.NeutralLossNum), 3);
         }
 
         /// <summary>
         /// The spectrum-level inputs of fragment scoring, with the parts that do not depend on the candidate formula
         /// prepared once instead of once per candidate.
         /// </summary>
-        private sealed class SpectrumFragmentData {
+        private sealed class SpectrumFragmentData : IDisposable {
             public SpectrumFragmentData(List<Peak> refinedPeaklist, List<NeutralLoss> neutralLosses,
                 List<ProductIon> productIonDB, List<NeutralLoss> neutralLossDB, AnalysisParamOfMsfinder param, AdductIon adduct) {
                 RefinedPeaklist = refinedPeaklist;
@@ -1055,7 +1199,13 @@ namespace Rfx.Riken.OsakaUniv
             public NeutralLossQuery NeutralLossQuery { get; }
             /// <summary>The number of observed neutral losses with distinct masses; it does not depend on the candidate.</summary>
             public int NeutralLossNum { get; }
+            /// <summary>No candidate has more distinct neutral losses assigned than there are losses with a library entry in range.</summary>
+            public int MaxNeutralLossHits { get { return NeutralLossQuery.LossCount; } }
             public int MonoisotopicPeakCount { get; }
+
+            public void Dispose() {
+                if (ProductIonQuery != null) ProductIonQuery.Dispose();
+            }
         }
 
 
@@ -1153,16 +1303,26 @@ namespace Rfx.Riken.OsakaUniv
             formulaResult.M1IsotopicDiff = Math.Round(SevenGoldenRulesCheck.GetIsotopicDifference(formulaResult.M1IsotopicIntensity, m1Intensity), 4);
             formulaResult.M2IsotopicDiff = Math.Round(SevenGoldenRulesCheck.GetIsotopicDifference(formulaResult.M2IsotopicIntensity, m2Intensity), 4);
 
-            formulaResult.MassDiffScore = Math.Round(Scoring.MassDifferenceScore(formulaResult.MassDiff, ms1MassTol), 3);
-
-            if (isotopeCheck == true)
-                formulaResult.IsotopicScore = Math.Round(Scoring.IsotopicDifferenceScore(formulaResult.M1IsotopicDiff, formulaResult.M2IsotopicDiff, isotopicAbundanceTolerance * 0.01), 3);
-            else
-                formulaResult.IsotopicScore = 1;
+            formulaResult.MassDiffScore = getMassDiffScore(formulaResult.MassDiff, ms1MassTol);
+            formulaResult.IsotopicScore = getIsotopicScore(formulaResult.M1IsotopicIntensity, formulaResult.M2IsotopicIntensity, m1Intensity, m2Intensity, isotopeCheck, isotopicAbundanceTolerance);
 
             setExistFormulaDbInfo(formulaResult, existFormulaDB);
 
             return formulaResult;
+        }
+
+        private static double getMassDiffScore(double massDiff, double ms1MassTol)
+        {
+            return Math.Round(Scoring.MassDifferenceScore(massDiff, ms1MassTol), 3);
+        }
+
+        private static double getIsotopicScore(double m1IsotopicIntensity, double m2IsotopicIntensity, double m1Intensity, double m2Intensity,
+            bool isotopeCheck, double isotopicAbundanceTolerance)
+        {
+            if (!isotopeCheck) return 1;
+            var m1Diff = Math.Round(SevenGoldenRulesCheck.GetIsotopicDifference(m1IsotopicIntensity, m1Intensity), 4);
+            var m2Diff = Math.Round(SevenGoldenRulesCheck.GetIsotopicDifference(m2IsotopicIntensity, m2Intensity), 4);
+            return Math.Round(Scoring.IsotopicDifferenceScore(m1Diff, m2Diff, isotopicAbundanceTolerance * 0.01), 3);
         }
 
         private Formula getCandidateFormulaBean(Formula originalFormula, int addHnum, int addFnum, int addClnum, int addBrnum, int addInum, int addSinum, int tmsCount = 0, int meoxCount = 0)

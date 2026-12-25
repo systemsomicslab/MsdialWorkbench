@@ -43,6 +43,7 @@ namespace CompMs.App.Msdial.Model.DataObj
         public AlignmentResultContainer RunAlignment(PeakAligner aligner, ChromatogramSerializer<ChromatogramSpotInfo>? serializer) {
             var container = aligner.Alignment(_analysisFiles, _alignmentFile, serializer);
             WriteRemovedIsotopeSpots(aligner.RemovedIsotopeSpots);
+            WriteRemovedLadderNoiseRows(aligner.RemovedLadderNoiseRows);
             return container;
         }
 
@@ -56,6 +57,14 @@ namespace CompMs.App.Msdial.Model.DataObj
                 return;
             }
             RemovedIsotopeSpotWriter.Write(RemovedIsotopeSpotWriter.PathFor(folder, _alignmentFile.FileName), spots);
+        }
+
+        private void WriteRemovedLadderNoiseRows(IReadOnlyList<RemovedLadderNoiseRow>? rows) {
+            var folder = Path.GetDirectoryName(_alignmentFile.FilePath);
+            if (rows is null || string.IsNullOrEmpty(folder)) {
+                return;
+            }
+            RemovedLadderNoiseRowWriter.Write(RemovedLadderNoiseRowWriter.PathFor(folder, _alignmentFile.FileName), rows);
         }
 
         public async Task<AlignmentResultContainer> LoadAlignmentResultAsync(CancellationToken token = default) {

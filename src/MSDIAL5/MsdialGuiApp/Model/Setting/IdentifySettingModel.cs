@@ -70,6 +70,8 @@ namespace CompMs.App.Msdial.Model.Setting
 
         public bool IsReadOnly { get; }
 
+        public bool CanSearchFasta => annotatorFactory.CanSearchFasta;
+
         public ObservableCollection<DataBaseSettingModel> DataBaseModels { get; }
 
         public DataBaseSettingModel? DataBaseModel {

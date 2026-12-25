@@ -142,7 +142,7 @@
                                                             VerticalPropertyName="{Binding Path=(FrameworkElement.DataContext).(vm:ChromatogramsViewModel.VerticalProperty), RelativeSource={RelativeSource AncestorType={x:Type ItemsControl}}}">
                                         <chart:LineChartControl.ToolTip>
                                             <ToolTip DataContext="{Binding Path=PlacementTarget, RelativeSource={RelativeSource Self}}"
-                                                     Content="{Binding Path=(chart:LineChartControl.DataContext).(do:DisplayChromatogram.Name), Mode=OneWay}"
+                                                     Content="{Binding Path=(chart:LineChartControl.DataContext).(do:DisplayChromatogram.DisplayName), Mode=OneWay}"
                                                      ContentStringFormat="m/z: {0:F5}"/>
                                         </chart:LineChartControl.ToolTip>
                                     </chart:LineChartControl>
@@ -153,7 +153,7 @@
                                                               Radius="1.5">
                                         <chart:ScatterControlSlim.ToolTip>
                                             <ToolTip DataContext="{Binding Path=PlacementTarget, RelativeSource={RelativeSource Self}}"
-                                                     Content="{Binding Path=(chart:ScatterControlSlim.DataContext).(do:DisplayChromatogram.Name), Mode=OneWay}"
+                                                     Content="{Binding Path=(chart:ScatterControlSlim.DataContext).(do:DisplayChromatogram.DisplayName), Mode=OneWay}"
                                                      ContentStringFormat="m/z: {0:F5}"/>
                                         </chart:ScatterControlSlim.ToolTip>
                                     </chart:ScatterControlSlim>
@@ -175,7 +175,7 @@
                             <DataTemplate>
                                 <StackPanel Orientation="Horizontal" Height="18">
                                     <Line X1="0" Y1="0" X2="24" Y2="0" StrokeThickness="2" StrokeDashArray="{Binding LinePen.DashStyle.Dashes}" Stroke="{Binding LineBrush}" VerticalAlignment="Center" Margin="4"/>
-                                    <TextBlock Text="{Binding Name, StringFormat={}{0}}"
+                                    <TextBlock Text="{Binding DisplayName, StringFormat={}{0}}"
                                                FontSize="12"
                                                Foreground="{Binding LineBrush}"/>
                                 </StackPanel>
@@ -208,7 +208,7 @@
                                                             VerticalPropertyName="{Binding Path=(FrameworkElement.DataContext).(vm:ChromatogramsViewModel.VerticalProperty), RelativeSource={RelativeSource AncestorType={x:Type ItemsControl}}}">
                                         <chart:LineChartControl.ToolTip>
                                             <ToolTip DataContext="{Binding Path=PlacementTarget, RelativeSource={RelativeSource Self}}"
-                                                     Content="{Binding Path=(chart:LineChartControl.DataContext).(do:DisplayChromatogram.Name), Mode=OneWay}"
+                                                     Content="{Binding Path=(chart:LineChartControl.DataContext).(do:DisplayChromatogram.DisplayName), Mode=OneWay}"
                                                      ContentStringFormat="m/z: {0:F5}"/>
                                         </chart:LineChartControl.ToolTip>
                                     </chart:LineChartControl>
@@ -219,7 +219,7 @@
                                                               Radius="1.5">
                                         <chart:ScatterControlSlim.ToolTip>
                                             <ToolTip DataContext="{Binding Path=PlacementTarget, RelativeSource={RelativeSource Self}}"
-                                                     Content="{Binding Path=(chart:ScatterControlSlim.DataContext).(do:DisplayChromatogram.Name), Mode=OneWay}"
+                                                     Content="{Binding Path=(chart:ScatterControlSlim.DataContext).(do:DisplayChromatogram.DisplayName), Mode=OneWay}"
                                                      ContentStringFormat="m/z: {0:F5}"/>
                                         </chart:ScatterControlSlim.ToolTip>
                                     </chart:ScatterControlSlim>
@@ -241,7 +241,7 @@
                             <DataTemplate>
                                 <StackPanel Orientation="Horizontal" Height="18">
                                     <Line X1="0" Y1="0" X2="24" Y2="0" StrokeThickness="2" StrokeDashArray="{Binding LinePen.DashStyle.Dashes}" Stroke="{Binding LineBrush}" VerticalAlignment="Center" Margin="4"/>
-                                    <TextBlock Text="{Binding Name, StringFormat={}{0}}"
+                                    <TextBlock Text="{Binding DisplayName, StringFormat={}{0}}"
                                                FontSize="12"
                                                Foreground="{Binding LineBrush}"/>
                                 </StackPanel>

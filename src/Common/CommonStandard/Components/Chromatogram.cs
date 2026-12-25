@@ -426,8 +426,16 @@ namespace CompMs.Common.Components
         /// This method identifies the index of the chromatogram peak that is closest to the given chromatographic value.
         /// Chromatographic values can represent parameters such as Retention Time (RT), Retention Index (RI), or Drift Time,
         /// depending on the chromatogram's context.
+        /// The points are those of the chromatogram only. An array rented from a pool can be longer than the chromatogram,
+        /// and the points behind it are left over from an earlier use of the array.
         /// </remarks>
-        public int SearchNearestPoint(IChromX chrom) => SearchNearestPoint(chrom, _peaks);
+        /// <exception cref="ObjectDisposedException">Thrown if the chromatogram has been disposed.</exception>
+        public int SearchNearestPoint(IChromX chrom) {
+            if (_peaks is null) {
+                throw new ObjectDisposedException(nameof(_peaks));
+            }
+            return SearchNearestPoint(chrom, _peaks.Take(_size));
+        }
 
         private int SearchNearestPoint(ChromXs chrom, IEnumerable<ValuePeak> peaklist) {
             return SearchNearestPoint(chrom.GetChromByType(_type), peaklist);

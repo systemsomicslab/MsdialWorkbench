@@ -43,6 +43,21 @@ namespace CompMs.MsdialCore.Algorithm.Alignment
 
         protected virtual bool RemovesIsotopeSpots => false;
 
+        /// <summary>
+        /// Whether the alignment tracks isotope labels. The form with one label more is often the lower peak, so the peak
+        /// detection takes it as an isotope (M + n), and the tracking needs its row.
+        /// </summary>
+        protected bool TracksIsotopeLabels => IsotopeTracking.IsEnabled(_param);
+
+        /// <summary>The rows that the last <see cref="Refine"/> removed as ladder noise, or null when that cleanup is off.</summary>
+        public IReadOnlyList<RemovedLadderNoiseRow>? RemovedLadderNoiseRows { get; private set; }
+
+        /// <summary>
+        /// What the aligner measured on the detected peaks while it read each file, for the cleanup of ladder noise.
+        /// Without it that cleanup cannot judge a row and keeps them all.
+        /// </summary>
+        public LadderNoiseRowMeter? LadderNoiseRowMeter { get; set; }
+
         /// <summary>Called by <see cref="GetCleanedSpots"/> for every spot it leaves out because it is an isotope.</summary>
         protected void RecordRemovedAsIsotope(AlignmentSpotProperty spot) {
             _removedAsIsotopes.Add(spot);
@@ -52,7 +67,9 @@ namespace CompMs.MsdialCore.Algorithm.Alignment
             using var timing = StageTiming.Measure(null, "alignment refine");
             var spots = alignments.ToList();
 
-            Deduplicate(spots);
+            using (StageTiming.Measure(null, "alignment deduplicate")) {
+                Deduplicate(spots);
+            }
             _removedAsIsotopes.Clear();
             List<AlignmentSpotProperty> cleaned;
             using (StageTiming.Measure(null, "alignment cleanup")) {
@@ -65,22 +82,62 @@ namespace CompMs.MsdialCore.Algorithm.Alignment
                     spots.SelectMany(spot => spot.AlignedPeakProperties ?? Enumerable.Empty<AlignmentChromPeakFeature>()))
                 : null;
             _removedAsIsotopes.Clear();
-            var filtered = FilterByBlank(cleaned);
-            var ids = SetAlignmentID(filtered);
-            IsotopeAnalysis(filtered);
-            using (StageTiming.Measure(null, "alignment links")) {
-                SetLinks(filtered);
+            RemovedLadderNoiseRows = null;
+            if (LadderNoiseRowCleanup.IsEnabled(_param)) {
+                using (StageTiming.Measure(null, "alignment ladder noise")) {
+                    cleaned = RemoveLadderNoise(cleaned);
+                }
             }
-            SetStatProperty(filtered);
-            PostProcess(filtered);
+            List<AlignmentSpotProperty> filtered;
+            using (StageTiming.Measure(null, "alignment blank filter")) {
+                filtered = FilterByBlank(cleaned);
+            }
+            var ids = SetAlignmentID(filtered);
+            using (StageTiming.Measure(null, "alignment isotope analysis")) {
+                IsotopeAnalysis(filtered);
+            }
+            using (StageTiming.Measure(null, "alignment links")) {
+                foreach (var spot in filtered) {
+                    InSourceFragmentTag.ResetProductLinks(spot);
+                }
+                SetLinks(filtered);
+                InSourceFragmentTag.Refresh(filtered);
+            }
+            using (StageTiming.Measure(null, "alignment statistics")) {
+                SetStatProperty(filtered);
+            }
+            using (StageTiming.Measure(null, "alignment post process")) {
+                PostProcess(filtered);
+            }
 
             return (filtered, ids);
+        }
+
+        private List<AlignmentSpotProperty> RemoveLadderNoise(List<AlignmentSpotProperty> spots) {
+            var rows = spots.Select(spot => new LadderNoiseRow(
+                spot.MassCenter, spot.AlignedPeakProperties.Count(peak => peak.PeakID >= 0), LadderNoiseRowMeter?.RisePercent(spot) ?? 100d)).ToArray();
+            var fileCount = spots.Count == 0 ? 0 : spots[0].AlignedPeakProperties.Count;
+            var counts = LadderNoiseRowCleanup.Select(rows, fileCount, LadderNoiseRowCleanup.MassTolerance(_param), _param.AlignmentBaseParam.GetLadderNoiseRowCleanupOptions());
+            var retained = new List<AlignmentSpotProperty>(spots.Count);
+            var removed = new List<RemovedLadderNoiseRow>();
+            for (int i = 0; i < spots.Count; i++) {
+                if (counts[i] is int count && !LadderNoiseRowCleanup.IsIdentifiedWithRetentionTime(spots[i], evaluator)) {
+                    removed.Add(new RemovedLadderNoiseRow(spots[i], rows[i], count, RemovedIsotopeSpot.RepresentativeAmongAlignedPeaks(spots[i])?.FileName));
+                }
+                else {
+                    retained.Add(spots[i]);
+                }
+            }
+            RemovedLadderNoiseRows = removed;
+            return retained;
         }
 
         protected virtual void Deduplicate(List<AlignmentSpotProperty> alignments) { // TODO: change deduplicate process (msp, textdb, metabolite name...)
             if (_param.OnlyReportTopHitInMspSearch) {
                 var nameDeduplicator = new MatchResultAnnotationDeduplicator(evaluator);
-                nameDeduplicator.Process(alignments);
+                // The tracking removes the annotations of labelled files. None of them may take a name from an unlabelled one before.
+                var unlabeledFiles = TracksIsotopeLabels ? IsotopeTracking.GetUnlabeledFiles(_param) : null;
+                nameDeduplicator.Process(unlabeledFiles is null ? alignments : alignments.Where(spot => unlabeledFiles.Contains(spot.RepresentativeFileID)));
             }
         }
 
@@ -132,7 +189,15 @@ namespace CompMs.MsdialCore.Algorithm.Alignment
             }
         }
 
+        /// <remarks>
+        /// The candidates for a link are the spots whose cell in the representative file has the linked PeakID, in
+        /// list order. They come from an <see cref="AlignedPeakIdIndex"/> of this list in this order, built per file
+        /// when first needed and dropped when the pass returns, instead of a scan of the whole list; the predicate,
+        /// the <c>continue</c> and <c>break</c>, <see cref="RegisterLinks"/> and the adduct writes are unchanged and
+        /// run in the same order. The pass writes no PeakID and does not reorder the list.
+        /// </remarks>
         protected void AssignLinksByIdentifiedIonFeatures(List<AlignmentSpotProperty> cSpots) {
+            var spotsByPeakID = new AlignedPeakIdIndex(cSpots);
             foreach (var cSpot in cSpots) {
                 if (cSpot.IsReferenceMatched(evaluator)) {
 
@@ -145,7 +210,8 @@ namespace CompMs.MsdialCore.Algorithm.Alignment
                         var rLinkID = rLink.LinkedPeakID;
                         var rLinkProp = rLink.Character;
                         if (rLinkProp == PeakLinkFeatureEnum.Isotope) continue; // for isotope tracking
-                        foreach (var rSpot in cSpots) {
+                        foreach (var position in spotsByPeakID.Find(repFileID, rLinkID)) {
+                            var rSpot = cSpots[position];
                             if (rSpot.AlignedPeakProperties[repFileID].PeakID == rLinkID) {
                                 if (rLinkProp == PeakLinkFeatureEnum.Adduct) {
                                     if (rSpot.IsReferenceMatched(evaluator)) {
@@ -165,7 +231,12 @@ namespace CompMs.MsdialCore.Algorithm.Alignment
             }
         }
 
+        /// <remarks>
+        /// The candidates come from an <see cref="AlignedPeakIdIndex"/> of the list in the order it has when this pass
+        /// starts (the caller sorts it first), as in <see cref="AssignLinksByIdentifiedIonFeatures"/>.
+        /// </remarks>
         protected void AssignLinksByRepresentativeIonFeatures(List<AlignmentSpotProperty> alignments) {
+            var spotsByPeakID = new AlignedPeakIdIndex(alignments);
             foreach (var fcSpot in alignments) {
 
                 var repFileID = fcSpot.RepresentativeFileID;
@@ -179,7 +250,8 @@ namespace CompMs.MsdialCore.Algorithm.Alignment
                     var rLinkID = rLink.LinkedPeakID;
                     var rLinkProp = rLink.Character;
                     if (rLinkProp == PeakLinkFeatureEnum.Isotope) continue; // for isotope labeled tracking
-                    foreach (var rSpot in alignments) {
+                    foreach (var position in spotsByPeakID.Find(repFileID, rLinkID)) {
+                        var rSpot = alignments[position];
                         if (rSpot.AlignedPeakProperties[repFileID].PeakID == rLinkID) {
                             if (rLinkProp == PeakLinkFeatureEnum.Adduct) {
                                 if (rSpot.PeakCharacter.AdductType.HasAdduct) continue;

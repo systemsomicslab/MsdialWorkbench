@@ -99,6 +99,9 @@ public sealed class PeakSpotTagRegistry {
     }
 
     public static string DefaultGlyph(PeakSpotTag tag) {
+        if (tag.Equals(PeakSpotTag.SUSPECTED_IN_SOURCE_FRAGMENT)) {
+            return "IF";
+        }
         if (tag.IsAutomatic) {
             return "RT";
         }

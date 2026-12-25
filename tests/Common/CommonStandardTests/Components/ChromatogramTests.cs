@@ -255,5 +255,35 @@ namespace CompMs.Common.Components.Tests
             var peak = chromatogram.AsPeak(timeLeft, timeTop, timeRight);
             Assert.IsNull(peak);
         }
+
+        // An array rented from a pool can be longer than the chromatogram, and what lies behind the chromatogram's own
+        // points is left over from an earlier use of the array (issue #1061).
+        [TestMethod]
+        [DataRow(1.12, 1)]
+        [DataRow(1.19, 2)]
+        [DataRow(0.50, 0)]
+        [DataRow(9.00, 2)]
+        public void SearchNearestPoint_IgnoresPointsBehindTheChromatogram(double time, int expected) {
+            var rented = new[]
+            {
+                new ValuePeak(0, 1.00, 500d, 10d),
+                new ValuePeak(1, 1.10, 500d, 20d),
+                new ValuePeak(2, 1.20, 500d, 30d),
+                new ValuePeak(97, 1.12, 700d, 0d),
+                new ValuePeak(98, 0.50, 700d, 0d),
+                new ValuePeak(99, 9.00, 700d, 0d),
+            };
+            var chromatogram = new ExtractedIonChromatogram(rented, 3, ChromXType.RT, ChromXUnit.Min, 500d, ArrayPool<ValuePeak>.Shared);
+
+            Assert.AreEqual(expected, chromatogram.SearchNearestPoint(new RetentionTime(time)));
+        }
+
+        [TestMethod]
+        public void SearchNearestPoint_OfAnEmptyChromatogramIsMinusOne() {
+            var rented = new[] { new ValuePeak(97, 1.12, 700d, 0d) };
+            var chromatogram = new ExtractedIonChromatogram(rented, 0, ChromXType.RT, ChromXUnit.Min, 500d, ArrayPool<ValuePeak>.Shared);
+
+            Assert.AreEqual(-1, chromatogram.SearchNearestPoint(new RetentionTime(1.12)));
+        }
     }
 }

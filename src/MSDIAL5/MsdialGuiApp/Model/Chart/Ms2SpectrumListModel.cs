@@ -15,9 +15,10 @@ namespace CompMs.App.Msdial.Model.Chart;
 /// </summary>
 internal sealed class Ms2SpectrumListModel : DisposableModelBase
 {
-    private Ms2SpectrumListModel(string title, string unit, IObservable<LoadState> states, IObservable<MsSpectrum?> reference, IObservable<string?>? axisTypeLabels, IObservable<IReadOnlyList<ReferedReference>>? candidates, IReactiveProperty<ReferedReference?>? selectedCandidate, IObservable<double?>? ms2Tolerance) {
+    private Ms2SpectrumListModel(string title, string unit, IObservable<LoadState> states, IObservable<MsSpectrum?> reference, IObservable<string?>? axisTypeLabels, IObservable<IReadOnlyList<ReferedReference>>? candidates, IReactiveProperty<ReferedReference?>? selectedCandidate, IObservable<double?>? ms2Tolerance, bool? isNominalMass) {
         Title = title;
         Unit = unit;
+        IsNominalMass = isNominalMass;
 
         var initial = LoadState.Empty("No spot is selected.");
         var header = new ReactivePropertySlim<string>(initial.Header).AddTo(Disposables);
@@ -80,6 +81,7 @@ internal sealed class Ms2SpectrumListModel : DisposableModelBase
 
     public string Title { get; }
     public string Unit { get; }
+    public bool? IsNominalMass { get; }
 
     /// <summary>What the list is about, such as the selected spot's ID and m/z.</summary>
     public ReadOnlyReactivePropertySlim<string> Header { get; }
@@ -139,9 +141,10 @@ internal sealed class Ms2SpectrumListModel : DisposableModelBase
         IObservable<MsSpectrum?> reference,
         IObservable<string?>? axisTypeLabels = null,
         MatchResultCandidatesModel? candidates = null,
-        IObservable<double?>? ms2Tolerance = null) where T : class {
+        IObservable<double?>? ms2Tolerance = null,
+        bool? isNominalMass = null) where T : class {
         return Create(title, unit, target, describe, load, reference, axisTypeLabels,
-            candidates?.Candidates.Select(c => (IReadOnlyList<ReferedReference>)c), candidates?.SelectedCandidate, ms2Tolerance);
+            candidates?.Candidates.Select(c => (IReadOnlyList<ReferedReference>)c), candidates?.SelectedCandidate, ms2Tolerance, isNominalMass);
     }
 
     internal static Ms2SpectrumListModel Create<T>(
@@ -154,7 +157,8 @@ internal sealed class Ms2SpectrumListModel : DisposableModelBase
         IObservable<string?>? axisTypeLabels,
         IObservable<IReadOnlyList<ReferedReference>>? candidates,
         IReactiveProperty<ReferedReference?>? selectedCandidate,
-        IObservable<double?>? ms2Tolerance = null) where T : class {
+        IObservable<double?>? ms2Tolerance = null,
+        bool? isNominalMass = null) where T : class {
         if (target is null) {
             throw new ArgumentNullException(nameof(target));
         }
@@ -179,7 +183,7 @@ internal sealed class Ms2SpectrumListModel : DisposableModelBase
                 }
             }).StartWith(LoadState.Loading(header));
         }).Switch();
-        return new Ms2SpectrumListModel(title, unit, states, reference ?? Observable.Return<MsSpectrum?>(null), axisTypeLabels, candidates, selectedCandidate, ms2Tolerance);
+        return new Ms2SpectrumListModel(title, unit, states, reference ?? Observable.Return<MsSpectrum?>(null), axisTypeLabels, candidates, selectedCandidate, ms2Tolerance, isNominalMass);
     }
 
     private sealed class LoadState

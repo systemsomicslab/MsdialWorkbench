@@ -80,6 +80,7 @@ internal sealed class LcmsAlignmentLightRunner {
         var reporter = ReportProgress.FromLength(_progress, 20.0, 20.0);
         var counter = 0;
         var matchedSpotIdsByFileId = analysisFiles.ToDictionary(file => file.AnalysisFileId, _ => new HashSet<int>());
+        var ladderNoiseRowMeter = LadderNoiseRowCleanup.IsEnabled(_parameter) ? new LadderNoiseRowMeter(_parameter) : null;
         foreach (var file in analysisFiles) {
             var targets = accessor.GetMSScanProperties(file);
             foreach (var match in MatchTargetsToMaster(master, targets)) {
@@ -89,6 +90,7 @@ internal sealed class LcmsAlignmentLightRunner {
                 _parameter.FileID_AnalysisFileType.TryGetValue(peak.FileID, out var fileType);
                 _parameter.FileID_ClassName.TryGetValue(peak.FileID, out var className);
                 accumulators[match.MasterIndex].AddDetectedPeak(peak, fileType, className);
+                ladderNoiseRowMeter?.Add(spots[match.MasterIndex], peak);
                 matchedSpotIdsByFileId[file.AnalysisFileId].Add(spots[match.MasterIndex].MasterAlignmentID);
             }
             reporter.Report(++counter, analysisFiles.Count - 1);
@@ -104,7 +106,7 @@ internal sealed class LcmsAlignmentLightRunner {
         reporter = ReportProgress.FromLength(_progress, 40.0, 40.0);
         counter = 0;
         foreach (var file in analysisFiles) {
-            FillMissingPeaks(file, kept, matchedSpotIdsByFileId[file.AnalysisFileId], gapFiller, peakStore);
+            FillMissingPeaks(file, kept, matchedSpotIdsByFileId[file.AnalysisFileId], gapFiller, peakStore, ladderNoiseRowMeter);
             reporter.Report(++counter, analysisFiles.Count - 1);
         }
 
@@ -123,6 +125,7 @@ internal sealed class LcmsAlignmentLightRunner {
             spot => representatives.TryGetValue(spot, out var peak) ? peak : null,
             beforeRefinement.Select(acc => acc.RepresentativePeak!).Where(peak => peak is not null));
         Console.WriteLine($"Alignment light mode: {removedIsotopeSpots.Count} alignment spots removed as isotopes (M + n) of another ion.");
+        var removedLadderNoiseRows = ladderNoiseRowMeter is null ? null : RemoveLadderNoise(ref kept, analysisFiles.Count, ladderNoiseRowMeter);
         kept = AssignLightAlignmentIds(kept, peakStore);
         SetLightIsotopeAnalysis(kept);
         Console.WriteLine($"Alignment light mode: {kept.Count} alignment spots retained after spot-level LC-MS refinement.");
@@ -142,7 +145,7 @@ internal sealed class LcmsAlignmentLightRunner {
         // objects are not saved, so the verdicts and the RT pass tags reach only this run's exports (the Comment
         // column, the mzTab-M columns and the review list) and are not persisted.
         var lipidRt = RunLipidRtCheck(container.AlignmentSpotProperties, _storage);
-        return new LcmsAlignmentLightResult(container, msdecResults, lipidRt, removedIsotopeSpots);
+        return new LcmsAlignmentLightResult(container, msdecResults, lipidRt, removedIsotopeSpots, removedLadderNoiseRows);
     }
 
     /// <summary>
@@ -201,10 +204,12 @@ internal sealed class LcmsAlignmentLightRunner {
                 var factor = GetSimilarity(masters[i], target);
                 if (factor > maxMatchs[i] && factor > matchFactor) {
                     matchIdx = i;
-                    maxMatchs[i] = matchFactor = factor;
+                    matchFactor = factor;
                 }
             }
             if (matchIdx.HasValue) {
+                // Only the master the peak joins records its score, as in LcmsPeakJoiner.AlignPeaksToMaster (#952).
+                maxMatchs[matchIdx.Value] = matchFactor;
                 matchedTargets[matchIdx.Value] = target;
             }
         }
@@ -242,8 +247,7 @@ internal sealed class LcmsAlignmentLightRunner {
             return false;
         }
 
-        var minCount = _parameter.PeakCountFilter / 100d * _parameter.FileID_AnalysisFileType.Count;
-        if (acc.DetectedCount < minCount) {
+        if (!DetectionPercentage.IsReached(acc.DetectedCount, _parameter.FileID_AnalysisFileType.Count, _parameter.PeakCountFilter)) {
             return false;
         }
 
@@ -251,8 +255,7 @@ internal sealed class LcmsAlignmentLightRunner {
             return false;
         }
 
-        var classThreshold = _parameter.NPercentDetectedInOneGroup / 100d;
-        return acc.IsDetectedEnoughInAnyClass(classFileCounts, classThreshold);
+        return acc.IsDetectedEnoughInAnyClass(classFileCounts, _parameter.NPercentDetectedInOneGroup);
     }
 
     private List<LightSpotAccumulator> RefineLightSpots(IReadOnlyList<LightSpotAccumulator> accumulators, List<LightSpotAccumulator> removedAsIsotopes) {
@@ -283,6 +286,25 @@ internal sealed class LcmsAlignmentLightRunner {
         }
 
         return cleaned;
+    }
+
+    // As AlignmentRefiner.Refine does it, from what the accumulators hold.
+    private IReadOnlyList<RemovedLadderNoiseRow> RemoveLadderNoise(ref List<LightSpotAccumulator> accumulators, int fileCount, LadderNoiseRowMeter meter) {
+        var rows = accumulators.Select(acc => new LadderNoiseRow(acc.Spot.MassCenter, acc.DetectedCount, meter.RisePercent(acc.Spot))).ToArray();
+        var counts = LadderNoiseRowCleanup.Select(rows, fileCount, LadderNoiseRowCleanup.MassTolerance(_parameter), _parameter.AlignmentBaseParam.GetLadderNoiseRowCleanupOptions());
+        var retained = new List<LightSpotAccumulator>(accumulators.Count);
+        var removed = new List<RemovedLadderNoiseRow>();
+        for (var i = 0; i < rows.Length; i++) {
+            var acc = accumulators[i];
+            if (counts[i] is int count && !LadderNoiseRowCleanup.IsIdentifiedWithRetentionTime(acc.Spot, _evaluator)) {
+                removed.Add(new RemovedLadderNoiseRow(acc.Spot, rows[i], count, acc.RepresentativePeak?.FileName));
+            }
+            else {
+                retained.Add(acc);
+            }
+        }
+        accumulators = retained;
+        return removed;
     }
 
     private void TryMergeToMaster(LightSpotAccumulator acc, List<LightSpotAccumulator> cleaned, HashSet<int> done) {
@@ -355,7 +377,8 @@ internal sealed class LcmsAlignmentLightRunner {
         IReadOnlyList<LightSpotAccumulator> spots,
         HashSet<int> matchedSpotIds,
         LcmsGapFiller gapFiller,
-        AlignmentLightPeakStore peakStore) {
+        AlignmentLightPeakStore peakStore,
+        LadderNoiseRowMeter? ladderNoiseRowMeter) {
         var spectra = LoadMs1Spectra(file);
         SetRepresentativeIsotopicPeaks(file, spots, spectra);
         var ms1Spectra = new Ms1Spectra(spectra, _parameter.IonMode, file.AcquisitionType);
@@ -367,6 +390,7 @@ internal sealed class LcmsAlignmentLightRunner {
             gapFiller.GapFill(ms1Spectra, peak, acc.GapFillCenter, acc.MaximumDetectedPeakWidth, acc.EstimatedNoise);
             peakStore.WriteSpotPeak(acc.Spot.MasterAlignmentID, peak);
         }
+        ladderNoiseRowMeter?.Measure(file.AnalysisFileId, ms1Spectra, spectra, _parameter.NumThreads);
     }
 
     private IReadOnlyList<RawSpectrum> LoadMs1Spectra(AnalysisFileBean analysisFile) {
@@ -481,10 +505,10 @@ internal sealed class LcmsAlignmentLightRunner {
             return _detectedQcCount >= qcFileCount;
         }
 
-        public bool IsDetectedEnoughInAnyClass(IReadOnlyDictionary<string, int> classFileCounts, double threshold) {
+        public bool IsDetectedEnoughInAnyClass(IReadOnlyDictionary<string, int> classFileCounts, float percent) {
             foreach (var groupCount in classFileCounts) {
                 _detectedClassCounts.TryGetValue(groupCount.Key, out var detected);
-                if (groupCount.Value * threshold <= detected) {
+                if (DetectionPercentage.IsReached(detected, groupCount.Value, percent)) {
                     return true;
                 }
             }
@@ -554,15 +578,19 @@ internal sealed class LcmsAlignmentLightRunner {
 }
 
 internal sealed class LcmsAlignmentLightResult {
-    public LcmsAlignmentLightResult(AlignmentResultContainer container, IReadOnlyList<MSDecResult> msdecResults, LipidRtUnitRun? lipidRtRun = null, IReadOnlyList<RemovedIsotopeSpot>? removedIsotopeSpots = null) {
+    public LcmsAlignmentLightResult(AlignmentResultContainer container, IReadOnlyList<MSDecResult> msdecResults, LipidRtUnitRun? lipidRtRun = null, IReadOnlyList<RemovedIsotopeSpot>? removedIsotopeSpots = null, IReadOnlyList<RemovedLadderNoiseRow>? removedLadderNoiseRows = null) {
         Container = container;
         MsdecResults = msdecResults;
         LipidRtRun = lipidRtRun;
         RemovedIsotopeSpots = removedIsotopeSpots ?? Array.Empty<RemovedIsotopeSpot>();
+        RemovedLadderNoiseRows = removedLadderNoiseRows;
     }
 
     /// <summary>The spots the refinement removed as isotopes of another ion.</summary>
     public IReadOnlyList<RemovedIsotopeSpot> RemovedIsotopeSpots { get; }
+
+    /// <summary>Null when the cleanup of ladder noise at alignment is off.</summary>
+    public IReadOnlyList<RemovedLadderNoiseRow>? RemovedLadderNoiseRows { get; }
 
     public AlignmentResultContainer Container { get; }
     public IReadOnlyList<MSDecResult> MsdecResults { get; }

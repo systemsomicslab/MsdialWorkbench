@@ -119,6 +119,7 @@ internal sealed class Ms2SpectrumListViewModel : ViewModelBase, IDialogPropertie
     }
 
     public string Title { get; }
+    public bool? IsNominalMass => _model.IsNominalMass;
     string? IDialogPropertiesViewModel.Title => Title;
     // Room for three tiles of a little more than the minimum width in a row.
     double? IDialogPropertiesViewModel.Width => 1200d;

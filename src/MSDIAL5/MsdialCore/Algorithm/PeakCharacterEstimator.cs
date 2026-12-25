@@ -94,6 +94,8 @@ public class PeakCharacterEstimator {
         chromPeakFeatures = chromPeakFeatures.OrderBy(n => n.PeakID).ToList();
         FinalizationForAdduct(chromPeakFeatures, parameter);
         AssignPutativePeakgroupIDs(chromPeakFeatures);
+        new InSourceFragmentDetector(parameter.IonMode, evaluator).Judge(chromPeakFeatures, msdecResults, rawSpectra, parameter.CentroidMs1Tolerance, rtMargin, isDriftAxis);
+        InSourceFragmentTag.Refresh(chromPeakFeatures);
     }
 
     // currently, the links for same metabolite, isotope, and adduct are grouped.
@@ -147,6 +149,7 @@ public class PeakCharacterEstimator {
     public void ResetAdductAndLink(IReadOnlyList<ChromatogramPeakFeature> chromPeakFeatures, IMatchResultEvaluator<MsScanMatchResult> evaluator) {
         foreach (var peak in chromPeakFeatures) {
             var character = peak.PeakCharacter;
+            InSourceFragmentTag.ResetProductLinks(character);
             if (peak.MatchResults.IsReferenceMatched(evaluator)) {
                 character.IsotopeParentPeakID = peak.PeakID;
                 character.IsotopeWeightNumber = 0;

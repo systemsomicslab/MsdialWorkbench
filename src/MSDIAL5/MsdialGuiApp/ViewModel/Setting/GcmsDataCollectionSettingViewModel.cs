@@ -39,6 +39,7 @@ namespace CompMs.App.Msdial.ViewModel.Setting
                 RtRange?.ObserveHasErrors ?? Observable.Return(false),
                 NumberOfThreads.ObserveHasErrors,
             }.CombineLatestValuesAreAnyTrue()
+            .Select(hasErrors => hasErrors && !IsReadOnly)
             .ToReadOnlyReactivePropertySlim()
             .AddTo(Disposables);
 

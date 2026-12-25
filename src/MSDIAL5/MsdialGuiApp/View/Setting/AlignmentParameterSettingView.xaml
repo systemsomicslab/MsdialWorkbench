@@ -1,9 +1,11 @@
 ﻿<UserControl x:Class="CompMs.App.Msdial.View.Setting.AlignmentParameterSettingView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:help="clr-namespace:CompMs.App.Msdial.View.Help"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
              xmlns:enum="clr-namespace:CompMs.Common.Enum;assembly=Common"
+             xmlns:i="http://schemas.microsoft.com/xaml/behaviors"
              xmlns:ui="clr-namespace:CompMs.Graphics.UI;assembly=ChartDrawing"
              xmlns:vm="clr-namespace:CompMs.App.Msdial.ViewModel.Setting"
              mc:Ignorable="d" 
@@ -21,11 +23,14 @@
 
         <GroupBox BorderThickness="0" Margin="8,0" Grid.Row="0">
             <GroupBox.Header>
-                <CheckBox VerticalContentAlignment="Center"
-                          IsChecked="{Binding ShouldRunAlignment.Value}"
-                          IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}">
-                    <Label Content="Alignment parameters setting" FontStyle="Italic"/>
-                </CheckBox>
+                <StackPanel Orientation="Horizontal">
+                    <CheckBox VerticalContentAlignment="Center"
+                              IsChecked="{Binding ShouldRunAlignment.Value}"
+                              IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}">
+                        <Label Content="Alignment parameters setting" FontStyle="Italic"/>
+                    </CheckBox>
+                    <help:SettingHelpMark Slug="run-alignment"/>
+                </StackPanel>
             </GroupBox.Header>
             <StackPanel  Margin="16,0">
                 <StackPanel.Resources>
@@ -34,7 +39,8 @@
                     </Style>
                 </StackPanel.Resources>
 
-                <ui:LabeledContent PrependLabel="Result name:">
+                <ui:LabeledContent PrependLabel="Result name:"
+                                   help:SettingHelp.Slug="alignment-result-name">
                     <TextBox Text="{Binding AlignmentResultFileName.Value}"
                              d:Text="Result file name"
                              IsReadOnly="{Binding IsReadOnly, Mode=OneTime}"
@@ -45,14 +51,38 @@
                              HorizontalContentAlignment="Right"/>
                 </ui:LabeledContent>
 
-                <ui:LabeledContent PrependLabel="Reference file:">
-                    <ComboBox ItemsSource="{Binding AnalysisFiles}"
-                              SelectedItem="{Binding ReferenceFile.Value}"
-                              DisplayMemberPath="AnalysisFileName"
-                              SelectedIndex="0"
-                              IsReadOnly="{Binding IsReadOnly, Mode=OneTime}"
-                              Height="24"
-                              VerticalContentAlignment="Center" />
+                <ui:LabeledContent PrependLabel="Reference file:"
+                                   help:SettingHelp.Slug="alignment-reference-file">
+                    <Grid>
+                        <ComboBox ItemsSource="{Binding AnalysisFiles}"
+                                  SelectedItem="{Binding ReferenceFile.Value}"
+                                  DisplayMemberPath="AnalysisFileName"
+                                  SelectedIndex="0"
+                                  IsReadOnly="{Binding IsReadOnly, Mode=OneTime}"
+                                  Visibility="{Binding IsReferenceFileChosenHere.Value, Converter={StaticResource BooleanToVisibility}}"
+                                  AutomationProperties.AutomationId="ComboBox_AlignmentReferenceFile"
+                                  Height="24"
+                                  VerticalContentAlignment="Center" />
+                        <!-- The correction moves every file onto its own reference file, and the alignment uses the same one. -->
+                        <TextBox Text="{Binding ReferenceFileOfCorrection.Value, Mode=OneWay}"
+                                 ToolTip="The automatic RT correction is on, so the alignment uses the correction's reference file. Name one, or leave the choice to the correction, in its settings below."
+                                 ToolTipService.ShowOnDisabled="True"
+                                 IsEnabled="False"
+                                 AutomationProperties.AutomationId="TextBox_ReferenceFileOfCorrection"
+                                 Height="24"
+                                 VerticalContentAlignment="Center">
+                            <TextBox.Style>
+                                <Style TargetType="TextBox">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsReferenceFileChosenHere.Value}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBox.Style>
+                        </TextBox>
+                    </Grid>
                 </ui:LabeledContent>
 
                 <ItemsControl ItemsSource="{Binding EqualityParameterSettings}">
@@ -64,6 +94,7 @@
                         </Style>
                         <DataTemplate DataType="{x:Type vm:RetentionTimeEqualityParameterSettingViewModel}">
                             <ui:LabeledContent PrependLabel="Retention time tolerance:"
+                                               help:SettingHelp.Slug="alignment-rt-tolerance"
                                                AppendLabel="min">
                                 <TextBox Text="{Binding Tolerance.Value}"
                                          d:Text="0.5"
@@ -73,6 +104,7 @@
                         </DataTemplate>
                         <DataTemplate DataType="{x:Type vm:DriftTimeEqualityParameterSettingViewModel}">
                             <ui:LabeledContent PrependLabel="Drift time tolerance:"
+                                               help:SettingHelp.Slug="alignment-drift-tolerance"
                                                AppendLabel="1/k0">
                                 <TextBox Text="{Binding Tolerance.Value}"
                                          d:Text="10"
@@ -81,6 +113,7 @@
                         </DataTemplate>
                         <DataTemplate DataType="{x:Type vm:Ms1EqualityParameterSettingViewModel}">
                             <ui:LabeledContent PrependLabel="MS1 tolerance:"
+                                               help:SettingHelp.Slug="alignment-ms1-tolerance"
                                                AppendLabel="Da">
                                 <TextBox Text="{Binding Tolerance.Value}"
                                          d:Text="0.01"
@@ -97,9 +130,15 @@
                 <Expander Header="Automatic alignment RT correction"
                           DataContext="{Binding AutomaticRtCorrection}"
                           Visibility="{Binding IsAvailable, Mode=OneTime, Converter={StaticResource BooleanToVisibility}}"
-                          IsExpanded="{Binding Execute.Value, Mode=OneTime}"
                           AutomationProperties.AutomationId="Expander_AutomaticRtCorrection"
                           Margin="0,4,0,0">
+                    <!-- Opens when the correction is on, also when a parameter or method file loaded on this page
+                         switches it on. A person can close it again. -->
+                    <i:Interaction.Triggers>
+                        <i:DataTrigger Binding="{Binding Execute.Value}" Value="True">
+                            <i:ChangePropertyAction PropertyName="IsExpanded" Value="True"/>
+                        </i:DataTrigger>
+                    </i:Interaction.Triggers>
                     <StackPanel Margin="16,0">
                         <StackPanel.Resources>
                             <Style TargetType="ui:LabeledContent" BasedOn="{StaticResource AlignedContent}">
@@ -113,7 +152,8 @@
                             </Style>
                         </StackPanel.Resources>
 
-                        <ui:LabeledContent PrependLabel="Execute for alignment:">
+                        <ui:LabeledContent PrependLabel="Execute for alignment:"
+                                           help:SettingHelp.Slug="auto-rt-correction">
                             <CheckBox IsChecked="{Binding Execute.Value}"
                                       IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
                                       AutomationProperties.AutomationId="CheckBox_ExecuteAutomaticRtCorrection"
@@ -122,15 +162,19 @@
                         </ui:LabeledContent>
 
                         <StackPanel IsEnabled="{Binding Execute.Value}">
-                            <ui:LabeledContent PrependLabel="Anchor mode:">
+                            <ui:LabeledContent PrependLabel="Anchor mode:"
+                                               help:SettingHelp.Slug="auto-rt-anchor-mode">
                                 <ComboBox ItemsSource="{Binding AnchorModes, Mode=OneTime}"
-                                          SelectedItem="{Binding AnchorMode.Value}"
+                                          SelectedValue="{Binding AnchorMode.Value}"
+                                          DisplayMemberPath="Label" SelectedValuePath="Value"
+                                          AutomationProperties.AutomationId="ComboBox_AutomaticRtCorrectionAnchorMode"
                                           IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
-                                          ToolTip="Automatic: anchors chosen from the detected peaks. UserOnly: only the library's True rows. Hybrid: the True rows, automatic anchors filling the RT bins they leave empty, and the False rows kept out."
+                                          ToolTip="Automatic: anchors chosen from the detected peaks. User only: only the library's True rows. Hybrid: the True rows, automatic anchors filling the RT bins they leave empty, and the False rows kept out."
                                           Height="24" VerticalContentAlignment="Center"/>
                             </ui:LabeledContent>
 
                             <ui:LabeledContent PrependLabel="Anchor library:"
+                                               help:SettingHelp.Slug="auto-rt-anchor-library"
                                                IsEnabled="{Binding UsesLibrary.Value}">
                                 <DockPanel>
                                     <Button Content="Browse..."
@@ -139,20 +183,24 @@
                                             DockPanel.Dock="Right" Width="72" Height="24" Margin="4,0,0,0"/>
                                     <TextBox Text="{Binding AnchorLibraryFilePath.Value}"
                                              HorizontalContentAlignment="Left"
-                                             ToolTip="The seven-column anchor library (Name, RT, RT tol., m/z, m/z tol., minimum height, True/False), read strictly. Used in UserOnly and Hybrid mode."/>
+                                             ToolTip="The seven-column anchor library (Name, RT, RT tol., m/z, m/z tol., minimum height, True/False), read strictly. Used in User only and Hybrid mode."/>
                                 </DockPanel>
                             </ui:LabeledContent>
 
                             <ui:LabeledContent PrependLabel="User anchor peak selection:"
+                                               help:SettingHelp.Slug="auto-rt-anchor-peak-selection"
                                                IsEnabled="{Binding UsesLibrary.Value}">
                                 <ComboBox ItemsSource="{Binding PeakSelectionModes, Mode=OneTime}"
-                                          SelectedItem="{Binding AnchorPeakSelectionMode.Value}"
+                                          SelectedValue="{Binding AnchorPeakSelectionMode.Value}"
+                                          DisplayMemberPath="Label" SelectedValuePath="Value"
+                                          AutomationProperties.AutomationId="ComboBox_AutomaticRtCorrectionPeakSelection"
                                           IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
                                           ToolTip="How a user anchor's peak is chosen when its m/z and RT window holds more than one peak."
                                           Height="24" VerticalContentAlignment="Center"/>
                             </ui:LabeledContent>
 
                             <ui:LabeledContent PrependLabel="RT weight (Weighted selection):"
+                                               help:SettingHelp.Slug="auto-rt-anchor-rt-weight"
                                                AppendLabel="(0-1)">
                                 <ui:LabeledContent.IsEnabled>
                                     <MultiBinding Converter="{StaticResource BooleanAll}">
@@ -163,63 +211,80 @@
                                 <TextBox Text="{Binding AnchorPeakSelectionRtWeight.Value}"/>
                             </ui:LabeledContent>
 
-                            <ui:LabeledContent PrependLabel="Reference file:">
+                            <ui:LabeledContent PrependLabel="Reference file:"
+                                               help:SettingHelp.Slug="auto-rt-reference-file">
                                 <ComboBox ItemsSource="{Binding ReferenceChoices, Mode=OneTime}"
                                           SelectedItem="{Binding Reference.Value}"
                                           DisplayMemberPath="Label"
                                           IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
-                                          ToolTip="Automatic lets the correction choose the reference file (in UserOnly and Hybrid: the most user anchors, then the closest to the library RTs)."
+                                          ToolTip="Automatic lets the correction choose the reference file (in User only and Hybrid: the most user anchors, then the closest to the library RTs)."
                                           Height="24" VerticalContentAlignment="Center"/>
                             </ui:LabeledContent>
 
-                            <ui:LabeledContent PrependLabel="Local support window:" AppendLabel="min">
+                            <ui:LabeledContent PrependLabel="Local support window:" AppendLabel="min"
+                                               help:SettingHelp.Slug="auto-rt-local-support-window">
                                 <TextBox Text="{Binding LocalSupportRtWindow.Value}"
                                          ToolTip="Half-width in which an anchor's offset is compared with its neighbours'. 0 compares it with the file's median offset only."/>
                             </ui:LabeledContent>
 
-                            <ui:LabeledContent PrependLabel="Minimum anchors:">
+                            <ui:LabeledContent PrependLabel="Minimum anchors:"
+                                               help:SettingHelp.Slug="auto-rt-minimum-anchors">
                                 <TextBox Text="{Binding MinimumAnchorCount.Value}"
                                          ToolTip="Anchors the reference file needs. With user anchors, another file is corrected from 2."/>
                             </ui:LabeledContent>
 
                             <Expander Header="Advanced" Margin="0,4,0,0">
                                 <StackPanel Margin="16,0">
-                                    <ui:LabeledContent PrependLabel="Maximum anchors:">
-                                        <TextBox Text="{Binding MaximumAnchorCount.Value}"/>
+                                    <ui:LabeledContent PrependLabel="Maximum anchors:"
+                                                       help:SettingHelp.Slug="auto-rt-maximum-anchors">
+                                        <TextBox Text="{Binding MaximumAnchorCount.Value}"
+                                                 ToolTip="Automatic anchors, spread over the run, are chosen until there are this many; user anchors count and are always used. More anchors follow a drift that changes within the run more closely. A new project starts with 12; an existing one keeps its value. A method file that switches the correction on without this setting sets 6, which it runs with in the Console."/>
                                     </ui:LabeledContent>
-                                    <ui:LabeledContent PrependLabel="RT bin width:" AppendLabel="min">
+                                    <ui:LabeledContent PrependLabel="RT bin width:" AppendLabel="min"
+                                                       help:SettingHelp.Slug="auto-rt-bin-width">
                                         <TextBox Text="{Binding RtBinWidth.Value}"/>
                                     </ui:LabeledContent>
-                                    <ui:LabeledContent PrependLabel="Match RT tolerance:" AppendLabel="min">
+                                    <ui:LabeledContent PrependLabel="Match RT tolerance:" AppendLabel="min"
+                                                       help:SettingHelp.Slug="auto-rt-match-tolerance">
                                         <TextBox Text="{Binding MatchRtTolerance.Value}"/>
                                     </ui:LabeledContent>
-                                    <ui:LabeledContent PrependLabel="Minimum sample coverage:" AppendLabel="(0-1)">
+                                    <ui:LabeledContent PrependLabel="Minimum sample coverage:" AppendLabel="(0-1)"
+                                                       help:SettingHelp.Slug="auto-rt-minimum-coverage">
                                         <TextBox Text="{Binding MinimumSampleCoverage.Value}"/>
                                     </ui:LabeledContent>
-                                    <ui:LabeledContent PrependLabel="Intensity quantile:" AppendLabel="(0-1)">
+                                    <ui:LabeledContent PrependLabel="Intensity quantile:" AppendLabel="(0-1)"
+                                                       help:SettingHelp.Slug="auto-rt-intensity-quantile">
                                         <TextBox Text="{Binding IntensityQuantile.Value}"/>
                                     </ui:LabeledContent>
-                                    <ui:LabeledContent PrependLabel="Maximum peak width quantile:" AppendLabel="(0-1)">
+                                    <ui:LabeledContent PrependLabel="Maximum peak width quantile:" AppendLabel="(0-1)"
+                                                       help:SettingHelp.Slug="auto-rt-maximum-width-quantile">
                                         <TextBox Text="{Binding MaximumPeakWidthQuantile.Value}"/>
                                     </ui:LabeledContent>
-                                    <ui:LabeledContent PrependLabel="Minimum S/N:">
+                                    <ui:LabeledContent PrependLabel="Minimum S/N:"
+                                                       help:SettingHelp.Slug="auto-rt-minimum-sn">
                                         <TextBox Text="{Binding MinimumSignalToNoise.Value}"/>
                                     </ui:LabeledContent>
-                                    <ui:LabeledContent PrependLabel="Minimum Gaussian similarity:" AppendLabel="(0-1)">
+                                    <ui:LabeledContent PrependLabel="Minimum Gaussian similarity:" AppendLabel="(0-1)"
+                                                       help:SettingHelp.Slug="auto-rt-minimum-gaussian">
                                         <TextBox Text="{Binding MinimumGaussianSimilarity.Value}"/>
                                     </ui:LabeledContent>
-                                    <ui:LabeledContent PrependLabel="Minimum ideal slope:" AppendLabel="(0-1)">
+                                    <ui:LabeledContent PrependLabel="Minimum ideal slope:" AppendLabel="(0-1)"
+                                                       help:SettingHelp.Slug="auto-rt-minimum-ideal-slope">
                                         <TextBox Text="{Binding MinimumIdealSlope.Value}"/>
                                     </ui:LabeledContent>
-                                    <ui:LabeledContent PrependLabel="Outlier MAD threshold:">
+                                    <ui:LabeledContent PrependLabel="Outlier MAD threshold:"
+                                                       help:SettingHelp.Slug="auto-rt-outlier-mad">
                                         <TextBox Text="{Binding OutlierMadThreshold.Value}"/>
                                     </ui:LabeledContent>
-                                    <ui:LabeledContent PrependLabel="Reference centrality weight:" AppendLabel="(0-1)">
+                                    <ui:LabeledContent PrependLabel="Reference centrality weight:" AppendLabel="(0-1)"
+                                                       help:SettingHelp.Slug="auto-rt-centrality-weight">
                                         <TextBox Text="{Binding ReferenceCentralityWeight.Value}"/>
                                     </ui:LabeledContent>
-                                    <ui:LabeledContent PrependLabel="Interpolate Blanks by analytical order:">
+                                    <ui:LabeledContent PrependLabel="Interpolate Blanks by analytical order:"
+                                                       help:SettingHelp.Slug="auto-rt-interpolate-blanks">
                                         <CheckBox IsChecked="{Binding InterpolateBlankByAnalyticalOrder.Value}"
                                                   IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
+                                                  ToolTip="A Blank in which two or more of the library's anchors are found is corrected with them, whether this is on or off. Every other Blank is moved as the files next to it in the analytical order of the file settings when this is on, and keeps its measured RT when it is off."
                                                   VerticalContentAlignment="Center"/>
                                     </ui:LabeledContent>
                                 </StackPanel>
@@ -231,11 +296,19 @@
         </GroupBox>
 
         <Expander Header="Advanced"
+                  AutomationProperties.AutomationId="Expander_AlignmentAdvanced"
                   HorizontalAlignment="Stretch" 
                   VerticalAlignment="Stretch" 
                   ExpandDirection="Down"
                   Grid.Row="1"
                   d:IsExpanded="True">
+            <!-- Opens when the ladder noise step below is on: the switch on the Peak detection page and a loaded parameter
+                 or method file set it as well. A person can close it again. -->
+            <i:Interaction.Triggers>
+                <i:DataTrigger Binding="{Binding RemoveLadderNoise.Value}" Value="True">
+                    <i:ChangePropertyAction PropertyName="IsExpanded" Value="True"/>
+                </i:DataTrigger>
+            </i:Interaction.Triggers>
 
             <StackPanel Margin="24,0">
                 <StackPanel.Resources>
@@ -252,6 +325,7 @@
                         </Style>
                         <DataTemplate DataType="{x:Type vm:RetentionTimeEqualityParameterSettingViewModel}">
                             <ui:LabeledContent PrependLabel="Retention time factor:"
+                                               help:SettingHelp.Slug="alignment-rt-factor"
                                                AppendLabel="(0-1)">
                                 <TextBox Text="{Binding Factor.Value}"
                                          d:Text="1"
@@ -261,6 +335,7 @@
                         </DataTemplate>
                         <DataTemplate DataType="{x:Type vm:DriftTimeEqualityParameterSettingViewModel}">
                             <ui:LabeledContent PrependLabel="Drift time factor:"
+                                               help:SettingHelp.Slug="alignment-drift-factor"
                                                AppendLabel="(0-1)">
                                 <TextBox Text="{Binding Factor.Value}"
                                          d:Text="1"
@@ -269,6 +344,7 @@
                         </DataTemplate>
                         <DataTemplate DataType="{x:Type vm:Ms1EqualityParameterSettingViewModel}">
                             <ui:LabeledContent PrependLabel="MS1 factor:"
+                                               help:SettingHelp.Slug="alignment-ms1-factor"
                                                AppendLabel="(0-1)">
                                 <TextBox Text="{Binding Factor.Value}"
                                          d:Text="1"
@@ -280,6 +356,7 @@
                 </ItemsControl>
 
                 <ui:LabeledContent PrependLabel="Peak count filter:"
+                                   help:SettingHelp.Slug="peak-count-filter"
                                    AppendLabel="%">
                     <TextBox Style="{StaticResource ResourceKey=ToolTipErrorStyle}"
                              Text="{Binding PeakCountFilter.Value}"
@@ -292,6 +369,7 @@
                 </ui:LabeledContent>
 
                 <ui:LabeledContent PrependLabel="N% detected in at least one group:"
+                                   help:SettingHelp.Slug="n-percent-in-one-group"
                                    AppendLabel="%">
                     <TextBox Name="TextBox_NpercentDetectedInOneGroup" 
                              Text="{Binding NPercentDetectedInOneGroup.Value}"
@@ -304,7 +382,8 @@
                              HorizontalContentAlignment="Right"/>
                 </ui:LabeledContent>
 
-                <ui:LabeledContent PrependLabel="Remove features based on blank information:">
+                <ui:LabeledContent PrependLabel="Remove features based on blank information:"
+                                   help:SettingHelp.Slug="blank-filter">
                     <CheckBox IsChecked="{Binding Path=IsRemoveFeatureBasedOnBlankPeakHeightFoldChange.Value}"
                               AutomationProperties.AutomationId="CheckBox_RemoveFeatureBasedOnBlank"
                               IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
@@ -319,20 +398,27 @@
                         <ColumnDefinition Width="80"/>
                     </Grid.ColumnDefinitions>
 
-                    <ComboBox SelectedValue="{Binding BlankFiltering.Value}"
-                              SelectedValuePath="DataContext"
-                              IsReadOnly="{Binding IsReadOnly, Mode=OneTime}"
-                              ToolTip="Select the filtering criterion."
-                              HorizontalContentAlignment="Left" HorizontalAlignment="Stretch"
-                              Height="24" Margin="0,0,8,0"
-                              Grid.Column="0">
-                        <ComboBox.ItemsSource>
-                            <x:Array Type="ContentControl">
-                                <ContentControl Content="Sample max / blank average: " DataContext="{x:Static enum:BlankFiltering.SampleMaxOverBlankAve}"/>
-                                <ContentControl Content="Sample average / blank average: " DataContext="{x:Static enum:BlankFiltering.SampleAveOverBlankAve}"/>
-                            </x:Array>
-                        </ComboBox.ItemsSource>
-                    </ComboBox>
+                    <Grid Margin="0,0,8,0" Grid.Column="0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <ComboBox SelectedValue="{Binding BlankFiltering.Value}"
+                                  SelectedValuePath="DataContext"
+                                  IsReadOnly="{Binding IsReadOnly, Mode=OneTime}"
+                                  ToolTip="Select the filtering criterion."
+                                  HorizontalContentAlignment="Left" HorizontalAlignment="Stretch"
+                                  Height="24"
+                                  Grid.Column="0">
+                            <ComboBox.ItemsSource>
+                                <x:Array Type="ContentControl">
+                                    <ContentControl Content="Sample max / blank average: " DataContext="{x:Static enum:BlankFiltering.SampleMaxOverBlankAve}"/>
+                                    <ContentControl Content="Sample average / blank average: " DataContext="{x:Static enum:BlankFiltering.SampleAveOverBlankAve}"/>
+                                </x:Array>
+                            </ComboBox.ItemsSource>
+                        </ComboBox>
+                        <help:SettingHelpMark Slug="blank-filter-criterion" Margin="4,0,0,0" Grid.Column="1"/>
+                    </Grid>
                     <TextBox Style="{StaticResource ResourceKey=ToolTipErrorStyle}"
                              Text="{Binding FoldChangeForBlankFiltering.Value}"
                              IsEnabled="{Binding Path=IsRemoveFeatureBasedOnBlankPeakHeightFoldChange.Value}"
@@ -356,10 +442,19 @@
                             </TextBlock>
                         </ToolTipService.ToolTip>
                     </TextBox>
-                    <Label Content="fold change" VerticalContentAlignment="Center" Grid.Column="2"/>
+                    <!-- The mark stands in the margin of the page: the column is as wide as the text. -->
+                    <Grid HorizontalAlignment="Left" Margin="0,0,-16,0" Grid.Column="2">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Label Content="fold change" VerticalContentAlignment="Center" Padding="5,0,2,0" Grid.Column="0"/>
+                        <help:SettingHelpMark Slug="blank-filter-fold-change" Grid.Column="1"/>
+                    </Grid>
                 </Grid>
 
                 <ui:LabeledContent PrependLabel="Keep 'reference matched' metabolite features:"
+                                   help:SettingHelp.Slug="keep-reference-matched"
                                    IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}">
                     <CheckBox HorizontalAlignment="Left" VerticalAlignment="Center" 
                               IsEnabled="{Binding Path=IsRemoveFeatureBasedOnBlankPeakHeightFoldChange.Value}"
@@ -377,6 +472,7 @@
                 </ui:LabeledContent>
 
                 <ui:LabeledContent PrependLabel="Keep 'suggested (w/o MS2)' metabolite features: "
+                                   help:SettingHelp.Slug="keep-suggested"
                                    IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}">
                     <CheckBox HorizontalAlignment="Left"
                               IsEnabled="{Binding Path=IsRemoveFeatureBasedOnBlankPeakHeightFoldChange.Value}"
@@ -394,6 +490,7 @@
                 </ui:LabeledContent>
 
                 <ui:LabeledContent PrependLabel="Keep removable features and assign the tag: "
+                                   help:SettingHelp.Slug="keep-removable-features"
                                    IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}">
                     <CheckBox HorizontalAlignment="Left"
                               IsEnabled="{Binding Path=IsRemoveFeatureBasedOnBlankPeakHeightFoldChange.Value}"
@@ -410,7 +507,8 @@
                     </CheckBox>
                 </ui:LabeledContent>
 
-                <ui:LabeledContent PrependLabel="Gap filling by compulsion:">
+                <ui:LabeledContent PrependLabel="Gap filling by compulsion:"
+                                   help:SettingHelp.Slug="gap-filling-by-compulsion">
                     <CheckBox IsChecked="{Binding Path=IsForceInsertForGapFilling.Value}"
                               IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
                               HorizontalAlignment="Left"
@@ -419,7 +517,8 @@
                               Height="24"/>
                 </ui:LabeledContent>
 
-                <ui:LabeledContent PrependLabel="Do alignment for ref.matched peaks only:">
+                <ui:LabeledContent PrependLabel="Do alignment for ref.matched peaks only:"
+                                   help:SettingHelp.Slug="align-reference-matched-only">
                     <CheckBox IsChecked="{Binding Path=UseRefMatchedPeaksOnly.Value}"
                               IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
                               HorizontalAlignment="Left"
@@ -427,6 +526,62 @@
                               VerticalContentAlignment="Center"
                               Height="24"/>
                 </ui:LabeledContent>
+                <GroupBox Header="Ladder noise, second step"
+                          Margin="0,8"
+                          Padding="4"
+                          Visibility="{Binding SupportsLadderNoiseCleanup, Mode=OneTime, Converter={StaticResource BooleanToVisibility}}">
+                    <GroupBox.Resources>
+                        <Style TargetType="ToolTip">
+                            <Setter Property="ContentTemplate">
+                                <Setter.Value>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding}" TextWrapping="Wrap" MaxWidth="480"/>
+                                    </DataTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                        <Style TargetType="TextBox" BasedOn="{StaticResource ToolTipErrorStyle}">
+                            <Setter Property="Height" Value="24"/>
+                            <Setter Property="VerticalContentAlignment" Value="Center"/>
+                            <Setter Property="HorizontalContentAlignment" Value="Right"/>
+                        </Style>
+                    </GroupBox.Resources>
+                    <StackPanel IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}">
+                        <StackPanel Orientation="Horizontal">
+                            <CheckBox Content="Remove shallow rows that only a few files show (many at one m/z)"
+                                      IsChecked="{Binding RemoveLadderNoise.Value}"
+                                      ToolTip="The second step of the ladder noise cleanup. It works on the aligned rows, also when the peak lists still have the noise. The fluctuations of a persistent ion, or of the long tail of an intense one, give many rows at one m/z. They do not come back at the same retention time in the other files, as a compound does. A row that meets all of the limits below is removed. A weak compound that only one injection shows can be removed as well. A row identified in a library with its retention time is kept. Needs four files or more. The removed rows are listed in [alignment].mdremovedrows.tsv in the project folder. Default: off"
+                                      AutomationProperties.AutomationId="CheckBox_AlignmentRemoveLadderNoise"/>
+                            <help:SettingHelpMark Slug="remove-ladder-noise-at-alignment" Margin="4,-1,0,0"/>
+                        </StackPanel>
+                        <TextBlock Text="{Binding LadderNoiseHint.Value}"
+                                   TextWrapping="Wrap"
+                                   HorizontalAlignment="Left"
+                                   MaxWidth="560"
+                                   Margin="16,2,0,2"
+                                   AutomationProperties.AutomationId="TextBlock_AlignmentLadderNoiseHint"/>
+                        <StackPanel IsEnabled="{Binding RemoveLadderNoise.Value}" Margin="16,0,0,0">
+                            <ui:LabeledContent PrependLabel="Maximum rise (of the peak's height):"
+                                               help:SettingHelp.Slug="ladder-row-max-rise"
+                                               AppendLabel="%"
+                                               ToolTip="A row is kept when a peak of it rises above the higher of the two valleys beside it by this much, in % of its height. A valley is the lowest point of the smoothed chromatogram before it rises above the peak, no farther from the edge of the peak than the width of the peak. A peak that falls to the baseline on both sides has 100 %. Higher removes more. Default: 40, range: 5 to 80">
+                                <TextBox Text="{Binding LadderNoiseMaxRise.Value}" AutomationProperties.AutomationId="TextBox_AlignmentLadderNoiseMaxRise"/>
+                            </ui:LabeledContent>
+                            <ui:LabeledContent PrependLabel="Maximum number of files with the peak:"
+                                               help:SettingHelp.Slug="ladder-row-max-files"
+                                               AppendLabel="files"
+                                               ToolTip="A row whose peak was detected in more files is kept, and so is one found in more than a quarter of the files, whatever the number here. Gap-filled files do not count. Higher removes more. Choose 2 only when every sample was injected three times or more: with two injections a weak compound that a single sample has would be removed. It takes effect with eight files or more. Default: 1, range: 1 to 100">
+                                <TextBox Text="{Binding LadderNoiseMaxFiles.Value}" AutomationProperties.AutomationId="TextBox_AlignmentLadderNoiseMaxFiles"/>
+                            </ui:LabeledContent>
+                            <ui:LabeledContent PrependLabel="Minimum number of shallow rows at the m/z:"
+                                               help:SettingHelp.Slug="ladder-row-min-rows"
+                                               AppendLabel="rows"
+                                               ToolTip="With fewer such rows at its m/z a row is kept. Higher removes less. Default: 10, range: 3 to 1000">
+                                <TextBox Text="{Binding LadderNoiseMinRows.Value}" AutomationProperties.AutomationId="TextBox_AlignmentLadderNoiseMinRows"/>
+                            </ui:LabeledContent>
+                        </StackPanel>
+                    </StackPanel>
+                </GroupBox>
             </StackPanel>
         </Expander>
     </Grid>

@@ -15,7 +15,8 @@ namespace CompMs.App.Msdial.ViewModel.Setting
 {
     public class IsotopeTrackSettingViewModel : ViewModelBase, ISettingViewModel
     {
-        public IsotopeTrackSettingViewModel(IsotopeTrackSettingModel model, IObservable<bool> isEnabled) {
+        /// <param name="usesRefMatchedPeaksOnly">The setting of the alignment page that leaves no spot for a labelled form; null when there is none.</param>
+        public IsotopeTrackSettingViewModel(IsotopeTrackSettingModel model, IObservable<bool> isEnabled, IObservable<bool>? usesRefMatchedPeaksOnly = null) {
             Model = model;
             IsReadOnly = model.IsReadOnly;
 
@@ -28,7 +29,15 @@ namespace CompMs.App.Msdial.ViewModel.Setting
 
             IsEnabled = isEnabled.ToReadOnlyReactivePropertySlim().AddTo(Disposables);
 
-            ObserveHasErrors = Observable.Return(false).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
+            Problem = new[]
+            {
+                TrackingIsotopeLabels.ToUnit(),
+                NonLabeledReference.ToUnit(),
+                SetFullyLabeledReferenceFile.ToUnit(),
+                FullyLabeledReference.ToUnit(),
+            }.Merge().CombineLatest(usesRefMatchedPeaksOnly ?? Observable.Return(false), (_, refMatchedOnly) => model.Problem(refMatchedOnly))
+            .ToReadOnlyReactivePropertySlim().AddTo(Disposables);
+            ObserveHasErrors = Problem.Select(problem => problem is not null).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
 
             ObserveChanges = new[]
             {
@@ -71,6 +80,9 @@ namespace CompMs.App.Msdial.ViewModel.Setting
         public ReadOnlyCollection<AnalysisFileBean> AnalysisFiles => Model.AnalysisFiles;
 
         public ReadOnlyReactivePropertySlim<bool> IsEnabled { get; }
+
+        /// <summary>Why the labels cannot be tracked with these settings, shown on the page; null when they can.</summary>
+        public ReadOnlyReactivePropertySlim<string?> Problem { get; }
 
         public ReadOnlyReactivePropertySlim<bool> ObserveHasErrors { get; }
         IObservable<bool> ISettingViewModel.ObserveHasErrors => ObserveHasErrors;

@@ -18,7 +18,8 @@ namespace CompMs.App.Msdial.ViewModel.Statistics
     {
         private ReactiveCommand _applyChangeCommand, _cancelCommand;
 
-        public InternalStandardSetViewModel(InternalStandardSetModel model) {
+        public InternalStandardSetViewModel(InternalStandardSetModel model, bool? isNominalMass = null) {
+            IsNominalMass = isNominalMass;
             var isEditting = new BooleanNotifier();
             IsEditting = isEditting;
             _applyChangeCommand = isEditting.ToReactiveCommand().AddTo(Disposables);
@@ -43,6 +44,8 @@ namespace CompMs.App.Msdial.ViewModel.Statistics
         public ReadOnlyObservableCollection<NormalizationSpotPropertyViewModel> Spots { get; }
 
         public TargetMsMethod TargetMsMethod { get; }
+
+        public bool? IsNominalMass { get; }
 
         public BooleanNotifier IsEditting { get; }
 

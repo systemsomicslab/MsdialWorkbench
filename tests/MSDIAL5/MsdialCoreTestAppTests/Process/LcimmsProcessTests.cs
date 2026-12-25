@@ -2,6 +2,7 @@ using CompMs.App.MsdialConsole.Process;
 using CompMs.MsdialCore.DataObj;
 using CompMs.MsdialCore.MSDec;
 using CompMs.MsdialCore.Parser;
+using CompMs.MsdialCore.Export;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
@@ -52,6 +53,27 @@ public sealed class LcimmsProcessTests
             var peak = spot.AlignedPeakProperties[spot.RepresentativeFileID];
             Assert.AreEqual(Marker(peak.FileID, peak.MasterPeakID), results[spot.MasterAlignmentID].PrecursorMz, $"spot {spot.MasterAlignmentID}");
         }
+    }
+
+    [TestMethod]
+    public void AlignmentSpectraExportUsesDriftSpotsAndTheirMasterAlignmentIds() {
+        var spots = new List<AlignmentSpotProperty> {
+            Spot(0, 0, 0, Spot(1, 0, 1), Spot(2, 0, 2)),
+            Spot(3, 0, 3),
+            Spot(4, 0, 4, Spot(5, 0, 5)),
+        };
+        var results = Enumerable.Range(0, 6).Select(i => new MSDecResult { PrecursorMz = 100 + i }).ToList();
+        var exporter = new CaptureAlignmentExporter();
+        using var stream = new MemoryStream();
+
+        LcimmsProcess.ExportAlignmentSpectra(stream, spots, results, exporter);
+
+        CollectionAssert.AreEqual(new[] { "1:101", "2:102", "3:103", "5:105" }, exporter.Exported);
+    }
+
+    private sealed class CaptureAlignmentExporter : IAlignmentSpectraExporter {
+        public List<string> Exported { get; } = new();
+        public void Export(Stream stream, AlignmentSpotProperty spot, MSDecResult result) => Exported.Add($"{spot.MasterAlignmentID}:{result.PrecursorMz}");
     }
 
     private AnalysisFileBean NewFile(int id, string name, int peakCount) {

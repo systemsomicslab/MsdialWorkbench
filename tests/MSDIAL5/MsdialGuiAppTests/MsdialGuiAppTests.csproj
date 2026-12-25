@@ -67,6 +67,7 @@
 
   <ItemGroup>
     <None Include="app.config" />
+    <EmbeddedResource Include="Resources\tutorial-parameter-slugs.tsv" LogicalName="tutorial-parameter-slugs.tsv" />
   </ItemGroup>
 
   <ItemGroup>

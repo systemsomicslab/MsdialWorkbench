@@ -29,21 +29,26 @@ namespace CompMs.App.Msdial.ViewModel.Setting
         public MethodSettingViewModel(MethodSettingModel model, IObservable<bool> isEnabled) {
             Model = model ?? throw new ArgumentNullException(nameof(model));
             Option = Model.ToReactivePropertySlimAsSynchronized(m => m.Option).AddTo(Disposables);
+            var (ladderNoiseHintAtDetection, ladderNoiseHintAtAlignment) = LadderNoiseStepsHint.Create(model);
 
             var vms = new ISettingViewModel?[]
             {
                 CreateDataCollectionSettingViewModel(model.DataCollectionSettingModel, isEnabled)?.AddTo(Disposables),
-                CreatePeakDetectionSettingViewModel(model.PeakDetectionSettingModel, isEnabled)?.AddTo(Disposables),
+                CreatePeakDetectionSettingViewModel(model.PeakDetectionSettingModel, isEnabled, ladderNoiseHintAtDetection)?.AddTo(Disposables),
                 CreateDeconvolutionSettingViewModel(model.DeconvolutionSettingModel, model.Storage.Parameter.ProjectParam.MachineCategory, isEnabled)?.AddTo(Disposables),
                 CreateIdentificationSettingViewModel(model.IdentifySettingModel, model.Storage, MessageBroker.Default, isEnabled)?.AddTo(Disposables),
                 // After Identification: it annotates against the libraries set there.
                 model.MassRecalibrationSettingModel is null ? null : new MassRecalibrationSettingViewModel(model.MassRecalibrationSettingModel, isEnabled).AddTo(Disposables),
                 model.AdductIonSettingModel is null ? null : new AdductIonSettingViewModel(model.AdductIonSettingModel, isEnabled)?.AddTo(Disposables),
-                CreateAlignmentParameterSettingViewModel(model.AlignmentParameterSettingModel, isEnabled)?.AddTo(Disposables),
+                CreateAlignmentParameterSettingViewModel(model.AlignmentParameterSettingModel, isEnabled, ladderNoiseHintAtAlignment)?.AddTo(Disposables),
                 model.MobilitySettingModel is null ? null : new MobilitySettingViewModel(model.MobilitySettingModel, isEnabled).AddTo(Disposables),
-                model.IsotopeTrackSettingModel is null ? null : new IsotopeTrackSettingViewModel(model.IsotopeTrackSettingModel, isEnabled).AddTo(Disposables),
+                model.IsotopeTrackSettingModel is null ? null : new IsotopeTrackSettingViewModel(
+                    model.IsotopeTrackSettingModel, isEnabled,
+                    (model.AlignmentParameterSettingModel as AlignmentParameterSettingModel)?.ObserveProperty(m => m.UseRefMatchedPeaksOnly)).AddTo(Disposables),
             };
-            SettingViewModels = new ObservableCollection<ISettingViewModel>(vms.OfType<ISettingViewModel>());
+            var pages = vms.OfType<ISettingViewModel>().ToArray();
+            BasicSetting = BasicSettingViewModel.Create(model.Storage.Parameter, pages, isEnabled)?.AddTo(Disposables);
+            SettingViewModels = new ObservableCollection<ISettingViewModel>(BasicSetting is null ? pages : [BasicSetting, .. pages]);
 
             IsReadOnlyPeakPickParameter = model.IsReadOnlyPeakPickParameter;
             IsReadOnlyAnnotationParameter = model.IsReadOnlyAnnotationParameter;
@@ -68,7 +73,11 @@ namespace CompMs.App.Msdial.ViewModel.Setting
 
         public ReactivePropertySlim<ProcessOption> Option { get; }
 
+        /// <summary>The pages in their order: the basic settings first, when the project has them, then those with every setting.</summary>
         public ObservableCollection<ISettingViewModel> SettingViewModels { get; }
+
+        /// <summary>The page with the few settings that are normally needed; null when this kind of project has none.</summary>
+        public BasicSettingViewModel? BasicSetting { get; }
 
         public ReadOnlyReactivePropertySlim<bool> ObserveHasErrors { get; }
 
@@ -152,10 +161,10 @@ namespace CompMs.App.Msdial.ViewModel.Setting
             }
         }
 
-        private static ISettingViewModel? CreatePeakDetectionSettingViewModel(IPeakDetectionSettingModel? model, IObservable<bool> isEnabled) {
+        private static ISettingViewModel? CreatePeakDetectionSettingViewModel(IPeakDetectionSettingModel? model, IObservable<bool> isEnabled, IObservable<string>? ladderNoiseHint) {
             switch (model) {
                 case PeakDetectionSettingModel dc:
-                    return new PeakDetectionSettingViewModel(dc, isEnabled);
+                    return new PeakDetectionSettingViewModel(dc, isEnabled, ladderNoiseHint);
                 case GcmsPeakDetectionSettingModel gdc:
                     return new GcmsPeakDetectionSettingViewModel(gdc, isEnabled);
                 default:
@@ -186,12 +195,12 @@ namespace CompMs.App.Msdial.ViewModel.Setting
             }
         }
 
-        private static ISettingViewModel? CreateAlignmentParameterSettingViewModel(IAlignmentParameterSettingModel? model, IObservable<bool> isEnabled) {
+        private static ISettingViewModel? CreateAlignmentParameterSettingViewModel(IAlignmentParameterSettingModel? model, IObservable<bool> isEnabled, IObservable<string>? ladderNoiseHint) {
             switch (model) {
                 case GcmsAlignmentParameterSettingModel gasm:
                     return new GcmsAlignmentParameterSettingViewModel(gasm, isEnabled);
                 case AlignmentParameterSettingModel apsm:
-                    return new AlignmentParameterSettingViewModel(apsm, isEnabled);
+                    return new AlignmentParameterSettingViewModel(apsm, isEnabled, ladderNoiseHint);
                 default:
                     return null;
             }

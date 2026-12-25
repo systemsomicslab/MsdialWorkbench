@@ -9,8 +9,11 @@ namespace CompMs.App.Msdial.ViewModel.Gcms
 {
     internal sealed class GcmsAlignmentSpotTableViewModel : AlignmentSpotTableViewModelBase
     {
-        public GcmsAlignmentSpotTableViewModel(GcmsAlignmentSpotTableModel model, PeakSpotNavigatorViewModel peakSpotNavigatorViewModel, ICommand setUnknonwCommand, UndoManagerViewModel undoManagerViewModel, IMessageBroker broker)
+        public bool? IsNominalMass { get; }
+
+        public GcmsAlignmentSpotTableViewModel(GcmsAlignmentSpotTableModel model, PeakSpotNavigatorViewModel peakSpotNavigatorViewModel, ICommand setUnknonwCommand, UndoManagerViewModel undoManagerViewModel, IMessageBroker broker, bool? isNominalMass = null)
             : base(model, peakSpotNavigatorViewModel, setUnknonwCommand, undoManagerViewModel, broker) {
+            IsNominalMass = isNominalMass;
             MassMin = model.MassMin;
             MassMax = model.MassMax;
             RtMin = model.RtMin;

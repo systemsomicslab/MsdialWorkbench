@@ -64,6 +64,14 @@ namespace CompMs.MsdialCore.Algorithm
             return new StandardDataProvider(file, false, isGuiProcess, retry, IgnoreRtCorrection);
         }
 
+        /// <summary>
+        /// As <see cref="Create(AnalysisFileBean)"/>, with a token that stops the retries once it is cancelled: for a
+        /// decode started ahead of need, which is cancelled when it is no longer wanted.
+        /// </summary>
+        public IDataProvider Create(AnalysisFileBean file, CancellationToken token) {
+            return new StandardDataProvider(file, false, isGuiProcess, retry, IgnoreRtCorrection, token);
+        }
+
         public IDataProvider Create(RawMeasurement rawMeasurement) {
             return new StandardDataProvider(rawMeasurement);
         }

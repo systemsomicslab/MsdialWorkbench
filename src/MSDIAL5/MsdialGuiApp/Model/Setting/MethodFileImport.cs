@@ -17,7 +17,8 @@ namespace CompMs.App.Msdial.Model.Setting;
 internal static class MethodFileImport
 {
     // A binding is registered only for a setting this screen can apply. Parsing populates
-    // a separate parameter object, and only explicitly read keys change the live editors.
+    // a separate parameter object, and only explicitly read keys change the live editors, with
+    // one exception: the maximum anchors of a file that switches the automatic RT correction on.
     internal static IReadOnlyList<string> Apply(string path, MethodSettingModel settings) {
         var current = settings.Storage.Parameter;
         ParameterBase parameter = current switch
@@ -62,6 +63,26 @@ internal static class MethodFileImport
             Register(MethodParameterKeys.Ms1ToleranceForCentroid, () => peak.CentroidMs1Tolerance = parameter.CentroidMs1Tolerance);
             Register(MethodParameterKeys.Ms2ToleranceForCentroid, () => peak.CentroidMs2Tolerance = parameter.CentroidMs2Tolerance);
             Register(MethodParameterKeys.MaxChargeNumber, () => peak.MaxChargeNumber = parameter.MaxChargeNumber);
+            if (parameter is MsdialLcmsParameter and not MsdialLcImMsParameter) {
+                var pick = parameter.PeakPickBaseParam;
+                Register(MethodParameterKeys.RemoveTailingPeakArtifacts, () => peak.RemoveTailingPeakArtifacts = pick.RemoveTailingPeakArtifacts);
+                // The strength brings its limits and those the file gives by number, so the order of the lines does not matter.
+                Register(MethodParameterKeys.TailingPeakCleanupStrength, () => peak.LoadTailingPeakCleanup(pick));
+                Register(MethodParameterKeys.TailingPeakMaximumHeight, () => peak.TailingPeakMaxHeightPercent = pick.TailingPeakMaxHeightPercent);
+                Register(MethodParameterKeys.TailingPeakMaximumProminence, () => peak.TailingPeakMaxProminencePercent = pick.TailingPeakMaxProminencePercent);
+                Register(MethodParameterKeys.TailingPeakMaximumWidth, () => peak.TailingPeakMaxWidthPercent = pick.TailingPeakMaxWidthPercent);
+                Register(MethodParameterKeys.TailingPeakMaximumDistance, () => peak.TailingPeakMaxDistance = pick.TailingPeakMaxDistance);
+                Register(MethodParameterKeys.TailingPeakMinimumDecline, () => peak.TailingPeakMinDeclinePercent = pick.TailingPeakMinDeclinePercent);
+                Register(MethodParameterKeys.TailingPeakMinimumRawSupport, () => peak.TailingPeakMinRawSupport = pick.TailingPeakMinRawSupport);
+                Register(MethodParameterKeys.RemoveLadderNoise, () => peak.RemoveLadderNoise = pick.RemoveLadderNoise);
+                Register(MethodParameterKeys.LadderNoiseMinimumRatioToRipples, () => peak.LadderNoiseMinRippleRatio = pick.LadderNoiseMinRippleRatio);
+                Register(MethodParameterKeys.LadderNoiseMaximumProminence, () => peak.LadderNoiseMaxProminencePercent = pick.LadderNoiseMaxProminencePercent);
+                Register(MethodParameterKeys.LadderNoiseRippleWindow, () => peak.LadderNoiseRippleWindow = pick.LadderNoiseRippleWindow);
+                Register(MethodParameterKeys.LadderNoiseMinimumRipples, () => peak.LadderNoiseMinRipples = pick.LadderNoiseMinRipples);
+                Register(MethodParameterKeys.RemoveRegularLadders, () => peak.RemoveRegularLadders = pick.RemoveRegularLadders);
+                Register(MethodParameterKeys.RegularLadderMinimumPeaks, () => peak.RegularLadderMinPeaks = pick.RegularLadderMinPeaks);
+                Register(MethodParameterKeys.RegularLadderMaximumSpacingVariation, () => peak.RegularLadderMaxSpacingVariationPercent = pick.RegularLadderMaxSpacingVariationPercent);
+            }
             if (parameter is not MsdialDimsParameter) {
                 Register(MethodParameterKeys.ExcludeMassList, () => peak.LoadExcludedMassList(parameter.ExcludedMassList));
             }
@@ -179,6 +200,11 @@ internal static class MethodFileImport
         if (settings.AlignmentParameterSettingModel is AlignmentParameterSettingModel { IsReadOnly: false } alignment) {
             if (parameter is MsdialLcmsParameter and not MsdialLcImMsParameter) {
                 Register(MethodParameterKeys.UseReferenceMatchedPeaksOnlyForAlignment, () => alignment.UseRefMatchedPeaksOnly = parameter.AlignmentBaseParam.UseRefMatchedPeaksOnly);
+                var ladder = parameter.AlignmentBaseParam;
+                Register(MethodParameterKeys.RemoveLadderNoiseAtAlignment, () => alignment.RemoveLadderNoise = ladder.RemoveLadderNoise);
+                Register(MethodParameterKeys.AlignmentLadderNoiseMaximumRise, () => alignment.LadderNoiseMaxRisePercent = ladder.GetLadderNoiseRowCleanupOptions().MaxRisePercent);
+                Register(MethodParameterKeys.AlignmentLadderNoiseMaximumFiles, () => alignment.LadderNoiseMaxFiles = ladder.GetLadderNoiseRowCleanupOptions().MaxFiles);
+                Register(MethodParameterKeys.AlignmentLadderNoiseMinimumRows, () => alignment.LadderNoiseMinRows = ladder.GetLadderNoiseRowCleanupOptions().MinRows);
             }
             Register(MethodParameterKeys.KeepSuggestedMetabolites, () => alignment.IsKeepSuggestedMetaboliteFeatures = parameter.IsKeepSuggestedMetaboliteFeatures);
             RegisterEqualitySettings(alignment.EqualityParameterSettings);
@@ -219,6 +245,8 @@ internal static class MethodFileImport
             Register(MethodParameterKeys.UseReferenceMatchedPeaksOnlyForAlignment, () => gcAlignment.UseRefMatchedPeaksOnly = parameter.AlignmentBaseParam.UseRefMatchedPeaksOnly);
             Register(MethodParameterKeys.AlignmentReferenceFileId, () => ReferenceFile(gcAlignment.AnalysisFiles, file => file.AnalysisFileId, file => gcAlignment.ReferenceFile = file));
             RegisterEqualitySettings(new IPeakEqualityParameterSetting[] { gcAlignment.RtEqualityParameter, gcAlignment.RiEqualityParameter, gcAlignment.EiEqualityParameter });
+            // The file has one factor for both alignment indexes.
+            bindings[MethodParameterKeys.RetentionTimeFactorForAlignment] = () => gcAlignment.RtEqualityParameter.Factor = gcAlignment.RiEqualityParameter.Factor = gc.RetentionTimeAlignmentFactor;
             Register(MethodParameterKeys.AlignmentIndexType, () => gcAlignment.IndexType = gc.AlignmentIndexType);
             Register(MethodParameterKeys.IsQuantMassBasedOnBasePeakMz, () => gcAlignment.IsRepresentativeQuantMassBasedOnBasePeakMz = gc.IsRepresentativeQuantMassBasedOnBasePeakMz);
             Register(MethodParameterKeys.JoinSpotsSplitByRetentionDrift, () => gcAlignment.JoinSpotsSplitByRetentionDrift = gc.JoinSpotsSplitByRetentionDrift);
@@ -309,6 +337,17 @@ internal static class MethodFileImport
                 BlankFilteringKey, FoldChangeForBlankFilteringKey, SampleMaxOverBlankAverageKey, SampleAverageOverBlankAverageKey,
             };
             updates.RemoveAll(update => conflictingKeys.Contains(update.Key));
+        }
+        // The Console runs such a file with the built-in maximum, so the same file means the same here,
+        // although a new project starts with more. The person is told when that changes the number shown.
+        if (parameter.AlignmentBaseParam.AutomaticRtCorrection.Execute
+            && !values.ContainsKey(MethodParameterKeys.AutomaticRtCorrectionMaximumAnchors)
+            && bindings.TryGetValue(MethodParameterKeys.AutomaticRtCorrectionMaximumAnchors, out var setMaximumAnchors)) {
+            updates.Add((MethodParameterKeys.AutomaticRtCorrectionMaximumAnchors, setMaximumAnchors));
+            var maximum = parameter.AlignmentBaseParam.AutomaticRtCorrection.MaximumAnchorCount;
+            if (settings.AlignmentParameterSettingModel is AlignmentParameterSettingModel { AutomaticRtCorrection.MaximumAnchorCount: var shown } && shown != maximum) {
+                skipped.Add($"Automatic RT correction maximum anchors: the {shown} shown was not kept. The file switches the correction on without a usable number, so it is {maximum} now, as in the Console.");
+            }
         }
         foreach (var update in updates.Select(update => update.Apply).Distinct()) {
             update();

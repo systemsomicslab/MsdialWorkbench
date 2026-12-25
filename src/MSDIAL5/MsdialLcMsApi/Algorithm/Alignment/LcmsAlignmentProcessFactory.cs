@@ -4,6 +4,7 @@ using CompMs.MsdialCore.Algorithm.Alignment;
 using CompMs.MsdialCore.Algorithm.Annotation;
 using CompMs.MsdialCore.Algorithm.Annotation.LipidRt;
 using CompMs.MsdialCore.DataObj;
+using CompMs.MsdialCore.Utility;
 using CompMs.MsdialLcmsApi.Parameter;
 using System;
 
@@ -18,6 +19,12 @@ public class LcmsAlignmentProcessFactory : AlignmentProcessFactory
     public IProgress<int>? Progress { get; set; }
     public bool SkipIonAbundanceCorrelationLinks { get; set; }
     public AlignmentRetentionTimeCorrectionCollection? AlignmentRtCorrection { get; set; }
+
+    /// <summary>
+    /// The raw-spectra prefetch of the aligner's collect step (<see cref="PeakAligner.SpectraPrefetch"/>). Off by default;
+    /// the Console and the GUI set it from <see cref="AlignmentSpectraPrefetch.ForHost"/>.
+    /// </summary>
+    public PrefetchSettings SpectraPrefetch { get; set; } = PrefetchSettings.Off;
 
     public LcmsAlignmentProcessFactory(
         IMsdialDataStorage<MsdialLcmsParameter> storage, 
@@ -44,6 +51,7 @@ public class LcmsAlignmentProcessFactory : AlignmentProcessFactory
         // databases the project has now.
         return new PeakAligner(this, Progress) {
             PredictedLibraryAnnotators = LipidRtInputBuilder.PredictedLibraryAnnotators(_storage.DataBases),
+            SpectraPrefetch = SpectraPrefetch ?? PrefetchSettings.Off,
         };
     }
 
