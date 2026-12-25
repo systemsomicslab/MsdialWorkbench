@@ -65,6 +65,9 @@ namespace CompMs.App.Msdial.ViewModel.Chart
             ShowMs2SpectrumListCommand = new ReactiveCommand()
                 .WithSubscribe(() => broker.Publish(new Ms2SpectrumListViewModel(model.CreateMs2SpectrumListModel())))
                 .AddTo(Disposables);
+            FileChoices = new Ms2FileChoices(model.Files, model.SelectedFile, model.SetRepresentativeFile is null ? null : model.SetRepresentativeFileAsync, model.SplitsSamplesByMs2).AddTo(Disposables);
+            // The aligned peaks may load off the UI thread; the choices apply what they are told on their own thread.
+            model.Ms2Acquisition.Subscribe(FileChoices.Tell).AddTo(Disposables);
             _model = model;
             _broker = broker;
             FocusAction = focusAction;
@@ -86,6 +89,8 @@ namespace CompMs.App.Msdial.ViewModel.Chart
 
         public ReadOnlyObservableCollection<AnalysisFileBeanModel> Files => _model.Files;
         public ReactiveProperty<AnalysisFileBeanModel?> SelectedFile => _model.SelectedFile;
+        /// <summary>The samples offered for the upper spectrum, those with MS2 for the selected spot first.</summary>
+        public Ms2FileChoices FileChoices { get; }
 
         public ReadOnlyReactivePropertySlim<string?> GraphTitle { get; }
 

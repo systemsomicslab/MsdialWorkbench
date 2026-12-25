@@ -12,6 +12,7 @@
              xmlns:core="clr-namespace:CompMs.Graphics.Core.Base;assembly=ChartDrawing"
              xmlns:io="clr-namespace:CompMs.Graphics.IO;assembly=ChartDrawing"
              xmlns:vm="clr-namespace:CompMs.App.Msdial.ViewModel.Chart"
+             xmlns:local="clr-namespace:CompMs.App.Msdial.View.Chart"
              d:DataContext="{d:DesignInstance Type={x:Type vm:MsSpectrumViewModel}}"
              d:Background="White"
              d:DesignHeight="600" d:DesignWidth="370" >
@@ -34,7 +35,7 @@
                           Style="{StaticResource VerticalConcatChart}">
             <chart:MultiChart.ContextMenu>
                 <ContextMenu>
-                    <MenuItem Header="Show MS2 spectrum list of this peak"
+                    <MenuItem Header="Show MS2 spectra across scans..."
                               ToolTip="Draw every MS2 scan of this peak side by side, the representative scan first."
                               Command="{Binding PlacementTarget.DataContext.ShowMs2SpectrumListCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Static common:NeverCommand.Instance}}"
                               Visibility="{Binding PlacementTarget.DataContext.CanShowMs2SpectrumList, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BooleanToVisibility}, FallbackValue=Collapsed}"/>
@@ -222,8 +223,13 @@
                                  ClipToBounds="True"/>
             </Grid>
         </chart:MultiChart>
-        <TextBlock Text="Measurement" FontStyle="Italic" FontFamily="Calibri"
-                   VerticalAlignment="Top" HorizontalAlignment="Right" />
+        <!-- How the measured file was acquired, beside the label of the measured spectrum. -->
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Top" HorizontalAlignment="Right">
+            <ContentControl Content="{Binding Acquisition, RelativeSource={RelativeSource AncestorType=local:MsSpectrumView}}"
+                            Style="{StaticResource AcquisitionBadge}" Margin="0,0,4,0"
+                            ToolTip="Acquisition type of the file shown, as set in the analysis file properties"/>
+            <TextBlock Text="Measurement" FontStyle="Italic" FontFamily="Calibri" VerticalAlignment="Center"/>
+        </StackPanel>
         <TextBlock Text="Reference" FontStyle="Italic" FontFamily="Calibri"
                    VerticalAlignment="Bottom" HorizontalAlignment="Right"
                    Margin="0,0,5,5"/>

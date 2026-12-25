@@ -909,4 +909,47 @@
             </Setter.Value>
         </Setter>
     </Style>
+
+    <!-- How a file was acquired, as a white, outlined pill: orange for DDA, purple for SWATH, blue for AIF.
+         Content is the acquisition type, as text or as the enum; the badge is hidden when it is unknown. -->
+    <Style TargetType="ContentControl" x:Key="AcquisitionBadge">
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContentControl">
+                    <Border x:Name="Frame" Background="White" BorderBrush="#888780" BorderThickness="1" CornerRadius="8" Padding="7,0">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}">
+                            <TextBlock x:Name="Label" Foreground="#444441"
+                                       Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}"
+                                       FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger SourceName="Label" Property="Text" Value="DDA">
+                            <Setter TargetName="Frame" Property="BorderBrush" Value="#D85A30"/>
+                            <Setter TargetName="Label" Property="Foreground" Value="#993C1D"/>
+                        </Trigger>
+                        <Trigger SourceName="Label" Property="Text" Value="SWATH">
+                            <Setter TargetName="Frame" Property="BorderBrush" Value="#7F77DD"/>
+                            <Setter TargetName="Label" Property="Foreground" Value="#3C3489"/>
+                        </Trigger>
+                        <Trigger SourceName="Label" Property="Text" Value="AIF">
+                            <Setter TargetName="Frame" Property="BorderBrush" Value="#378ADD"/>
+                            <Setter TargetName="Label" Property="Foreground" Value="#0C447C"/>
+                        </Trigger>
+                        <Trigger SourceName="Label" Property="Text" Value="None">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="Content" Value="{x:Null}">
+                <Setter Property="Visibility" Value="Collapsed"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
 </ResourceDictionary>

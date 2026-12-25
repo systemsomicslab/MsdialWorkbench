@@ -256,6 +256,9 @@ namespace CompMs.App.Msdial.Model.Lcimms
                 Observable.Return(referenceExporter),
                 null,
                 spectraLoader).AddTo(Disposables);
+            Ms2SpectrumModel.Candidates = MatchResultCandidatesModel;
+            // Scored with the tolerance of the chosen candidate's annotator, as the main MS/MS view matches the peaks.
+            Ms2SpectrumModel.Ms2Tolerance = MatchResultCandidatesModel.GetCandidatesMs2Tolerance(searcherCollection);
 
             var classBrush = projectBaseParameter.ClassProperties
                 .CollectionChangedAsObservable().ToUnit()

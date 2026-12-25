@@ -45,6 +45,14 @@ public sealed class MatchResultCandidatesModel : DisposableModelBase
         return SelectedCandidate.Select(candidate => compoundSearcherCollection.GetMs2ScanMatching(candidate?.MatchResult));
     }
 
+    /// <summary>
+    /// The MS2 tolerance in Da of the annotator of the chosen candidate, the one with which the main MS/MS view matches its peaks;
+    /// null when none of <paramref name="compoundSearcherCollection"/> gave the candidate.
+    /// </summary>
+    public IObservable<double?> GetCandidatesMs2Tolerance(CompoundSearcherCollection compoundSearcherCollection) {
+        return SelectedCandidate.Select(candidate => (double?)compoundSearcherCollection.GetSearchParameter(candidate?.MatchResult)?.Ms2Tolerance);
+    }
+
     public IObservable<T> RetryRefer<T>(IMatchResultRefer<T, MsScanMatchResult?> refer) where T: class? {
         return SelectedCandidate.Select(rr => (rr?.Reference as T) ?? refer.Refer(rr?.MatchResult));
     }

@@ -161,6 +161,10 @@ namespace CompMs.App.Msdial.Model.Gcms
                 null,
                 spectraLoader,
                 isNominalMass: IsNominalMass).AddTo(Disposables);
+            MsSpectrumModel.Candidates = MatchResultCandidatesModel;
+            // EI spectra are not MS2: the sample switcher lists every sample, not split by MS2.
+            MsSpectrumModel.SplitsSamplesByMs2 = false;
+            // No Ms2Tolerance: GC-MS annotations score EI spectra their own way, so the MS2 spectrum list shows no scores here.
 
             // Class intensity bar chart
             var classBrush = projectBaseParameter.ClassProperties

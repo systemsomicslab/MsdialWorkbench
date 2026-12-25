@@ -86,10 +86,26 @@ namespace CompMs.App.Msdial.Model.Loader
                         return new PeakMs2Scan(pair.Key, pair.Value, null, null, null);
                     }
                     var raw = msSpectra[pair.Key];
-                    return new PeakMs2Scan(pair.Key, pair.Value, raw.ScanStartTime, raw.Precursor?.SelectedIonMz, GetSpectrum(raw, target));
+                    return new PeakMs2Scan(pair.Key, GetCollisionEnergy(pair.Value, raw), raw.ScanStartTime, raw.Precursor?.SelectedIonMz, GetSpectrum(raw, target));
                 })
                 .ToList();
             return Ms2SpectrumList.FromPeakScans(scans, target.MS2RawSpectrumId);
+        }
+
+        /// <summary>
+        /// The collision energy of a scan: as stored at peak picking, or else as the raw data records it, on the scan
+        /// or on its precursor. SCIEX files record it on the precursor only, below zero in negative ion mode (-42 for
+        /// 42 eV), and peak picking did not take a negative energy from there, so those peaks were stored with none.
+        /// The energy is taken without the sign, which is that of the collision voltage.
+        /// </summary>
+        internal static double GetCollisionEnergy(double stored, RawSpectrum raw) {
+            if (stored != 0d) {
+                return stored;
+            }
+            if (raw.CollisionEnergy != 0d) {
+                return raw.CollisionEnergy;
+            }
+            return Math.Abs(raw.Precursor?.CollisionEnergy ?? 0d);
         }
 
         public IObservable<IMSScanProperty?> LoadScanAsObservable(ChromatogramPeakFeatureModel target) {

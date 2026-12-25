@@ -15,6 +15,7 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="pack://application:,,,/Msdial;component/View/ChartStyles.xaml"/>
             </ResourceDictionary.MergedDictionaries>
+            <BooleanToVisibilityConverter x:Key="BooleanToVisibility"/>
             <Style TargetType="Button" x:Key="IconButton">
                 <Setter Property="Height" Value="32"/>
                 <Setter Property="Width" Value="32"/>
@@ -128,12 +129,108 @@
                     HorizontalAlignment="Left"
                     Style="{StaticResource IconButton}"/>
         </StackPanel>
-        <ComboBox ItemsSource="{Binding Ms2SpectrumViewModel.Files}"
-                  SelectedItem="{Binding Ms2SpectrumViewModel.SelectedFile.Value}"
-                  DisplayMemberPath="AnalysisFileName"
-                  HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                  Margin="0,0,4,0"
-                  Grid.Row="0" Grid.Column="1"/>
+        <!--
+            The file whose spectrum is shown, beside the buttons, as wide as the name needs up to a limit; a longer name gives
+            up its start. The open list shows the names whole. Every file is labeled with how it was acquired. The samples with MS2 for the selected spot come first, the representative sample at their
+            head; those without MS2 are set apart in a group of their own, closed at first, and cannot be chosen.
+            Right-click the switcher, or the spectrum, to make the shown sample the spot's representative, where the method offers it (LC-MS).
+            The menu is on the closed switcher, not on the rows of its open list, which closes when a menu opens over it.
+        -->
+        <ComboBox AutomationProperties.AutomationId="ComboBox_Ms2SpectrumFile"
+                  ItemsSource="{Binding Ms2SpectrumViewModel.FileChoices.View}"
+                  SelectedItem="{Binding Ms2SpectrumViewModel.FileChoices.Selected}"
+                  IsSynchronizedWithCurrentItem="False"
+                  HorizontalContentAlignment="Stretch"
+                  ToolTip="{Binding Ms2SpectrumViewModel.FileChoices.Selected.File.AnalysisFileName}"
+                  HorizontalAlignment="Right" VerticalAlignment="Center"
+                  MaxWidth="300"
+                  Margin="8,0,8,0"
+                  Grid.Row="0" Grid.Column="1">
+            <ComboBox.Style>
+                <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Ms2SpectrumViewModel.FileChoices.CanSetRepresentative}" Value="True">
+                            <Setter Property="ContextMenu">
+                                <Setter.Value>
+                                    <ContextMenu>
+                                        <!-- Makes the sample shown in the upper spectrum the spot's representative. The menu does not take the data of
+                                             what it opens on, so it is read through that. -->
+                                        <MenuItem AutomationProperties.AutomationId="MenuItem_SetShownSampleAsRepresentative"
+                                                  Header="{Binding PlacementTarget.DataContext.Ms2SpectrumViewModel.FileChoices.Selected, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                  Command="{Binding PlacementTarget.DataContext.Ms2SpectrumViewModel.FileChoices.Selected.SetAsRepresentativeCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Static common:NeverCommand.Instance}}"
+                                                  ToolTipService.ShowOnDisabled="True"
+                                                  ToolTip="The shown sample's MS2 becomes the spot's spectrum for display, MS/MS search and export, and the result is saved. The annotation is kept; undo with Ctrl+Z. Not for the representative itself, nor for a sample without MS2.">
+                                            <MenuItem.HeaderTemplate>
+                                                <!-- Runs, not a header string, which would take the first underscore of a file name for an access key. -->
+                                                <DataTemplate>
+                                                    <TextBlock><Run Text="Set "/><Run Text="{Binding File.AnalysisFileName, Mode=OneWay}" FontWeight="SemiBold"/><Run Text=" as representative"/></TextBlock>
+                                                </DataTemplate>
+                                            </MenuItem.HeaderTemplate>
+                                        </MenuItem>
+                                    </ContextMenu>
+                                </Setter.Value>
+                            </Setter>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </ComboBox.Style>
+            <ComboBox.ItemTemplate>
+                <DataTemplate>
+                    <!-- A fixed badge column, with the badge centered in it, keeps the file names lined up in the list, also for
+                         files of unknown type. A long name gives up its start, where the files of a batch are alike, and
+                         keeps its end, where they differ. -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="58"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <ContentControl Content="{Binding File.AcquisitionType}" Style="{StaticResource AcquisitionBadge}"
+                                        HorizontalAlignment="Center" Margin="0,0,6,0"
+                                        ToolTip="Acquisition type, as set in the analysis file properties"/>
+                        <local:LeadingTrimmedText Text="{Binding File.AnalysisFileName}" VerticalAlignment="Center" Grid.Column="1"/>
+                        <!-- The representative badge of the MS2 spectrum list viewer, shortened to fit beside the name. -->
+                        <Border Background="DarkOrange" CornerRadius="3" Padding="4,0" Margin="6,0,0,0" VerticalAlignment="Center"
+                                Visibility="{Binding IsRepresentative, Converter={StaticResource BooleanToVisibility}}"
+                                ToolTip="Representative: the sample whose MS2 stands for this alignment spot"
+                                Grid.Column="2">
+                            <TextBlock Text="Rep" Foreground="White" FontSize="11"/>
+                        </Border>
+                    </Grid>
+                </DataTemplate>
+            </ComboBox.ItemTemplate>
+            <ComboBox.ItemContainerStyle>
+                <Style TargetType="ComboBoxItem">
+                    <Setter Property="IsEnabled" Value="{Binding HasMs2}"/>
+                    <Setter Property="AutomationProperties.Name" Value="{Binding File.AnalysisFileName}"/>
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                </Style>
+            </ComboBox.ItemContainerStyle>
+            <ComboBox.GroupStyle>
+                <GroupStyle>
+                    <GroupStyle.ContainerStyle>
+                        <Style TargetType="GroupItem">
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="GroupItem">
+                                        <!-- The group of samples with MS2 opens at first, the other one does not. -->
+                                        <Expander IsExpanded="{Binding Items[0].HasMs2, Mode=OneTime}" Margin="0,2,0,0">
+                                            <Expander.Header>
+                                                <TextBlock FontWeight="SemiBold">
+                                                    <Run Text="{Binding Name, Mode=OneWay}"/>
+                                                    <Run Text="{Binding ItemCount, Mode=OneWay, StringFormat=({0})}"/>
+                                                </TextBlock>
+                                            </Expander.Header>
+                                            <ItemsPresenter/>
+                                        </Expander>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </GroupStyle.ContainerStyle>
+                </GroupStyle>
+            </ComboBox.GroupStyle>
+        </ComboBox>
 
         <local:AlignmentMs2SpectrumView DataContext="{Binding Ms2SpectrumViewModel}"
                                         Margin="0,0,8,0"
