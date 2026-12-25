@@ -53,12 +53,20 @@ namespace CompMs.MsdialCore.Algorithm
         // the AIF MS2 chromatogram filter) reads RawSpectrum.CollisionEnergy, so an AIF mzML file
         // presented every MS2 scan as CE 0, was skipped as "No correct CE information", and left no
         // .dcl behind. A product-ion scan whose own field is unset takes its precursor's energy.
+        // SCIEX files (.wiff2) record the energy on the precursor only too, and in negative ion mode
+        // below zero (-42 for 42 eV): the sign is that of the collision voltage. The energy is taken
+        // without it, as everything here reads 0 or less as no energy, so these scans read as CE 0.
         private static void Normalize(RawSpectrum s) {
             if (s.MsLevel == 0) {
                 s.MsLevel = 1;
             }
-            if (s.MsLevel > 1 && s.CollisionEnergy <= 0 && s.Precursor is { CollisionEnergy: > 0 } precursor) {
-                s.CollisionEnergy = precursor.CollisionEnergy;
+            if (s.MsLevel > 1 && s.Precursor is { } precursor) {
+                if (s.CollisionEnergy <= 0 && precursor.CollisionEnergy > 0) {
+                    s.CollisionEnergy = precursor.CollisionEnergy;
+                }
+                else if (s.CollisionEnergy == 0 && precursor.CollisionEnergy < 0) {
+                    s.CollisionEnergy = -precursor.CollisionEnergy;
+                }
             }
         }
 
