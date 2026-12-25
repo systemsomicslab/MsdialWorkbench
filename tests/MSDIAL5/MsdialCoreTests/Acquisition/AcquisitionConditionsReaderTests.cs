@@ -32,7 +32,7 @@ public class AcquisitionConditionsReaderTests
         var result = new AcquisitionConditionsReader().Read(path);
 
         Assert.IsTrue(result.Lc.IsEmpty);
-        StringAssert.Contains(result.Lc.Notes.Single(), "not supported yet");
+        StringAssert.Contains(result.Lc.Notes.Single(), "not read from");
         StringAssert.Contains(result.Ms.Notes.Single(), ".mzML");
     }
 

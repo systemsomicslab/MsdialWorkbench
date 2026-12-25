@@ -186,7 +186,8 @@ internal static class AcquisitionDisplay
             return null;
         }
         var gap = full - events.Sum(e => e.SecondsPerScan!.Value);
-        return gap > Math.Max(0.02, full * 0.05) ? gap : null;
+        // Any time left over is shown, so the drawn cycle adds up to the cycle time.
+        return gap >= 0.0005 ? gap : null;
     }
 
     /// <summary>The drawn cycle in words, such as "823 ms = MS1 203 ms + MS/MS 3 × 105 ms + other 306 ms".</summary>

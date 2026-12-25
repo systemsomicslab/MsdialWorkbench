@@ -72,6 +72,10 @@ internal sealed class AcquisitionConditionsViewModel : ViewModelBase, IDialogPro
             .Select(x => BuildSections(x.Conditions, x.RawData))
             .ToReadOnlyReactivePropertySlim(Array.Empty<ConditionSection>())
             .AddTo(Disposables);
+        HasSource = Source.Select(s => !string.IsNullOrEmpty(s)).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
+        HasMethodName = MethodName.Select(s => !string.IsNullOrEmpty(s)).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
+        HasSummary = Highlights.CombineLatest(HasSource, (h, s) => h.Count > 0 || s).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
+        HasMethodDetails = Sections.CombineLatest(HasMethodName, (s, m) => s.Count > 0 || m).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
 
         CopyCommand = new ReactiveCommand().WithSubscribe(() => SetClipboard(FormatAll())).AddTo(Disposables);
         CopyGradientCommand = HasGradient.ToReactiveCommand().WithSubscribe(() => {
@@ -88,6 +92,10 @@ internal sealed class AcquisitionConditionsViewModel : ViewModelBase, IDialogPro
     public ReadOnlyReactivePropertySlim<bool> IsReadingRawData { get; }
     public ReadOnlyReactivePropertySlim<string> Source { get; }
     public ReadOnlyReactivePropertySlim<string> MethodName { get; }
+    public ReadOnlyReactivePropertySlim<bool> HasSource { get; }
+    public ReadOnlyReactivePropertySlim<bool> HasMethodName { get; }
+    public ReadOnlyReactivePropertySlim<bool> HasSummary { get; }
+    public ReadOnlyReactivePropertySlim<bool> HasMethodDetails { get; }
     public ReadOnlyReactivePropertySlim<IReadOnlyList<string>> Notes { get; }
     public ReadOnlyReactivePropertySlim<DataView?> Gradient { get; }
     public ReadOnlyReactivePropertySlim<bool> HasGradient { get; }

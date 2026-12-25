@@ -112,7 +112,7 @@ public sealed class AcquisitionConditionsReader
 
     private static (AcquisitionConditions, AcquisitionConditions) Unsupported(string path) {
         var kind = Directory.Exists(path) ? "this kind of data folder" : $"{Path.GetExtension(path)} files";
-        var unsupported = AcquisitionConditions.Unavailable($"Reading acquisition conditions from {kind} is not supported yet. Shimadzu .lcd, SCIEX .wiff/.wiff2 and Agilent .d are supported.");
+        var unsupported = AcquisitionConditions.Unavailable($"Method settings are not read from {kind}; only Shimadzu .lcd, SCIEX .wiff/.wiff2 and Agilent .d are supported.");
         return (unsupported, unsupported);
     }
 

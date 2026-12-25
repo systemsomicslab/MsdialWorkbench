@@ -42,11 +42,11 @@
     <RibbonGroup Header="Acquisition conditions">
         <RibbonButton Label="LC conditions" LargeImageSource="{StaticResource LC_conditions_is}"
                       Command="{Binding ShowLcConditionsCommand, FallbackValue={x:Static common:NeverCommand.Instance}}"
-                      ToolTip="Show the LC gradient, column oven and autosampler settings recorded in the selected analysis file"
+                      ToolTip="LC method of the selected analysis file"
                       KeyTip="L"/>
         <RibbonButton Label="MS conditions" LargeImageSource="{StaticResource MS_conditions_is}"
                       Command="{Binding ShowMsConditionsCommand, FallbackValue={x:Static common:NeverCommand.Instance}}"
-                      ToolTip="Show the ion source, scan and data-dependent acquisition settings recorded in the selected analysis file"
+                      ToolTip="MS method and scan cycle of the selected analysis file"
                       KeyTip="M"/>
     </RibbonGroup>
 </RibbonTab>

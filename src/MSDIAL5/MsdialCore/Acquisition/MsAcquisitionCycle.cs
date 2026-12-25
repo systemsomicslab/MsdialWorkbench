@@ -33,13 +33,15 @@ public sealed class MsEventSetting
 /// </summary>
 public readonly struct ScanRecord
 {
-    public ScanRecord(double timeMinutes, int msLevel, int experimentId = 0, double collisionEnergy = 0, double lowestMz = 0, double highestMz = 0) {
+    public ScanRecord(double timeMinutes, int msLevel, int experimentId = 0, double collisionEnergy = 0, double lowestMz = 0, double highestMz = 0, double scanWindowLowMz = 0, double scanWindowHighMz = 0) {
         TimeMinutes = timeMinutes;
         MsLevel = msLevel;
         ExperimentId = experimentId;
         CollisionEnergy = collisionEnergy;
         LowestMz = lowestMz;
         HighestMz = highestMz;
+        ScanWindowLowMz = scanWindowLowMz;
+        ScanWindowHighMz = scanWindowHighMz;
     }
 
     public double TimeMinutes { get; }
@@ -48,6 +50,10 @@ public readonly struct ScanRecord
     public double CollisionEnergy { get; }
     public double LowestMz { get; }
     public double HighestMz { get; }
+
+    /// <summary>The scan range the method set, when the reader gives it (0 otherwise).</summary>
+    public double ScanWindowLowMz { get; }
+    public double ScanWindowHighMz { get; }
 }
 
 /// <summary>
@@ -183,6 +189,13 @@ public static class MsAcquisitionCycleAnalyzer
 
             double? low = setting?.LowMz, high = setting?.HighMz;
             var observed = false;
+            if ((low is null || high is null) && indices.Length > 0) {
+                var windows = indices.Where(i => ordered[i].ScanWindowLowMz > 0 && ordered[i].ScanWindowHighMz > ordered[i].ScanWindowLowMz).ToArray();
+                if (windows.Length > 0) {
+                    low ??= windows.Min(i => ordered[i].ScanWindowLowMz);
+                    high ??= windows.Max(i => ordered[i].ScanWindowHighMz);
+                }
+            }
             if ((low is null || high is null) && indices.Length > 0) {
                 var lows = indices.Select(i => ordered[i].LowestMz).Where(v => v > 0).ToArray();
                 var highs = indices.Select(i => ordered[i].HighestMz).Where(v => v > 0).ToArray();

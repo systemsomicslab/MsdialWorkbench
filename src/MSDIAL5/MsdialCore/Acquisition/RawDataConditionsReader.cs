@@ -98,7 +98,9 @@ public static class RawDataConditionsReader
                 // SCIEX's reader puts the energy on the precursor only.
                 s.CollisionEnergy > 0 ? s.CollisionEnergy : s.Precursor?.CollisionEnergy ?? 0,
                 s.LowestObservedMz,
-                s.HighestObservedMz))
+                s.HighestObservedMz,
+                s.ScanWindowLowerLimit,
+                s.ScanWindowUpperLimit))
             .ToArray();
     }
 

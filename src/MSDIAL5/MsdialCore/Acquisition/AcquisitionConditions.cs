@@ -49,7 +49,7 @@ public sealed class AcquisitionConditions
     public bool IsEmpty => Gradient.Count == 0 && Sections.All(s => s.Items.Count == 0);
 
     public static AcquisitionConditions Unavailable(string reason) {
-        return new AcquisitionConditions("Not available", null, Array.Empty<ConditionSection>(), notes: new[] { reason });
+        return new AcquisitionConditions(string.Empty, null, Array.Empty<ConditionSection>(), notes: new[] { reason });
     }
 }
 

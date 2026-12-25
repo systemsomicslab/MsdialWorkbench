@@ -90,6 +90,25 @@ public class MsAcquisitionCycleAnalyzerTests
     }
 
     [TestMethod]
+    public void TheScanWindowOfTheSpectraIsTheMethodsRange() {
+        // As a Thermo or mzML reader gives it: the scan window is set on every spectrum.
+        var scans = DdaWithoutExperimentIds()
+            .Select(s => new ScanRecord(s.TimeMinutes, s.MsLevel, s.ExperimentId, s.CollisionEnergy, s.LowestMz, s.HighestMz,
+                s.MsLevel == 1 ? 100 : 50, s.MsLevel == 1 ? 1500 : 1000))
+            .ToList();
+
+        var cycle = MsAcquisitionCycleAnalyzer.Analyze(scans)!;
+
+        var ms1 = cycle.Events.Single(e => e.Number == 1);
+        Assert.IsFalse(ms1.IsRangeObserved);
+        Assert.AreEqual(100d, ms1.LowMz);
+        Assert.AreEqual(1500d, ms1.HighMz);
+        var ms2 = cycle.Events.Single(e => e.Number == 2);
+        Assert.AreEqual(50d, ms2.LowMz);
+        Assert.AreEqual(1000d, ms2.HighMz);
+    }
+
+    [TestMethod]
     public void ExperimentNumbersAreUsedWhenScansCarryThem() {
         // SCIEX: experiment 0 is the survey scan, experiments 1 and 2 are MS/MS; numbered from 1 when shown.
         var scans = new List<ScanRecord>();

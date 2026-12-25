@@ -79,10 +79,10 @@
 
         <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel>
-                <GroupBox Header="Summary" Grid.IsSharedSizeScope="True">
+                <GroupBox Header="Summary" Grid.IsSharedSizeScope="True" Visibility="{Binding HasSummary.Value, Converter={StaticResource BooleanToVisibility}}">
                     <StackPanel>
                         <ItemsControl ItemsSource="{Binding Highlights.Value}" ItemTemplate="{StaticResource LabelValueRow}"/>
-                        <Grid Margin="0,1">
+                        <Grid Margin="0,1" Visibility="{Binding HasSource.Value, Converter={StaticResource BooleanToVisibility}}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" SharedSizeGroup="RowLabel"/>
                                 <ColumnDefinition Width="*"/>
@@ -218,9 +218,9 @@
                     </StackPanel>
                 </GroupBox>
 
-                <GroupBox Header="Method details" Grid.IsSharedSizeScope="True">
+                <GroupBox Header="Method details" Grid.IsSharedSizeScope="True" Visibility="{Binding HasMethodDetails.Value, Converter={StaticResource BooleanToVisibility}}">
                     <StackPanel>
-                        <Grid Margin="0,1">
+                        <Grid Margin="0,1" Visibility="{Binding HasMethodName.Value, Converter={StaticResource BooleanToVisibility}}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" SharedSizeGroup="ConditionName"/>
                                 <ColumnDefinition Width="*"/>
