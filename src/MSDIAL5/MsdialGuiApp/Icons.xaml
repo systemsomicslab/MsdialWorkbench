@@ -4624,4 +4624,73 @@
         </Canvas>
     </Viewbox>
 
+    <!-- LC conditions: a column and the %B profile of its gradient, in the style of the chromatogram icons. -->
+    <Viewbox x:Key="LC_conditions">
+        <Canvas Width="21.166666" Height="21.166667">
+            <Path Fill="#FFFFFFFF" Stroke="#FF505050" StrokeThickness="0.245">
+                <Path.Data>
+                    <RectangleGeometry Rect="1.5,1.5,18.375,18.62" RadiusX="3.06" RadiusY="3.06"/>
+                </Path.Data>
+            </Path>
+            <Path Stroke="#FF505050" StrokeThickness="0.6" Data="M 4.9,3.0 V 4.4 M 4.9,14.6 V 16.2"/>
+            <Path Fill="#FFE8E8E8" Stroke="#FF505050" StrokeThickness="0.6">
+                <Path.Data>
+                    <RectangleGeometry Rect="3.6,4.4,2.6,10.2" RadiusX="0.6" RadiusY="0.6"/>
+                </Path.Data>
+            </Path>
+            <Path Stroke="#FF505050" StrokeThickness="0.3" Data="M 3.9,6.6 H 5.9 M 3.9,12.4 H 5.9"/>
+            <Path Stroke="#FF00A79D" StrokeThickness="0.98" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                  Data="M 7.8,15.4 L 9.6,15.4 L 14.4,5.6 L 16.5,5.6 L 16.9,15.4 L 18.2,15.4"/>
+            <Path Fill="#FF595959" Data="M 7.4,17.06 H 18.53 V 17.55 H 7.4 Z"/>
+        </Canvas>
+    </Viewbox>
+    <DrawingImage x:Key="LC_conditions_is">
+        <DrawingImage.Drawing>
+            <GeometryDrawing>
+                <GeometryDrawing.Geometry>
+                    <RectangleGeometry Rect="0,0,255,255"/>
+                </GeometryDrawing.Geometry>
+                <GeometryDrawing.Brush>
+                    <VisualBrush Stretch="Uniform" Visual="{StaticResource LC_conditions}"/>
+                </GeometryDrawing.Brush>
+            </GeometryDrawing>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+
+    <!-- MS conditions: spectrum bars with a gear for the instrument settings. -->
+    <Viewbox x:Key="MS_conditions">
+        <Canvas Width="21.166666" Height="21.166667">
+            <Path Fill="#FFFFFFFF" Stroke="#FF505050" StrokeThickness="0.245">
+                <Path.Data>
+                    <RectangleGeometry Rect="1.5,1.5,18.375,18.62" RadiusX="3.06" RadiusY="3.06"/>
+                </Path.Data>
+            </Path>
+            <Path Fill="#FF505050" Data="M 3.9,17.06 V 12.2 H 4.9 V 17.06 Z M 6.3,17.06 V 8.4 H 7.3 V 17.06 Z M 8.7,17.06 V 13.6 H 9.7 V 17.06 Z M 13.5,17.06 V 14.2 H 14.5 V 17.06 Z M 15.9,17.06 V 15.0 H 16.9 V 17.06 Z"/>
+            <Path Fill="#FF00A79D" Data="M 11.1,17.06 V 10.2 H 12.1 V 17.06 Z"/>
+            <Path Stroke="#FF00A79D" StrokeThickness="1.3" StrokeDashArray="0.72 0.56">
+                <Path.Data>
+                    <EllipseGeometry Center="15.3,6.6" RadiusX="2.45" RadiusY="2.45"/>
+                </Path.Data>
+            </Path>
+            <Path Stroke="#FF00A79D" StrokeThickness="0.9">
+                <Path.Data>
+                    <EllipseGeometry Center="15.3,6.6" RadiusX="1.45" RadiusY="1.45"/>
+                </Path.Data>
+            </Path>
+            <Path Fill="#FF595959" Data="M 3.34,17.06 H 18.03 V 17.55 H 3.34 Z"/>
+        </Canvas>
+    </Viewbox>
+    <DrawingImage x:Key="MS_conditions_is">
+        <DrawingImage.Drawing>
+            <GeometryDrawing>
+                <GeometryDrawing.Geometry>
+                    <RectangleGeometry Rect="0,0,255,255"/>
+                </GeometryDrawing.Geometry>
+                <GeometryDrawing.Brush>
+                    <VisualBrush Stretch="Uniform" Visual="{StaticResource MS_conditions}"/>
+                </GeometryDrawing.Brush>
+            </GeometryDrawing>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+
 </ResourceDictionary>

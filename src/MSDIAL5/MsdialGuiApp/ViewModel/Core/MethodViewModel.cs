@@ -1,10 +1,13 @@
 ﻿using CompMs.App.Msdial.Model.Core;
+using CompMs.App.Msdial.Model.Information;
 using CompMs.App.Msdial.Utility;
 using CompMs.App.Msdial.ViewModel.DataObj;
+using CompMs.App.Msdial.ViewModel.Information;
 using CompMs.CommonMVVM;
 using CompMs.MsdialCore.Parameter;
 using Reactive.Bindings;
 using Reactive.Bindings.Extensions;
+using Reactive.Bindings.Notifiers;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -136,6 +139,20 @@ namespace CompMs.App.Msdial.ViewModel.Core
         }
 
         protected abstract Task LoadAnalysisFileCoreAsync(AnalysisFileBeanViewModel analysisFile, CancellationToken token);
+
+        /// <summary>Opens a window with the LC conditions (gradient, oven, autosampler) of the selected analysis file.</summary>
+        public DelegateCommand ShowLcConditionsCommand => _showLcConditionsCommand ??= new DelegateCommand(() => ShowAcquisitionConditions(AcquisitionConditionsKind.Lc));
+        private DelegateCommand? _showLcConditionsCommand;
+
+        /// <summary>Opens a window with the MS conditions (ion source, scan and DDA settings) of the selected analysis file.</summary>
+        public DelegateCommand ShowMsConditionsCommand => _showMsConditionsCommand ??= new DelegateCommand(() => ShowAcquisitionConditions(AcquisitionConditionsKind.Ms));
+        private DelegateCommand? _showMsConditionsCommand;
+
+        private void ShowAcquisitionConditions(AcquisitionConditionsKind kind) {
+            // The window follows the file selected in the navigator until it is closed.
+            var model = new AcquisitionConditionsModel(kind, SelectedAnalysisFile.Select(file => file?.File));
+            MessageBroker.Default.Publish(new AcquisitionConditionsViewModel(model));
+        }
 
 
         public AsyncReactiveCommand LoadAlignmentFileCommand { get; }

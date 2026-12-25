@@ -157,6 +157,8 @@ namespace CompMs.App.Msdial.View.Core
                 .Subscribe(ShowChildSettingDialog<NotameView>("Notame preprocessing", height: 500, width: 450, finishCommandContent: "Run"));
             broker.ToObservable<Ms2SpectrumListViewModel>()
                 .Subscribe(ShowChildContent<Ms2SpectrumListView>(needDispose: true));
+            broker.ToObservable<AcquisitionConditionsViewModel>()
+                .Subscribe(ShowChildContent<AcquisitionConditionsView>(needDispose: true));
             broker.ToObservable<SpectraSimilarityMapViewModel>()
                 .Subscribe(ShowChildContent<SpectraSimilarityMapView>("Aligned peaks spectra similarity", height: 400, width: 600));
             broker.ToObservable<SpectraGroupingViewModel>()
