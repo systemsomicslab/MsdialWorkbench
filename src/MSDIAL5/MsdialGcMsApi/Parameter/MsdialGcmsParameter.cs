@@ -99,8 +99,9 @@ namespace CompMs.MsdialGcMsApi.Parameter {
         /// The EI similarity looks at the ions of one spectrum at a time (GcmsPeakJoiner.HasEnoughCommonIons), so about
         /// half of the pairs of different compounds that elute beside each other pass its default tolerance. The cosine
         /// counts the ions of both spectra. In three public data sets the middle score of such pairs was 0.3 to 0.4, and
-        /// 95 % of the pairs of one compound in two files reached 0.54 to 0.81 when the peaks were strong but only 0.32 to
-        /// 0.49 when they were weak: a tolerance above about 0.4 splits weak compounds into several spots.
+        /// 95 % of the pairs of one compound in two files reached 0.54 to 0.81 for clear compounds, but only 0.27 to 0.41
+        /// for the weakest third of all peaks: a tolerance of 0.4 already splits some weak peaks, more in some data than
+        /// in others, and a higher one splits many.
         /// </remarks>
         [Key(160)]
         public float EiCosineAlignmentTolerance { get; set; }

@@ -129,7 +129,7 @@ public abstract class GcmsPeakJoiner : IPeakJoiner
     /// peak in both, so that no file's peak is dropped; the EI
     /// spectra of their representative peaks pass the dot-product cutoffs the joiner's comparison
     /// carries (weighted and simple 0.6, reverse 0.8, matched peaks 25% and at least 3) and the
-    /// alignment's EI similarity tolerance, as <see cref="IsSimilarTo(SpectrumFeature, SpectrumFeature)"/> asks of two features; each is
+    /// alignment's EI similarity and EI cosine tolerances, as <see cref="IsSimilarTo(SpectrumFeature, SpectrumFeature)"/> asks of two features; each is
     /// the other's best such match by the integrated EI similarity; and no two of their masters are
     /// matched to different references. The spot with more detected peaks keeps its master and takes the
     /// other's peaks. This repeats until no pair is left. A compound split three ways by more than the
@@ -223,7 +223,7 @@ public abstract class GcmsPeakJoiner : IPeakJoiner
             _alignmentParameter.RetentionTimeAlignmentTolerance, _parameter.RetentionIndexAlignmentTolerance,
             _alignmentParameter.SpectrumSimilarityAlignmentFactor, _alignmentParameter.RetentionTimeAlignmentFactor, _indextype == AlignmentIndexType.RI);
         similarity = MsScanMatching.GetIntegratedSpectraSimilarity(result);
-        if (!result.IsSpectrumMatch || similarity <= _alignmentParameter.SpectrumSimilarityAlignmentTolerance) {
+        if (!result.IsSpectrumMatch || similarity <= _alignmentParameter.SpectrumSimilarityAlignmentTolerance || !HasEnoughCommonIons(result)) {
             return false;
         }
         if (_evaluator is not null) {
@@ -325,7 +325,8 @@ public abstract class GcmsPeakJoiner : IPeakJoiner
     /// <remarks>
     /// Retention and spectrum are judged separately: two features are similar when they are within
     /// the retention tolerance and their integrated EI similarity exceeds the spectrum similarity
-    /// tolerance, and only then. <see cref="MsScanMatchResult.IsSpectrumMatch"/>, which the
+    /// tolerance, and only then; when <see cref="MsdialGcmsParameter.EiCosineAlignmentTolerance"/> is set, their
+    /// cosine must reach it as well. <see cref="MsScanMatchResult.IsSpectrumMatch"/>, which the
     /// comparison also sets when the fixed dot-product cutoffs of <see cref="_msMatchParam"/> pass,
     /// is not read: those cutoffs are not settings, and a pair that passes them has an integrated
     /// similarity of at least 0.608, so with them any tolerance above that was not binding. The total

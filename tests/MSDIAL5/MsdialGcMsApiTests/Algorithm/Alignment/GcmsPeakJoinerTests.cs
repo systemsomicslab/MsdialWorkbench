@@ -764,6 +764,25 @@ namespace CompMs.MsdialGcMsApi.Algorithm.Alignment.Tests {
         }
 
         [TestMethod]
+        [DataRow(AlignmentIndexType.RI, .97f, 2)]
+        [DataRow(AlignmentIndexType.RT, .97f, 2)]
+        [DataRow(AlignmentIndexType.RI, .9f, 1)]
+        [DataRow(AlignmentIndexType.RT, .9f, 1)]
+        public void SpotsBelowTheEiCosineToleranceAreNotJoined(AlignmentIndexType indexType, float cosine, int expected) {
+            // The same pair, 12 RI units apart; the cosine of the two spectra is about 0.95. Joining their spots must not
+            // undo what the joiner would refuse within the retention tolerance.
+            var data = new List<List<SpectrumFeature>>
+            {
+                new List<SpectrumFeature> { CreateFeature(scanId: 0, ri: 1000d, height: 1000d, SpectrumA), },
+                new List<SpectrumFeature> { CreateFeature(scanId: 0, ri: 1012d, height: 1000d, SpectrumAReweighed), },
+            };
+
+            var spots = Join(data, indexType, p => p.EiCosineAlignmentTolerance = cosine);
+
+            Assert.AreEqual(expected, spots.Count);
+        }
+
+        [TestMethod]
         [DataRow(AlignmentIndexType.RI)]
         [DataRow(AlignmentIndexType.RT)]
         public void MastersKeptApartStayApartAfterOneOfTheirSpotsJoinsAnother(AlignmentIndexType indexType) {
