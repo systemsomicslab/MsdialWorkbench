@@ -345,14 +345,16 @@ namespace BCDev.XamlToys {
 					else
 						return new d.Pen(d.Color.FromArgb(0,0,0,0), (float)pen.Thickness);
 
+				// Do not write to ds: it belongs to the source pen, which may be frozen.
+				var dashOffset = ds.Offset;
 				if (!dashstart) {
 					var first = pattern[0];
 					pattern.RemoveAt(0);
 					pattern.Add(first);
-					ds.Offset -= first;
+					dashOffset -= first;
 				}
 				p.DashPattern = pattern.ToArray();
-				p.DashOffset = (float)ds.Offset;
+				p.DashOffset = (float)dashOffset;
 				if (pen.DashCap == PenLineCap.Square) p.DashOffset += 0.5f;
 				p.DashCap = pen.DashCap.ToDashCap();
 			}

@@ -33,7 +33,7 @@ namespace CompMs.App.Msdial.View.Export
             this.Close();
         }
 
-        private void Finish_Click(object sender, RoutedEventArgs e) {
+        private async void Finish_Click(object sender, RoutedEventArgs e) {
             if (!double.TryParse(this.TextBox_HorizontalResolution.Text, out this.horizontalDpi)) {
                 MessageBox.Show("Enter the dpi(Dots Per Inch) value for horizontal resolution.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
@@ -45,22 +45,17 @@ namespace CompMs.App.Msdial.View.Export
             }
 
             this.saveImageFilePath = this.ComboBox_Format.SelectedItem.ToString();
-            if (this.saveImageFilePath.Equals(".emf")) {
-                if (this.target is FrameworkElement element) {
-                    var encoder = new EmfEncoder();
-                    var obj = encoder.Get(element);
-                    Clipboard.SetData(DataFormats.EnhancedMetafile, obj);
-                }
+            if (this.target is FrameworkElement element) {
+                IElementEncoder encoder = this.saveImageFilePath.Equals(".emf")
+                    ? new EmfEncoder()
+                    : new PngEncoder(this.horizontalDpi, this.verticalDpi);
+                var copying = ClipboardImage.CopyAsync(encoder, element);
+                this.Close();
+                await copying;
             }
             else {
-                if (this.target is FrameworkElement element) {
-                    var encoder = new PngEncoder(this.horizontalDpi, this.verticalDpi);
-                    var obj = encoder.Get(element);
-                    Clipboard.SetData(DataFormats.Bitmap, obj);
-                }
+                this.Close();
             }
-
-            this.Close();
         }
     }
 }

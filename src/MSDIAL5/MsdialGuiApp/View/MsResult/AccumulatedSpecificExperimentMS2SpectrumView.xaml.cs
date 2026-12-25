@@ -1,6 +1,8 @@
 ﻿using CompMs.Graphics.IO;
 using CompMs.Graphics.Window;
+using System.Collections.Generic;
 using System.IO;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -16,7 +18,7 @@ namespace CompMs.App.Msdial.View.MsResult
             InitializeComponent();
         }
 
-        private void BatchSaveViews(object sender, System.Windows.RoutedEventArgs e) {
+        private async void BatchSaveViews(object sender, System.Windows.RoutedEventArgs e) {
             var sfd = new SelectFolderDialog
             {
                 Title = "Select folder to save images",
@@ -27,17 +29,15 @@ namespace CompMs.App.Msdial.View.MsResult
             var folderPath = sfd.SelectedPath;
             var encoder = new PngEncoder();
             var converter = ((FrameworkElement)Content).Resources["AttatchHeader"] as IVisualConverter ?? NoneVisualConverter.Instance;
-            if (FindChild<FrameworkElement>(this, "Spectrum") is { } spectrum) {
-                using var fs = File.Open(Path.Combine(folderPath, "spectrum.png"), FileMode.Create);
-                encoder.Save(converter.Convert(spectrum), fs);
+            // Capture all views first; they are rendered and encoded in the background.
+            var saves = new List<(string Path, Task<byte[]> Encoding)>();
+            foreach (var (name, file) in new[] { ("Spectrum", "spectrum.png"), ("Chromatogram", "chromatogram.png"), ("Search", "search.png") }) {
+                if (FindChild<FrameworkElement>(this, name) is { } view) {
+                    saves.Add((Path.Combine(folderPath, file), encoder.EncodeAsync(converter.Convert(view))));
+                }
             }
-            if (FindChild<FrameworkElement>(this, "Chromatogram") is { } chromatogram) {
-                using var fs = File.Open(Path.Combine(folderPath, "chromatogram.png"), FileMode.Create);
-                encoder.Save(converter.Convert(chromatogram), fs);
-            }
-            if (FindChild<FrameworkElement>(this, "Search") is { } search) {
-                using var fs = File.Open(Path.Combine(folderPath, "search.png"), FileMode.Create);
-                encoder.Save(converter.Convert(search), fs);
+            foreach (var (path, encoding) in saves) {
+                File.WriteAllBytes(path, await encoding);
             }
         }
 

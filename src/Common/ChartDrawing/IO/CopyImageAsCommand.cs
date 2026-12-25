@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 
@@ -34,23 +35,13 @@ namespace CompMs.Graphics.IO
 
         public async void Execute(object parameter) {
             if (parameter is FrameworkElement element) {
+                var encoder = GetEncoder(Format);
+                Task copying;
                 using (await Formatter.Format(element)) {
-                    var encoder = GetEncoder(Format);
-                    var converted = Converter.Convert(element);
-                    var obj = encoder.Get(converted);
-                    var dataFormat = GetDataFormat(Format);
-                    Clipboard.SetData(dataFormat, obj);
+                    // Captures the element here; rendering continues after the formatter is undone.
+                    copying = ClipboardImage.CopyAsync(encoder, Converter.Convert(element));
                 }
-            }
-        }
-
-        private string GetDataFormat(ImageFormat format) {
-            switch (format) {
-                case ImageFormat.Png:
-                    return DataFormats.Bitmap;
-                case ImageFormat.Emf:
-                default:
-                    return DataFormats.EnhancedMetafile;
+                await copying;
             }
         }
 
