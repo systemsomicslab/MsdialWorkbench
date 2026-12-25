@@ -428,6 +428,17 @@ public sealed class ConfigParserTests
     }
 
     [TestMethod]
+    public void ReadGcmsSpecificParameter_ReadsTheEiCosineTolerance()
+    {
+        var parameter = new MsdialGcmsParameter();
+        Assert.AreEqual(0f, parameter.EiCosineAlignmentTolerance);
+
+        Assert.IsTrue(ConfigParser.ReadGcmsSpecificParameter(parameter, "ei cosine tolerance for gc-ms alignment", "0.4").IsApplied);
+
+        Assert.AreEqual(.4f, parameter.EiCosineAlignmentTolerance);
+    }
+
+    [TestMethod]
     public void ReadLcImMsSpecificParameter_ReadsAccumulateMs2SpectraInBothDirections()
     {
         var parameter = new MsdialLcImMsParameter();

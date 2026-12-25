@@ -531,6 +531,8 @@ namespace CompMs.MsdialIntegrate.Parser
                     return Number(valueLower, v => param.AlignmentBaseParam.SpectrumSimilarityAlignmentTolerance = (float)v);
                 case MethodParameterKeys.EiSimilarityFactorForGcmsAlignment:
                     return Number(valueLower, v => param.AlignmentBaseParam.SpectrumSimilarityAlignmentFactor = (float)v);
+                case MethodParameterKeys.EiCosineToleranceForGcmsAlignment:
+                    return Number(valueLower, v => param.EiCosineAlignmentTolerance = (float)v);
                 case "replace quant mass by user defined value":
                     return TrueOrFalse(valueLower, v => param.IsReplaceQuantmassByUserDefinedValue = v);
                 case MethodParameterKeys.IsQuantMassBasedOnBasePeakMz:

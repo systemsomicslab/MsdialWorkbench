@@ -156,6 +156,8 @@ public static class MethodFileTemplate
         w.Comment("'Spectrum similarity' alignment keys that parameter files written by MS-DIAL 5 releases carry.");
         w.Value("EI similarity tolerance for GC-MS alignment", F(p.SpectrumSimilarityAlignmentTolerance));
         w.Value("EI similarity factor for GC-MS alignment", F(p.SpectrumSimilarityAlignmentFactor));
+        w.Comment("The least cosine of two EI spectra, asked in addition to the EI similarity above; 0 asks nothing.");
+        w.Value("EI cosine tolerance for GC-MS alignment", F(p.EiCosineAlignmentTolerance));
         w.Value("Force insert peaks in gap filling", B(p.IsForceInsertForGapFilling));
         RefMatchedPeaksOnly(w, p);
         w.Value("Replace quant mass by user defined value", B(p.IsReplaceQuantmassByUserDefinedValue));
