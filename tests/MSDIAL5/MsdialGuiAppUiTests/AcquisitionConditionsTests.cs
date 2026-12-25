@@ -42,7 +42,8 @@ public sealed class AcquisitionConditionsTests {
             title => title == MsTitle);
         var grid = events.FindFirstDescendant(cf => cf.ByControlType(ControlType.DataGrid))?.AsDataGridView();
         Assert.IsNotNull(grid, "The scan events table is missing.");
-        Assert.IsTrue(grid!.Rows.Length >= 2, $"Expected an MS1 and an MS/MS event, found {grid.Rows.Length} rows.");
+        // The synthetic project has MS1 scans only, so the cycle is one MS1 event.
+        Assert.AreEqual(1, grid!.Rows.Length, "Expected one MS1 event.");
         Assert.AreEqual("MS1", grid.Rows[0].Cells[1].Value);
         var msText = session.ReadText(ms);
         StringAssert.Contains(msText, "Cycle time");

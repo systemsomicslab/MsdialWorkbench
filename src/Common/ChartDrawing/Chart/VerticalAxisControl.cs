@@ -43,6 +43,11 @@ namespace CompMs.Graphics.Chart
             nameof(FocusedPoint), typeof(Point), typeof(VerticalAxisControl),
             new PropertyMetadata(default(Point))
             );
+
+        public static readonly DependencyProperty IsRightSideProperty = DependencyProperty.Register(
+            nameof(IsRightSide), typeof(bool), typeof(VerticalAxisControl),
+            new PropertyMetadata(false, ChartUpdate)
+            );
         #endregion
 
         #region Property
@@ -76,6 +81,15 @@ namespace CompMs.Graphics.Chart
             set => SetValue(FocusedPointProperty, value);
         }
 
+        /// <summary>
+        /// Draws the ticks from the left edge and the labels right of them, for an axis on the right of a chart.
+        /// By default the ticks start at the right edge, for an axis on the left.
+        /// </summary>
+        public bool IsRightSide {
+            get => (bool)GetValue(IsRightSideProperty);
+            set => SetValue(IsRightSideProperty, value);
+        }
+
         public double ShortTickSize { get; set; } = 3;
         public double LongTickSize { get; set; } = 5;
         #endregion
@@ -104,6 +118,9 @@ namespace CompMs.Graphics.Chart
             visualChildren.Clear();
 
             double actualWidth = ActualWidth, actualHeight = ActualHeight;
+            var right = IsRightSide;
+            // The x of the edge next to the chart, and the direction away from it.
+            double edge = right ? 0 : actualWidth, outward = right ? 1 : -1;
             double basePoint = VerticalAxis.TranslateToRenderPoint(0d, FlippedY, actualHeight);
 
             var labelTicks = VerticalAxis
@@ -136,7 +153,7 @@ namespace CompMs.Graphics.Chart
 
                 switch (data.TickType) {
                     case TickType.LongTick:
-                        dc.DrawLine(TickPen, new Point(actualWidth, center), new Point(actualWidth - LongTickSize, center));
+                        dc.DrawLine(TickPen, new Point(edge, center), new Point(edge + outward * LongTickSize, center));
                         var maxHeight = VerticalAxis.TranslateToRenderPoint(data.Width, FlippedY, actualHeight) - basePoint;
                         var formattedText = new FormattedText(
                             toLabel(data), CultureInfo.GetCultureInfo("en-us"),
@@ -146,10 +163,10 @@ namespace CompMs.Graphics.Chart
                             MaxTextWidth = Math.Max(1, actualWidth - LongTickSize),
                             MaxTextHeight = Math.Max(1, Math.Min(actualHeight, Math.Abs(maxHeight))),
                         };
-                        dc.DrawText(formattedText, new Point(actualWidth - LongTickSize - formattedText.Width, center - formattedText.Height / 2));
+                        dc.DrawText(formattedText, new Point(right ? LongTickSize + 1 : actualWidth - LongTickSize - formattedText.Width, center - formattedText.Height / 2));
                         break;
                     case TickType.ShortTick:
-                        dc.DrawLine(TickPen, new Point(actualWidth, center), new Point(actualWidth - ShortTickSize, center));
+                        dc.DrawLine(TickPen, new Point(edge, center), new Point(edge + outward * ShortTickSize, center));
                         break;
                 }
                 dc.Close();

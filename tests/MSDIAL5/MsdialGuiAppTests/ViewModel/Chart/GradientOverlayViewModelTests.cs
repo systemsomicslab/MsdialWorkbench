@@ -16,6 +16,30 @@ public class GradientOverlayViewModelTests
         Assert.IsFalse(vm.HasGradient.Value);
         Assert.AreEqual(0, vm.Points.Value.Count);
         Assert.IsTrue(vm.IsVisible.Value);
+        // Without a gradient neither the line nor its axis is drawn, even when the check box is on.
+        Assert.IsFalse(vm.IsShown.Value);
+    }
+
+    [TestMethod]
+    public void TheLineAndItsAxisAreShownOnlyWithAGradientThatIsNotHidden() {
+        using var vm = new GradientOverlayViewModel(null);
+
+        vm.Points.Value = new[] { new CompMs.MsdialCore.Acquisition.GradientPoint(0, 10), new CompMs.MsdialCore.Acquisition.GradientPoint(10, 90) };
+        Assert.IsTrue(vm.HasGradient.Value);
+        Assert.IsTrue(vm.IsShown.Value);
+
+        vm.IsVisible.Value = false;
+        Assert.IsFalse(vm.IsShown.Value);
+        Assert.IsTrue(vm.HasGradient.Value, "The check box stays so the gradient can be shown again.");
+    }
+
+    [TestMethod]
+    public void TheAxisTicksAreSolidAndTheLineIsDashed() {
+        using var vm = new GradientOverlayViewModel(null);
+
+        Assert.AreEqual(System.Windows.Media.DashStyles.Solid, vm.AxisPen.DashStyle);
+        Assert.AreNotEqual(System.Windows.Media.DashStyles.Solid, vm.LinePen.DashStyle);
+        Assert.AreSame(vm.LinePen.Brush, vm.Brush);
     }
 
     [TestMethod]

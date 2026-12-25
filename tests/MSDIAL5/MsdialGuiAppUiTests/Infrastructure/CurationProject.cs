@@ -35,7 +35,7 @@ internal sealed class CurationProject {
         }
 
         using var process = Process.Start(new ProcessStartInfo("dotnet",
-            $"\"{cli}\" lcms -i \"{raw}\" -o \"{output}\" -m \"{method}\" -p") {
+            $"\"{cli}\" lcms -i \"{raw}\" -o \"{output}\" -m \"{method}\" -p --acquisitiontype DDA") {
             WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true,
         });
         if (!process.WaitForExit(120000)) {

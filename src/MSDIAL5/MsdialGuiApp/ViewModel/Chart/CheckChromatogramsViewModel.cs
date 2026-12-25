@@ -128,7 +128,7 @@ internal sealed class CheckChromatogramsViewModel : ViewModelBase, IDialogProper
 
         ViewModels = [
             new ChromatogramViewModel(ChromatogramsViewModel, RangeSelectableChromatogramViewModel, AccumulatedMs2SpectrumViewModel, AccumulatedMs2SpectrumViewModels, AccumulatedSpecificExperimentMS2SpectrumViewModels, VisiblePeakLabel, ShowAccumulatedMs1SpectrumCommand, ShowAccumulatedSpectrumCommand, CopyAsTableCommand, SaveAsTableCommand, Gradient),
-            new EicSettingViewModel(DiplayEicSettingValues, InsertTic, InsertBpc, InsertHighestEic, InsertMS2Tic, ApplyCommand, ClearCommand, ClearRowCommand),
+            new EicSettingViewModel(DiplayEicSettingValues, InsertTic, InsertBpc, InsertHighestEic, InsertMS2Tic, ApplyCommand, ClearCommand, ClearRowCommand, Gradient),
             new PeakPickViewModel(ChromatogramsViewModel, VisiblePeakLabel, DetectPeaksCommand, AddPeaksCommand, ResetPeaksCommand, RemovePeakCommand, ExportPeaksCommand),
         ];
     }
@@ -312,9 +312,12 @@ internal sealed class EicSettingViewModel(
     ReactivePropertySlim<bool> insertMS2Tic,
     ReactiveCommand applyCommand,
     ReactiveCommand clearCommand,
-    ReactiveCommand<PeakFeatureSearchValueViewModel> clearRowCommand) : BindableBase
+    ReactiveCommand<PeakFeatureSearchValueViewModel> clearRowCommand,
+    GradientOverlayViewModel? gradient = null) : BindableBase
 {
     public string Title { get; } = "Setting";
+    /// <summary>The LC gradient drawn over the chromatograms; its check box takes effect at once, without Apply.</summary>
+    public GradientOverlayViewModel? Gradient { get; } = gradient;
     public ReadOnlyReactiveCollection<PeakFeatureSearchValueViewModel> DiplayEicSettingValues { get; } = diplayEicSettingValues;
     public ReactivePropertySlim<bool> InsertTic { get; } = insertTic;
     public ReactivePropertySlim<bool> InsertBpc { get; } = insertBpc;

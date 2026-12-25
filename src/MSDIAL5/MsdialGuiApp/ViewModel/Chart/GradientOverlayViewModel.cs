@@ -18,13 +18,15 @@ namespace CompMs.App.Msdial.ViewModel.Chart;
 /// </summary>
 internal sealed class GradientOverlayViewModel : ViewModelBase
 {
-    private static readonly Pen GradientPen = CreatePen();
+    private static readonly Pen GradientPen = CreatePen(dashed: true);
+    private static readonly Pen GradientAxisPen = CreatePen(dashed: false);
 
     public GradientOverlayViewModel(string? rawDataPath, AcquisitionConditionsReader? reader = null) {
         reader ??= AcquisitionConditionsReader.Shared;
         Points = new ReactivePropertySlim<IReadOnlyList<GradientPoint>>(Array.Empty<GradientPoint>()).AddTo(Disposables);
         HasGradient = Points.Select(p => p.Count > 0).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
         IsVisible = new ReactivePropertySlim<bool>(true).AddTo(Disposables);
+        IsShown = HasGradient.CombineLatest(IsVisible, (has, visible) => has && visible).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
         if (AcquisitionConditionsReader.CanReadMethod(rawDataPath)) {
             Task.Run(() => reader.ReadLcMethod(rawDataPath!))
                 .ContinueWith(t => {
@@ -40,12 +42,17 @@ internal sealed class GradientOverlayViewModel : ViewModelBase
     public ReadOnlyReactivePropertySlim<bool> HasGradient { get; }
     public ReactivePropertySlim<bool> IsVisible { get; }
 
+    /// <summary>True when there is a gradient and it is not hidden: the line and its axis are drawn.</summary>
+    public ReadOnlyReactivePropertySlim<bool> IsShown { get; }
+    public Brush Brush => GradientPen.Brush;
+    public Pen AxisPen => GradientAxisPen;
+
     /// <summary>0 at the bottom of the chart and 100 % a little below its top, so the line stays clear of the frame.</summary>
     public IAxisManager<double> VerticalAxis { get; } = new ContinuousAxisManager<double>(new AxisRange(0d, 100d), new ConstantMargin(0, 10));
     public Pen LinePen => GradientPen;
 
-    private static Pen CreatePen() {
-        var pen = new Pen(new SolidColorBrush(Color.FromRgb(0xC0, 0x50, 0x20)), 1.5) { DashStyle = DashStyles.Dash };
+    private static Pen CreatePen(bool dashed) {
+        var pen = new Pen(new SolidColorBrush(Color.FromRgb(0xC0, 0x50, 0x20)), dashed ? 1.5 : 1) { DashStyle = dashed ? DashStyles.Dash : DashStyles.Solid };
         pen.Freeze();
         return pen;
     }
