@@ -127,9 +127,8 @@ internal static class SciexWiffConditionsReader
                 .ToArray();
             sections.Add(new ConditionSection("Ion source", items));
         }
-        var notes = new[] { "Scan events and times are measured from the spectra. m/z ranges are observed values; the method's ranges and IDA criteria are not read." };
         var highlights = new ConditionHighlights(sections).AddFile("Method file", methodName).Items;
-        return new AcquisitionConditions("SCIEX acquisition method in the .wiff file", methodName, sections, notes: notes, highlights: highlights);
+        return new AcquisitionConditions("SCIEX acquisition method in the .wiff file", methodName, sections, highlights: highlights);
     }
 
     // The units SCIEX OS shows these parameters in. CAD gas is a setting without a unit.

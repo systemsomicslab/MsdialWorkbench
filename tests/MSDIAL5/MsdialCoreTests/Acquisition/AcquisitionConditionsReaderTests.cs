@@ -33,7 +33,19 @@ public class AcquisitionConditionsReaderTests
 
         Assert.IsTrue(result.Lc.IsEmpty);
         StringAssert.Contains(result.Lc.Notes.Single(), "not read from");
-        StringAssert.Contains(result.Ms.Notes.Single(), ".mzML");
+        Assert.AreEqual(0, result.Ms.Notes.Count);
+        Assert.IsNull(result.LcMethod);
+        Assert.IsFalse(AcquisitionConditionsReader.CanReadMethod(path));
+        Assert.IsNull(new AcquisitionConditionsReader().ReadLcMethod(path));
+    }
+
+    [TestMethod]
+    public void CanReadMethod_LooksAtTheFormatOfTheName() {
+        Assert.IsTrue(AcquisitionConditionsReader.CanReadMethod(@"C:\data\a.lcd"));
+        Assert.IsTrue(AcquisitionConditionsReader.CanReadMethod(@"C:\data\a.WIFF2"));
+        Assert.IsTrue(AcquisitionConditionsReader.CanReadMethod(@"C:\data\a.d\"));
+        Assert.IsFalse(AcquisitionConditionsReader.CanReadMethod(@"C:\data\a.abf"));
+        Assert.IsFalse(AcquisitionConditionsReader.CanReadMethod(null));
     }
 
     [TestMethod]

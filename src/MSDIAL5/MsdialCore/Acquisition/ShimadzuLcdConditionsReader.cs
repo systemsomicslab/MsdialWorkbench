@@ -76,10 +76,9 @@ internal static class ShimadzuLcdConditionsReader
         AddIfPresent(items, sample, "methodfile", "Method file");
         AddIfPresent(items, sample, "tunefile", "Tuning file");
         var sections = items.Count > 0 ? new[] { new ConditionSection("LabSolutions files", items) } : Array.Empty<ConditionSection>();
-        var notes = new[] { "MS method parameters stored in the .lcd file are not read. Scan events are taken from the raw data reader and times are measured from the spectra." };
         sample.TryGetValue("tunefile", out var tuneFile);
         var highlights = new ConditionHighlights(sections).AddFile("Method file", methodFile).AddFile("Tuning file", tuneFile).Items;
-        return new AcquisitionConditions("Shimadzu LabSolutions file properties", methodFile, sections, notes: notes, highlights: highlights);
+        return new AcquisitionConditions("Shimadzu LabSolutions file properties", methodFile, sections, highlights: highlights);
     }
 
     internal sealed class LcMethod

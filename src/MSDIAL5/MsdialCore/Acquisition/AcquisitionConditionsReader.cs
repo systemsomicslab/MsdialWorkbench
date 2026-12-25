@@ -19,6 +19,19 @@ public sealed class AcquisitionConditionsResult
     public string FilePath { get; }
     public AcquisitionConditions Lc { get; }
     public AcquisitionConditions Ms { get; }
+
+    /// <summary>The LC method as numbers, or null when <see cref="Lc"/> holds none.</summary>
+    public LcMethod? LcMethod {
+        get {
+            if (!_lcMethodRead) {
+                _lcMethod = CompMs.MsdialCore.Acquisition.LcMethod.From(Lc);
+                _lcMethodRead = true;
+            }
+            return _lcMethod;
+        }
+    }
+    private LcMethod? _lcMethod;
+    private bool _lcMethodRead;
 }
 
 /// <summary>
@@ -31,6 +44,26 @@ public sealed class AcquisitionConditionsReader
     public static AcquisitionConditionsReader Shared { get; } = new AcquisitionConditionsReader();
 
     private readonly ConcurrentDictionary<string, (DateTime Stamp, AcquisitionConditionsResult Result)> _cache = new ConcurrentDictionary<string, (DateTime, AcquisitionConditionsResult)>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The LC method of the raw data file at <paramref name="path"/> as numbers (gradient, flow, column temperature),
+    /// or null when the file records none or its format has no reader. Results are cached like <see cref="Read(string)"/>.
+    /// </summary>
+    public LcMethod? ReadLcMethod(string path) {
+        return CanReadMethod(path) ? Read(path).LcMethod : null;
+    }
+
+    /// <summary>
+    /// Whether the format of <paramref name="path"/> has a method reader: Shimadzu .lcd, SCIEX .wiff/.wiff2 and Agilent .d.
+    /// Looks at the name only, so it is cheap enough for a command's CanExecute.
+    /// </summary>
+    public static bool CanReadMethod(string? path) {
+        if (string.IsNullOrEmpty(path)) {
+            return false;
+        }
+        var extension = Path.GetExtension(path!.TrimEnd('\\', '/')).ToLowerInvariant();
+        return extension == ".lcd" || extension == ".wiff" || extension == ".wiff2" || extension == ".d";
+    }
 
     public AcquisitionConditionsResult Read(string path) {
         if (string.IsNullOrEmpty(path)) {
@@ -112,8 +145,8 @@ public sealed class AcquisitionConditionsReader
 
     private static (AcquisitionConditions, AcquisitionConditions) Unsupported(string path) {
         var kind = Directory.Exists(path) ? "this kind of data folder" : $"{Path.GetExtension(path)} files";
-        var unsupported = AcquisitionConditions.Unavailable($"Method settings are not read from {kind}; only Shimadzu .lcd, SCIEX .wiff/.wiff2 and Agilent .d are supported.");
-        return (unsupported, unsupported);
+        // The MS window still shows what the spectra tell; there is nothing to say about the method.
+        return (AcquisitionConditions.Unavailable($"Method settings are not read from {kind}."), AcquisitionConditions.None);
     }
 
     /// <summary>Formats a gradient table as tab-separated text, for pasting into a methods section or a spreadsheet.</summary>

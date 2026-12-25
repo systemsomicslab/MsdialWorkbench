@@ -73,7 +73,7 @@ internal static class AgilentConditionsReader
             .AddFile("Method file", methodName)
             .AddGradientEnd(gradient)
             .Add("Flow", s => s.EndsWith("Pump", StringComparison.OrdinalIgnoreCase) && !s.StartsWith("Iso", StringComparison.OrdinalIgnoreCase), "Flow", "mL/min")
-            .Add("Column", ConditionHighlights.Contains("Left Temperature Control"), "Temperature", "°C")
+            .Add("Column oven", ConditionHighlights.Contains("Left Temperature Control"), "Temperature", "°C")
             .Add("Injection volume", ConditionHighlights.EndsWith("– Injection"), "Injection Volume", "µL")
             .Add("Solvent A", ConditionHighlights.Named("Mobile phase"), "Solvent A")
             .Add("Solvent B", ConditionHighlights.Named("Mobile phase"), "Solvent B")

@@ -4,6 +4,7 @@ using CompMs.App.Msdial.Utility;
 using CompMs.App.Msdial.ViewModel.DataObj;
 using CompMs.App.Msdial.ViewModel.Information;
 using CompMs.CommonMVVM;
+using CompMs.MsdialCore.Acquisition;
 using CompMs.MsdialCore.Parameter;
 using Reactive.Bindings;
 using Reactive.Bindings.Extensions;
@@ -141,8 +142,13 @@ namespace CompMs.App.Msdial.ViewModel.Core
         protected abstract Task LoadAnalysisFileCoreAsync(AnalysisFileBeanViewModel analysisFile, CancellationToken token);
 
         /// <summary>Opens a window with the LC conditions (gradient, oven, autosampler) of the selected analysis file.</summary>
-        public DelegateCommand ShowLcConditionsCommand => _showLcConditionsCommand ??= new DelegateCommand(() => ShowAcquisitionConditions(AcquisitionConditionsKind.Lc));
-        private DelegateCommand? _showLcConditionsCommand;
+        /// <remarks>Enabled only for formats whose LC method MS-DIAL reads (Shimadzu .lcd, SCIEX .wiff/.wiff2, Agilent .d).</remarks>
+        public ReactiveCommand ShowLcConditionsCommand => _showLcConditionsCommand ??= SelectedAnalysisFile
+            .Select(file => AcquisitionConditionsReader.CanReadMethod(file?.File.AnalysisFilePath))
+            .ToReactiveCommand()
+            .WithSubscribe(() => ShowAcquisitionConditions(AcquisitionConditionsKind.Lc))
+            .AddTo(Disposables);
+        private ReactiveCommand? _showLcConditionsCommand;
 
         /// <summary>Opens a window with the MS conditions (ion source, scan and DDA settings) of the selected analysis file.</summary>
         public DelegateCommand ShowMsConditionsCommand => _showMsConditionsCommand ??= new DelegateCommand(() => ShowAcquisitionConditions(AcquisitionConditionsKind.Ms));

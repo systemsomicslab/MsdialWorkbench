@@ -48,6 +48,9 @@ public sealed class AcquisitionConditions
 
     public bool IsEmpty => Gradient.Count == 0 && Sections.All(s => s.Items.Count == 0);
 
+    /// <summary>Nothing read and nothing to say, for a file whose format has no method reader.</summary>
+    public static AcquisitionConditions None { get; } = new AcquisitionConditions(string.Empty, null, Array.Empty<ConditionSection>());
+
     public static AcquisitionConditions Unavailable(string reason) {
         return new AcquisitionConditions(string.Empty, null, Array.Empty<ConditionSection>(), notes: new[] { reason });
     }

@@ -8,8 +8,8 @@ using System.Linq;
 namespace CompMs.App.Msdial.UiTests;
 
 /// <summary>
-/// The "LC conditions" and "MS conditions" buttons of the View tab open their windows for the
-/// selected analysis file, and the MS window shows the scan cycle worked out from the spectra.
+/// The "MS conditions" button of the View tab opens its window for the selected analysis file and
+/// shows the scan cycle worked out from the spectra; "LC conditions" is off for a format without an LC method.
 /// </summary>
 [TestClass, TestCategory("UI"), DoNotParallelize]
 public sealed class AcquisitionConditionsTests {
@@ -19,7 +19,7 @@ public sealed class AcquisitionConditionsTests {
     public TestContext TestContext { get; set; } = null!;
 
     [TestMethod]
-    public void ViewTabButtonsShowTheConditionsOfTheSelectedFile() {
+    public void ViewTabShowsTheScanCycleOfTheSelectedFile() {
         var exe = RunParameters.RequireMsdialExe(TestContext);
         var project = new CurationProject(TestContext);
         using var session = MsdialSession.Launch(TestContext, exe);
@@ -30,14 +30,8 @@ public sealed class AcquisitionConditionsTests {
         session.Settle("opening the first analysis file", title => title.StartsWith("Progress"));
         Workflow.SelectRibbonTab(session, "View");
 
-        // mzML carries no LC method: the window opens and says which formats it reads.
-        session.Press(session.ButtonNamed(session.MainWindow, LcTitle), LcTitle);
-        var lc = session.WaitForWindow(LcTitle, Timeout);
-        var lcText = session.ReadText(lc);
-        StringAssert.Contains(lcText, "sample-a");
-        StringAssert.Contains(lcText, "Method settings are not read from");
-        lc.Close();
-        session.Settle("closing the LC conditions");
+        // mzML carries no LC method, so there is nothing for the LC button to show.
+        Assert.IsFalse(session.ButtonNamed(session.MainWindow, LcTitle).IsEnabled, "LC conditions should be disabled for mzML.");
 
         session.Press(session.ButtonNamed(session.MainWindow, MsTitle), MsTitle);
         var ms = session.WaitForWindow(MsTitle, Timeout);

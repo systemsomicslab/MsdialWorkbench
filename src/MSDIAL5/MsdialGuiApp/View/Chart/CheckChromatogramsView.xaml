@@ -178,6 +178,15 @@
                                                     </DataTemplate>
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>
+                                            <!-- The LC gradient (%B) on its own 0-100 % scale, over the same time axis. -->
+                                            <chart:LineChartControl DataContext="{Binding Gradient}"
+                                                                    ItemsSource="{Binding Points.Value}"
+                                                                    VerticalAxis="{Binding VerticalAxis, Mode=OneTime}"
+                                                                    LinePen="{Binding LinePen, Mode=OneTime}"
+                                                                    HorizontalPropertyName="TimeMinutes"
+                                                                    VerticalPropertyName="Value"
+                                                                    IsHitTestVisible="False"
+                                                                    Visibility="{Binding IsVisible.Value, Converter={StaticResource BooleanToVisibility}, FallbackValue=Collapsed}"/>
                                             <AdornerDecorator>
                                                 <chart:RangeSelector Background="Transparent"
                                                                      SelectedRange="{Binding RangeSelectableChromatogramViewModel.Value.SelectedRange.Value, Mode=TwoWay}"
@@ -270,6 +279,18 @@
                                             <Button Content="Hide all" Command="{Binding HideAllCommand, Mode=OneTime}" Width="64" Margin="4"
                                                     ToolTip="Hide all chromatograms"/>
                                         </StackPanel>
+                                        <CheckBox DataContext="{Binding Gradient}"
+                                                  DockPanel.Dock="Top"
+                                                  IsChecked="{Binding IsVisible.Value, Mode=TwoWay}"
+                                                  VerticalContentAlignment="Center"
+                                                  Margin="8,4,8,1"
+                                                  ToolTip="%B of the LC gradient in the raw data file, on a 0-100 % scale"
+                                                  Visibility="{Binding HasGradient.Value, Converter={StaticResource BooleanToVisibility}, FallbackValue=Collapsed}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Line X1="0" X2="16" Y1="0" Y2="0" Stroke="#FFC05020" StrokeThickness="1.5" StrokeDashArray="2 1" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                                <TextBlock Text="Gradient (%B)"/>
+                                            </StackPanel>
+                                        </CheckBox>
                                         <ScrollViewer VerticalScrollBarVisibility="Auto"
                                                       HorizontalScrollBarVisibility="Disabled">
                                             <ItemsControl DataContext="{Binding ChromatogramsViewModel.Value}"
