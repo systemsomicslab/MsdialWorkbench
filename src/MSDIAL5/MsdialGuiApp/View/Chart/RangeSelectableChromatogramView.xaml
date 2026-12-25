@@ -24,9 +24,25 @@
         </Grid.RowDefinitions>
 
         <StackPanel Orientation="Horizontal">
-            <Button Content="-" Width="30" Command="{Binding SetSubtractRangeCommand, Mode=OneTime}"/>
-            <Button Content="+" Width="30" Margin="8,0,0,0" Command="{Binding SetMainRangeCommand, Mode=OneTime}"/>
-            <Button Content="Remove" Width="60" Margin="8,0" Command="{Binding RemoveRangesCommand, Mode=OneTime}"/>
+            <Button Content="-" Width="30" Command="{Binding SetSubtractRangeCommand, Mode=OneTime}"
+                    ToolTipService.ShowOnDisabled="True"
+                    ToolTip="Add the dragged range as a background range (red). Its average is subtracted from the blue range. Optional; you can add several. Drag across the chromatogram first."/>
+            <Button Content="+" Width="30" Margin="8,0,0,0" Command="{Binding SetMainRangeCommand, Mode=OneTime}"
+                    ToolTipService.ShowOnDisabled="True"
+                    ToolTip="Set the dragged range as the range to accumulate (blue). Replaces the current blue range. Drag across the chromatogram first."/>
+            <Button Content="Remove" Width="60" Margin="8,0" Command="{Binding RemoveRangesCommand, Mode=OneTime}"
+                    ToolTip="Remove the blue and all red ranges."/>
+            <TextBlock VerticalAlignment="Center" Foreground="DimGray"
+                       ToolTip="Drag on the chromatogram to select a retention time range, then press + or -.">
+                <Run Text="Drag a range, then"/>
+                <Run Text="+" FontWeight="Bold"/>
+                <Run Text="="/>
+                <Run Text="accumulate" Foreground="Blue"/>
+                <Run Text=","/>
+                <Run Text="-" FontWeight="Bold"/>
+                <Run Text="="/>
+                <Run Text="background (optional)" Foreground="Red"/>
+            </TextBlock>
         </StackPanel>
 
         <Grid Grid.Row="1">
