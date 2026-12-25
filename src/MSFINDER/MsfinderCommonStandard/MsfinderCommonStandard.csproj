@@ -4,17 +4,19 @@
     <TargetFramework>netstandard2.0</TargetFramework>
     <AssemblyName>MsfinderCommon</AssemblyName>
     <Configurations>Debug;Release;Debug vendor unsupported;Release vendor unsupported</Configurations>
-	<IcdUrl>https://zenodo.org/records/12618137/files/InchikeyClassyfireDB-VS5.icd</IcdUrl>
 	<MsdUrl>https://zenodo.org/records/12618137/files/MINEs-StructureDB-vs1.msd</MsdUrl>
-	<EsdUrl>https://zenodo.org/records/12618137/files/MsfinderStructureDB-VS15.esd</EsdUrl>
   <EtmUrl>https://zenodo.org/records/12618137/files/MSMS-DBs-vs1.etm</EtmUrl>
   <DownloadLibraries Condition="'$(DownloadLibraries)' == ''">false</DownloadLibraries>
   </PropertyGroup>
   <!-- A database is fetched when the file of its own name is not there; another version of it does not count. -->
   <Target Name="DownloadContentFiles" BeforeTargets="Build" Condition="'$(DownloadLibraries)' == 'true'">
     <ItemGroup>
-      <_DatabaseUrl Include="$(IcdUrl);$(MsdUrl);$(EsdUrl);$(EtmUrl)" />
+      <_DatabaseUrl Include="$(MsdUrl);$(EtmUrl)" />
+      <!-- These three are not published yet, so they have no address. When they are, they go to the others above. -->
+      <_DatabaseWithoutUrl Include="Resources\MsfinderStructureDB-VS16.esd;Resources\MsfinderFormulaDB-VS14.efd;Resources\InchikeyClassyfireDB-VS6.icd" />
+      <_MissingDatabase Include="@(_DatabaseWithoutUrl)" Condition="!Exists('%(FullPath)')" />
     </ItemGroup>
+    <Error Text="Not published yet and not in $(ProjectDir): @(_MissingDatabase). MS-FINDER does not start without them." Condition="'@(_MissingDatabase)' != ''" />
     <DownloadFile SourceUrl="%(_DatabaseUrl.Identity)" DestinationFolder="$(ProjectDir)\Resources" Condition="!Exists('$(ProjectDir)\Resources\%(_DatabaseUrl.Filename)%(_DatabaseUrl.Extension)')" />
   </Target>
 
@@ -55,16 +57,20 @@
     <None Update="Resources\EIMS-DBs-vs1.egm">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
-    <None Update="Resources\InchikeyClassyfireDB-VS5.icd">
+    <None Update="Resources\InchikeyClassyfireDB-VS6.icd">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
     <None Update="Resources\MINEs-StructureDB-vs1.msd">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
+    <!-- For settings that name it, as the formula database that belongs to MsfinderStructureDB-VS15. -->
     <None Update="Resources\MsfinderFormulaDB-VS13.efd">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
-    <None Update="Resources\MsfinderStructureDB-VS15.esd">
+    <None Update="Resources\MsfinderFormulaDB-VS14.efd">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </None>
+    <None Update="Resources\MsfinderStructureDB-VS16.esd">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
     <None Update="Resources\MSMS-DBs-vs1.etm">

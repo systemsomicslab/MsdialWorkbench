@@ -23,9 +23,9 @@ namespace Riken.Metabolomics.MsfinderCommon.Utility {
                 case "ChemOntologyLib": filename = "ChemOntologyDB_vs2.cho"; break;
                 case "EiFragmentLib": filename = "EiFragmentDB_vs1.eif"; break;
                 case "EimsSpectralLib": filename = "EIMS-DBs-vs1.egm"; break;
-                case "ExistFormulaLib": filename = "MsfinderFormulaDB-VS13.efd"; break;
-                case "ExistStructureLib": filename = "MsfinderStructureDB-VS15.esd"; break;
-                case "InchikeyClassyfireLib": filename = "InchikeyClassyfireDB-VS5.icd"; break;
+                case "ExistFormulaLib": filename = "MsfinderFormulaDB-VS14.efd"; break;
+                case "ExistStructureLib": filename = "MsfinderStructureDB-VS16.esd"; break;
+                case "InchikeyClassyfireLib": filename = "InchikeyClassyfireDB-VS6.icd"; break;
                 case "InsilicoLipidSpectralLib": filename = "Msp20201228141756_converted.lbm2"; break;
                 case "LipidQueryMaster": filename = "LipidQueryMaster.txt"; break;
                 case "MinesStructureLib": filename = "MINEs-StructureDB-vs1.msd"; break;

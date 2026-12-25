@@ -63,7 +63,7 @@ internal static class FormulaLibraries
 {
     public static readonly List<ProductIon> ProductIons = FileStorageUtility.GetProductIonDB();
     public static readonly List<NeutralLoss> NeutralLosses = FileStorageUtility.GetNeutralLossDB();
-    public static readonly List<ExistFormulaQuery> ExistFormulas = FileStorageUtility.GetExistFormulaDB();
+    public static readonly List<ExistFormulaQuery> ExistFormulas = FileStorageUtility.GetExistFormulaDB("MsfinderFormulaDB-VS13");
 }
 
 /// <summary>A made-up spectrum: evenly spread peaks with the mass defect of organic ions, the same in every run.</summary>
