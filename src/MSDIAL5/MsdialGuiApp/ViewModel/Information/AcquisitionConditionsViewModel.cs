@@ -61,6 +61,7 @@ internal sealed class AcquisitionConditionsViewModel : ViewModelBase, IDialogPro
         EventRows = cycle.Select(AcquisitionDisplay.EventRows).ToReadOnlyReactivePropertySlim(Array.Empty<EventRow>()).AddTo(Disposables);
         var ranges = cycle.Select(c => (Bars: AcquisitionDisplay.RangeBars(c, out var start, out var end), Start: start, End: end));
         RangeBars = ranges.Select(r => r.Bars).ToReadOnlyReactivePropertySlim(Array.Empty<RangeBar>()).AddTo(Disposables);
+        HasEstimatedTime = cycle.Select(c => c?.Events.Any(e => e.IsTimeEstimated) ?? false).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
         HasRangeBars = RangeBars.Select(b => b.Count > 0).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
         RangeTicks = ranges.Select(r => AcquisitionDisplay.Ticks(r.Start, r.End, AcquisitionDisplay.RangeWidth)).ToReadOnlyReactivePropertySlim(Array.Empty<AxisTick>()).AddTo(Disposables);
         Gradient = conditions.Select(c => ToTable(c?.Gradient)).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
@@ -104,6 +105,7 @@ internal sealed class AcquisitionConditionsViewModel : ViewModelBase, IDialogPro
     public ReadOnlyReactivePropertySlim<IReadOnlyList<RangeBar>> RangeBars { get; }
     public ReadOnlyReactivePropertySlim<IReadOnlyList<AxisTick>> RangeTicks { get; }
     public ReadOnlyReactivePropertySlim<bool> HasRangeBars { get; }
+    public ReadOnlyReactivePropertySlim<bool> HasEstimatedTime { get; }
 
     public double CycleWidth => AcquisitionDisplay.CycleWidth;
     public double RangeWidth => AcquisitionDisplay.RangeWidth;
@@ -146,23 +148,23 @@ internal sealed class AcquisitionConditionsViewModel : ViewModelBase, IDialogPro
         var cycle = rawData.Cycle;
         var acquisition = rawData.AcquisitionType;
         if (cycle is { MaxMs2PerCycle: > 0 } && acquisition == "DDA") {
-            acquisition += $", up to {cycle.MaxMs2PerCycle} MS/MS per cycle";
+            acquisition += $" (top {cycle.MaxMs2PerCycle})";
         }
         Add("Acquisition", acquisition);
         if ((cycle?.FullCycleSeconds ?? cycle?.MedianCycleSeconds) is double seconds) {
-            Add("Cycle time", AcquisitionDisplay.FormatSeconds(seconds), cycle?.FullCycleSeconds is null ? "Median time between MS1 scans." : "Median length of the cycles that ran the most MS/MS scans.");
+            Add("Cycle time", AcquisitionDisplay.FormatSeconds(seconds));
         }
         var ms1 = cycle?.Events.FirstOrDefault(e => e.MsLevel <= 1);
         if (ms1 is not null) {
-            Add("MS1 range", AcquisitionDisplay.RangeText(ms1));
+            Add("MS1 m/z range", AcquisitionDisplay.RangeText(ms1));
         }
         var ms2 = cycle?.Events.Where(e => e.MsLevel > 1 && e.ScanCount > 0).ToArray() ?? Array.Empty<MsAcquisitionEvent>();
         if (ms2.Length > 0) {
             var ranges = ms2.Select(AcquisitionDisplay.RangeText).Distinct().ToArray();
-            Add("MS/MS range", ranges.Length == 1 ? ranges[0] : $"{ranges.Length} ranges (see the scan events)");
+            Add("MS/MS m/z range", ranges.Length == 1 ? ranges[0] : string.Join(", ", ranges));
             var energies = ms2.Select(e => e.CollisionEnergy).Where(e => !string.IsNullOrEmpty(e)).Distinct().ToArray();
             if (energies.Length > 0) {
-                Add("Collision energy", string.Join(" / ", energies.Take(3)) + " eV" + (energies.Length > 3 ? " …" : string.Empty));
+                Add("Collision energy", string.Join(", ", energies.Take(3)) + " eV" + (energies.Length > 3 ? ", ..." : string.Empty));
             }
         }
         return tiles;
@@ -174,31 +176,23 @@ internal sealed class AcquisitionConditionsViewModel : ViewModelBase, IDialogPro
             return facts;
         }
         if (cycle.FullCycleSeconds is double full) {
-            facts.Add(new HighlightTile($"Cycle with {cycle.MaxMs2PerCycle} MS/MS", AcquisitionDisplay.FormatSeconds(full), "Median length of the cycles that ran the most MS/MS scans."));
+            facts.Add(new HighlightTile($"Cycle time ({cycle.MaxMs2PerCycle} MS/MS)", AcquisitionDisplay.FormatSeconds(full)));
         }
         if (cycle.Ms1OnlyCycleSeconds is double ms1Only) {
-            facts.Add(new HighlightTile("Cycle without MS/MS", AcquisitionDisplay.FormatSeconds(ms1Only), "Median length of the cycles in which no precursor was picked."));
+            facts.Add(new HighlightTile("Cycle time (MS1 only)", AcquisitionDisplay.FormatSeconds(ms1Only)));
         }
         if (cycle.MedianCycleSeconds is double median) {
-            facts.Add(new HighlightTile("Median cycle", AcquisitionDisplay.FormatSeconds(median), "Median time between consecutive MS1 scans over the whole run."));
+            facts.Add(new HighlightTile("Cycle time (median)", AcquisitionDisplay.FormatSeconds(median)));
         }
         if (cycle.Ms2ScanCount > 0) {
-            facts.Add(new HighlightTile("MS/MS per cycle", $"{cycle.MeanMs2PerCycle.ToString("0.0", CultureInfo.InvariantCulture)} on average", $"Up to {cycle.MaxMs2PerCycle}."));
+            facts.Add(new HighlightTile("MS/MS per cycle", $"{cycle.MeanMs2PerCycle.ToString("0.0", CultureInfo.InvariantCulture)} (max {cycle.MaxMs2PerCycle})"));
         }
-        facts.Add(new HighlightTile("Spectra", $"{cycle.Ms1ScanCount:N0} MS1 / {cycle.Ms2ScanCount:N0} MS/MS"));
+        facts.Add(new HighlightTile("Number of spectra", $"MS1 {cycle.Ms1ScanCount:N0}, MS/MS {cycle.Ms2ScanCount:N0}"));
         return facts;
     }
 
     private static string DescribeDrawnCycle(MsAcquisitionCycle? cycle) {
-        var text = AcquisitionDisplay.DescribeCycle(cycle);
-        if (text.Length == 0) {
-            return text;
-        }
-        var notes = new List<string> { "Each block is as wide as the time it takes." };
-        if (cycle!.Events.Any(e => e.IsTimeEstimated)) {
-            notes.Add("* The last MS/MS event of a cycle is always followed by MS1, so it is given the time of the other MS/MS events.");
-        }
-        return (cycle.Events.Any(e => e.MsLevel > 1) ? "One cycle with every MS/MS event: " : "MS1 only: ") + text + ". " + string.Join(" ", notes);
+        return AcquisitionDisplay.DescribeCycle(cycle);
     }
 
     /// <summary>
@@ -267,7 +261,7 @@ internal sealed class AcquisitionConditionsViewModel : ViewModelBase, IDialogPro
         if (EventRows.Value.Count > 0) {
             builder.AppendLine();
             builder.AppendLine("[Scan events]");
-            builder.AppendLine("Event\tType\tm/z range\tCE\tTime per scan\tScans");
+            builder.AppendLine("Event\tType\tm/z range\tCE (eV)\tTime/scan (ms)\tScans");
             foreach (var row in EventRows.Value) {
                 builder.AppendLine($"{row.Number}\t{row.Kind}\t{row.Range}\t{row.CollisionEnergy}\t{row.TimePerScan}\t{row.Scans}");
             }

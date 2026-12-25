@@ -58,7 +58,7 @@ internal static class ShimadzuLcdConditionsReader
         if (sampleItems.Count > 0) {
             sections.Add(new ConditionSection("Sample (batch)", sampleItems));
         }
-        notes.Add("Time-program events other than B concentration, total flow and stop are listed with their LabSolutions event code.");
+        notes.Add("Other time-program events are listed by their LabSolutions event code.");
         var highlights = new ConditionHighlights(sections)
             .AddFile("Method file", methodFile)
             .Add("Run time", ConditionHighlights.Named("Pump"), "Stop time", "min")
@@ -76,7 +76,7 @@ internal static class ShimadzuLcdConditionsReader
         AddIfPresent(items, sample, "methodfile", "Method file");
         AddIfPresent(items, sample, "tunefile", "Tuning file");
         var sections = items.Count > 0 ? new[] { new ConditionSection("LabSolutions files", items) } : Array.Empty<ConditionSection>();
-        var notes = new[] { "The MS method of an .lcd file is stored in a binary format that MS-DIAL does not read yet. The scan events come from MS-DIAL's raw data reader and the cycle times from the spectra." };
+        var notes = new[] { "MS method parameters stored in the .lcd file are not read. Scan events are taken from the raw data reader and times are measured from the spectra." };
         sample.TryGetValue("tunefile", out var tuneFile);
         var highlights = new ConditionHighlights(sections).AddFile("Method file", methodFile).AddFile("Tuning file", tuneFile).Items;
         return new AcquisitionConditions("Shimadzu LabSolutions file properties", methodFile, sections, notes: notes, highlights: highlights);

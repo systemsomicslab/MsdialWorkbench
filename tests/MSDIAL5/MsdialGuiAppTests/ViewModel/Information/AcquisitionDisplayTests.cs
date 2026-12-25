@@ -33,25 +33,25 @@ public class AcquisitionDisplayTests
 
     [TestMethod]
     public void DescribeCycle_SumsTheScansAndTheTimeBetweenThem() {
-        Assert.AreEqual("MS1 200 ms + 3 × MS/MS 100 ms + 300 ms between scans ≈ 800 ms", AcquisitionDisplay.DescribeCycle(Cycle()));
+        Assert.AreEqual("800 ms = MS1 200 ms + MS/MS 3 x 100 ms + other 300 ms", AcquisitionDisplay.DescribeCycle(Cycle()));
     }
 
     [TestMethod]
     public void EventRows_MarkAnEstimatedTime() {
         var rows = AcquisitionDisplay.EventRows(Cycle());
 
-        Assert.AreEqual("m/z 50–950", rows[0].Range);
-        Assert.AreEqual("–", rows[0].CollisionEnergy);
-        Assert.AreEqual("20 eV", rows[1].CollisionEnergy);
-        Assert.AreEqual("100 ms", rows[1].TimePerScan);
-        Assert.AreEqual("100 ms *", rows[3].TimePerScan);
+        Assert.AreEqual("50-950", rows[0].Range);
+        Assert.AreEqual(string.Empty, rows[0].CollisionEnergy);
+        Assert.AreEqual("20", rows[1].CollisionEnergy);
+        Assert.AreEqual("100", rows[1].TimePerScan);
+        Assert.AreEqual("100*", rows[3].TimePerScan);
     }
 
     [TestMethod]
     public void RangeBars_JoinConsecutiveEventsWithTheSameRange() {
         var bars = AcquisitionDisplay.RangeBars(Cycle(), out var start, out var end);
 
-        CollectionAssert.AreEqual(new[] { "MS1 · event 1", "MS/MS · events 2–4" }, bars.Select(b => b.Label).ToArray());
+        CollectionAssert.AreEqual(new[] { "MS1 (event 1)", "MS/MS (events 2–4)" }, bars.Select(b => b.Label).ToArray());
         Assert.AreEqual(0d, start);
         Assert.AreEqual(1000d, end);
         Assert.AreEqual(AcquisitionDisplay.RangeWidth * 0.05, bars[0].X, 1e-6);
@@ -75,9 +75,9 @@ public class AcquisitionDisplayTests
 
         Assert.AreEqual("Lipid.m", tiles["Method file"]);
         Assert.AreEqual("ZenoTOF 7600+ System", tiles["Instrument"]);
-        Assert.AreEqual("DDA, up to 3 MS/MS per cycle", tiles["Acquisition"]);
+        Assert.AreEqual("DDA (top 3)", tiles["Acquisition"]);
         Assert.AreEqual("800 ms", tiles["Cycle time"]);
-        Assert.AreEqual("m/z 50–950", tiles["MS1 range"]);
+        Assert.AreEqual("50-950", tiles["MS1 m/z range"]);
         Assert.AreEqual("20 eV", tiles["Collision energy"]);
     }
 }

@@ -50,7 +50,7 @@ public static class RawDataConditionsReader
         }
         catch (Exception ex) {
             // The vendor readers behind RawMetadataAccess throw their own exception types.
-            errors.Add($"The instrument summary could not be read: {ex.Message}");
+            errors.Add($"Raw data summary not available: {ex.Message}");
         }
 
         IReadOnlyList<ScanRecord>? scans = null;
@@ -58,7 +58,7 @@ public static class RawDataConditionsReader
             scans = ReadScans(path);
         }
         catch (Exception ex) {
-            errors.Add($"The spectra could not be read to work out the scan cycle: {ex.Message}");
+            errors.Add($"Scan cycle not available: {ex.Message}");
         }
 
         var settings = metadata is null ? new List<MsEventSetting>() : EventSettings(metadata);
@@ -178,10 +178,10 @@ public static class RawDataConditionsReader
                 Add("Acquired", start.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture));
             }
             if (run.LowestMz?.Value is double low && run.HighestMz?.Value is double high) {
-                Add("m/z range seen in the spectra", $"{Format(low)} – {Format(high)}", "m/z");
+                Add("Observed m/z range", $"{Format(low)} – {Format(high)}", "m/z");
             }
             if (run.StartTimeMinutes?.Value is double first && run.EndTimeMinutes?.Value is double last) {
-                Add("Time range of the data", $"{Format(first)} – {Format(last)}", "min");
+                Add("Time range", $"{Format(first)} – {Format(last)}", "min");
             }
         }
         var acquisition = metadata.Acquisition;
@@ -197,10 +197,10 @@ public static class RawDataConditionsReader
             }
             if (acquisition.CollisionEnergies is { Count: > 0 }) {
                 // Spectrum headers carry one energy per spectrum, so a ramp or spread (SCIEX CES, Shimadzu CE range) shows as its base value.
-                Add("Collision energy in the spectra (spread not shown)", string.Join(", ", acquisition.CollisionEnergies.Select(Format).Distinct().Take(20)), "eV");
+                Add("Collision energy (spectrum headers)", string.Join(", ", acquisition.CollisionEnergies.Select(Format).Distinct().Take(20)), "eV");
             }
         }
-        return new ConditionSection("Instrument and data (MS-DIAL's raw data reader)", items);
+        return new ConditionSection("Raw data", items);
     }
 
     private static double? Number(IReadOnlyDictionary<string, string> fields, string key) {

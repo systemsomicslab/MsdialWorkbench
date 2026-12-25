@@ -162,7 +162,7 @@ internal static class AcquisitionDisplay
         if (gap > 0) {
             var width = gap / total * CycleWidth;
             blocks.Add(new CycleBlock(x, Math.Max(width - 1, 0.5), GapBrush, width >= 40 ? FormatSeconds(gap) : string.Empty,
-                $"Between scans: {FormatSeconds(gap)}\nThe cycle takes this much longer than its scans, for precursor selection and switching."));
+                $"Other: {FormatSeconds(gap)} (precursor selection, switching)"));
         }
         return blocks;
     }
@@ -189,7 +189,7 @@ internal static class AcquisitionDisplay
         return gap > Math.Max(0.02, full * 0.05) ? gap : null;
     }
 
-    /// <summary>The drawn cycle in words, such as "MS1 203 ms + 3 × MS/MS 105 ms + 300 ms between scans ≈ 823 ms".</summary>
+    /// <summary>The drawn cycle in words, such as "823 ms = MS1 203 ms + MS/MS 3 × 105 ms + other 306 ms".</summary>
     public static string DescribeCycle(MsAcquisitionCycle? cycle) {
         var events = CycleEvents(cycle);
         if (events.Count == 0 || CycleSeconds(cycle) is not double total) {
@@ -201,13 +201,13 @@ internal static class AcquisitionDisplay
             var name = level.Key ? "MS1" : "MS/MS";
             var same = times.Max() - times.Min() <= 0.005;
             parts.Add(times.Length == 1 ? $"{name} {FormatSeconds(times[0])}"
-                : same ? $"{times.Length} × {name} {FormatSeconds(times[0])}"
-                : $"{times.Length} × {name} ({FormatSeconds(times.Sum())} in all)");
+                : same ? $"{name} {times.Length} x {FormatSeconds(times[0])}"
+                : $"{name} {times.Length} scans, {FormatSeconds(times.Sum())}");
         }
         if (CycleGapSeconds(cycle) is double gap) {
-            parts.Add($"{FormatSeconds(gap)} between scans");
+            parts.Add($"other {FormatSeconds(gap)}");
         }
-        return string.Join(" + ", parts) + $" ≈ {FormatSeconds(total)}";
+        return $"{FormatSeconds(total)} = " + string.Join(" + ", parts);
     }
 
     private static IReadOnlyList<MsAcquisitionEvent> CycleEvents(MsAcquisitionCycle? cycle) {
@@ -220,10 +220,10 @@ internal static class AcquisitionDisplay
         }
         return cycle.Events.Select(e => new EventRow(
                 e.Number.ToString(CultureInfo.InvariantCulture),
-                e.Kind + (string.IsNullOrEmpty(e.ScanType) ? string.Empty : $" ({e.ScanType})"),
+                string.IsNullOrEmpty(e.ScanType) ? e.Kind : $"{e.Kind} ({e.ScanType})",
                 RangeText(e),
-                string.IsNullOrEmpty(e.CollisionEnergy) ? "–" : e.CollisionEnergy + " eV",
-                e.SecondsPerScan is double s ? FormatSeconds(s) + (e.IsTimeEstimated ? " *" : string.Empty) : "–",
+                string.IsNullOrEmpty(e.CollisionEnergy) ? string.Empty : e.CollisionEnergy!,
+                e.SecondsPerScan is double s ? (s * 1000).ToString("0", CultureInfo.InvariantCulture) + (e.IsTimeEstimated ? "*" : string.Empty) : string.Empty,
                 e.ScanCount.ToString("N0", CultureInfo.InvariantCulture),
                 e.MsLevel <= 1 ? Ms1Brush : Ms2Brush))
             .ToArray();
@@ -258,7 +258,7 @@ internal static class AcquisitionDisplay
             var numbers = group.Count == 1 ? $"event {first.Number}" : $"events {first.Number}–{group[group.Count - 1].Number}";
             var x = (first.LowMz!.Value - axisStart) / span * RangeWidth;
             var width = (first.HighMz!.Value - first.LowMz.Value) / span * RangeWidth;
-            bars.Add(new RangeBar($"{first.Kind} · {numbers}", RangeText(first), x, Math.Max(width, 1), first.MsLevel <= 1 ? Ms1Brush : Ms2Brush, first.IsRangeObserved));
+            bars.Add(new RangeBar($"{first.Kind} ({numbers})", RangeText(first), x, Math.Max(width, 1), first.MsLevel <= 1 ? Ms1Brush : Ms2Brush, first.IsRangeObserved));
         }
         return bars;
     }
@@ -274,22 +274,21 @@ internal static class AcquisitionDisplay
 
     public static string RangeText(MsAcquisitionEvent e) {
         if (e.LowMz is not double low || e.HighMz is not double high) {
-            return "–";
+            return string.Empty;
         }
         return e.IsRangeObserved
-            ? $"m/z {Math.Floor(low).ToString(CultureInfo.InvariantCulture)}–{Math.Ceiling(high).ToString(CultureInfo.InvariantCulture)} (seen in the data)"
-            : $"m/z {Format(low)}–{Format(high)}";
+            ? $"{Math.Floor(low).ToString(CultureInfo.InvariantCulture)}-{Math.Ceiling(high).ToString(CultureInfo.InvariantCulture)} (observed)"
+            : $"{Format(low)}-{Format(high)}";
     }
 
     private static string Describe(MsAcquisitionEvent e) {
-        var parts = new List<string> { $"Event {e.Number}: {e.Kind}", RangeText(e) };
+        var parts = new List<string> { $"Event {e.Number}: {e.Kind}", "m/z " + RangeText(e) };
         if (!string.IsNullOrEmpty(e.CollisionEnergy)) {
             parts.Add($"CE {e.CollisionEnergy} eV");
         }
         if (e.SecondsPerScan is double s) {
-            parts.Add(FormatSeconds(s) + " per scan");
+            parts.Add(FormatSeconds(s) + "/scan");
         }
-        parts.Add($"{e.ScanCount:N0} scans");
         return string.Join("\n", parts);
     }
 
