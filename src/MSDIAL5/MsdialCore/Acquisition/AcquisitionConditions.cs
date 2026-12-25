@@ -9,12 +9,21 @@ namespace CompMs.MsdialCore.Acquisition;
 /// </summary>
 public sealed class AcquisitionConditions
 {
-    public AcquisitionConditions(string source, string? methodName, IReadOnlyList<ConditionSection> sections, IReadOnlyList<GradientStep>? gradient = null, IReadOnlyList<string>? notes = null) {
+    public AcquisitionConditions(
+        string source,
+        string? methodName,
+        IReadOnlyList<ConditionSection> sections,
+        IReadOnlyList<GradientStep>? gradient = null,
+        IReadOnlyList<string>? notes = null,
+        IReadOnlyList<ConditionItem>? highlights = null,
+        IReadOnlyList<MsEventSetting>? eventSettings = null) {
         Source = source ?? throw new ArgumentNullException(nameof(source));
         MethodName = methodName;
         Sections = sections ?? Array.Empty<ConditionSection>();
         Gradient = gradient ?? Array.Empty<GradientStep>();
         Notes = notes ?? Array.Empty<string>();
+        Highlights = highlights ?? Array.Empty<ConditionItem>();
+        EventSettings = eventSettings ?? Array.Empty<MsEventSetting>();
     }
 
     /// <summary>Where the values were read from, for example "Shimadzu LabSolutions method stored in the .lcd file".</summary>
@@ -30,6 +39,12 @@ public sealed class AcquisitionConditions
 
     /// <summary>Things the person should know about the values, such as what could not be read.</summary>
     public IReadOnlyList<string> Notes { get; }
+
+    /// <summary>The few values a person looks for first, such as the method file, flow and column temperature, taken from <see cref="Sections"/>.</summary>
+    public IReadOnlyList<ConditionItem> Highlights { get; }
+
+    /// <summary>The scan events the MS method sets, when the method file records them (Agilent). Empty otherwise.</summary>
+    public IReadOnlyList<MsEventSetting> EventSettings { get; }
 
     public bool IsEmpty => Gradient.Count == 0 && Sections.All(s => s.Items.Count == 0);
 
@@ -51,15 +66,19 @@ public sealed class ConditionSection
 
 public sealed class ConditionItem
 {
-    public ConditionItem(string name, string value, string? unit = null) {
+    public ConditionItem(string name, string value, string? unit = null, string? detail = null) {
         Name = name ?? string.Empty;
         Value = value ?? string.Empty;
         Unit = unit;
+        Detail = detail;
     }
 
     public string Name { get; }
     public string Value { get; }
     public string? Unit { get; }
+
+    /// <summary>More about the value, such as the full path of a method file whose name is the value.</summary>
+    public string? Detail { get; }
 
     public string ValueWithUnit => string.IsNullOrEmpty(Unit) ? Value : Value + " " + Unit;
 }

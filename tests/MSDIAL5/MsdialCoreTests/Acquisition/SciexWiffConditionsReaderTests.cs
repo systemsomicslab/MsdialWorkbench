@@ -98,6 +98,7 @@ public class SciexWiffConditionsReaderTests
                 "Binary Gradient - Config - General: ,Type : Binary gradient,",
                 "Autosampler - Method - Rinse settings: ,Rinse type : External only,",
                 "Binary Gradient - Method - General: ,Stop time (min) : 8.60,Flow (mL/min) : 0.6000,",
+                "Injection Volume: ,Injection Volume : 1,",
                 Gradient))
             .Add(SciexWiffConditionsReader.MethodFileInfoStream, methodInfo.ToArray())
             .Add("MethodSubtree/Method1/DeviceMethod0/Period0/Experiment0/IonSourceParamsTable/Parameter0/ParameterData", IonSourceParameter("CUR", 30f, 30f))
@@ -111,15 +112,22 @@ public class SciexWiffConditionsReaderTests
         Assert.AreEqual(@"D:\Methods\IDA_POS", lc.MethodName);
         Assert.AreEqual(3, lc.Gradient.Count);
         Assert.IsFalse(lc.Sections.Any(s => s.Name.Contains("Config")));
-        CollectionAssert.AreEqual(new[] { "Binary Gradient - Method - General", "Autosampler - Method - Rinse settings", "LC devices" }, lc.Sections.Select(s => s.Name).ToArray());
+        CollectionAssert.AreEqual(new[] { "Binary Gradient - Method - General", "Injection Volume", "Autosampler - Method - Rinse settings", "LC devices" }, lc.Sections.Select(s => s.Name).ToArray());
+        Assert.AreEqual("1 µL", lc.Sections.Single(s => s.Name == "Injection Volume").Items.Single().ValueWithUnit);
+        var highlights = lc.Highlights.ToDictionary(h => h.Name, h => h);
+        Assert.AreEqual("IDA_POS", highlights["Method file"].Value);
+        Assert.AreEqual(@"D:\Methods\IDA_POS", highlights["Method file"].Detail);
+        Assert.AreEqual("8.60 min", highlights["Run time"].ValueWithUnit);
+        Assert.AreEqual("0.6000 mL/min", highlights["Flow"].ValueWithUnit);
+        Assert.AreEqual("1 µL", highlights["Injection volume"].ValueWithUnit);
         Assert.AreEqual("8.60 min", lc.Sections.Single(s => s.Name == "Binary Gradient - Method - General").Items[0].ValueWithUnit);
         Assert.AreEqual("Binary Gradient - Pump B AD Pump", lc.Sections.Single(s => s.Name == "LC devices").Items.Single().Value);
         Assert.AreEqual("ZenoTOF 7600+ system", ms.Sections.Single(s => s.Name == "Instrument").Items[0].Value);
         var source = ms.Sections.Single(s => s.Name == "Ion source").Items;
         Assert.AreEqual(2, source.Count);
         Assert.AreEqual("Curtain gas (CUR)", source[0].Name);
-        Assert.AreEqual("30", source[0].Value);
-        Assert.AreEqual("250", source[1].Value);
+        Assert.AreEqual("30 psi", source[0].ValueWithUnit);
+        Assert.AreEqual("250 °C", source[1].ValueWithUnit);
     }
 
     [TestMethod]

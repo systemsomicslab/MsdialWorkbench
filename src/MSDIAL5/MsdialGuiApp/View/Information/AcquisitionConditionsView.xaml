@@ -24,6 +24,37 @@
                 <Setter Property="Padding" Value="0"/>
                 <Setter Property="TextWrapping" Value="Wrap"/>
             </Style>
+            <Style x:Key="TileBorder" TargetType="Border">
+                <Setter Property="Background" Value="#FFF5F7FA"/>
+                <Setter Property="BorderBrush" Value="#FFDDE2EA"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="CornerRadius" Value="4"/>
+                <Setter Property="Padding" Value="8,5"/>
+                <Setter Property="Margin" Value="0,0,6,6"/>
+                <Setter Property="MinWidth" Value="130"/>
+                <Setter Property="MaxWidth" Value="380"/>
+            </Style>
+            <DataTemplate x:Key="TileTemplate">
+                <Border Style="{StaticResource TileBorder}" ToolTip="{Binding Detail}" ToolTipService.ShowOnDisabled="True">
+                    <StackPanel>
+                        <TextBlock Text="{Binding Label}" Foreground="#FF6B7280" FontSize="11"/>
+                        <TextBox Text="{Binding Value, Mode=OneWay}" FontSize="14" FontWeight="SemiBold" Style="{StaticResource ValueText}"/>
+                    </StackPanel>
+                </Border>
+            </DataTemplate>
+            <ItemsPanelTemplate x:Key="WrapPanelTemplate">
+                <WrapPanel Orientation="Horizontal"/>
+            </ItemsPanelTemplate>
+            <ItemsPanelTemplate x:Key="CanvasPanelTemplate">
+                <Canvas/>
+            </ItemsPanelTemplate>
+            <Style x:Key="CanvasItem" TargetType="ContentPresenter">
+                <Setter Property="Canvas.Left" Value="{Binding X}"/>
+            </Style>
+            <Style x:Key="AxisLabel" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="Gray"/>
+                <Setter Property="FontSize" Value="10"/>
+            </Style>
         </ResourceDictionary>
     </UserControl.Resources>
     <DockPanel Margin="12">
@@ -39,7 +70,6 @@
                 <TextBlock Text="{Binding FileName.Value}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
                            ToolTip="{Binding FilePath.Value}"/>
             </DockPanel>
-            <TextBox Text="{Binding MethodName.Value, Mode=OneWay}" Style="{StaticResource ValueText}" Margin="0,4,0,0"/>
             <TextBlock Text="{Binding Source.Value}" Foreground="Gray" Margin="0,2,0,0"/>
             <TextBlock Text="Reading…" Foreground="Gray" Margin="0,6,0,0"
                        Visibility="{Binding IsLoading.Value, Converter={StaticResource BooleanToVisibility}}"/>
@@ -47,6 +77,9 @@
 
         <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,8,0,0">
             <StackPanel Grid.IsSharedSizeScope="True">
+                <!-- The values looked for first. Hover a method file for its full path. -->
+                <ItemsControl ItemsSource="{Binding Highlights.Value}" ItemTemplate="{StaticResource TileTemplate}" ItemsPanel="{StaticResource WrapPanelTemplate}" Margin="0,4,0,0"/>
+
                 <StackPanel Visibility="{Binding HasGradient.Value, Converter={StaticResource BooleanToVisibility}}">
                     <TextBlock Text="Gradient" Style="{StaticResource SectionHeader}"/>
                     <StackPanel Orientation="Horizontal">
@@ -62,7 +95,7 @@
                                   GridLinesVisibility="Horizontal"
                                   HorizontalGridLinesBrush="#FFE0E0E0"
                                   VerticalAlignment="Top"
-                                  MaxHeight="360"/>
+                                  MaxHeight="380"/>
                         <Grid Margin="16,0,0,0" VerticalAlignment="Top">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto"/>
@@ -71,24 +104,160 @@
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
                             <Grid Grid.Column="0" Grid.Row="0" Margin="0,0,4,0">
-                                <TextBlock Text="100" Foreground="Gray" FontSize="10" VerticalAlignment="Top" HorizontalAlignment="Right"/>
-                                <TextBlock Text="%B" Foreground="Gray" FontSize="10" VerticalAlignment="Center" HorizontalAlignment="Right"/>
-                                <TextBlock Text="0" Foreground="Gray" FontSize="10" VerticalAlignment="Bottom" HorizontalAlignment="Right"/>
+                                <TextBlock Text="100" Style="{StaticResource AxisLabel}" VerticalAlignment="Top" HorizontalAlignment="Right" Margin="0,-6,0,0"/>
+                                <TextBlock Text="50" Style="{StaticResource AxisLabel}" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+                                <TextBlock Text="0" Style="{StaticResource AxisLabel}" VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="0,0,0,-6"/>
                             </Grid>
                             <Border Grid.Column="1" Grid.Row="0" BorderBrush="#FFB0B0B0" BorderThickness="1,0,0,1">
-                                <Canvas Width="260" Height="120" ClipToBounds="False">
+                                <Canvas Width="360" Height="150" ClipToBounds="False">
+                                    <Line X1="0" X2="360" Y1="0" Y2="0" Stroke="#FFEAEAEA" StrokeDashArray="3 3"/>
+                                    <Line X1="0" X2="360" Y1="75" Y2="75" Stroke="#FFEAEAEA" StrokeDashArray="3 3"/>
                                     <Polyline Points="{Binding BProfile.Value}" Stroke="#FF00A79D" StrokeThickness="2" StrokeLineJoin="Round"/>
                                 </Canvas>
                             </Border>
-                            <Grid Grid.Column="1" Grid.Row="1">
-                                <TextBlock Text="0" Foreground="Gray" FontSize="10" HorizontalAlignment="Left"/>
-                                <TextBlock Text="{Binding ProfileEndTime.Value}" Foreground="Gray" FontSize="10" HorizontalAlignment="Right"/>
-                            </Grid>
+                            <ItemsControl Grid.Column="1" Grid.Row="1" ItemsSource="{Binding TimeTicks.Value}" Height="16" Width="360" HorizontalAlignment="Left"
+                                          ItemsPanel="{StaticResource CanvasPanelTemplate}" ItemContainerStyle="{StaticResource CanvasItem}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="-12,0,0,0" Width="24">
+                                            <Rectangle Width="1" Height="3" Fill="#FFB0B0B0" HorizontalAlignment="Center"/>
+                                            <TextBlock Text="{Binding Label}" Style="{StaticResource AxisLabel}" HorizontalAlignment="Center"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Grid.Column="1" Grid.Row="2" Text="Time (min)   ·   line: %B" Style="{StaticResource AxisLabel}" HorizontalAlignment="Center" Margin="0,2,0,0"/>
                         </Grid>
                     </StackPanel>
                 </StackPanel>
+
+                <TextBlock Text="Reading the spectra to work out the scan cycle…" Foreground="Gray" Margin="0,12,0,0"
+                           Visibility="{Binding IsReadingRawData.Value, Converter={StaticResource BooleanToVisibility}}"/>
+
+                <StackPanel Visibility="{Binding HasCycle.Value, Converter={StaticResource BooleanToVisibility}}">
+                    <TextBlock Text="Acquisition cycle" Style="{StaticResource SectionHeader}"/>
+                    <ItemsControl ItemsSource="{Binding CycleBlocks.Value}" Height="30" Width="{Binding CycleWidth}" HorizontalAlignment="Left"
+                                  ItemsPanel="{StaticResource CanvasPanelTemplate}" ItemContainerStyle="{StaticResource CanvasItem}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Width="{Binding Width}" Height="30" Background="{Binding Fill}" CornerRadius="2" ToolTip="{Binding ToolTip}">
+                                    <TextBlock Text="{Binding Label}" Foreground="White" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                        <Rectangle Width="10" Height="10" Fill="#FF3B6FB6" Margin="0,0,4,0"/>
+                        <TextBlock Text="MS1" Style="{StaticResource AxisLabel}" Margin="0,0,12,0"/>
+                        <Rectangle Width="10" Height="10" Fill="#FF1A9E8F" Margin="0,0,4,0"/>
+                        <TextBlock Text="MS/MS (number = event)" Style="{StaticResource AxisLabel}" Margin="0,0,12,0"/>
+                        <Rectangle Width="10" Height="10" Fill="#FFB8BEC8" Margin="0,0,4,0"/>
+                        <TextBlock Text="between scans (precursor selection, switching)" Style="{StaticResource AxisLabel}"/>
+                    </StackPanel>
+                    <TextBlock Text="{Binding CycleCaption.Value}" Foreground="#FF505050" TextWrapping="Wrap" Margin="0,4,0,8"/>
+                    <ItemsControl ItemsSource="{Binding CycleFacts.Value}" ItemTemplate="{StaticResource TileTemplate}" ItemsPanel="{StaticResource WrapPanelTemplate}"/>
+
+                    <TextBlock Text="Scan events" Style="{StaticResource SectionHeader}"/>
+                    <Grid Margin="8,0,0,2">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="EvMark"/>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="EvNumber"/>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="EvKind"/>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="EvRange"/>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="EvCe"/>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="EvTime"/>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="EvScans"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="1" Text="Event" Foreground="Gray" Margin="0,0,12,0"/>
+                        <TextBlock Grid.Column="2" Text="Type" Foreground="Gray" Margin="0,0,12,0"/>
+                        <TextBlock Grid.Column="3" Text="m/z range" Foreground="Gray" Margin="0,0,12,0"/>
+                        <TextBlock Grid.Column="4" Text="Collision energy" Foreground="Gray" Margin="0,0,12,0"/>
+                        <TextBlock Grid.Column="5" Text="Time per scan" Foreground="Gray" Margin="0,0,12,0"/>
+                        <TextBlock Grid.Column="6" Text="Scans in file" Foreground="Gray"/>
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding EventRows.Value}" Margin="8,0,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,1">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" SharedSizeGroup="EvMark"/>
+                                        <ColumnDefinition Width="Auto" SharedSizeGroup="EvNumber"/>
+                                        <ColumnDefinition Width="Auto" SharedSizeGroup="EvKind"/>
+                                        <ColumnDefinition Width="Auto" SharedSizeGroup="EvRange"/>
+                                        <ColumnDefinition Width="Auto" SharedSizeGroup="EvCe"/>
+                                        <ColumnDefinition Width="Auto" SharedSizeGroup="EvTime"/>
+                                        <ColumnDefinition Width="Auto" SharedSizeGroup="EvScans"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Rectangle Width="10" Height="10" Fill="{Binding Fill}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Number}" Margin="0,0,12,0"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding Kind}" Margin="0,0,12,0"/>
+                                    <TextBlock Grid.Column="3" Text="{Binding Range}" Margin="0,0,12,0"/>
+                                    <TextBlock Grid.Column="4" Text="{Binding CollisionEnergy}" Margin="0,0,12,0"/>
+                                    <TextBlock Grid.Column="5" Text="{Binding TimePerScan}" Margin="0,0,12,0"/>
+                                    <TextBlock Grid.Column="6" Text="{Binding Scans}" HorizontalAlignment="Right"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <StackPanel Visibility="{Binding HasRangeBars.Value, Converter={StaticResource BooleanToVisibility}}">
+                        <TextBlock Text="m/z ranges" Style="{StaticResource SectionHeader}"/>
+                        <ItemsControl ItemsSource="{Binding RangeBars.Value}" Margin="8,0,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,2">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" SharedSizeGroup="RangeLabel"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Label}" Margin="0,0,12,0" VerticalAlignment="Center"/>
+                                        <Canvas Grid.Column="1" Width="420" Height="14" Background="#FFF3F4F6">
+                                            <Rectangle Canvas.Left="{Binding X}" Width="{Binding Width}" Height="14" Fill="{Binding Fill}" RadiusX="2" RadiusY="2">
+                                                <Rectangle.Style>
+                                                    <Style TargetType="Rectangle">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsObserved}" Value="True">
+                                                                <Setter Property="Opacity" Value="0.55"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Rectangle.Style>
+                                            </Rectangle>
+                                        </Canvas>
+                                        <TextBlock Grid.Column="2" Text="{Binding Range}" Foreground="#FF505050" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Grid Margin="8,0,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" SharedSizeGroup="RangeLabel"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <ItemsControl Grid.Column="1" ItemsSource="{Binding RangeTicks.Value}" Height="16" Width="420" Margin="12,0,0,0"
+                                          ItemsPanel="{StaticResource CanvasPanelTemplate}" ItemContainerStyle="{StaticResource CanvasItem}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="-16,0,0,0" Width="32">
+                                            <Rectangle Width="1" Height="3" Fill="#FFB0B0B0" HorizontalAlignment="Center"/>
+                                            <TextBlock Text="{Binding Label}" Style="{StaticResource AxisLabel}" HorizontalAlignment="Center"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Grid>
+                    </StackPanel>
+                </StackPanel>
+
+                <Border BorderBrush="#FFDDE2EA" BorderThickness="0,1,0,0" Margin="0,16,0,0">
+                    <TextBlock Text="All settings" FontSize="14" FontWeight="SemiBold" Margin="0,8,0,0"/>
+                </Border>
+                <TextBox Text="{Binding MethodName.Value, Mode=OneWay}" Style="{StaticResource ValueText}" Foreground="#FF505050" Margin="0,4,0,0"
+                         ToolTip="The acquisition method the file records"/>
 
                 <ItemsControl ItemsSource="{Binding Sections.Value}">
                     <ItemsControl.ItemTemplate>
@@ -113,9 +282,6 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-
-                <TextBlock Text="Reading the summary from the raw data reader…" Foreground="Gray" Margin="0,12,0,0"
-                           Visibility="{Binding IsReadingSummary.Value, Converter={StaticResource BooleanToVisibility}}"/>
 
                 <ItemsControl ItemsSource="{Binding Notes.Value}" Margin="0,12,0,0">
                     <ItemsControl.ItemTemplate>

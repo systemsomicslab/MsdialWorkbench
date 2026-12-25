@@ -4,6 +4,7 @@ using CompMs.MsdialCore.Acquisition;
 using Reactive.Bindings.Extensions;
 using System;
 using System.Collections.Concurrent;
+using System.IO;
 using System.Reactive.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -21,8 +22,9 @@ internal enum AcquisitionConditionsKind
 /// </summary>
 internal sealed class AcquisitionConditionsModel : DisposableModelBase
 {
-    // RawDataHandler opens the file with the vendor's reader, which is slower than reading the method, so its summary is kept too.
-    private static readonly ConcurrentDictionary<string, ConditionSection?> SummaryCache = new ConcurrentDictionary<string, ConditionSection?>(StringComparer.OrdinalIgnoreCase);
+    // RawDataHandler opens the file with the vendor's reader and reads every spectrum, which takes seconds, so the result is kept
+    // until the file changes.
+    private static readonly ConcurrentDictionary<(string Path, DateTime Modified), RawDataConditions> RawDataCache = new ConcurrentDictionary<(string, DateTime), RawDataConditions>();
 
     private readonly AcquisitionConditionsReader _reader;
 
@@ -57,12 +59,12 @@ internal sealed class AcquisitionConditionsModel : DisposableModelBase
     }
     private AcquisitionConditions? _conditions;
 
-    /// <summary>For MS conditions: the summary from MS-DIAL's raw data reader, or null while it is read or when it is not available.</summary>
-    public ConditionSection? RawDataSummary {
-        get => _rawDataSummary;
-        private set => SetProperty(ref _rawDataSummary, value);
+    /// <summary>For MS conditions: what MS-DIAL's raw data reader tells, including the scan cycle; null while it is read.</summary>
+    public RawDataConditions? RawData {
+        get => _rawData;
+        private set => SetProperty(ref _rawData, value);
     }
-    private ConditionSection? _rawDataSummary;
+    private RawDataConditions? _rawData;
 
     public bool IsLoading {
         get => _isLoading;
@@ -70,14 +72,14 @@ internal sealed class AcquisitionConditionsModel : DisposableModelBase
     }
     private bool _isLoading;
 
-    public bool IsReadingSummary {
-        get => _isReadingSummary;
-        private set => SetProperty(ref _isReadingSummary, value);
+    public bool IsReadingRawData {
+        get => _isReadingRawData;
+        private set => SetProperty(ref _isReadingRawData, value);
     }
-    private bool _isReadingSummary;
+    private bool _isReadingRawData;
 
     private async Task LoadAsync(AnalysisFileBeanModel? file, CancellationToken token) {
-        RawDataSummary = null;
+        RawData = null;
         if (file is null) {
             FileName = string.Empty;
             FilePath = string.Empty;
@@ -103,13 +105,23 @@ internal sealed class AcquisitionConditionsModel : DisposableModelBase
         }
 
         if (Kind == AcquisitionConditionsKind.Ms) {
-            IsReadingSummary = true;
+            var settings = Conditions?.EventSettings;
+            IsReadingRawData = true;
             try {
-                RawDataSummary = await Task.Run(() => SummaryCache.GetOrAdd(path, p => RawMetadataConditionsReader.Read(p, out _)), token).ConfigureAwait(true);
+                RawData = await Task.Run(() => RawDataCache.GetOrAdd((path, LastWriteTime(path)), key => RawDataConditionsReader.Read(key.Path, settings)), token).ConfigureAwait(true);
             }
             finally {
-                IsReadingSummary = false;
+                IsReadingRawData = false;
             }
+        }
+    }
+
+    private static DateTime LastWriteTime(string path) {
+        try {
+            return Directory.Exists(path) ? Directory.GetLastWriteTimeUtc(path) : File.GetLastWriteTimeUtc(path);
+        }
+        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is NotSupportedException) {
+            return DateTime.MinValue;
         }
     }
 }

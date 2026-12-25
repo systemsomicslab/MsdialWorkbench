@@ -59,7 +59,16 @@ internal static class ShimadzuLcdConditionsReader
             sections.Add(new ConditionSection("Sample (batch)", sampleItems));
         }
         notes.Add("Time-program events other than B concentration, total flow and stop are listed with their LabSolutions event code.");
-        return new AcquisitionConditions("Shimadzu LabSolutions method stored in the .lcd file", methodFile, sections, gradient, notes);
+        var highlights = new ConditionHighlights(sections)
+            .AddFile("Method file", methodFile)
+            .Add("Run time", ConditionHighlights.Named("Pump"), "Stop time", "min")
+            .AddGradientEnd(gradient)
+            .Add("Flow", ConditionHighlights.Named("Pump"), "Initial total flow", "mL/min")
+            .Add("Column oven", ConditionHighlights.Named("Column oven"), "Temperature", "°C")
+            .Add("Injection volume", ConditionHighlights.Named("Sample (batch)"), "Injection volume", "µL")
+            .Add("Autosampler", ConditionHighlights.Named("Autosampler"), "Cooler temperature", "°C")
+            .Items;
+        return new AcquisitionConditions("Shimadzu LabSolutions method stored in the .lcd file", methodFile, sections, gradient, notes, highlights);
     }
 
     private static AcquisitionConditions ReadMs(IReadOnlyDictionary<string, string> sample, string? methodFile) {
@@ -67,8 +76,10 @@ internal static class ShimadzuLcdConditionsReader
         AddIfPresent(items, sample, "methodfile", "Method file");
         AddIfPresent(items, sample, "tunefile", "Tuning file");
         var sections = items.Count > 0 ? new[] { new ConditionSection("LabSolutions files", items) } : Array.Empty<ConditionSection>();
-        var notes = new[] { "The MS method of an .lcd file is stored in a binary format that MS-DIAL does not read yet. Only the method and tuning file names are shown." };
-        return new AcquisitionConditions("Shimadzu LabSolutions file properties", methodFile, sections, notes: notes);
+        var notes = new[] { "The MS method of an .lcd file is stored in a binary format that MS-DIAL does not read yet. The scan events come from MS-DIAL's raw data reader and the cycle times from the spectra." };
+        sample.TryGetValue("tunefile", out var tuneFile);
+        var highlights = new ConditionHighlights(sections).AddFile("Method file", methodFile).AddFile("Tuning file", tuneFile).Items;
+        return new AcquisitionConditions("Shimadzu LabSolutions file properties", methodFile, sections, notes: notes, highlights: highlights);
     }
 
     internal sealed class LcMethod

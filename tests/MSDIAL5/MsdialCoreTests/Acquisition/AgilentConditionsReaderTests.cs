@@ -90,4 +90,30 @@ public class AgilentConditionsReaderTests
     public void CanRead_IsFalseForFoldersWithoutAMethodReport() {
         Assert.IsFalse(AgilentConditionsReader.CanRead(Path.GetDirectoryName(_folder)!));
     }
+    [TestMethod]
+    public void EventSettings_TakeTheRangesAndEnergyOfAutoMsMs() {
+        var sections = new[]
+        {
+            new ConditionSection("Acquisition Mode AutoMS2", new[]
+            {
+                new ConditionItem("MS Min Range (m/z)", "50"),
+                new ConditionItem("MS Max Range (m/z)", "950"),
+                new ConditionItem("MS/MS Min Range (m/z)", "40"),
+                new ConditionItem("MS/MS Max Range (m/z)", "1000"),
+                new ConditionItem("Use Fixed Collision Energies", "20.00"),
+            }),
+        };
+
+        var settings = AgilentConditionsReader.EventSettings(sections);
+
+        Assert.AreEqual(2, settings.Count);
+        Assert.IsNull(settings[0].Id);
+        Assert.AreEqual(1, settings[0].MsLevel);
+        Assert.AreEqual(50d, settings[0].LowMz);
+        Assert.AreEqual(950d, settings[0].HighMz);
+        Assert.AreEqual(2, settings[1].MsLevel);
+        Assert.AreEqual(40d, settings[1].LowMz);
+        Assert.AreEqual(1000d, settings[1].HighMz);
+        Assert.AreEqual("20", settings[1].CollisionEnergy);
+    }
 }

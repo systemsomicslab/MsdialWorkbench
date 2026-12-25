@@ -67,9 +67,51 @@ internal static class AgilentConditionsReader
 
         // The report lists every module setting; the ones a methods section reports come first.
         lcSections = lcSections.Select((s, i) => (Section: s, Index: i)).OrderBy(x => LcSectionPriority(x.Section.Name)).ThenBy(x => x.Index).Select(x => x.Section).ToList();
-        var lc = new AcquisitionConditions("Agilent MassHunter method report (AcqMethod.xml)", methodName, Deduplicate(lcSections), gradient);
-        var ms = new AcquisitionConditions("Agilent MassHunter method report (AcqMethod.xml)", methodName, Deduplicate(msSections));
+        var lcResult = Deduplicate(lcSections);
+        var msResult = Deduplicate(msSections);
+        var lcHighlights = new ConditionHighlights(lcResult)
+            .AddFile("Method file", methodName)
+            .AddGradientEnd(gradient)
+            .Add("Flow", s => s.EndsWith("Pump", StringComparison.OrdinalIgnoreCase) && !s.StartsWith("Iso", StringComparison.OrdinalIgnoreCase), "Flow", "mL/min")
+            .Add("Column", ConditionHighlights.Contains("Left Temperature Control"), "Temperature", "°C")
+            .Add("Injection volume", ConditionHighlights.EndsWith("– Injection"), "Injection Volume", "µL")
+            .Add("Solvent A", ConditionHighlights.Named("Mobile phase"), "Solvent A")
+            .Add("Solvent B", ConditionHighlights.Named("Mobile phase"), "Solvent B")
+            .Items;
+        var msHighlights = new ConditionHighlights(msResult)
+            .AddFile("Method file", methodName)
+            .Add("Ion source", ConditionHighlights.Named("Instrument"), "Ion Source")
+            .Add("MS1 rate", ConditionHighlights.Contains("Acquisition Mode"), "MS Scan Rate (spectra/sec)", "spectra/s")
+            .Add("MS/MS rate", ConditionHighlights.Contains("Acquisition Mode"), "MS/MS Scan Rate (spectra/sec)", "spectra/s")
+            .Add("Max precursors per cycle", ConditionHighlights.Named("Precursor Selection"), "Max Precursors Per Cycle")
+            .Items;
+        var lc = new AcquisitionConditions("Agilent MassHunter method report (AcqMethod.xml)", methodName, lcResult, gradient, highlights: lcHighlights);
+        var ms = new AcquisitionConditions("Agilent MassHunter method report (AcqMethod.xml)", methodName, msResult, highlights: msHighlights, eventSettings: EventSettings(msResult));
         return (lc, ms);
+    }
+
+    /// <summary>
+    /// The m/z ranges and collision energy of the acquisition mode the method uses (MS1 only, or Auto MS/MS),
+    /// for the scan events worked out from the spectra.
+    /// </summary>
+    internal static IReadOnlyList<MsEventSetting> EventSettings(IReadOnlyList<ConditionSection> sections) {
+        double? Number(ConditionSection section, string name) {
+            var item = section.Items.FirstOrDefault(i => i.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+            return item is not null && double.TryParse(item.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? value : null;
+        }
+        var settings = new List<MsEventSetting>();
+        var auto = sections.FirstOrDefault(s => s.Name.StartsWith("Acquisition Mode", StringComparison.OrdinalIgnoreCase) && s.Items.Any(i => i.Name.StartsWith("MS/MS", StringComparison.OrdinalIgnoreCase)));
+        if (auto is not null) {
+            settings.Add(new MsEventSetting(null, 1, "MS", Number(auto, "MS Min Range (m/z)"), Number(auto, "MS Max Range (m/z)")));
+            var energy = Number(auto, "Use Fixed Collision Energies");
+            settings.Add(new MsEventSetting(null, 2, "MS/MS", Number(auto, "MS/MS Min Range (m/z)"), Number(auto, "MS/MS Max Range (m/z)"), energy is double e ? ShimadzuLcdConditionsReader.Format(e) : null));
+            return settings;
+        }
+        var ms1 = sections.FirstOrDefault(s => s.Name.Equals("Acquisition Mode MS1", StringComparison.OrdinalIgnoreCase));
+        if (ms1 is not null) {
+            settings.Add(new MsEventSetting(null, 1, "MS", Number(ms1, "Min Range (m/z)"), Number(ms1, "Max Range (m/z)")));
+        }
+        return settings;
     }
 
     internal static int LcSectionPriority(string name) {

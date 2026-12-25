@@ -98,6 +98,9 @@ public class ShimadzuLcdConditionsReaderTests
         Assert.AreEqual("2 µL", lc.Sections.Single(s => s.Name == "Sample (batch)").Items.Single(i => i.Name == "Injection volume").ValueWithUnit);
         Assert.AreEqual("T.lct", ms.Sections.Single().Items.Single(i => i.Name == "Tuning file").Value);
         Assert.IsTrue(ms.Notes.Any());
+        Assert.AreEqual("M.lcm", lc.Highlights.Single(h => h.Name == "Method file").Value);
+        Assert.AreEqual("2 µL", lc.Highlights.Single(h => h.Name == "Injection volume").ValueWithUnit);
+        CollectionAssert.AreEqual(new[] { "Method file", "Tuning file" }, ms.Highlights.Select(h => h.Name).ToArray());
     }
 
     [TestMethod]

@@ -20,8 +20,8 @@ namespace CompMs.App.Msdial.ViewModel.Information;
 internal sealed class AcquisitionConditionsViewModel : ViewModelBase, IDialogPropertiesViewModel
 {
     // The size of the %B profile drawn beside the gradient table.
-    internal const double ProfileWidth = 260;
-    internal const double ProfileHeight = 120;
+    internal const double ProfileWidth = 360;
+    internal const double ProfileHeight = 150;
 
     private readonly AcquisitionConditionsModel _model;
 
@@ -39,19 +39,36 @@ internal sealed class AcquisitionConditionsViewModel : ViewModelBase, IDialogPro
         FileName = Observe(m => m.FileName).ToReadOnlyReactivePropertySlim(string.Empty).AddTo(Disposables);
         FilePath = Observe(m => m.FilePath).ToReadOnlyReactivePropertySlim(string.Empty).AddTo(Disposables);
         IsLoading = Observe(m => m.IsLoading).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
-        IsReadingSummary = Observe(m => m.IsReadingSummary).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
+        IsReadingRawData = Observe(m => m.IsReadingRawData).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
 
         var conditions = Observe(m => m.Conditions).DistinctUntilChanged();
         Source = conditions.Select(c => c?.Source ?? string.Empty).ToReadOnlyReactivePropertySlim(string.Empty).AddTo(Disposables);
         MethodName = conditions.Select(c => c?.MethodName ?? string.Empty).ToReadOnlyReactivePropertySlim(string.Empty).AddTo(Disposables);
-        Notes = conditions.Select(c => c?.Notes ?? Array.Empty<string>()).ToReadOnlyReactivePropertySlim(Array.Empty<string>()).AddTo(Disposables);
+        var both = Observe(m => (m.Conditions, m.RawData)).DistinctUntilChanged();
+        Notes = both.Select(x => (IReadOnlyList<string>)(x.Conditions?.Notes ?? Array.Empty<string>()).Concat(x.RawData?.Errors ?? Array.Empty<string>()).ToArray())
+            .ToReadOnlyReactivePropertySlim(Array.Empty<string>())
+            .AddTo(Disposables);
+        Highlights = both.Select(x => BuildHighlights(x.Conditions, x.RawData)).ToReadOnlyReactivePropertySlim(Array.Empty<HighlightTile>()).AddTo(Disposables);
+        TimeTicks = conditions.Select(c => c?.Gradient.Count > 0 ? AcquisitionDisplay.Ticks(0, c.Gradient.Max(s => s.TimeMinutes), ProfileWidth) : Array.Empty<AxisTick>())
+            .ToReadOnlyReactivePropertySlim(Array.Empty<AxisTick>())
+            .AddTo(Disposables);
+
+        var cycle = Observe(m => m.RawData?.Cycle).DistinctUntilChanged();
+        HasCycle = cycle.Select(c => c is { Events.Count: > 0 }).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
+        CycleBlocks = cycle.Select(AcquisitionDisplay.CycleBlocks).ToReadOnlyReactivePropertySlim(Array.Empty<CycleBlock>()).AddTo(Disposables);
+        CycleCaption = cycle.Select(DescribeDrawnCycle).ToReadOnlyReactivePropertySlim(string.Empty).AddTo(Disposables);
+        CycleFacts = cycle.Select(BuildCycleFacts).ToReadOnlyReactivePropertySlim(Array.Empty<HighlightTile>()).AddTo(Disposables);
+        EventRows = cycle.Select(AcquisitionDisplay.EventRows).ToReadOnlyReactivePropertySlim(Array.Empty<EventRow>()).AddTo(Disposables);
+        var ranges = cycle.Select(c => (Bars: AcquisitionDisplay.RangeBars(c, out var start, out var end), Start: start, End: end));
+        RangeBars = ranges.Select(r => r.Bars).ToReadOnlyReactivePropertySlim(Array.Empty<RangeBar>()).AddTo(Disposables);
+        HasRangeBars = RangeBars.Select(b => b.Count > 0).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
+        RangeTicks = ranges.Select(r => AcquisitionDisplay.Ticks(r.Start, r.End, AcquisitionDisplay.RangeWidth)).ToReadOnlyReactivePropertySlim(Array.Empty<AxisTick>()).AddTo(Disposables);
         Gradient = conditions.Select(c => ToTable(c?.Gradient)).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
         HasGradient = conditions.Select(c => c?.Gradient.Count > 0).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
         BProfile = conditions.Select(c => ToProfile(c?.Gradient)).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
         ProfileEndTime = conditions.Select(c => c?.Gradient.Count > 0 ? FormatNumber(c.Gradient.Max(s => s.TimeMinutes)) + " min" : string.Empty).ToReadOnlyReactivePropertySlim(string.Empty).AddTo(Disposables);
-        Sections = Observe(m => (m.Conditions, m.RawDataSummary))
-            .DistinctUntilChanged()
-            .Select(x => BuildSections(x.Conditions, x.RawDataSummary))
+        Sections = both
+            .Select(x => BuildSections(x.Conditions, x.RawData))
             .ToReadOnlyReactivePropertySlim(Array.Empty<ConditionSection>())
             .AddTo(Disposables);
 
@@ -67,7 +84,7 @@ internal sealed class AcquisitionConditionsViewModel : ViewModelBase, IDialogPro
     public ReadOnlyReactivePropertySlim<string> FileName { get; }
     public ReadOnlyReactivePropertySlim<string> FilePath { get; }
     public ReadOnlyReactivePropertySlim<bool> IsLoading { get; }
-    public ReadOnlyReactivePropertySlim<bool> IsReadingSummary { get; }
+    public ReadOnlyReactivePropertySlim<bool> IsReadingRawData { get; }
     public ReadOnlyReactivePropertySlim<string> Source { get; }
     public ReadOnlyReactivePropertySlim<string> MethodName { get; }
     public ReadOnlyReactivePropertySlim<IReadOnlyList<string>> Notes { get; }
@@ -76,21 +93,112 @@ internal sealed class AcquisitionConditionsViewModel : ViewModelBase, IDialogPro
     public ReadOnlyReactivePropertySlim<PointCollection?> BProfile { get; }
     public ReadOnlyReactivePropertySlim<string> ProfileEndTime { get; }
     public ReadOnlyReactivePropertySlim<IReadOnlyList<ConditionSection>> Sections { get; }
+    public ReadOnlyReactivePropertySlim<IReadOnlyList<HighlightTile>> Highlights { get; }
+    public ReadOnlyReactivePropertySlim<IReadOnlyList<AxisTick>> TimeTicks { get; }
+
+    public ReadOnlyReactivePropertySlim<bool> HasCycle { get; }
+    public ReadOnlyReactivePropertySlim<IReadOnlyList<CycleBlock>> CycleBlocks { get; }
+    public ReadOnlyReactivePropertySlim<string> CycleCaption { get; }
+    public ReadOnlyReactivePropertySlim<IReadOnlyList<HighlightTile>> CycleFacts { get; }
+    public ReadOnlyReactivePropertySlim<IReadOnlyList<EventRow>> EventRows { get; }
+    public ReadOnlyReactivePropertySlim<IReadOnlyList<RangeBar>> RangeBars { get; }
+    public ReadOnlyReactivePropertySlim<IReadOnlyList<AxisTick>> RangeTicks { get; }
+    public ReadOnlyReactivePropertySlim<bool> HasRangeBars { get; }
+
+    public double CycleWidth => AcquisitionDisplay.CycleWidth;
+    public double RangeWidth => AcquisitionDisplay.RangeWidth;
 
     public ReactiveCommand CopyCommand { get; }
     public ReactiveCommand CopyGradientCommand { get; }
 
     string? IDialogPropertiesViewModel.Title => Heading;
-    double? IDialogPropertiesViewModel.Width => 760;
-    double? IDialogPropertiesViewModel.Height => 720;
+    double? IDialogPropertiesViewModel.Width => 820;
+    double? IDialogPropertiesViewModel.Height => 860;
 
-    private static IReadOnlyList<ConditionSection> BuildSections(AcquisitionConditions? conditions, ConditionSection? summary) {
+    private static IReadOnlyList<ConditionSection> BuildSections(AcquisitionConditions? conditions, RawDataConditions? rawData) {
         var sections = new List<ConditionSection>();
-        if (summary is { Items.Count: > 0 }) {
+        if (rawData?.Summary is { Items.Count: > 0 } summary) {
             sections.Add(summary);
+        }
+        if (rawData?.IonSource is { Items.Count: > 0 } ionSource) {
+            sections.Add(ionSource);
         }
         sections.AddRange(conditions?.Sections ?? Array.Empty<ConditionSection>());
         return sections;
+    }
+
+    /// <summary>
+    /// The values a person looks for first. For MS conditions the reader's method files come first, then what the raw data show:
+    /// instrument, polarity, acquisition type, cycle time and m/z ranges.
+    /// </summary>
+    internal static IReadOnlyList<HighlightTile> BuildHighlights(AcquisitionConditions? conditions, RawDataConditions? rawData) {
+        var tiles = (conditions?.Highlights ?? Array.Empty<ConditionItem>()).Select(i => new HighlightTile(i.Name, i.ValueWithUnit, i.Detail)).ToList();
+        void Add(string label, string? value, string? detail = null) {
+            if (!string.IsNullOrWhiteSpace(value) && tiles.All(t => t.Label != label)) {
+                tiles.Add(new HighlightTile(label, value!, detail));
+            }
+        }
+        if (rawData is null) {
+            return tiles;
+        }
+        Add("Instrument", rawData.Summary?.Items.FirstOrDefault(i => i.Name == "Model")?.Value);
+        Add("Polarity", rawData.Polarity);
+        var cycle = rawData.Cycle;
+        var acquisition = rawData.AcquisitionType;
+        if (cycle is { MaxMs2PerCycle: > 0 } && acquisition == "DDA") {
+            acquisition += $", up to {cycle.MaxMs2PerCycle} MS/MS per cycle";
+        }
+        Add("Acquisition", acquisition);
+        if ((cycle?.FullCycleSeconds ?? cycle?.MedianCycleSeconds) is double seconds) {
+            Add("Cycle time", AcquisitionDisplay.FormatSeconds(seconds), cycle?.FullCycleSeconds is null ? "Median time between MS1 scans." : "Median length of the cycles that ran the most MS/MS scans.");
+        }
+        var ms1 = cycle?.Events.FirstOrDefault(e => e.MsLevel <= 1);
+        if (ms1 is not null) {
+            Add("MS1 range", AcquisitionDisplay.RangeText(ms1));
+        }
+        var ms2 = cycle?.Events.Where(e => e.MsLevel > 1 && e.ScanCount > 0).ToArray() ?? Array.Empty<MsAcquisitionEvent>();
+        if (ms2.Length > 0) {
+            var ranges = ms2.Select(AcquisitionDisplay.RangeText).Distinct().ToArray();
+            Add("MS/MS range", ranges.Length == 1 ? ranges[0] : $"{ranges.Length} ranges (see the scan events)");
+            var energies = ms2.Select(e => e.CollisionEnergy).Where(e => !string.IsNullOrEmpty(e)).Distinct().ToArray();
+            if (energies.Length > 0) {
+                Add("Collision energy", string.Join(" / ", energies.Take(3)) + " eV" + (energies.Length > 3 ? " …" : string.Empty));
+            }
+        }
+        return tiles;
+    }
+
+    private static IReadOnlyList<HighlightTile> BuildCycleFacts(MsAcquisitionCycle? cycle) {
+        var facts = new List<HighlightTile>();
+        if (cycle is null) {
+            return facts;
+        }
+        if (cycle.FullCycleSeconds is double full) {
+            facts.Add(new HighlightTile($"Cycle with {cycle.MaxMs2PerCycle} MS/MS", AcquisitionDisplay.FormatSeconds(full), "Median length of the cycles that ran the most MS/MS scans."));
+        }
+        if (cycle.Ms1OnlyCycleSeconds is double ms1Only) {
+            facts.Add(new HighlightTile("Cycle without MS/MS", AcquisitionDisplay.FormatSeconds(ms1Only), "Median length of the cycles in which no precursor was picked."));
+        }
+        if (cycle.MedianCycleSeconds is double median) {
+            facts.Add(new HighlightTile("Median cycle", AcquisitionDisplay.FormatSeconds(median), "Median time between consecutive MS1 scans over the whole run."));
+        }
+        if (cycle.Ms2ScanCount > 0) {
+            facts.Add(new HighlightTile("MS/MS per cycle", $"{cycle.MeanMs2PerCycle.ToString("0.0", CultureInfo.InvariantCulture)} on average", $"Up to {cycle.MaxMs2PerCycle}."));
+        }
+        facts.Add(new HighlightTile("Spectra", $"{cycle.Ms1ScanCount:N0} MS1 / {cycle.Ms2ScanCount:N0} MS/MS"));
+        return facts;
+    }
+
+    private static string DescribeDrawnCycle(MsAcquisitionCycle? cycle) {
+        var text = AcquisitionDisplay.DescribeCycle(cycle);
+        if (text.Length == 0) {
+            return text;
+        }
+        var notes = new List<string> { "Each block is as wide as the time it takes." };
+        if (cycle!.Events.Any(e => e.IsTimeEstimated)) {
+            notes.Add("* The last MS/MS event of a cycle is always followed by MS1, so it is given the time of the other MS/MS events.");
+        }
+        return (cycle.Events.Any(e => e.MsLevel > 1) ? "One cycle with every MS/MS event: " : "MS1 only: ") + text + ". " + string.Join(" ", notes);
     }
 
     /// <summary>
@@ -149,6 +257,24 @@ internal sealed class AcquisitionConditionsViewModel : ViewModelBase, IDialogPro
             builder.AppendLine($"Method: {MethodName.Value}");
         }
         builder.AppendLine($"Source: {Source.Value}");
+        if (Highlights.Value.Count > 0) {
+            builder.AppendLine();
+            builder.AppendLine("[Overview]");
+            foreach (var tile in Highlights.Value) {
+                builder.AppendLine($"{tile.Label}\t{tile.Value}");
+            }
+        }
+        if (EventRows.Value.Count > 0) {
+            builder.AppendLine();
+            builder.AppendLine("[Scan events]");
+            builder.AppendLine("Event\tType\tm/z range\tCE\tTime per scan\tScans");
+            foreach (var row in EventRows.Value) {
+                builder.AppendLine($"{row.Number}\t{row.Kind}\t{row.Range}\t{row.CollisionEnergy}\t{row.TimePerScan}\t{row.Scans}");
+            }
+            foreach (var fact in CycleFacts.Value) {
+                builder.AppendLine($"{fact.Label}\t{fact.Value}");
+            }
+        }
         if (_model.Conditions is { Gradient.Count: > 0 } c) {
             builder.AppendLine();
             builder.AppendLine("[Gradient]");

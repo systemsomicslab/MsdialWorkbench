@@ -58,7 +58,11 @@ internal static class SciexWiffConditionsReader
                 || record.Title.EndsWith("End of Acquisition", StringComparison.OrdinalIgnoreCase)
                 || record.Title.Equals("Injection Volume", StringComparison.OrdinalIgnoreCase);
             if (include && record.Items.Count > 0) {
-                sections.Add(new ConditionSection(Regex.Replace(record.Title, @"\s{2,}", " "), record.Items));
+                var items = record.Title.Equals("Injection Volume", StringComparison.OrdinalIgnoreCase)
+                    // SCIEX OS logs the injection volume without its unit, which is always µL.
+                    ? record.Items.Select(i => string.IsNullOrEmpty(i.Unit) ? new ConditionItem(i.Name, i.Value, "µL") : i).ToArray()
+                    : record.Items;
+                sections.Add(new ConditionSection(Regex.Replace(record.Title, @"\s{2,}", " "), items));
             }
         }
         // The log lists every device setting; the ones a methods section reports come first.
@@ -70,7 +74,16 @@ internal static class SciexWiffConditionsReader
         if (records.Count == 0) {
             notes.Add("The .wiff file has no acquisition log, so the LC method could not be read.");
         }
-        return new AcquisitionConditions("SCIEX acquisition log in the .wiff file", methodName, sections, gradient, notes);
+        var highlights = new ConditionHighlights(sections)
+            .AddFile("Method file", methodName)
+            .Add("Run time", ConditionHighlights.EndsWith("Gradient - Method - General"), "Stop time", "min")
+            .AddGradientEnd(gradient)
+            .Add("Flow", ConditionHighlights.EndsWith("Gradient - Method - General"), "Flow", "mL/min")
+            .Add("Column oven", ConditionHighlights.EndsWith("Column Oven - Method - General"), "Oven temperature", "°C")
+            .Add("Injection volume", ConditionHighlights.Named("Injection Volume"), "Injection Volume", "µL")
+            .Add("Autosampler", ConditionHighlights.EndsWith("Autosampler - Method - Injection settings"), "Cooler temperature", "°C")
+            .Items;
+        return new AcquisitionConditions("SCIEX acquisition log in the .wiff file", methodName, sections, gradient, notes, highlights);
     }
 
     internal static int LcSectionPriority(string name) {
@@ -107,12 +120,34 @@ internal static class SciexWiffConditionsReader
             var first = parameters.Min(p => p.Experiment);
             var items = parameters.Where(p => p.Experiment == first)
                 .OrderBy(p => p.Index)
-                .Select(p => new ConditionItem(DescribeIonSourceParameter(p.Parameter.Name), p.Parameter.Start == p.Parameter.Stop ? ShimadzuLcdConditionsReader.Format(p.Parameter.Start) : $"{ShimadzuLcdConditionsReader.Format(p.Parameter.Start)} → {ShimadzuLcdConditionsReader.Format(p.Parameter.Stop)}"))
+                .Select(p => new ConditionItem(
+                    DescribeIonSourceParameter(p.Parameter.Name),
+                    p.Parameter.Start == p.Parameter.Stop ? ShimadzuLcdConditionsReader.Format(p.Parameter.Start) : $"{ShimadzuLcdConditionsReader.Format(p.Parameter.Start)} → {ShimadzuLcdConditionsReader.Format(p.Parameter.Stop)}",
+                    IonSourceParameterUnit(p.Parameter.Name)))
                 .ToArray();
             sections.Add(new ConditionSection("Ion source", items));
         }
-        var notes = new[] { "Scan ranges, collision energies and IDA criteria are shown from the data where MS-DIAL's raw data reader provides them." };
-        return new AcquisitionConditions("SCIEX acquisition method in the .wiff file", methodName, sections, notes: notes);
+        var notes = new[] { "The scan events and cycle times come from the spectra. Their m/z ranges are the lowest and highest m/z seen, as the .wiff file does not record the method's ranges in a readable form; IDA criteria are not shown." };
+        var highlights = new ConditionHighlights(sections).AddFile("Method file", methodName).Items;
+        return new AcquisitionConditions("SCIEX acquisition method in the .wiff file", methodName, sections, notes: notes, highlights: highlights);
+    }
+
+    // The units SCIEX OS shows these parameters in. CAD gas is a setting without a unit.
+    private static string? IonSourceParameterUnit(string name) {
+        switch (name.ToUpperInvariant()) {
+            case "CUR":
+            case "GS1":
+            case "GS2":
+                return "psi";
+            case "IS":
+            case "ISVF":
+            case "CXP":
+                return "V";
+            case "TEM":
+                return "°C";
+            default:
+                return null;
+        }
     }
 
     private static string DescribeIonSourceParameter(string name) {
