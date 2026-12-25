@@ -9,6 +9,9 @@
 *.bat text eol=crlf
 *.cmd text eol=crlf
 
+# The formula database of MS-FINDER is released with CRLF, and each run writes its SHA-256.
+*.efd text eol=crlf
+
 # Shell scripts must keep LF to run.
 *.sh  text eol=lf
 

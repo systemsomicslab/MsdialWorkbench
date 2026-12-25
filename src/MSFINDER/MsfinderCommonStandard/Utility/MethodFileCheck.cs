@@ -51,13 +51,15 @@ namespace Riken.Metabolomics.MsfinderCommon.Utility
 
         private static readonly HashSet<string> TextKeys = KeySet(
             ToleranceUnitKey, "MS2PositiveAdductIonList", "MS2NegativeAdductIonList", "MS1PositiveAdductIonList",
-            "MS1NegativeAdductIonList", UserDefinedDbPathKey, "UserDefinedSpectralDbFilePath", "SolventType",
+            "MS1NegativeAdductIonList", UserDefinedDbPathKey, StructureDbKey, FormulaDbKey, "UserDefinedSpectralDbFilePath", "SolventType",
             "RtInChIKeyDictionaryFilepath", "RtSmilesDictionaryFilepath", "RtPredictionSummaryReport", "RetentionType",
             "CcsAdductInChIKeyDictionaryFilepath", "FseanonsignificantDef", "MmnOutputFolderPath");
 
         private const string ToleranceUnitKey = "MassToleranceType";
         private const string UserDefinedDbKey = "IsUserDefinedDB";
         private const string UserDefinedDbPathKey = "UserDefinedDbFilePath";
+        private const string StructureDbKey = "StructureDbFileName";
+        private const string FormulaDbKey = "FormulaDbFileName";
 
         public static IReadOnlyCollection<string> Switches => SwitchKeys;
         public static IReadOnlyCollection<string> Numbers => NumberKeys;
@@ -133,6 +135,12 @@ namespace Riken.Metabolomics.MsfinderCommon.Utility
             }
             if (!TextKeys.Contains(key)) {
                 return $" has an unknown key '{key}'{Suggestion(key)}";
+            }
+            var database = key.Equals(StructureDbKey, StringComparison.OrdinalIgnoreCase) ? LocalDatabase.Structure
+                : key.Equals(FormulaDbKey, StringComparison.OrdinalIgnoreCase) ? LocalDatabase.Formula : null;
+            var missing = database?.Problem(value);
+            if (missing != null) {
+                return ": " + missing;
             }
             // The reader takes everything without "Da" for Ppm, also "da".
             return key.Equals(ToleranceUnitKey, StringComparison.OrdinalIgnoreCase) && value != "Da" && !value.Equals("Ppm", StringComparison.OrdinalIgnoreCase)

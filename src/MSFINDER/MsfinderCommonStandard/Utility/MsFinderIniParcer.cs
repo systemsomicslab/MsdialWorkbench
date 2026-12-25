@@ -338,6 +338,12 @@ namespace Riken.Metabolomics.MsfinderCommon.Utility {
                         ans = line.Substring(line.Split('=')[0].Length + 1).Trim();
                         param.UserDefinedDbFilePath = ans;
                     }
+                    else if (Regex.IsMatch(line, "StructureDbFileName=", RegexOptions.IgnoreCase)) {
+                        param.StructureDbFileName = line.Substring(line.Split('=')[0].Length + 1).Trim();
+                    }
+                    else if (Regex.IsMatch(line, "FormulaDbFileName=", RegexOptions.IgnoreCase)) {
+                        param.FormulaDbFileName = line.Substring(line.Split('=')[0].Length + 1).Trim();
+                    }
                     else if (Regex.IsMatch(line, "AllProcess=", RegexOptions.IgnoreCase)) {
                         ans = line.Substring(line.Split('=')[0].Length + 1).Trim();
                         if (ans.Length > 0 && ans.Contains("T")) param.IsAllProcess = true;
@@ -749,6 +755,12 @@ namespace Riken.Metabolomics.MsfinderCommon.Utility {
                 sw.WriteLine("COCONUT=" + param.DatabaseQuery.Coconut);
                 sw.WriteLine("IsUserDefinedDB=" + param.IsUserDefinedDB);
                 sw.WriteLine("UserDefinedDbFilePath=" + param.UserDefinedDbFilePath);
+                if (!string.IsNullOrEmpty(param.StructureDbFileName)) {
+                    sw.WriteLine("StructureDbFileName=" + param.StructureDbFileName);
+                }
+                if (!string.IsNullOrEmpty(param.FormulaDbFileName)) {
+                    sw.WriteLine("FormulaDbFileName=" + param.FormulaDbFileName);
+                }
 
                 sw.WriteLine();
 
