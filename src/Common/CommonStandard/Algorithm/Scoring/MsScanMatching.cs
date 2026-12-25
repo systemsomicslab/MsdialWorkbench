@@ -1521,14 +1521,15 @@ namespace CompMs.Common.Algorithm.Scoring
             }
             else
             { // currently default value is retured for other lipids
-                if (comment == "SPLASH" && resultArray[0] > 0)
+                if (comment == "SPLASH" && resultArray[1] >= 2)
                 {
                     // No rule judges a labelled standard, because the rules calculate the fragments of unlabelled
                     // chains. Its record is the spectrum of a molecule with known chains, measured for most
                     // standards and calculated for a few, so a scan that holds all of its peaks is worth as much
                     // as one that satisfies a rule for both chains: 2. On a scale that ended at 1, a standard with a
                     // perfect match could lose to a lipid in the precursor window whose rule was satisfied, such as an
-                    // ether PE for a labelled PG.
+                    // ether PE for a labelled PG. One peak, often the precursor ion alone, says nothing about the chains
+                    // and keeps the plain ratio.
                     resultArray[0] *= 2.0;
                 }
                 return resultArray;

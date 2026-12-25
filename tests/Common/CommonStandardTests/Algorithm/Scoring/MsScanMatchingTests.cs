@@ -270,10 +270,11 @@ public class MsScanMatchingTests
     }
 
     // The scale of a labelled standard ends where that of a lipid judged by a rule ends: 2 when all peaks are found.
+    // One peak alone keeps the plain ratio.
     [TestMethod()]
     [DataRow(4, 2d)]
     [DataRow(2, 1d)]
-    [DataRow(1, .5d)]
+    [DataRow(1, .25d)]
     [DataRow(0, 0d)]
     public void GetLipidomicsMatchedPeaksScores_LabelledStandard_CountsPeaksUpToTwo(int found, double expected) {
         var reference = CreateParsedLipidReference();
