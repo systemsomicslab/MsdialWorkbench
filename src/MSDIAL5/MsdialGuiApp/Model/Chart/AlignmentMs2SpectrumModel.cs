@@ -17,6 +17,7 @@ using System.IO;
 using System.Linq;
 using System.Reactive.Disposables;
 using System.Reactive.Linq;
+using System.Threading.Tasks;
 
 namespace CompMs.App.Msdial.Model.Chart
 {
@@ -52,6 +53,14 @@ namespace CompMs.App.Msdial.Model.Chart
             var spectraManager = new TargetSpectraManager(target, files, matchResult, loader).AddTo(Disposables);
             _spectraManager = spectraManager;
             SpectrumLoaded = spectrumLoaded ?? new ReadOnlyReactivePropertySlim<bool>(Observable.Return(true));
+            // Nothing is told while a spot's aligned peaks load, so the samples are not shown without MS2 meanwhile.
+            Ms2Acquisition = target
+                .Select(spot => spot is null
+                    ? Observable.Return<SpotMs2Acquisition?>(null)
+                    : spot.AlignedPeakPropertiesModelProperty
+                        .Where(peaks => peaks is not null)
+                        .Select(peaks => (SpotMs2Acquisition?)SpotMs2Acquisition.Of(spot.RepresentativeFileID, peaks!)))
+                .Switch();
 
             var horizontalAxis = spectraManager.GetHorizontalAxis(horizontalPropertySelector);
             var horizontalAxisItem = new AxisItemModel<double>("m/z", horizontalAxis, "m/z");
@@ -128,6 +137,25 @@ namespace CompMs.App.Msdial.Model.Chart
         public ReadOnlyObservableCollection<AnalysisFileBeanModel> Files => _spectraManager.Files;
         public ReactiveProperty<AnalysisFileBeanModel?> SelectedFile => _spectraManager.SelectedFile;
 
+        /// <summary>
+        /// Which samples of the selected spot have MS2, once its aligned peaks are loaded; null while no spot is selected.
+        /// It may be told off the UI thread.
+        /// </summary>
+        public IObservable<SpotMs2Acquisition?> Ms2Acquisition { get; }
+
+        /// <summary>False where the spectra are not MS2, as the EI spectra of GC-MS: the samples are then not split by MS2.</summary>
+        public bool SplitsSamplesByMs2 { get; set; } = true;
+
+        /// <summary>
+        /// Makes a sample the representative of a spot, where the method offers it (LC-MS); null where it does not.
+        /// </summary>
+        public Func<AlignmentSpotPropertyModel, AnalysisFileBeanModel, Task>? SetRepresentativeFile { get; set; }
+
+        /// <summary>Makes <paramref name="file"/> the representative of the selected spot; nothing without a spot, or where it is not offered.</summary>
+        public Task SetRepresentativeFileAsync(AnalysisFileBeanModel file) {
+            return _target.Value is AlignmentSpotPropertyModel spot && SetRepresentativeFile is { } set ? set(spot, file) : Task.CompletedTask;
+        }
+
         public GraphLabels GraphLabels { get; }
         public ReadOnlyReactivePropertySlim<bool> SpectrumLoaded { get; }
         public ReadOnlyReactivePropertySlim<bool> ReferenceHasSpectrumInformation { get; }
@@ -168,8 +196,8 @@ namespace CompMs.App.Msdial.Model.Chart
         /// It follows the selected spot until it is disposed.
         /// </summary>
         public Ms2SpectrumListModel CreateMs2SpectrumListModel() {
-            return Ms2SpectrumListModel.Create(
-                "MS2 spectrum list of the alignment spot",
+            var list = Ms2SpectrumListModel.Create(
+                "MS2 spectra across samples",
                 "samples",
                 _target,
                 DescribeSpot,
@@ -179,6 +207,10 @@ namespace CompMs.App.Msdial.Model.Chart
                 Candidates,
                 Ms2Tolerance,
                 _isNominalMass);
+            if (SetRepresentativeFile is not null) {
+                list.SetRepresentativeFile = fileId => Files.FirstOrDefault(file => file.AnalysisFileId == fileId) is { } file ? SetRepresentativeFileAsync(file) : Task.CompletedTask;
+            }
+            return list;
         }
 
         private string DescribeSpot(AlignmentSpotPropertyModel spot) {

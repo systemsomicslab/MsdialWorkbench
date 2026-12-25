@@ -17,7 +17,7 @@ namespace CompMs.App.Msdial.Model.Chart;
 /// </summary>
 internal sealed class Ms2SpectrumListItem
 {
-    public Ms2SpectrumListItem(string title, string detail, bool isRepresentative, IReadOnlyList<SpectrumPeak>? spectrum, string? collisionEnergy = null, string? group = null, string? acquisition = null) {
+    public Ms2SpectrumListItem(string title, string detail, bool isRepresentative, IReadOnlyList<SpectrumPeak>? spectrum, string? collisionEnergy = null, string? group = null, string? acquisition = null, int? fileId = null) {
         Title = title ?? string.Empty;
         Detail = detail ?? string.Empty;
         IsRepresentative = isRepresentative;
@@ -25,9 +25,13 @@ internal sealed class Ms2SpectrumListItem
         CollisionEnergy = collisionEnergy;
         Group = group;
         Acquisition = acquisition;
+        FileId = fileId;
     }
 
     public string Title { get; }
+
+    /// <summary>The analysis file of a sample's spectrum; null for a scan or the reference.</summary>
+    public int? FileId { get; }
     public string Detail { get; }
     public bool IsRepresentative { get; }
     public MsSpectrum Spectrum { get; }
@@ -240,15 +244,17 @@ internal static class Ms2SpectrumList
     }
 
     public static IReadOnlyList<Ms2SpectrumListItem> FromAlignedSamples(IEnumerable<AlignedSampleMs2> samples, int representativeFileId) {
-        return (samples ?? []).Select(sample => {
+        var all = (samples ?? []).ToList();
+        var zeroIsRecorded = all.Any(sample => sample.CollisionEnergy is double ce && ce != 0d);
+        return all.Select(sample => {
             var count = sample.Spectrum?.Count ?? 0;
             var parts = new List<string>();
             if (!string.IsNullOrEmpty(sample.FileClass)) {
                 parts.Add($"Class: {sample.FileClass}");
             }
             parts.Add(DescribePeakCount(count));
-            var ce = count > 0 ? DescribeCollisionEnergy(sample.CollisionEnergy) : null;
-            return new Ms2SpectrumListItem(sample.FileName, string.Join(", ", parts), sample.FileId == representativeFileId, sample.Spectrum, ce, sample.FileClass, DescribeAcquisition(sample.AcquisitionType));
+            var ce = count > 0 ? DescribeCollisionEnergy(sample.CollisionEnergy, zeroIsRecorded) : null;
+            return new Ms2SpectrumListItem(sample.FileName, string.Join(", ", parts), sample.FileId == representativeFileId, sample.Spectrum, ce, sample.FileClass, DescribeAcquisition(sample.AcquisitionType), sample.FileId);
         }).ToList();
     }
 
@@ -266,7 +272,9 @@ internal static class Ms2SpectrumList
     }
 
     public static IReadOnlyList<Ms2SpectrumListItem> FromPeakScans(IEnumerable<PeakMs2Scan> scans, int representativeScanId) {
-        return (scans ?? []).Select(scan => {
+        var all = (scans ?? []).ToList();
+        var zeroIsRecorded = all.Any(scan => scan.CollisionEnergy != 0d);
+        return all.Select(scan => {
             var parts = new List<string>();
             if (scan.RetentionTime is double rt) {
                 parts.Add(string.Format(CultureInfo.InvariantCulture, "RT {0:F3} min", rt));
@@ -275,7 +283,7 @@ internal static class Ms2SpectrumList
                 parts.Add(string.Format(CultureInfo.InvariantCulture, "Precursor m/z {0:F4}", mz));
             }
             parts.Add(DescribePeakCount(scan.Spectrum?.Count ?? 0));
-            return new Ms2SpectrumListItem($"Scan {scan.ScanId}", string.Join(", ", parts), scan.ScanId == representativeScanId, scan.Spectrum, DescribeCollisionEnergy(scan.CollisionEnergy));
+            return new Ms2SpectrumListItem($"Scan {scan.ScanId}", string.Join(", ", parts), scan.ScanId == representativeScanId, scan.Spectrum, DescribeCollisionEnergy(scan.CollisionEnergy, zeroIsRecorded));
         }).ToList();
     }
 
@@ -303,9 +311,15 @@ internal static class Ms2SpectrumList
 
     public const string UnknownCollisionEnergy = "CE n/a";
 
-    /// <summary>"CE 35 eV", or "CE n/a" when the raw data did not record it.</summary>
-    private static string DescribeCollisionEnergy(double? collisionEnergy) {
-        return collisionEnergy is double ce && ce > 0d
+    /// <summary>
+    /// "CE 35 eV", or "CE n/a" when the raw data did not record it. A negative energy is shown as recorded,
+    /// as Shimadzu methods may set one, such as -5.
+    /// An energy of 0 is what the raw data holds when it records none, so it is shown as 0 eV only when
+    /// <paramref name="zeroIsRecorded"/>: when other spectra of the list record energies, as a targeted method
+    /// stepping through 0, 5 and 10 eV does.
+    /// </summary>
+    private static string DescribeCollisionEnergy(double? collisionEnergy, bool zeroIsRecorded) {
+        return collisionEnergy is double ce && !double.IsNaN(ce) && (ce != 0d || zeroIsRecorded)
             ? string.Format(CultureInfo.InvariantCulture, "CE {0:G4} eV", ce)
             : UnknownCollisionEnergy;
     }

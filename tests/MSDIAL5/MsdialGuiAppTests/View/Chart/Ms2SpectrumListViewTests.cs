@@ -66,6 +66,30 @@ public class Ms2SpectrumListViewTests
         });
     }
 
+    [TestMethod]
+    public void OnlyTheRowsInSightOfALongListAreBuilt() {
+        Application.Current.Dispatcher.Invoke(() => {
+            var spot = new ReactivePropertySlim<string?>("spot");
+            using var model = Ms2SpectrumListModel.Create("title", "samples", spot, t => t,
+                _ => Task.FromResult<IReadOnlyList<Ms2SpectrumListItem>>(Enumerable.Range(1, 150).Select(i => new Ms2SpectrumListItem($"S{i}", "", i == 1, [new SpectrumPeak(100d, 1d)])).ToList()),
+                Observable.Return<MsSpectrum?>(null));
+            using var vm = new Ms2SpectrumListViewModel(model);
+            var view = new Ms2SpectrumListView { DataContext = vm, };
+            var window = new Window { Content = view, Width = 1600, Height = 900, ShowInTaskbar = false, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -10000, Top = -10000, };
+            try {
+                window.Show();
+                for (int i = 0; i < 5; i++) DoEvents();
+                var list = (ItemsControl)view.FindName("TileList");
+                Assert.AreEqual(50, vm.Rows.Value.Count, "150 spectra, three to a row.");
+                var built = Enumerable.Range(0, list.Items.Count).Count(i => list.ItemContainerGenerator.ContainerFromIndex(i) is not null);
+                Assert.IsTrue(built > 0 && built < 10, $"Only the rows in sight are built, not all 50; {built} were.");
+            }
+            finally {
+                window.Close();
+            }
+        });
+    }
+
     /// <summary>The match results of a spot, the first the representative.</summary>
     private static MsScanMatchResultContainerModel Container(params string[] names) {
         var container = new MsScanMatchResultContainer();

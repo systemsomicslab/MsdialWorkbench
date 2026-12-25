@@ -120,6 +120,12 @@ internal sealed class Ms2SpectrumListModel : DisposableModelBase
     /// <summary>How the vertical axes are drawn.</summary>
     public ReactivePropertySlim<Ms2SpectrumAxisType> AxisType { get; }
 
+    /// <summary>
+    /// Makes the sample of an analysis file the representative of the shown spot, where the method offers it (LC-MS);
+    /// null where it does not. The list reads the spot again once it is changed.
+    /// </summary>
+    public Func<int, Task>? SetRepresentativeFile { get; set; }
+
     /// <summary>The m/z range shared by every tile, so the spectra line up.</summary>
     public ReadOnlyReactivePropertySlim<(double Minimum, double Maximum)> MassRange { get; }
 

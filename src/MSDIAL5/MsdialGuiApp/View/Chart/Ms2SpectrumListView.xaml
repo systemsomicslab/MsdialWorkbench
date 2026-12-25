@@ -27,6 +27,22 @@
             <local:Ms2SpectrumTileSizeConverter x:Key="TileSize"/>
 
             <ContextMenu x:Key="Ms2SpectrumChartMenu" x:Shared="False">
+                <!-- Makes the sample of the spectrum right-clicked the spot's representative, where the method offers it (LC-MS).
+                     The menu does not take the chart's data, so it is read through the chart. -->
+                <MenuItem AutomationProperties.AutomationId="MenuItem_SetSampleAsRepresentative"
+                          Header="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                          Command="{Binding PlacementTarget.DataContext.SetAsRepresentativeCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                          Visibility="{Binding PlacementTarget.DataContext.CanSetRepresentative, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BooleanToVisibility}, FallbackValue=Collapsed}"
+                          ToolTipService.ShowOnDisabled="True"
+                          ToolTip="This sample's MS2 becomes the spot's spectrum for display, MS/MS search and export, and the result is saved. The annotation is kept; undo with Ctrl+Z in the main window. Not for the representative itself, nor for a sample without MS2.">
+                    <MenuItem.HeaderTemplate>
+                        <!-- Runs, not a header string, which would take the first underscore of a file name for an access key. -->
+                        <DataTemplate>
+                            <TextBlock><Run Text="Set "/><Run Text="{Binding Title, Mode=OneWay}" FontWeight="SemiBold"/><Run Text=" as representative"/></TextBlock>
+                        </DataTemplate>
+                    </MenuItem.HeaderTemplate>
+                </MenuItem>
+                <Separator Visibility="{Binding PlacementTarget.DataContext.CanSetRepresentative, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BooleanToVisibility}, FallbackValue=Collapsed}"/>
                 <MenuItem Header="Copy image as png"
                           Command="{x:Static io:CopyImageAsCommand.BitmapInstance}"
                           CommandParameter="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
@@ -58,14 +74,14 @@
             </Style>
 
             <!--
-            The spectrum of one tile. The ContentControl showing it gives the number of labelled peaks as its Tag.
-            With the reference shown, the spectrum and the reference get an upper and a lower pane that meet at the m/z axis,
-            as in the main MS/MS view; otherwise a single chart.
+            The spectrum of one tile, alone or with the reference mirrored under it; only the one shown is built,
+            as a tile is built again whenever the list is laid out. The ContentControl showing it gives the number
+            of labelled peaks as its Tag. With the reference shown, the spectrum and the reference get an upper and
+            a lower pane that meet at the m/z axis, as in the main MS/MS view.
             -->
-            <DataTemplate x:Key="Ms2SpectrumChart" DataType="{x:Type vm:Ms2SpectrumListTileViewModel}">
+            <DataTemplate x:Key="Ms2SpectrumSingleChart" DataType="{x:Type vm:Ms2SpectrumListTileViewModel}">
                 <Grid x:Name="ChartRoot" Tag="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContentControl}}">
-                    <chart:SimpleChartControl x:Name="SingleChart"
-                                              HorizontalAxis="{Binding HorizontalAxis}"
+                    <chart:SimpleChartControl HorizontalAxis="{Binding HorizontalAxis}"
                                               VerticalAxis="{Binding VerticalAxis}"
                                               HorizontalTitle="m/z"
                                               VerticalTitle="{Binding VerticalTitle}"
@@ -106,9 +122,12 @@
                         </TextBlock>
                         </Grid>
                     </chart:SimpleChartControl>
-                    <chart:MultiChart x:Name="MirrorChart"
-                                      Visibility="Collapsed"
-                                      HorizontalAxis="{Binding HorizontalAxis}"
+                </Grid>
+            </DataTemplate>
+
+            <DataTemplate x:Key="Ms2SpectrumMirrorChart" DataType="{x:Type vm:Ms2SpectrumListTileViewModel}">
+                <Grid x:Name="ChartRoot" Tag="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContentControl}}">
+                    <chart:MultiChart HorizontalAxis="{Binding HorizontalAxis}"
                                       HorizontalTitle="m/z"
                                       VerticalTitle="{Binding VerticalTitle}"
                                       ContextMenu="{StaticResource Ms2SpectrumChartMenu}"
@@ -177,10 +196,15 @@
                         </Grid>
                     </chart:MultiChart>
                 </Grid>
+            </DataTemplate>
+
+            <DataTemplate x:Key="Ms2SpectrumChart" DataType="{x:Type vm:Ms2SpectrumListTileViewModel}">
+                <ContentControl x:Name="Chart" Content="{Binding}" Focusable="False"
+                                ContentTemplate="{StaticResource Ms2SpectrumSingleChart}"
+                                Tag="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContentControl}}"/>
                 <DataTemplate.Triggers>
                     <DataTrigger Binding="{Binding IsMirrored}" Value="True">
-                        <Setter TargetName="SingleChart" Property="Visibility" Value="Collapsed"/>
-                        <Setter TargetName="MirrorChart" Property="Visibility" Value="Visible"/>
+                        <Setter TargetName="Chart" Property="ContentTemplate" Value="{StaticResource Ms2SpectrumMirrorChart}"/>
                     </DataTrigger>
                 </DataTemplate.Triggers>
             </DataTemplate>
@@ -281,12 +305,15 @@
                     <Border.Width>
                         <MultiBinding Converter="{StaticResource TileSize}">
                             <Binding Path="ActualWidth" RelativeSource="{RelativeSource AncestorType=ScrollViewer}"/>
+                            <Binding Path="IsMirrored"/>
+                            <Binding Path="DataContext.TileColumns.Value" RelativeSource="{RelativeSource AncestorType=UserControl}"/>
                         </MultiBinding>
                     </Border.Width>
                     <Border.Height>
                         <MultiBinding Converter="{StaticResource TileSize}" ConverterParameter="Height">
                             <Binding Path="ActualWidth" RelativeSource="{RelativeSource AncestorType=ScrollViewer}"/>
                             <Binding Path="IsMirrored"/>
+                            <Binding Path="DataContext.TileColumns.Value" RelativeSource="{RelativeSource AncestorType=UserControl}"/>
                         </MultiBinding>
                     </Border.Height>
                     <Grid>
@@ -335,6 +362,16 @@
             <DockPanel LastChildFill="True">
                 <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <!-- Right makes the tiles larger: fewer of them share a row. -->
+                        <TextBlock Text="Tile size:" VerticalAlignment="Center"/>
+                        <Slider Value="{Binding TileColumns.Value}"
+                                Minimum="1" Maximum="5"
+                                IsDirectionReversed="True" IsSnapToTickEnabled="True" TickFrequency="1" TickPlacement="BottomRight"
+                                SmallChange="1" LargeChange="1"
+                                ToolTip="Drag right for larger tiles: fewer tiles share a row. A narrow window holds fewer tiles than set."
+                                Width="110" Margin="4,0,0,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding TileColumns.Value, StringFormat={}{0} per row}" Foreground="DimGray"
+                                   MinWidth="56" Margin="4,0,12,0" VerticalAlignment="Center"/>
                         <TextBlock Text="Y axis:" VerticalAlignment="Center"/>
                         <ComboBox ItemsSource="{Binding AxisTypes, Mode=OneTime}"
                                   SelectedItem="{Binding AxisType.Value}"
@@ -389,49 +426,79 @@
             </DockPanel>
         </Border>
 
-        <!-- The tiles share the width of the window, so they follow it as the window is resized. -->
-        <ScrollViewer x:Name="TileScroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Grid.Row="1">
-            <ItemsControl ItemsSource="{Binding Groups.Value}" Margin="4">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate DataType="{x:Type vm:Ms2SpectrumListGroupViewModel}">
-                        <!-- When grouped by class, each class is a panel of its own under a heading band.
-                             Its frame and margins stay within the room the tile size keeps beside the tiles. -->
-                        <Border>
-                            <Border.Style>
-                                <Style TargetType="Border">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding HasHeading}" Value="True">
-                                            <Setter Property="Background" Value="#F6F8FA"/>
-                                            <Setter Property="BorderBrush" Value="#C9D3DE"/>
-                                            <Setter Property="BorderThickness" Value="1"/>
-                                            <Setter Property="CornerRadius" Value="4"/>
-                                            <Setter Property="Margin" Value="0,4,0,8"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Border.Style>
-                            <StackPanel>
-                                <Border Background="#E3EAF2" BorderBrush="#C9D3DE" BorderThickness="0,0,0,1" CornerRadius="4,4,0,0"
-                                        Visibility="{Binding HasHeading, Converter={StaticResource BooleanToVisibility}}">
-                                    <StackPanel Orientation="Horizontal" Margin="0,4,8,4">
-                                        <Rectangle Width="4" Fill="#3B6EA8" Margin="0,0,8,0"/>
-                                        <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="14" VerticalAlignment="Center"/>
-                                        <TextBlock Text="{Binding CountText}" Foreground="#5F6B7A" FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Border>
-                                <ItemsControl ItemsSource="{Binding Tiles}" ItemTemplate="{StaticResource Ms2SpectrumTile}" Margin="1">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate>
-                                            <WrapPanel Orientation="Horizontal"/>
-                                        </ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                </ItemsControl>
-                            </StackPanel>
-                        </Border>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-        </ScrollViewer>
+        <!--
+        The tiles share the width of the window, so they follow it as the window is resized.
+        The list is drawn in rows, and only the rows scrolled into sight are built, so a long list stays quick.
+        -->
+        <ItemsControl x:Name="TileList" ItemsSource="{Binding Rows.Value}" Padding="4" Grid.Row="1"
+                      SizeChanged="TileList_SizeChanged"
+                      VirtualizingPanel.IsVirtualizing="True"
+                      VirtualizingPanel.ScrollUnit="Pixel"
+                      ScrollViewer.CanContentScroll="True">
+            <ItemsControl.Template>
+                <ControlTemplate TargetType="ItemsControl">
+                    <ScrollViewer x:Name="TileScroller" Focusable="False" Padding="{TemplateBinding Padding}"
+                                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                  CanContentScroll="True">
+                        <ItemsPresenter/>
+                    </ScrollViewer>
+                </ControlTemplate>
+            </ItemsControl.Template>
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <VirtualizingStackPanel/>
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="{x:Type vm:Ms2SpectrumListRowViewModel}">
+                    <!-- When grouped by class, each class is a panel of its own under a heading band, framed across its rows.
+                         Its frame and margins stay within the room the tile size keeps beside the tiles. -->
+                    <Border x:Name="Frame">
+                        <Grid>
+                            <Border x:Name="Heading" Background="#E3EAF2" BorderBrush="#C9D3DE" BorderThickness="0,0,0,1" CornerRadius="4,4,0,0"
+                                    Visibility="Collapsed">
+                                <StackPanel Orientation="Horizontal" Margin="0,4,8,4">
+                                    <Rectangle Width="4" Fill="#3B6EA8" Margin="0,0,8,0"/>
+                                    <TextBlock Text="{Binding Group.Name}" FontWeight="Bold" FontSize="14" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding Group.CountText}" Foreground="#5F6B7A" FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Border>
+                            <ItemsControl x:Name="Tiles" ItemsSource="{Binding Tiles}" ItemTemplate="{StaticResource Ms2SpectrumTile}" Margin="1,0">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal"/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                        </Grid>
+                    </Border>
+                    <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding IsFramed}" Value="True">
+                            <Setter TargetName="Frame" Property="Background" Value="#F6F8FA"/>
+                            <Setter TargetName="Frame" Property="BorderBrush" Value="#C9D3DE"/>
+                            <Setter TargetName="Frame" Property="BorderThickness" Value="1,0,1,0"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsHeading}" Value="True">
+                            <Setter TargetName="Heading" Property="Visibility" Value="Visible"/>
+                            <Setter TargetName="Tiles" Property="Visibility" Value="Collapsed"/>
+                            <Setter TargetName="Frame" Property="BorderThickness" Value="1,1,1,0"/>
+                            <Setter TargetName="Frame" Property="CornerRadius" Value="4,4,0,0"/>
+                            <Setter TargetName="Frame" Property="Margin" Value="0,4,0,0"/>
+                        </DataTrigger>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsFramed}" Value="True"/>
+                                <Condition Binding="{Binding IsLast}" Value="True"/>
+                                <Condition Binding="{Binding IsHeading}" Value="False"/>
+                            </MultiDataTrigger.Conditions>
+                            <Setter TargetName="Frame" Property="BorderThickness" Value="1,0,1,1"/>
+                            <Setter TargetName="Frame" Property="CornerRadius" Value="0,0,4,4"/>
+                            <Setter TargetName="Frame" Property="Margin" Value="0,0,0,8"/>
+                        </MultiDataTrigger>
+                    </DataTemplate.Triggers>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
 
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Grid.Row="1"
                     Visibility="{Binding IsLoading.Value, Converter={StaticResource BooleanToVisibility}}">

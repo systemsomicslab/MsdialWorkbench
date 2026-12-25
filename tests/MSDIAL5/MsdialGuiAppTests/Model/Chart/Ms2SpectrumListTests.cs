@@ -182,6 +182,33 @@ namespace CompMs.App.Msdial.Model.Chart.Tests
         }
 
         [TestMethod()]
+        public void ASampleWithMs2CanBeMadeTheRepresentativeFromItsTile() {
+            var items = Ms2SpectrumList.FromAlignedSamples([
+                new AlignedSampleMs2(5, "QC_1", "QC", Peaks((100, 1))),
+                new AlignedSampleMs2(7, "QC_2", "QC", Peaks((100, 1))),
+                new AlignedSampleMs2(9, "QC_3", "QC", null),
+            ], representativeFileId: 5);
+            var made = new List<int>();
+            var tiles = items.Select(item => Tile(item, id => { made.Add(id); return Task.CompletedTask; })).ToArray();
+            Assert.IsTrue(tiles.All(tile => tile.CanSetRepresentative));
+            Assert.IsFalse(tiles[0].SetAsRepresentativeCommand.CanExecute(null), "QC_1 is the representative already");
+            Assert.IsTrue(tiles[1].SetAsRepresentativeCommand.CanExecute(null));
+            Assert.IsFalse(tiles[2].SetAsRepresentativeCommand.CanExecute(null), "QC_3 has no MS2 to stand for the spot");
+            tiles[1].SetAsRepresentativeCommand.Execute(null);
+            CollectionAssert.AreEqual(new[] { 7 }, made, "by the sample's analysis file");
+
+            Assert.IsFalse(Tile(items[1], null).CanSetRepresentative, "not where the method does not offer it, such as GC-MS");
+            var scan = Ms2SpectrumList.FromAlignedSamples([new AlignedSampleMs2(1, "x", "", Peaks((100, 1)))], 0)[0];
+            Assert.IsFalse(Tile(new Ms2SpectrumListItem("Scan 1", "", false, scan.Spectrum.Spectrum), _ => Task.CompletedTask).CanSetRepresentative, "a scan is not a sample");
+
+            static Ms2SpectrumListTileViewModel Tile(Ms2SpectrumListItem item, Func<int, Task>? set) {
+                return new Ms2SpectrumListTileViewModel(item, (100d, 200d), Ms2SpectrumListViewModel.CreateHorizontalAxis((100d, 200d)),
+                    Ms2SpectrumListViewModel.CreateVerticalAxis(Ms2SpectrumAxisType.Relative, item.Spectrum), Ms2SpectrumListViewModel.CreateVerticalAxis(Ms2SpectrumAxisType.Relative, null),
+                    null, Ms2SpectrumAxisType.Relative, "Relative abundance", setRepresentative: set);
+            }
+        }
+
+        [TestMethod()]
         public void EachSampleIsLabeledWithHowItsFileWasAcquired() {
             var items = Ms2SpectrumList.FromAlignedSamples([
                 new AlignedSampleMs2(1, "QC_DIA", "QC", Peaks((100, 1)), acquisitionType: AcquisitionType.SWATH),
@@ -235,14 +262,35 @@ namespace CompMs.App.Msdial.Model.Chart.Tests
                 [
                     new PeakMs2Scan(10, 35d, 5.1234, 760.5851, Peaks((184.07, 100))),
                     new PeakMs2Scan(12, 0d, null, null, null),
+                    new PeakMs2Scan(14, -42d, null, null, null),
                 ],
                 representativeScanId: 10);
 
-            CollectionAssert.AreEqual(new[] { "Scan 10", "Scan 12" }, items.Select(item => item.Title).ToArray());
+            CollectionAssert.AreEqual(new[] { "Scan 10", "Scan 12", "Scan 14" }, items.Select(item => item.Title).ToArray());
             Assert.AreEqual("RT 5.123 min, Precursor m/z 760.5851, 1 peak", items[0].Detail);
             Assert.AreEqual("no MS2", items[1].Detail);
-            CollectionAssert.AreEqual(new[] { "CE 35 eV", "CE n/a" }, items.Select(item => item.CollisionEnergy).ToArray());
-            CollectionAssert.AreEqual(new[] { true, false }, items.Select(item => item.IsRepresentative).ToArray());
+            CollectionAssert.AreEqual(new[] { "CE 35 eV", "CE 0 eV", "CE -42 eV" }, items.Select(item => item.CollisionEnergy).ToArray(), "Energies are shown as recorded, below zero too.");
+            CollectionAssert.AreEqual(new[] { true, false, false }, items.Select(item => item.IsRepresentative).ToArray());
+        }
+
+        [TestMethod()]
+        public void AnEnergyOf0IsShownOnlyWhereTheRawDataRecordsEnergies() {
+            // A Shimadzu targeted method stepping through 0, 5 and 10 eV records 0 for the first.
+            var stepped = Ms2SpectrumList.FromPeakScans(
+                [new PeakMs2Scan(1, 0d, null, null, Peaks((100, 1))), new PeakMs2Scan(2, 5d, null, null, Peaks((100, 1))), new PeakMs2Scan(3, 10d, null, null, Peaks((100, 1)))],
+                representativeScanId: 1);
+            CollectionAssert.AreEqual(new[] { "CE 0 eV", "CE 5 eV", "CE 10 eV" }, stepped.Select(item => item.CollisionEnergy).ToArray());
+
+            // Raw data that records no energy holds 0 for every scan.
+            var unrecorded = Ms2SpectrumList.FromPeakScans(
+                [new PeakMs2Scan(1, 0d, null, null, Peaks((100, 1))), new PeakMs2Scan(2, 0d, null, null, Peaks((100, 1)))],
+                representativeScanId: 1);
+            CollectionAssert.AreEqual(new[] { "CE n/a", "CE n/a" }, unrecorded.Select(item => item.CollisionEnergy).ToArray());
+
+            var samples = Ms2SpectrumList.FromAlignedSamples(
+                [new AlignedSampleMs2(0, "A", "", Peaks((100, 1)), 0d), new AlignedSampleMs2(1, "B", "", Peaks((100, 1)), 5d)],
+                representativeFileId: 0);
+            CollectionAssert.AreEqual(new[] { "CE 0 eV", "CE 5 eV" }, samples.Select(item => item.CollisionEnergy).ToArray());
         }
 
         [TestMethod()]
@@ -383,6 +431,22 @@ namespace CompMs.App.Msdial.Model.Chart.Tests
         }
 
         [TestMethod()]
+        public void TheTileSizeSliderSetsHowManyTilesARowHolds() {
+            var (three, _) = Ms2SpectrumListViewModel.GetTileSize(1600d, columns: 3);
+            var (two, _) = Ms2SpectrumListViewModel.GetTileSize(1600d, columns: 2);
+            var (one, oneHeight) = Ms2SpectrumListViewModel.GetTileSize(1600d, columns: 1);
+            Assert.IsTrue(one > two && two > three, "Fewer tiles in a row are larger.");
+            Assert.IsTrue(2 * (two + Ms2SpectrumListViewModel.TileSpacing) <= 1600d, "Two tiles still fit in a row.");
+            Assert.IsTrue(one + Ms2SpectrumListViewModel.TileSpacing <= 1600d && one + Ms2SpectrumListViewModel.TileSpacing > 1590d, "One tile fills the row.");
+            Assert.AreEqual(Math.Round(one * Ms2SpectrumListViewModel.TileAspectRatio), oneHeight, "A large tile keeps its proportions.");
+
+            Assert.AreEqual(5, Ms2SpectrumListViewModel.FitColumns(1800d, 5), "Smaller tiles share a wide row.");
+            Assert.AreEqual(3, Ms2SpectrumListViewModel.FitColumns(1000d, 5), "but never get narrower than the least width.");
+            Assert.AreEqual(Ms2SpectrumListViewModel.MaximumColumns, Ms2SpectrumListViewModel.FitColumns(8000d, 99));
+            Assert.AreEqual(1, Ms2SpectrumListViewModel.FitColumns(1600d, 0));
+        }
+
+        [TestMethod()]
         public async Task SpectraCanBeGroupedByTheClassOfTheirSamples() {
             var target = new ReactivePropertySlim<string?>("spot");
             var reference = new ReactivePropertySlim<MsSpectrum?>(new MsSpectrum(Peaks((100, 10))));
@@ -421,6 +485,50 @@ namespace CompMs.App.Msdial.Model.Chart.Tests
             // Mirrored under the spectra, the reference has no group of its own.
             vm.ReferenceMode.Value = Ms2SpectrumReferenceMode.Mirror;
             CollectionAssert.AreEqual(new[] { "A (2)", "QC (2)", "B (1)" }, vm.Groups.Value.Select(g => g.Heading).ToArray());
+
+            // The view draws the groups in rows: a heading band, then as many tiles as a row holds.
+            vm.TileColumns.Value = 1;
+            CollectionAssert.AreEqual(new[] { "A:heading", "A:A_01", "A:A_02", "QC:heading", "QC:QC_01", "QC:QC_02", "B:heading", "B:B_01" },
+                vm.Rows.Value.Select(r => $"{r.Group.Name}:{(r.IsHeading ? "heading" : string.Join(",", r.Tiles.Select(t => t.Title)))}").ToArray());
+            CollectionAssert.AreEqual(new[] { false, false, true, false, false, true, false, true }, vm.Rows.Value.Select(r => r.IsLast).ToArray(), "The last row of a group closes its frame.");
+        }
+
+        [TestMethod()]
+        public async Task TheTilesAreCutIntoRowsAsWideAsTheList() {
+            var target = new ReactivePropertySlim<string?>("spot");
+            using var model = Ms2SpectrumListModel.Create("title", "samples", target, t => t,
+                _ => Task.FromResult<IReadOnlyList<Ms2SpectrumListItem>>(Enumerable.Range(1, 7).Select(i => new Ms2SpectrumListItem($"S{i}", "", i == 1, Peaks((100, 1)))).ToList()),
+                Observable.Return<MsSpectrum?>(null));
+            using var vm = new Ms2SpectrumListViewModel(model);
+            await WaitUntilAsync(() => vm.Tiles.Value.Count == 7);
+            var tiles = vm.Tiles.Value;
+
+            // Before the view is laid out, a row holds the tiles the slider asks for.
+            CollectionAssert.AreEqual(new[] { 3, 3, 1 }, vm.Rows.Value.Select(r => r.Tiles.Count).ToArray());
+            Assert.IsTrue(vm.Rows.Value.All(r => !r.IsHeading && !r.IsFramed), "Not grouped, the list has no headings or frames.");
+
+            vm.TileColumns.Value = 5;
+            vm.AvailableWidth.Value = 1600d;
+            CollectionAssert.AreEqual(new[] { 5, 2 }, vm.Rows.Value.Select(r => r.Tiles.Count).ToArray());
+            vm.AvailableWidth.Value = 700d;
+            CollectionAssert.AreEqual(new[] { 2, 2, 2, 1 }, vm.Rows.Value.Select(r => r.Tiles.Count).ToArray(), "A narrow list holds fewer in a row.");
+
+            Assert.AreSame(tiles, vm.Tiles.Value, "Cutting the rows again keeps the tiles, and so their zoom.");
+            CollectionAssert.AreEqual(tiles.ToArray(), vm.Rows.Value.SelectMany(r => r.Tiles).ToArray());
+        }
+
+        [TestMethod()]
+        public async Task EveryMirroredTileHasAReferenceAxisOfItsOwn() {
+            var target = new ReactivePropertySlim<string?>("spot");
+            using var model = Ms2SpectrumListModel.Create("title", "samples", target, t => t,
+                _ => Task.FromResult<IReadOnlyList<Ms2SpectrumListItem>>(Enumerable.Range(1, 3).Select(i => new Ms2SpectrumListItem($"S{i}", "", i == 1, Peaks((100, 1)))).ToList()),
+                Observable.Return<MsSpectrum?>(new MsSpectrum(Peaks((100, 1)))));
+            using var vm = new Ms2SpectrumListViewModel(model);
+            vm.ReferenceMode.Value = Ms2SpectrumReferenceMode.Mirror;
+            await WaitUntilAsync(() => vm.Tiles.Value.Count == 3);
+
+            // A chart resets its axes as it is laid out; one shared by every tile redrew them all at each reset.
+            Assert.AreEqual(3, vm.Tiles.Value.Select(t => t.ReferenceVerticalAxis).Distinct().Count());
         }
 
         [TestMethod()]

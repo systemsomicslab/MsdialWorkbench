@@ -24,6 +24,7 @@
             <io:StyleFormatter x:Key="ReverseMsSpectrumFormatter" Style="{StaticResource ResourceKey=VerticalConcatChartFormal}"/>
             <io:SaveImageAsCommand x:Key="ReverseMsSpectrumSaveEmfCommand" Formatter="{StaticResource ReverseMsSpectrumFormatter}" Format="Emf"/>
             <io:CopyImageAsCommand x:Key="ReverseMsSpectrumCopyEmfCommand" Formatter="{StaticResource ReverseMsSpectrumFormatter}" Format="Emf"/>
+            <BooleanToVisibilityConverter x:Key="BooleanToVisibility"/>
         </ResourceDictionary>
     </UserControl.Resources>
     <Grid>
@@ -34,9 +35,24 @@
                           Style="{StaticResource VerticalConcatChart}">
             <chart:MultiChart.ContextMenu>
                 <ContextMenu>
-                    <MenuItem Header="Show MS2 spectrum list of all samples"
+                    <MenuItem Header="Show MS2 spectra across samples..."
                               ToolTip="Draw the MS2 spectrum of every sample of this spot side by side, the representative sample first."
                               Command="{Binding PlacementTarget.DataContext.ShowMs2SpectrumListCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Static common:NeverCommand.Instance}}"/>
+                    <!-- Makes the sample shown in the upper spectrum the spot's representative. The menu does not take the data of
+                         what it opens on, so it is read through that. -->
+                    <MenuItem AutomationProperties.AutomationId="MenuItem_SetShownSampleAsRepresentative"
+                              Header="{Binding PlacementTarget.DataContext.FileChoices.Selected, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                              Command="{Binding PlacementTarget.DataContext.FileChoices.Selected.SetAsRepresentativeCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Static common:NeverCommand.Instance}}"
+                              Visibility="{Binding PlacementTarget.DataContext.FileChoices.CanSetRepresentative, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BooleanToVisibility}, FallbackValue=Collapsed}"
+                              ToolTipService.ShowOnDisabled="True"
+                              ToolTip="The shown sample's MS2 becomes the spot's spectrum for display, MS/MS search and export, and the result is saved. The annotation is kept; undo with Ctrl+Z. Not for the representative itself, nor for a sample without MS2.">
+                        <MenuItem.HeaderTemplate>
+                            <!-- Runs, not a header string, which would take the first underscore of a file name for an access key. -->
+                            <DataTemplate>
+                                <TextBlock><Run Text="Set "/><Run Text="{Binding File.AnalysisFileName, Mode=OneWay}" FontWeight="SemiBold"/><Run Text=" as representative"/></TextBlock>
+                            </DataTemplate>
+                        </MenuItem.HeaderTemplate>
+                    </MenuItem>
                     <Separator/>
                     <MenuItem Header="Change axis type of upper spectrum into.."
                               ItemsSource="{Binding Path=UpperVerticalAxisSelector.AxisItems}"

@@ -15,6 +15,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reactive.Disposables;
 using System.Reactive.Linq;
+using System.Threading.Tasks;
+using System.Windows.Input;
 using System.Windows.Media;
 
 namespace CompMs.App.Msdial.ViewModel.Chart;
@@ -44,6 +46,7 @@ internal sealed class Ms2SpectrumListViewModel : ViewModelBase, IDialogPropertie
         ReferenceMode = model.ReferenceMode;
         HasReference = model.HasReference;
         GroupByClass = model.GroupByClass;
+        TileColumns = new ReactivePropertySlim<int>(Columns).AddTo(Disposables);
         // The picker gets the candidates of a spot before the one chosen among them. A combo box handed a choice
         // missing from its list clears it, and that clearing would reach the main window, which shares the choice.
         var candidates = new ReactivePropertySlim<IReadOnlyList<ReferedReference>>([]).AddTo(Disposables);
@@ -75,6 +78,13 @@ internal sealed class Ms2SpectrumListViewModel : ViewModelBase, IDialogPropertie
         Groups = layout.Select(l => l.Groups).ToReadOnlyReactivePropertySlim<IReadOnlyList<Ms2SpectrumListGroupViewModel>>([]).AddTo(Disposables);
         DisplayedTiles = layout.Select(l => l.Displayed).ToReadOnlyReactivePropertySlim<IReadOnlyList<Ms2SpectrumListTileViewModel>>([]).AddTo(Disposables);
         layout.Connect().AddTo(Disposables);
+        AvailableWidth = new ReactivePropertySlim<double>(double.NaN).AddTo(Disposables);
+        // Rows are made again only as the groups or the number of tiles in a row change; the tiles are kept.
+        Rows = Groups.CombineLatest(
+                AvailableWidth.CombineLatest(TileColumns, FitColumns).DistinctUntilChanged(),
+                ToRows)
+            .ToReadOnlyReactivePropertySlim<IReadOnlyList<Ms2SpectrumListRowViewModel>>([])
+            .AddTo(Disposables);
         IsEmpty = model.IsLoading.CombineLatest(Tiles, (loading, tiles) => !loading && tiles.Count == 0)
             .ToReadOnlyReactivePropertySlim()
             .AddTo(Disposables);
@@ -149,10 +159,44 @@ internal sealed class Ms2SpectrumListViewModel : ViewModelBase, IDialogPropertie
     public ReactivePropertySlim<Ms2SpectrumAxisType> AxisType { get; }
     public IReadOnlyList<Ms2SpectrumAxisType> AxisTypes { get; } = (Ms2SpectrumAxisType[])Enum.GetValues(typeof(Ms2SpectrumAxisType));
 
-    /// <summary>How many tiles a row holds; they share the width of the window, and a narrow window holds fewer.</summary>
+    /// <summary>
+    /// How many tiles a row holds, set with the tile size slider: fewer make larger tiles.
+    /// The tiles share the width of the window, and a narrow window holds fewer.
+    /// </summary>
+    public ReactivePropertySlim<int> TileColumns { get; }
+
+    /// <summary>The width the tiles of a row share, set by the view as the window is resized; NaN until it is laid out.</summary>
+    public ReactivePropertySlim<double> AvailableWidth { get; }
+
+    /// <summary>
+    /// <see cref="Groups"/> cut into rows of as many tiles as a row holds, with a row for the heading of each group.
+    /// The view builds only the rows scrolled into sight, so a long list opens and redraws as fast as a short one.
+    /// </summary>
+    public ReadOnlyReactivePropertySlim<IReadOnlyList<Ms2SpectrumListRowViewModel>> Rows { get; }
+
+    internal static IReadOnlyList<Ms2SpectrumListRowViewModel> ToRows(IReadOnlyList<Ms2SpectrumListGroupViewModel> groups, int columns) {
+        columns = Math.Max(1, columns);
+        var rows = new List<Ms2SpectrumListRowViewModel>();
+        foreach (var group in groups) {
+            var count = (group.Tiles.Count + columns - 1) / columns;
+            if (group.HasHeading) {
+                rows.Add(new Ms2SpectrumListRowViewModel(group, [], isHeading: true, isLast: count == 0));
+            }
+            for (int i = 0; i < count; i++) {
+                rows.Add(new Ms2SpectrumListRowViewModel(group, group.Tiles.Skip(i * columns).Take(columns).ToList(), isHeading: false, isLast: i == count - 1));
+            }
+        }
+        return rows;
+    }
+
+    /// <summary>How many tiles a row holds at first.</summary>
     public const int Columns = 3;
+    /// <summary>The most tiles a row can be set to hold, as many as fit at <see cref="MinimumTileWidth"/> in a wide window. The slider of the view ends here too.</summary>
+    public const int MaximumColumns = 5;
     /// <summary>The narrowest a tile gets before a row holds one tile fewer.</summary>
-    public const double MinimumTileWidth = 320d;
+    public const double MinimumTileWidth = 280d;
+    /// <summary>The least height of a tile, so the axis title of its spectrum is not cut off; a mirrored tile is taller in proportion.</summary>
+    public const double MinimumTileHeight = 250d;
     /// <summary>Height over width of a tile, enough for the title, the detail and a readable spectrum.</summary>
     public const double TileAspectRatio = .625d;
     /// <summary>
@@ -185,31 +229,33 @@ internal sealed class Ms2SpectrumListViewModel : ViewModelBase, IDialogPropertie
     public ReactiveCommand ShowPreviousCommand { get; }
 
     /// <summary>
-    /// How many tiles a row holds in the given width: <see cref="Columns"/>, or fewer when the tiles would get narrower
+    /// How many tiles a row holds in the given width: <paramref name="columns"/>, or fewer when the tiles would get narrower
     /// than <see cref="MinimumTileWidth"/>, and at least one.
     /// </summary>
-    internal static int FitColumns(double availableWidth) {
-        var most = double.IsNaN(availableWidth) || availableWidth <= 0d ? Columns : (int)Math.Floor(availableWidth / MinimumTileWidth);
-        return Math.Max(1, Math.Min(Columns, most));
+    internal static int FitColumns(double availableWidth, int columns = Columns) {
+        var wanted = Math.Max(1, Math.Min(MaximumColumns, columns));
+        var most = double.IsNaN(availableWidth) || availableWidth <= 0d ? wanted : (int)Math.Floor(availableWidth / MinimumTileWidth);
+        return Math.Max(1, Math.Min(wanted, most));
     }
 
     /// <summary>The space around each tile: its margin on both sides.</summary>
     public const double TileSpacing = 8d;
 
     /// <summary>
-    /// The size of a tile when the tiles of a row share <paramref name="availableWidth"/>.
+    /// The size of a tile when <paramref name="columns"/> tiles of a row share <paramref name="availableWidth"/>.
     /// The tiles fill the row, so they grow and shrink with the window; a row holds fewer of them when they would get too narrow.
     /// </summary>
-    internal static (double Width, double Height) GetTileSize(double availableWidth, bool mirrored = false) {
+    internal static (double Width, double Height) GetTileSize(double availableWidth, bool mirrored = false, int columns = Columns) {
         var ratio = mirrored ? MirroredTileAspectRatio : TileAspectRatio;
         if (double.IsNaN(availableWidth) || double.IsInfinity(availableWidth) || availableWidth <= 0d) {
             var fallback = MinimumTileWidth * 1.5d;
             return (fallback, Math.Round(fallback * ratio));
         }
-        var fitted = FitColumns(availableWidth);
+        var fitted = FitColumns(availableWidth, columns);
         // Rounded down, so the tiles of a row never add up to more than the row.
         var width = Math.Max(Math.Floor(availableWidth / fitted - TileSpacing), 1d);
-        return (width, Math.Round(Math.Max(width, MinimumTileWidth * .75d) * ratio));
+        // Narrow tiles get no shorter than the axis title of the spectrum needs.
+        return (width, Math.Round(Math.Max(width * ratio, MinimumTileHeight * ratio / TileAspectRatio)));
     }
 
     private void CloseForAnotherTarget() {
@@ -256,12 +302,10 @@ internal sealed class Ms2SpectrumListViewModel : ViewModelBase, IDialogPropertie
         var hasReference = reference?.HasSpectrum ?? false;
         // As a mirror, the reference gets a lower pane under every spectrum that meets it at the m/z axis.
         var mirroredReference = referenceMode == Ms2SpectrumReferenceMode.Mirror && hasReference ? reference : null;
-        var referenceAxis = CreateVerticalAxis(axisType, mirroredReference);
-        disposables.Add((IDisposable)referenceAxis);
 
         var groups = Ms2SpectrumList.Group(items, item => item.Group, groupByClass);
         var tileGroups = groups
-            .Select(g => (g.Name, Tiles: (IReadOnlyList<Ms2SpectrumListTileViewModel>)g.Items.Select(item => CreateTile(item, massRange, massAxes.Create(), mirroredReference, referenceAxis, axisType, disposables, similarity: ms2Tolerance is double tolerance ? Ms2SpectrumSimilarity.Calculate(item.Spectrum, reference, tolerance) : null)).ToList()))
+            .Select(g => (g.Name, Tiles: (IReadOnlyList<Ms2SpectrumListTileViewModel>)g.Items.Select(item => CreateTile(item, massRange, massAxes.Create(), mirroredReference, axisType, disposables, similarity: ms2Tolerance is double tolerance ? Ms2SpectrumSimilarity.Calculate(item.Spectrum, reference, tolerance) : null)).ToList()))
             .ToList();
         var tiles = tileGroups.SelectMany(g => g.Tiles).ToList();
 
@@ -269,7 +313,7 @@ internal sealed class Ms2SpectrumListViewModel : ViewModelBase, IDialogPropertie
         Ms2SpectrumListTileViewModel? referenceTile = null;
         if (referenceMode == Ms2SpectrumReferenceMode.Panel && hasReference) {
             var item = new Ms2SpectrumListItem(referenceName, $"Reference spectrum, {reference!.Spectrum.Count} peaks", false, reference.Spectrum);
-            referenceTile = CreateTile(item, massRange, massAxes.Create(), null, referenceAxis, axisType, disposables, isReference: true);
+            referenceTile = CreateTile(item, massRange, massAxes.Create(), null, axisType, disposables, isReference: true);
         }
 
         var displayGroups = new List<Ms2SpectrumListGroupViewModel>();
@@ -461,9 +505,7 @@ internal sealed class Ms2SpectrumListViewModel : ViewModelBase, IDialogPropertie
             horizontalAxis = CreateHorizontalAxis(tile.MassRange);
         }
         disposables.Add(horizontalAxis);
-        var referenceAxis = CreateVerticalAxis(tile.AxisType, tile.MirroredReference);
-        disposables.Add((IDisposable)referenceAxis);
-        var chart = CreateTile(tile.Item, tile.MassRange, horizontalAxis, tile.MirroredReference, referenceAxis, tile.AxisType, disposables, tile.IsReference, tile.Similarity);
+        var chart = CreateTile(tile.Item, tile.MassRange, horizontalAxis, tile.MirroredReference, tile.AxisType, disposables, tile.IsReference, tile.Similarity);
         _enlargedAxes.Disposable = disposables;
         _enlargedMassAxis = horizontalAxis;
         return chart;
@@ -477,11 +519,15 @@ internal sealed class Ms2SpectrumListViewModel : ViewModelBase, IDialogPropertie
         _discardEnlargedZoom = false;
     }
 
-    private static Ms2SpectrumListTileViewModel CreateTile(Ms2SpectrumListItem item, (double Minimum, double Maximum) massRange, ContinuousAxisManager<double> horizontalAxis, MsSpectrum? mirroredReference, IAxisManager<double> referenceAxis, Ms2SpectrumAxisType axisType, CompositeDisposable disposables, bool isReference = false, Ms2SpectrumSimilarity? similarity = null) {
+    private Ms2SpectrumListTileViewModel CreateTile(Ms2SpectrumListItem item, (double Minimum, double Maximum) massRange, ContinuousAxisManager<double> horizontalAxis, MsSpectrum? mirroredReference, Ms2SpectrumAxisType axisType, CompositeDisposable disposables, bool isReference = false, Ms2SpectrumSimilarity? similarity = null) {
         // Like the main MS/MS view, each spectrum gets its own vertical axis over its own intensities.
         var verticalAxis = CreateVerticalAxis(axisType, item.Spectrum);
         disposables.Add((IDisposable)verticalAxis);
-        return new Ms2SpectrumListTileViewModel(item, massRange, horizontalAxis, verticalAxis, referenceAxis, mirroredReference, axisType, Ms2SpectrumList.GetAxisTitle(axisType), isReference, similarity);
+        // The mirrored reference gets an axis of its own in each tile too: a chart resets its axes as it is laid out,
+        // and an axis shared by every tile would redraw them all at each reset, so that a long list took seconds.
+        var referenceAxis = CreateVerticalAxis(axisType, mirroredReference);
+        disposables.Add((IDisposable)referenceAxis);
+        return new Ms2SpectrumListTileViewModel(item, massRange, horizontalAxis, verticalAxis, referenceAxis, mirroredReference, axisType, Ms2SpectrumList.GetAxisTitle(axisType), isReference, similarity, _model.SetRepresentativeFile);
     }
 
     /// <summary>Margins in pixels, as in the main MS/MS view, leave room for the m/z labels of the outermost peaks.</summary>
@@ -517,7 +563,7 @@ internal sealed class Ms2SpectrumListTileViewModel
     private static readonly IBrushMapper MeasuredBrush = new ConstantBrushMapper(Brushes.Blue);
     private static readonly IBrushMapper ReferenceBrush = new ConstantBrushMapper(Brushes.Red);
 
-    public Ms2SpectrumListTileViewModel(Ms2SpectrumListItem item, (double Minimum, double Maximum) massRange, IAxisManager<double> horizontalAxis, IAxisManager<double> verticalAxis, IAxisManager<double> referenceVerticalAxis, MsSpectrum? mirroredReference, Ms2SpectrumAxisType axisType, string verticalTitle, bool isReference = false, Ms2SpectrumSimilarity? similarity = null) {
+    public Ms2SpectrumListTileViewModel(Ms2SpectrumListItem item, (double Minimum, double Maximum) massRange, IAxisManager<double> horizontalAxis, IAxisManager<double> verticalAxis, IAxisManager<double> referenceVerticalAxis, MsSpectrum? mirroredReference, Ms2SpectrumAxisType axisType, string verticalTitle, bool isReference = false, Ms2SpectrumSimilarity? similarity = null, Func<int, Task>? setRepresentative = null) {
         Item = item;
         IsReference = isReference;
         Similarity = similarity;
@@ -542,9 +588,21 @@ internal sealed class Ms2SpectrumListTileViewModel
         IsMirrored = mirroredReference is not null;
         AxisType = axisType;
         VerticalTitle = verticalTitle;
+        // Only a sample's spectrum can stand for the spot, and only one with MS2 that does not already.
+        CanSetRepresentative = setRepresentative is not null && item.FileId is not null && !isReference;
+        var fileId = item.FileId;
+        SetAsRepresentativeCommand = new DelegateCommand(
+            () => { if (setRepresentative is not null && fileId is int id) { setRepresentative(id); } },
+            () => CanSetRepresentative && HasSpectrum && !IsRepresentative);
     }
 
     internal Ms2SpectrumListItem Item { get; }
+
+    /// <summary>True where this spectrum's sample can be offered as the spot's representative.</summary>
+    public bool CanSetRepresentative { get; }
+
+    /// <summary>Makes this spectrum's sample the representative of the spot.</summary>
+    public ICommand SetAsRepresentativeCommand { get; }
     internal (double Minimum, double Maximum) MassRange { get; }
     /// <summary>The reference drawn under the spectrum; null when it is not shown.</summary>
     internal MsSpectrum? MirroredReference { get; }
@@ -585,6 +643,26 @@ internal sealed class Ms2SpectrumListTileViewModel
 }
 
 /// <summary>Spectra drawn together under one heading, such as the samples of one class.</summary>
+/// <summary>One row of the list: the heading of a group, or as many of its tiles as a row holds.</summary>
+internal sealed class Ms2SpectrumListRowViewModel
+{
+    public Ms2SpectrumListRowViewModel(Ms2SpectrumListGroupViewModel group, IReadOnlyList<Ms2SpectrumListTileViewModel> tiles, bool isHeading, bool isLast) {
+        Group = group;
+        Tiles = tiles;
+        IsHeading = isHeading;
+        IsLast = isLast;
+    }
+
+    public Ms2SpectrumListGroupViewModel Group { get; }
+    public IReadOnlyList<Ms2SpectrumListTileViewModel> Tiles { get; }
+    /// <summary>Whether the row is the heading band of its group.</summary>
+    public bool IsHeading { get; }
+    /// <summary>Whether the row closes its group, so the frame of the group ends under it.</summary>
+    public bool IsLast { get; }
+    /// <summary>Whether the group is framed under a heading, as when the list is grouped by class.</summary>
+    public bool IsFramed => Group.HasHeading;
+}
+
 internal sealed class Ms2SpectrumListGroupViewModel
 {
     public const string ReferenceGroupName = "Reference";

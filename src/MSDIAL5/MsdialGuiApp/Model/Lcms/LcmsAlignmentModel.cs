@@ -186,6 +186,7 @@ namespace CompMs.App.Msdial.Model.Lcms
             Ms2SpectrumModel.Candidates = MatchResultCandidatesModel;
             // Scored with the tolerance of the chosen candidate's annotator, as the main MS/MS view matches the peaks.
             Ms2SpectrumModel.Ms2Tolerance = MatchResultCandidatesModel.GetCandidatesMs2Tolerance(_compoundSearchers);
+            Ms2SpectrumModel.SetRepresentativeFile = SetRepresentativeFileAsync;
 
             // Class intensity bar chart
             var classBrush = projectBaseParameter.ClassProperties
@@ -330,6 +331,72 @@ namespace CompMs.App.Msdial.Model.Lcms
 
         public IObservable<bool> CanSetUnknown => Target.Select(t => !(t is null));
         public void SetUnknown() => Target.Value?.SetUnknown(_undoManager);
+
+        /// <summary>
+        /// Makes <paramref name="file"/> the spot's representative sample: its deconvoluted MS2 replaces the spot's in the
+        /// alignment result's spectra file, which the spot's spectrum views, MS/MS search and exports read, and the result is
+        /// saved. The annotation is kept as it is. It can be undone.
+        /// </summary>
+        /// <remarks>A failure is reported to the person and changes nothing.</remarks>
+        public async Task SetRepresentativeFileAsync(AlignmentSpotPropertyModel spot, AnalysisFileBeanModel file) {
+            if (spot is null) {
+                throw new ArgumentNullException(nameof(spot));
+            }
+            if (file is null) {
+                throw new ArgumentNullException(nameof(file));
+            }
+            var previous = spot.RepresentativeFileID;
+            if (previous == file.AnalysisFileId) {
+                return;
+            }
+            if (await ChangeRepresentativeFileAsync(spot, file.AnalysisFileId)) {
+                _undoManager.Add(new SetRepresentativeFileCommand(this, spot, previous, file.AnalysisFileId));
+            }
+        }
+
+        private async Task<bool> ChangeRepresentativeFileAsync(AlignmentSpotPropertyModel spot, int fileId) {
+            var file = _fileCollection.FindByID(fileId);
+            try {
+                if (file is null) {
+                    throw new InvalidOperationException($"No analysis file has the ID {fileId}.");
+                }
+                // The spectrum the alignment wrote for the spot came from the representative's deconvolution in the same way.
+                var loader = (IMsSpectrumLoader<AlignmentSpotPropertyModel>)new MsDecSpectrumFromFileLoader(file);
+                var result = await loader.LoadScanAsObservable(spot).FirstAsync().ToTask() as MSDecResult
+                    ?? throw new InvalidOperationException($"{file.AnalysisFileName} has no deconvoluted MS2 for this spot.");
+                await _alignmentFile.ReplaceMSDecResultAsync(spot.MasterAlignmentID, result);
+                spot.RepresentativeFileID = fileId;
+                // Everything that follows the selected spot reads its spectrum and representative again.
+                if (ReferenceEquals(Target.Value, spot)) {
+                    Target.ForceNotify();
+                }
+                await SaveAsync();
+                return true;
+            }
+            catch (Exception ex) {
+                _messageBroker.Publish(new ShortMessageRequest($"The representative sample could not be changed to {file?.AnalysisFileName ?? fileId.ToString()}: {ex.Message}"));
+                return false;
+            }
+        }
+
+        private sealed class SetRepresentativeFileCommand : IDoCommand
+        {
+            private readonly LcmsAlignmentModel _model;
+            private readonly AlignmentSpotPropertyModel _spot;
+            private readonly int _previous;
+            private readonly int _next;
+
+            public SetRepresentativeFileCommand(LcmsAlignmentModel model, AlignmentSpotPropertyModel spot, int previous, int next) {
+                _model = model;
+                _spot = spot;
+                _previous = previous;
+                _next = next;
+            }
+
+            public void Do() => _ = _model.ChangeRepresentativeFileAsync(_spot, _next);
+
+            public void Undo() => _ = _model.ChangeRepresentativeFileAsync(_spot, _previous);
+        }
 
         public CompoundSearchModel<PeakSpotModel>? CreateCompoundSearchModel() {
             if (Target.Value is not AlignmentSpotPropertyModel spot || _msdecResult.Value is not MSDecResult decResult) {

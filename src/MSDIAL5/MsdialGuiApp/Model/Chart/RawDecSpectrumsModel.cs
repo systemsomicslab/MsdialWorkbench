@@ -91,7 +91,7 @@ namespace CompMs.App.Msdial.Model.Chart
                 throw new InvalidOperationException("The MS2 scans of the peak are not available.");
             }
             return Ms2SpectrumListModel.Create(
-                "MS2 spectrum list of the peak",
+                "MS2 spectra across scans",
                 "MS2 scans",
                 target,
                 DescribePeak,

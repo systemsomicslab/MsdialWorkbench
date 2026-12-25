@@ -35,7 +35,7 @@
                           Style="{StaticResource VerticalConcatChart}">
             <chart:MultiChart.ContextMenu>
                 <ContextMenu>
-                    <MenuItem Header="Show MS2 spectrum list of this peak"
+                    <MenuItem Header="Show MS2 spectra across scans..."
                               ToolTip="Draw every MS2 scan of this peak side by side, the representative scan first."
                               Command="{Binding PlacementTarget.DataContext.ShowMs2SpectrumListCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Static common:NeverCommand.Instance}}"
                               Visibility="{Binding PlacementTarget.DataContext.CanShowMs2SpectrumList, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BooleanToVisibility}, FallbackValue=Collapsed}"/>
