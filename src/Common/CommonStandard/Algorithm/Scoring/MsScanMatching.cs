@@ -1524,10 +1524,11 @@ namespace CompMs.Common.Algorithm.Scoring
                 if (comment == "SPLASH" && resultArray[0] > 0)
                 {
                     // No rule judges a labelled standard, because the rules calculate the fragments of unlabelled
-                    // chains. Its record is a measured spectrum of a molecule with known chains, so a scan that
-                    // holds all of its peaks is worth as much as one that satisfies a rule for both chains: 2.
-                    // On a scale that ended at 1, a standard with a perfect match lost to every lipid in the
-                    // precursor window whose rule was satisfied, such as an ether PE for a labelled PG.
+                    // chains. Its record is the spectrum of a molecule with known chains, measured for most
+                    // standards and calculated for a few, so a scan that holds all of its peaks is worth as much
+                    // as one that satisfies a rule for both chains: 2. On a scale that ended at 1, a standard with a
+                    // perfect match could lose to a lipid in the precursor window whose rule was satisfied, such as an
+                    // ether PE for a labelled PG.
                     resultArray[0] *= 2.0;
                 }
                 return resultArray;
