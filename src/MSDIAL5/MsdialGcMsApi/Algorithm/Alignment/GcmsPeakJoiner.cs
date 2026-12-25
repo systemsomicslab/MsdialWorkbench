@@ -347,11 +347,20 @@ public abstract class GcmsPeakJoiner : IPeakJoiner
             return false;
         }
         var result = CompareSpectra(x, y);
-        var isSimilar = MsScanMatching.GetIntegratedSpectraSimilarity(result) > _alignmentParameter.SpectrumSimilarityAlignmentTolerance;
+        var isSimilar = MsScanMatching.GetIntegratedSpectraSimilarity(result) > _alignmentParameter.SpectrumSimilarityAlignmentTolerance
+            && HasEnoughCommonIons(result);
         if (isSimilar) {
             score = result.TotalScore;
         }
         return isSimilar;
+    }
+
+    // The integrated EI similarity is 3 parts weighted dot product, 2 parts reverse dot product and 1 part share of matched
+    // ions. The first leaves out the ions that only the peak has, the other two those that only the master has, so ions
+    // that one spectrum lacks cost little: pentadecane and another compound beside it scored 0.71. The simple dot
+    // product is the cosine over the ions of both.
+    private bool HasEnoughCommonIons(MsScanMatchResult result) {
+        return _parameter.EiCosineAlignmentTolerance <= 0 || result.SimpleDotProduct >= _parameter.EiCosineAlignmentTolerance;
     }
 
     // The retention test of CompareSpectra (IsRtMatch or IsRiMatch, set by MsScanMatching.GetGaussianSimilarity), made

@@ -90,6 +90,21 @@ namespace CompMs.MsdialGcMsApi.Parameter {
 
         public const float DefaultSplitSpotJoinWindow = 2f;
 
+        /// <summary>
+        /// The least cosine that the EI spectra of a peak and a master must have for the alignment to join them, asked in
+        /// addition to the EI similarity tolerance. 0, the default and what a project saved before this setting reads
+        /// as, asks nothing.
+        /// </summary>
+        /// <remarks>
+        /// The EI similarity looks at the ions of one spectrum at a time (GcmsPeakJoiner.HasEnoughCommonIons), so about
+        /// half of the pairs of different compounds that elute beside each other pass its default tolerance. The cosine
+        /// counts the ions of both spectra. In three public data sets the middle score of such pairs was 0.3 to 0.4, and
+        /// 95 % of the pairs of one compound in two files reached 0.54 to 0.81 when the peaks were strong but only 0.32 to
+        /// 0.49 when they were weak: a tolerance above about 0.4 splits weak compounds into several spots.
+        /// </remarks>
+        [Key(160)]
+        public float EiCosineAlignmentTolerance { get; set; }
+
         void IMessagePackSerializationCallbackReceiver.OnBeforeSerialize() {
             AlignmentEiSimilarityIsSpectrumSimilarity = true;
         }
@@ -126,6 +141,7 @@ namespace CompMs.MsdialGcMsApi.Parameter {
             pStrings.Add(String.Join(": ", new string[] { "Retention index alignment tolerance", RetentionIndexAlignmentTolerance.ToString(CultureInfo.InvariantCulture) }));
             pStrings.Add(String.Join(": ", new string[] { "EI similarity tolerance for GC-MS alignment", F(AlignmentBaseParam.SpectrumSimilarityAlignmentTolerance) }));
             pStrings.Add(String.Join(": ", new string[] { "EI similarity factor for GC-MS alignment", F(AlignmentBaseParam.SpectrumSimilarityAlignmentFactor) }));
+            pStrings.Add(String.Join(": ", new string[] { "EI cosine tolerance for GC-MS alignment", F(EiCosineAlignmentTolerance) }));
             pStrings.Add(String.Join(": ", new string[] { "Replace quant mass by user defined value", IsReplaceQuantmassByUserDefinedValue.ToString() }));
             pStrings.Add(String.Join(": ", new string[] { "Is quant mass based on base peak mz", IsRepresentativeQuantMassBasedOnBasePeakMz.ToString() }));
             pStrings.Add(String.Join(": ", new string[] { "Join spots split by retention drift", JoinSpotsSplitByRetentionDrift.ToString() }));
