@@ -37,11 +37,23 @@ namespace CompMs.App.Msdial.Model.DataObj
         public string EicFilePath => _alignmentFile.EicFilePath;
         public string ProteinAssembledResultFilePath => _alignmentFile.ProteinAssembledResultFilePath;
 
+        /// <summary>Which MS-DIAL build aligned this result and when, as the navigator shows it.</summary>
+        public string VersionDescription => AlignmentVersionLog.Describe(_alignmentFile.MsdialVersion, _alignmentFile.AlignedAt);
+
+        /// <summary>The short line under the result's name in the navigator.</summary>
+        public string VersionShortDescription => AlignmentVersionLog.ShortDescription(_alignmentFile.MsdialVersion);
+
+        /// <summary>The version as a methods section names it; null when the result does not record it.</summary>
+        public string? VersionCitationText => AlignmentVersionLog.CitationText(_alignmentFile.MsdialVersion);
+
         public int CountRawFiles => _analysisFiles.Count;
         public IReadOnlyList<AnalysisFileBean> AnalysisFiles => _analysisFiles;
 
         public AlignmentResultContainer RunAlignment(PeakAligner aligner, ChromatogramSerializer<ChromatogramSpotInfo>? serializer) {
             var container = aligner.Alignment(_analysisFiles, _alignmentFile, serializer);
+            OnPropertyChanged(nameof(VersionDescription));
+            OnPropertyChanged(nameof(VersionShortDescription));
+            OnPropertyChanged(nameof(VersionCitationText));
             WriteRemovedIsotopeSpots(aligner.RemovedIsotopeSpots);
             WriteRemovedLadderNoiseRows(aligner.RemovedLadderNoiseRows);
             return container;

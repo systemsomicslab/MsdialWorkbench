@@ -31,6 +31,9 @@ namespace CompMs.App.Msdial.View.Lcms
         }
 
         private Point mrStart;
+        // Recorded on the PREVIEW event: a control that handles the right button itself (a navigator list item, which
+        // selects on it) stops the bubbling event before it gets here, and a stale start then made every context menu
+        // inside such a control look like the end of a drag, so MainControl_ContextMenuOpening cancelled it.
         private void MainControl_MouseRightButtonDown(object sender, MouseButtonEventArgs e) {
             mrStart = e.GetPosition((IInputElement)sender);
         }
