@@ -57,6 +57,28 @@ namespace CompMs.MsdialCore.Algorithm.Alignment.Tests
         }
 
         [TestMethod()]
+        public void AnAlignmentRecordsWhichBuildMadeIt() {
+            var alignmentFile = new AlignmentFileBean
+            {
+                FileID = 0,
+                FileName = "AlignResult-test",
+                FilePath = Path.Combine(_folder, "AlignResult-test.arf"),
+                EicFilePath = Path.Combine(_folder, "AlignResult-test.EIC.aef"),
+            };
+            var aligner = CreateAligner(failOnFileId: null);
+
+            var container = aligner.Alignment(AnalysisFiles(), alignmentFile, ChromatogramSerializerFactory.CreateSpotSerializer("CSS1"));
+
+            Assert.AreEqual(CompMs.Common.MsdialBuildIdentity.FullIdentity, container.MsdialVersion);
+            Assert.AreEqual(container.MsdialVersion, alignmentFile.MsdialVersion);
+            Assert.AreNotEqual(default, alignmentFile.AlignedAt);
+            var lines = File.ReadAllLines(Path.Combine(_folder, AlignmentVersionLog.FileName));
+            Assert.AreEqual(2, lines.Length);
+            StringAssert.Contains(lines[1], "\tAlignResult-test\t" + container.MsdialVersion + "\t");
+            StringAssert.EndsWith(lines[1], "\t4", "four analysis files");
+        }
+
+        [TestMethod()]
         public void ChromatogramSpillsAreDeletedWhenTheAlignmentFails() {
             var alignmentFile = new AlignmentFileBean { FileID = 0, EicFilePath = Path.Combine(_folder, "AlignResult-test.EIC.aef") };
             var aligner = CreateAligner(failOnFileId: 2);

@@ -108,7 +108,7 @@
                  ItemsSource="{Binding AlignmentFilesView}" 
                  SelectedItem="{Binding SelectedAlignmentFile.Value, Mode=TwoWay}"
                  IsSynchronizedWithCurrentItem="True"
-                 DisplayMemberPath="FileName"
+                 TextSearch.TextPath="FileName"
                  BorderThickness="0"
                  Margin="0,28,0,0"
                  behavior:ChildDoubleClickBehavior.IsEnable="True"
@@ -119,8 +119,37 @@
             <ToolTipService.ToolTip>
                 <ToolTip Content="Double click a alignment file to show the result in alignment viewer" />
             </ToolTipService.ToolTip>
+            <!-- Under each result, the MS-DIAL build that aligned it, so the version a paper has to report is always in view. -->
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <StackPanel>
+                        <TextBlock Text="{Binding FileName}"/>
+                        <TextBlock Text="{Binding VersionShortDescription}"
+                                   FontSize="10" Foreground="DimGray" Margin="8,0,0,0"
+                                   AutomationProperties.AutomationId="Text_AlignmentVersion"/>
+                    </StackPanel>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
             <ListBox.Resources>
                 <ContextMenu x:Key="AlignedFileContextMenu">
+                    <!-- "Copy", with the text it copies under it, so what goes into the paper is seen before it is copied. -->
+                    <MenuItem Command="{Binding CopyVersionForPaperCommand}"
+                              AutomationProperties.AutomationId="MenuItem_CopyVersionForPaper"
+                              AutomationProperties.Name="Copy"
+                              ToolTip="Copies the MS-DIAL version that aligned this result, as a methods section names it, to the clipboard.">
+                        <MenuItem.Header>
+                            <StackPanel>
+                                <TextBlock Text="Copy" FontWeight="SemiBold"/>
+                                <TextBlock Text="{Binding CopyVersionPreview}" FontSize="10" Foreground="DimGray"
+                                           AutomationProperties.AutomationId="Text_CopyVersionPreview"/>
+                            </StackPanel>
+                        </MenuItem.Header>
+                    </MenuItem>
+                    <MenuItem Header="Open alignment version log" Command="{Binding OpenVersionLogCommand}"
+                              AutomationProperties.AutomationId="MenuItem_OpenAlignmentVersionLog"
+                              ToolTipService.ShowOnDisabled="True"
+                              ToolTip="Opens MSDIAL_alignment_log.tsv in the project folder: one line per alignment, with the MS-DIAL version, the full commit id and the time."/>
+                    <Separator/>
                     <MenuItem Header="Open RT correction report" Command="{Binding OpenRtCorrectionReportCommand}"
                               AutomationProperties.AutomationId="MenuItem_OpenRtCorrectionReport"
                               ToolTipService.ShowOnDisabled="True"
@@ -130,6 +159,9 @@
             <ListBox.ItemContainerStyle>
                 <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
                     <Setter Property="ContextMenu" Value="{StaticResource AlignedFileContextMenu}"/>
+                    <Setter Property="ToolTip" Value="{Binding VersionDescription}"/>
+                    <!-- The item is drawn by a template, so UI Automation and screen readers are told its name here. -->
+                    <Setter Property="AutomationProperties.Name" Value="{Binding FileName}"/>
                 </Style>
             </ListBox.ItemContainerStyle>
         </ListBox>

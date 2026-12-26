@@ -99,7 +99,7 @@ public class RtCorrectionReportTests
                 menu.DataContext = viewModel;
                 // Bindings of a menu that is not on screen are made when the dispatcher gets to them.
                 Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
-                var entry = menu.Items.OfType<MenuItem>().Single();
+                var entry = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Open RT correction report"));
                 Assert.AreEqual("Open RT correction report", entry.Header);
                 Assert.AreSame(viewModel.OpenRtCorrectionReportCommand, entry.Command);
             }
