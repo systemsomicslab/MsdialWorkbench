@@ -85,6 +85,7 @@ public sealed class FileProcess : IFileProcessor
 
     private (ChromatogramPeakFeatureCollection, MSDecResultCollection[]) FindPeakAndScans(AnalysisFileBean file, IDataProvider spectrumProvider, IDataProvider accSpectrumProvider, IProgress<int>? progress, CancellationToken token) {
         var reportAction = progress is not null ? progress.Report : (Action<int>)null;
+        IonModeCheck.ThrowIfMismatch(file.AnalysisFileName, accSpectrumProvider.LoadMsSpectrums(), storage.Parameter.IonMode);
         Console.WriteLine("Peak picking started");
         var chromPeakFeatures_ = PeakSpotting(file, spectrumProvider, accSpectrumProvider, progress, token);
         var chromPeakFeatures = new ChromatogramPeakFeatureCollection(chromPeakFeatures_);

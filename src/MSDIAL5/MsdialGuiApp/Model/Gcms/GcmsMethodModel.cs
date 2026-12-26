@@ -214,6 +214,7 @@ namespace CompMs.App.Msdial.Model.Gcms
                     default),
                 _storage.AnalysisFiles.Select(file => file.AnalysisFileName).ToArray());
             _broker.Publish(request);
+            Service.IonModeMismatchReport.ThrowIfFailedBy(request);
             return request.Result ?? false;
         }
 

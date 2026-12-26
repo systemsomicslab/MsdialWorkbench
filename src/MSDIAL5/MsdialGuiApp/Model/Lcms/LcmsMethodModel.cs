@@ -428,6 +428,7 @@ namespace CompMs.App.Msdial.Model.Lcms
                     default),
                 analysisFiles.Select(file => file.AnalysisFileName).ToArray());
             _broker.Publish(request);
+            IonModeMismatchReport.ThrowIfFailedBy(request);
             return request.Result ?? false;
         }
 

@@ -77,6 +77,7 @@ public sealed class ProcessFile : IFileProcessor {
 
     private async Task<(ChromatogramPeakFeatureCollection PeakFeatures, MSDecResultCollection MsdecResults)> FindPeaksAndScans(AnalysisFileBean file, MsdialDimsParameter param, IDataProvider provider, IProgress<int> progress, CancellationToken token) {
         // faeture detections
+        IonModeCheck.ThrowIfMismatch(file.AnalysisFileName, provider.LoadMsSpectrums(), param.IonMode);
         Console.WriteLine("Peak picking started");
         var ms1Spectrum = provider.LoadMs1Spectrums().Argmax(spec => spec.Spectrum.Length);
         var chromPeaks = DataAccess.ConvertRawPeakElementToChromatogramPeakList(ms1Spectrum.Spectrum, param.MassRangeBegin, param.MassRangeEnd);
