@@ -28,7 +28,8 @@ internal sealed class CheckChromatogramsViewModel : ViewModelBase, IDialogProper
     private readonly CheckChromatogramsModel _model;
     private readonly IMessageBroker _broker;
 
-    public CheckChromatogramsViewModel(CheckChromatogramsModel model, IMessageBroker? broker = null) {
+    /// <param name="showLcGradient">Whether the chromatograms are over retention time, so the file's LC gradient can be drawn over them.</param>
+    public CheckChromatogramsViewModel(CheckChromatogramsModel model, IMessageBroker? broker = null, bool showLcGradient = false) {
         _model = model ?? throw new ArgumentNullException(nameof(model));
         _broker = broker ?? MessageBroker.Default;
 
@@ -123,14 +124,19 @@ internal sealed class CheckChromatogramsViewModel : ViewModelBase, IDialogProper
         SerializeLayoutCommand = new ReactiveCommand<NodeContainers>().WithSubscribe(model.SerializeLayout).AddTo(Disposables);
         DeserializeLayoutCommand = new ReactiveCommand().WithSubscribe(model.DeserializeLayout).AddTo(Disposables);
 
+        Gradient = showLcGradient ? new GradientOverlayViewModel(model.File.AnalysisFilePath).AddTo(Disposables) : null;
+
         ViewModels = [
-            new ChromatogramViewModel(ChromatogramsViewModel, RangeSelectableChromatogramViewModel, AccumulatedMs2SpectrumViewModel, AccumulatedMs2SpectrumViewModels, AccumulatedSpecificExperimentMS2SpectrumViewModels, VisiblePeakLabel, ShowAccumulatedMs1SpectrumCommand, ShowAccumulatedSpectrumCommand, CopyAsTableCommand, SaveAsTableCommand),
-            new EicSettingViewModel(DiplayEicSettingValues, InsertTic, InsertBpc, InsertHighestEic, InsertMS2Tic, ApplyCommand, ClearCommand, ClearRowCommand),
+            new ChromatogramViewModel(ChromatogramsViewModel, RangeSelectableChromatogramViewModel, AccumulatedMs2SpectrumViewModel, AccumulatedMs2SpectrumViewModels, AccumulatedSpecificExperimentMS2SpectrumViewModels, VisiblePeakLabel, ShowAccumulatedMs1SpectrumCommand, ShowAccumulatedSpectrumCommand, CopyAsTableCommand, SaveAsTableCommand, Gradient),
+            new EicSettingViewModel(DiplayEicSettingValues, InsertTic, InsertBpc, InsertHighestEic, InsertMS2Tic, ApplyCommand, ClearCommand, ClearRowCommand, Gradient),
             new PeakPickViewModel(ChromatogramsViewModel, VisiblePeakLabel, DetectPeaksCommand, AddPeaksCommand, ResetPeaksCommand, RemovePeakCommand, ExportPeaksCommand),
         ];
     }
 
     public AnalysisFileBeanModel FileModel => _model.File;
+
+    /// <summary>The %B of the file's LC gradient, drawn over the chromatograms when the file records one.</summary>
+    public GradientOverlayViewModel? Gradient { get; }
 
     public ReadOnlyReactivePropertySlim<ChromatogramsViewModel?> ChromatogramsViewModel { get; }
     public ReadOnlyReactivePropertySlim<RangeSelectableChromatogramViewModel?> RangeSelectableChromatogramViewModel { get; }
@@ -254,6 +260,7 @@ internal sealed class CheckChromatogramsViewModel : ViewModelBase, IDialogProper
         foreach (var value in DiplayEicSettingValues) {
             value.Commit();
         }
+        Gradient?.Apply();
         _model.Update();
     }
 
@@ -277,7 +284,8 @@ internal sealed class ChromatogramViewModel(
     AsyncReactiveCommand showAccumulatedMs1SpectrumCommand,
     AsyncReactiveCommand<ViewModelBase> showAccumulatedSpectrumCommand,
     ReactiveCommand copyAsTableCommand,
-    AsyncReactiveCommand saveAsTableCommand) : BindableBase
+    AsyncReactiveCommand saveAsTableCommand,
+    GradientOverlayViewModel? gradient = null) : BindableBase
 {
     public string Title { get; } = "Chromatograms";
     public ReadOnlyReactivePropertySlim<ChromatogramsViewModel?> ChromatogramsViewModel { get; } = chromatogramsViewModel;
@@ -294,6 +302,7 @@ internal sealed class ChromatogramViewModel(
     public AsyncReactiveCommand<ViewModelBase> ShowAccumulatedSpectrumCommand { get; } = showAccumulatedSpectrumCommand;
     public ReactiveCommand CopyAsTableCommand { get; } = copyAsTableCommand;
     public AsyncReactiveCommand SaveAsTableCommand { get; } = saveAsTableCommand;
+    public GradientOverlayViewModel? Gradient { get; } = gradient;
 }
 
 internal sealed class EicSettingViewModel(
@@ -304,9 +313,12 @@ internal sealed class EicSettingViewModel(
     ReactivePropertySlim<bool> insertMS2Tic,
     ReactiveCommand applyCommand,
     ReactiveCommand clearCommand,
-    ReactiveCommand<PeakFeatureSearchValueViewModel> clearRowCommand) : BindableBase
+    ReactiveCommand<PeakFeatureSearchValueViewModel> clearRowCommand,
+    GradientOverlayViewModel? gradient = null) : BindableBase
 {
     public string Title { get; } = "Setting";
+    /// <summary>The LC gradient drawn over the chromatograms; like TIC and BPC, its check box takes effect on Apply.</summary>
+    public GradientOverlayViewModel? Gradient { get; } = gradient;
     public ReadOnlyReactiveCollection<PeakFeatureSearchValueViewModel> DiplayEicSettingValues { get; } = diplayEicSettingValues;
     public ReactivePropertySlim<bool> InsertTic { get; } = insertTic;
     public ReactivePropertySlim<bool> InsertBpc { get; } = insertBpc;

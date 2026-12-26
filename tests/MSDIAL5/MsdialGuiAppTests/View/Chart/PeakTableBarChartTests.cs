@@ -15,7 +15,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 namespace CompMs.App.Msdial.View.Chart.Tests;
@@ -118,15 +117,33 @@ public class PeakTableBarChartTests
                 root.UpdateLayout();
             }
 
-            Color PixelAt(int x, int y) {
-                var bitmap = new RenderTargetBitmap(200, 50, 96, 96, PixelFormats.Pbgra32);
-                bitmap.Render(chart);
-                var pixel = new byte[4];
-                bitmap.CopyPixels(new Int32Rect(x, y, 1, 1), pixel, 4, 0);
-                return Color.FromArgb(pixel[3], pixel[2], pixel[1], pixel[0]);
-            }
+            // Reads the chart's drawing rather than captured pixels: a bitmap capture comes back
+            // empty while the Windows session is locked or disconnected.
+            Color PixelAt(int x, int y) => ColorAt(VisualTreeHelper.GetDrawing(chart), new Point(x + .5, y + .5)) ?? Colors.Transparent;
         });
         TestApplication.WaitForBackgroundWork();
+    }
+
+    private static Color? ColorAt(Drawing? drawing, Point point) {
+        switch (drawing) {
+            case DrawingGroup group:
+                if (group.Transform is { } transform && transform.Inverse is { } inverse) {
+                    point = inverse.Transform(point);
+                }
+                if (group.ClipGeometry is { } clip && !clip.FillContains(point)) {
+                    return null;
+                }
+                for (var i = group.Children.Count - 1; i >= 0; i--) {
+                    if (ColorAt(group.Children[i], point) is { } color) {
+                        return color;
+                    }
+                }
+                return null;
+            case GeometryDrawing { Brush: SolidColorBrush brush } geometry when geometry.Geometry.FillContains(point):
+                return brush.Color;
+            default:
+                return null;
+        }
     }
 
     private sealed class TestBrushMapper : BrushMapper<BarItem> {

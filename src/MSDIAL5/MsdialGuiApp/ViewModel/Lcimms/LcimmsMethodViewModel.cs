@@ -110,7 +110,7 @@ namespace CompMs.App.Msdial.ViewModel.Lcimms
                 if (m is null) {
                     return;
                 }
-                var vm = new CheckChromatogramsViewModel(m, _broker);
+                var vm = new CheckChromatogramsViewModel(m, _broker, showLcGradient: true);
                 _broker.Publish(vm);
             }
             return InnerShowChromatograms;
