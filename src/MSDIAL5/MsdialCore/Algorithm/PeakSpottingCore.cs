@@ -50,8 +50,9 @@ namespace CompMs.MsdialCore.Algorithm {
         }
 
         public List<ChromatogramPeakFeature> Execute3DFeatureDetectionTargetMode(AnalysisFileBean file, IDataProvider provider, int numThreads, CancellationToken token, ChromatogramRange chromatogramRange) {
+            token.ThrowIfCancellationRequested();
             if (numThreads <= 1) {
-                return Execute3DFeatureDetectionTargetModeBySingleThread(file, provider, chromatogramRange);
+                return Execute3DFeatureDetectionTargetMode(file, provider, _parameter.CompoundListInTargetMode, chromatogramRange, token);
             }
             else {
                 return Execute3DFeatureDetectionTargetModeByMultiThread(file, provider, numThreads, token, chromatogramRange);
@@ -59,21 +60,23 @@ namespace CompMs.MsdialCore.Algorithm {
         }
 
         public List<ChromatogramPeakFeature> Execute3DFeatureDetectionNormalMode(AnalysisFileBean file, IDataProvider provider, int numThreads, CancellationToken token, ReportProgress reporter, ChromatogramRange chromatogramRange) {
+            token.ThrowIfCancellationRequested();
             if (numThreads <= 1) {
-                return Execute3DFeatureDetectionNormalModeBySingleThread(file, provider, reporter, chromatogramRange);
+                return Execute3DFeatureDetectionNormalModeBySingleThread(file, provider, token, reporter, chromatogramRange);
             }
             else {
                 return Execute3DFeatureDetectionNormalModeByMultiThread(file, provider, numThreads, token, reporter, chromatogramRange);
             }
         }
 
-        public List<ChromatogramPeakFeature> GetCombinedChromPeakFeatures(List<List<ChromatogramPeakFeature>> featuresList, IDataProvider provider, AcquisitionType type, int numThreads = 1) {
+        public List<ChromatogramPeakFeature> GetCombinedChromPeakFeatures(List<List<ChromatogramPeakFeature>> featuresList, IDataProvider provider, AcquisitionType type, int numThreads = 1, CancellationToken token = default) {
+            token.ThrowIfCancellationRequested();
             var cmbinedFeatures = GetCombinedChromPeakFeatures(featuresList);
-            cmbinedFeatures = GetRecalculatedChromPeakFeaturesByMs1MsTolerance(cmbinedFeatures, provider, type);
+            cmbinedFeatures = GetRecalculatedChromPeakFeaturesByMs1MsTolerance(cmbinedFeatures, provider, type, token);
 
             // test
             cmbinedFeatures = cmbinedFeatures.OrderBy(n => n.PeakFeature.Mass).ThenBy(n => n.PeakFeature.ChromXsTop.Value).ToList();
-            cmbinedFeatures = GetFurtherCleanupedChromPeakFeatures(cmbinedFeatures);
+            cmbinedFeatures = GetFurtherCleanupedChromPeakFeatures(cmbinedFeatures, token);
             if (_applyTailingCleanup && _parameter.MachineCategory == MachineCategory.LCMS) {
                 // A targeted compound's peak stays however it looks; the detection was asked for it.
                 var removeLadderNoise = _parameter.PeakPickBaseParam.RemoveLadderNoise && _parameter.CompoundListInTargetMode.IsEmptyOrNull();
@@ -97,7 +100,7 @@ namespace CompMs.MsdialCore.Algorithm {
         // NumThreads = 1 gives the same peak list as any other thread count. It used to stop at
         // 'focusedMass < endMass' and so dropped the last slice (for nominal-mass GC-MS, m/z 600
         // when the MS1 range ends at 600).
-        private List<ChromatogramPeakFeature> Execute3DFeatureDetectionNormalModeBySingleThread(AnalysisFileBean file, IDataProvider provider, ReportProgress reporter, ChromatogramRange chromatogramRange) {
+        private List<ChromatogramPeakFeature> Execute3DFeatureDetectionNormalModeBySingleThread(AnalysisFileBean file, IDataProvider provider, CancellationToken token, ReportProgress reporter, ChromatogramRange chromatogramRange) {
             var (targetMasses, massStep) = GetMassSlices(provider);
             var chromPeakFeaturesArray = new List<ChromatogramPeakFeature>[targetMasses.Count];
 
@@ -105,12 +108,14 @@ namespace CompMs.MsdialCore.Algorithm {
             var detector = new PeakDetection(_parameter.MinimumDatapoints, _parameter.MinimumAmplitude);
             foreach (var (chromatogram, index) in rawSpectra.GetMS1ExtractedChromatograms(targetMasses, _parameter.MassSliceWidth, chromatogramRange).WithIndex()) {
                 using (chromatogram) {
+                    token.ThrowIfCancellationRequested();
                     chromPeakFeaturesArray[index] = GetChromatogramPeakFeatures_Temp2(provider, detector, chromatogram, file.AcquisitionType);
                 }
                 reporter?.Report(index + 1, targetMasses.Count);
             }
 
-            return FinalizePeakSpottingResult(chromPeakFeaturesArray, massStep, provider, file.AcquisitionType);
+            token.ThrowIfCancellationRequested();
+            return FinalizePeakSpottingResult(chromPeakFeaturesArray, massStep, provider, file.AcquisitionType, token: token);
         }
 
         private List<ChromatogramPeakFeature> Execute3DFeatureDetectionNormalModeByMultiThread(AnalysisFileBean file, IDataProvider provider, int numThreads, CancellationToken token, ReportProgress reporter, ChromatogramRange chromatogramRange) {
@@ -118,47 +123,85 @@ namespace CompMs.MsdialCore.Algorithm {
             var chromPeakFeaturesArray = new List<ChromatogramPeakFeature>[targetMasses.Count];
 
             numThreads = Math.Max(2, numThreads);
+            using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(token);
             using (var bc = new BlockingCollection<(ExtractedIonChromatogram, int)>(numThreads * 4)) {
                 var counter = 0;
                 var rawSpectra = new RawSpectra(provider.LoadMs1Spectrums(), _parameter.IonMode, file.AcquisitionType);
                 var tasks = new Task[numThreads];
-                tasks[0] = ProduceChromatogramAsync(bc, rawSpectra, chromatogramRange, targetMasses, token);
+                tasks[0] = ProduceChromatogramAsync(bc, rawSpectra, chromatogramRange, targetMasses, linkedCts);
                 for (int i = 1; i < numThreads; i++) {
                     var detector = new PeakDetection(_parameter.MinimumDatapoints, _parameter.MinimumAmplitude);
-                    tasks[i] = ConsumeChromatogramAsync(bc, provider, detector, chromPeakFeaturesArray, file.AcquisitionType, () => reporter?.Report(Interlocked.Increment(ref counter), targetMasses.Count), token);
+                    tasks[i] = ConsumeChromatogramAsync(bc, provider, detector, chromPeakFeaturesArray, file.AcquisitionType, () => reporter?.Report(Interlocked.Increment(ref counter), targetMasses.Count), linkedCts);
                 }
-                Task.WaitAll(tasks);
+                try {
+                    Task.WaitAll(tasks);
+                }
+                catch (AggregateException ex) when (token.IsCancellationRequested
+                    && ex.InnerExceptions.All(error => error is OperationCanceledException canceled
+                        && (canceled.CancellationToken == linkedCts.Token || canceled.CancellationToken == token))) {
+                    throw new OperationCanceledException(token);
+                }
+                finally {
+                    while (bc.TryTake(out var item)) {
+                        item.Item1.Dispose();
+                    }
+                }
             }
 
-            // finalization
-            return FinalizePeakSpottingResult(chromPeakFeaturesArray, massStep, provider, file.AcquisitionType, numThreads);
+            token.ThrowIfCancellationRequested();
+            return FinalizePeakSpottingResult(chromPeakFeaturesArray, massStep, provider, file.AcquisitionType, numThreads, token);
         }
 
-        private Task ProduceChromatogramAsync(BlockingCollection<(ExtractedIonChromatogram, int)> bc, RawSpectra rawSpectra, ChromatogramRange range, IEnumerable<double> targetMasses, CancellationToken token) {
+        private Task ProduceChromatogramAsync(BlockingCollection<(ExtractedIonChromatogram, int)> bc, RawSpectra rawSpectra, ChromatogramRange range, IEnumerable<double> targetMasses, CancellationTokenSource linkedCts) {
+            var linkedToken = linkedCts.Token;
+            // Always run the producer so that it completes adding even if cancellation comes first.
             return Task.Run(() =>
             {
-                foreach (var (chromatogram, index) in rawSpectra.GetMS1ExtractedChromatograms(targetMasses, _parameter.MassSliceWidth, range).WithIndex()) {
-                    bc.Add((chromatogram, index));
-                }
-                bc.CompleteAdding();
-            }, token);
-        }
-
-        private Task ConsumeChromatogramAsync(BlockingCollection<(ExtractedIonChromatogram, int)> bc, IDataProvider provider, PeakDetection detector, List<ChromatogramPeakFeature>[] chromPeakFeaturesArray, AcquisitionType type, Action report, CancellationToken token) {
-            return Task.Run(() =>
-            {
-                foreach (var (chromatogram, index) in bc.GetConsumingEnumerable(token)) {
-                    using (chromatogram) {
-                        chromPeakFeaturesArray[index] = GetChromatogramPeakFeatures_Temp2(provider, detector, chromatogram, type);
-                        report?.Invoke();
+                try {
+                    linkedToken.ThrowIfCancellationRequested();
+                    foreach (var (chromatogram, index) in rawSpectra.GetMS1ExtractedChromatograms(targetMasses, _parameter.MassSliceWidth, range).WithIndex()) {
+                        try {
+                            bc.Add((chromatogram, index), linkedToken);
+                        }
+                        catch {
+                            chromatogram.Dispose();
+                            throw;
+                        }
                     }
+                }
+                catch {
+                    linkedCts.Cancel();
+                    throw;
+                }
+                finally {
+                    bc.CompleteAdding();
                 }
             });
         }
 
-        public List<ChromatogramPeakFeature> FinalizePeakSpottingResult(List<ChromatogramPeakFeature>[] chromPeakFeaturesArray, float massStep, IDataProvider provider, AcquisitionType type, int numThreads = 1) {
+        private Task ConsumeChromatogramAsync(BlockingCollection<(ExtractedIonChromatogram, int)> bc, IDataProvider provider, PeakDetection detector, List<ChromatogramPeakFeature>[] chromPeakFeaturesArray, AcquisitionType type, Action report, CancellationTokenSource linkedCts) {
+            var linkedToken = linkedCts.Token;
+            return Task.Run(() =>
+            {
+                try {
+                    foreach (var (chromatogram, index) in bc.GetConsumingEnumerable(linkedToken)) {
+                        using (chromatogram) {
+                            chromPeakFeaturesArray[index] = GetChromatogramPeakFeatures_Temp2(provider, detector, chromatogram, type);
+                            report?.Invoke();
+                        }
+                    }
+                }
+                catch {
+                    linkedCts.Cancel();
+                    throw;
+                }
+            });
+        }
+
+        public List<ChromatogramPeakFeature> FinalizePeakSpottingResult(List<ChromatogramPeakFeature>[] chromPeakFeaturesArray, float massStep, IDataProvider provider, AcquisitionType type, int numThreads = 1, CancellationToken token = default) {
             var chromPeakFeaturesList = new List<List<ChromatogramPeakFeature>>();
             foreach (var features in chromPeakFeaturesArray.OrEmptyIfNull()) {
+                token.ThrowIfCancellationRequested();
                 if (features.IsEmptyOrNull()) {
                     continue;
                 }
@@ -169,7 +212,7 @@ namespace CompMs.MsdialCore.Algorithm {
                 }
                 chromPeakFeaturesList.Add(filteredFeatures);
             }
-            return GetCombinedChromPeakFeatures(chromPeakFeaturesList, provider, type, numThreads);
+            return GetCombinedChromPeakFeatures(chromPeakFeaturesList, provider, type, numThreads, token);
         }
 
         /// <summary>
@@ -205,17 +248,18 @@ namespace CompMs.MsdialCore.Algorithm {
             return Execute3DFeatureDetectionTargetMode(file, provider, _parameter.CompoundListInTargetMode, chromatogramRange);
         }
 
-        public List<ChromatogramPeakFeature> Execute3DFeatureDetectionTargetMode(AnalysisFileBean file, IDataProvider provider, List<MoleculeMsReference> targetedScans, ChromatogramRange chromatogramRange) {
+        public List<ChromatogramPeakFeature> Execute3DFeatureDetectionTargetMode(AnalysisFileBean file, IDataProvider provider, List<MoleculeMsReference> targetedScans, ChromatogramRange chromatogramRange, CancellationToken token = default) {
             var chromPeakFeaturesList = new List<List<ChromatogramPeakFeature>>();
             if (targetedScans.IsEmptyOrNull()) return null;
             var rawSpectra = new RawSpectra(provider.LoadMs1Spectrums(), _parameter.IonMode, file.AcquisitionType);
             foreach (var targetComp in targetedScans) {
+                token.ThrowIfCancellationRequested();
                 var chromPeakFeatures = GetChromatogramPeakFeatures(rawSpectra, provider, (float)targetComp.PrecursorMz, chromatogramRange);
                 if (!chromPeakFeatures.IsEmptyOrNull())
                     chromPeakFeaturesList.Add(chromPeakFeatures);
             }
 
-            return GetCombinedChromPeakFeatures(chromPeakFeaturesList, provider, file.AcquisitionType);
+            return GetCombinedChromPeakFeatures(chromPeakFeaturesList, provider, file.AcquisitionType, token: token);
         }
 
         public List<ChromatogramPeakFeature> Execute3DFeatureDetectionTargetModeByMultiThread(AnalysisFileBean file, IDataProvider provider, int numThreads, CancellationToken token, ChromatogramRange chromatogramRange) {
@@ -224,6 +268,7 @@ namespace CompMs.MsdialCore.Algorithm {
         }
 
         public List<ChromatogramPeakFeature> Execute3DFeatureDetectionTargetModeByMultiThread(AnalysisFileBean file, IDataProvider provider, List<MoleculeMsReference> targetedScans, int numThreads, CancellationToken token, ChromatogramRange chromatogramRange) {
+            token.ThrowIfCancellationRequested();
             var spectrumList = provider.LoadMs1Spectrums();
             if (targetedScans.IsEmptyOrNull()) return null;
             var rawSpectra = new RawSpectra(provider.LoadMs1Spectrums(), _parameter.IonMode, file.AcquisitionType);
@@ -235,7 +280,7 @@ namespace CompMs.MsdialCore.Algorithm {
                 .Select(targetedScan => GetChromatogramPeakFeatures(rawSpectra, provider, (float)targetedScan.PrecursorMz, chromatogramRange))
                 .Where(features => !features.IsEmptyOrNull())
                 .ToList();
-            return GetCombinedChromPeakFeatures(chromPeakFeaturesList, provider, file.AcquisitionType);
+            return GetCombinedChromPeakFeatures(chromPeakFeaturesList, provider, file.AcquisitionType, token: token);
         }
 
         public List<ChromatogramPeakFeature> GetChromatogramPeakFeatures(RawSpectra rawSpectra, IDataProvider provider, float focusedMass, ChromatogramRange chromatogramRange) {
@@ -710,13 +755,14 @@ namespace CompMs.MsdialCore.Algorithm {
             return sPeakAreaList;
         }
 
-        public List<ChromatogramPeakFeature> GetFurtherCleanupedChromPeakFeatures(List<ChromatogramPeakFeature> cmbinedFeatures) {
+        public List<ChromatogramPeakFeature> GetFurtherCleanupedChromPeakFeatures(List<ChromatogramPeakFeature> cmbinedFeatures, CancellationToken token = default) {
             if (cmbinedFeatures.IsEmptyOrNull()) return cmbinedFeatures;
             var curatedSpots = new List<ChromatogramPeakFeature>();
             var massTolerance = _parameter.CentroidMs1Tolerance * 0.5;
             var rtTolerance = 0.03;
             var excludeList = new List<int>();
             for (int i = 0; i < cmbinedFeatures.Count; i++) {
+                token.ThrowIfCancellationRequested();
                 var targetSpot = cmbinedFeatures[i];
                 for (int j = i + 1; j < cmbinedFeatures.Count; j++) {
                     var searchedSpot = cmbinedFeatures[j];
@@ -802,7 +848,7 @@ namespace CompMs.MsdialCore.Algorithm {
             return combinedFeatures;
         }
 
-        public List<ChromatogramPeakFeature> GetRecalculatedChromPeakFeaturesByMs1MsTolerance(List<ChromatogramPeakFeature> chromPeakFeatures, IDataProvider provider, AcquisitionType type) {
+        public List<ChromatogramPeakFeature> GetRecalculatedChromPeakFeaturesByMs1MsTolerance(List<ChromatogramPeakFeature> chromPeakFeatures, IDataProvider provider, AcquisitionType type, CancellationToken token = default) {
             // var spectrumList = param.MachineCategory == MachineCategory.LCIMMS ? rawObj.AccumulatedSpectrumList : rawObj.SpectrumList;
             var recalculatedPeakspots = new List<ChromatogramPeakFeature>();
             var minimumDatapoints = Math.Max(1, (int)Math.Ceiling(_parameter.MinimumDatapoints));
@@ -810,6 +856,7 @@ namespace CompMs.MsdialCore.Algorithm {
             // var counter = 0;
             var rawSpectra = new RawSpectra(provider.LoadMs1Spectrums(), _parameter.IonMode, type);
             foreach ((ChromatogramPeakFeature peakFeature, IChromatogramPeakFeature peak) in chromPeakFeatures.ZipInternal(chromPeakFeatures)) {
+                token.ThrowIfCancellationRequested();
                 //get EIC chromatogram
                 var peakWidth = peak.PeakWidth();
                 var peakWidthMargin = peakWidth * .5;
