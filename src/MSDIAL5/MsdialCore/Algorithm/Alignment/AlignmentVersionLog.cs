@@ -30,7 +30,7 @@ namespace CompMs.MsdialCore.Algorithm.Alignment;
 public static class AlignmentVersionLog
 {
     /// <summary>The log file written beside the alignment results.</summary>
-    public const string FileName = "MSDIAL_alignment_log.tsv";
+    public const string FileName = "MSDIAL_alignment_history.tsv";
 
     internal static readonly string[] Header =
     {

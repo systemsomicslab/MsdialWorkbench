@@ -145,10 +145,10 @@
                             </StackPanel>
                         </MenuItem.Header>
                     </MenuItem>
-                    <MenuItem Header="Open alignment version log" Command="{Binding OpenVersionLogCommand}"
-                              AutomationProperties.AutomationId="MenuItem_OpenAlignmentVersionLog"
+                    <MenuItem Header="Open alignment history" Command="{Binding OpenVersionLogCommand}"
+                              AutomationProperties.AutomationId="MenuItem_OpenAlignmentHistory"
                               ToolTipService.ShowOnDisabled="True"
-                              ToolTip="Opens MSDIAL_alignment_log.tsv in the project folder: one line per alignment, with the MS-DIAL version, the full commit id and the time."/>
+                              ToolTip="Opens MSDIAL_alignment_history.tsv in the project folder: every alignment run there, one per line, with when it ran and the MS-DIAL version and commit that ran it."/>
                     <Separator/>
                     <MenuItem Header="Open RT correction report" Command="{Binding OpenRtCorrectionReportCommand}"
                               AutomationProperties.AutomationId="MenuItem_OpenRtCorrectionReport"

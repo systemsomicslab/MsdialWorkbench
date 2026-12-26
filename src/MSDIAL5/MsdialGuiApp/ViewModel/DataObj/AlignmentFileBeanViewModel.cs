@@ -49,7 +49,7 @@ public class AlignmentFileBeanViewModel : FileBeanViewModel<AlignmentFileBeanMod
     /// </summary>
     public ICommand CopyVersionForPaperCommand { get; }
 
-    /// <summary>Opens MSDIAL_alignment_log.tsv, the history of every alignment in the project folder.</summary>
+    /// <summary>Opens MSDIAL_alignment_history.tsv, the history of every alignment in the project folder.</summary>
     public ICommand OpenVersionLogCommand { get; }
 
     private string? AlignmentVersionLogPath => CompMs.MsdialCore.Algorithm.Alignment.AlignmentVersionLog.PathOf(File.AlignmentFileBean);
@@ -91,8 +91,8 @@ public class AlignmentFileBeanViewModel : FileBeanViewModel<AlignmentFileBeanMod
         catch (Exception ex) when (ex is Win32Exception || ex is System.IO.IOException) {
             _broker.Publish(new MessageRequest
             {
-                Caption = "Alignment version log",
-                Content = $"The log could not be opened: {ex.Message}{Environment.NewLine}{Environment.NewLine}It is here:{Environment.NewLine}{path}",
+                Caption = "Alignment history",
+                Content = $"The alignment history could not be opened: {ex.Message}{Environment.NewLine}{Environment.NewLine}It is here:{Environment.NewLine}{path}",
                 Severity = MessageSeverity.Error,
             });
         }
