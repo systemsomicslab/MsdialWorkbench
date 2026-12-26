@@ -83,6 +83,144 @@ namespace CompMs.MsdialGcMsApi.Algorithm.Tests
         }
 
         [TestMethod()]
+        public void SpectrumOnlySearchDoesNotRequireTheQueryRetentionIndexOrLimitLibraryCandidates() {
+            var parameter = new MsRefSearchParameterBase {
+                RiTolerance = 1f,
+                Ms1Tolerance = 0.5f,
+                Ms2Tolerance = 0.5f,
+                IsUseTimeForAnnotationScoring = true,
+            };
+            var references = new[] { 1000d, 5000d }
+                .Select((ri, i) => new MoleculeMsReference {
+                    ScanID = i,
+                    Name = $"reference {i}",
+                    InChIKey = $"DUMMYINCHIKEY{i}",
+                    ChromXs = new ChromXs(ri, ChromXType.RI, ChromXUnit.None),
+                    Spectrum = Spectrum(),
+                })
+                .ToList();
+            var database = new MoleculeDataBase(references, "MspDB", DataBaseSource.Msp, SourceType.MspDB, "MspPath");
+            var item = new DataBaseItem<MoleculeDataBase>(database, new List<IAnnotatorParameterPair<MoleculeDataBase>>());
+            var calculator = new CalculateMatchScore(item, parameter, RetentionType.RI, RiCompoundType.Alkanes);
+            var scan = new MSScanProperty {
+                ScanID = 10,
+                ChromXs = new ChromXs(new RetentionTime(5d, ChromXUnit.Min)),
+                Spectrum = Spectrum(),
+            };
+
+            var results = calculator.CalculateSpectrumOnlyMatches(scan).ToArray();
+
+            Assert.AreEqual(2, results.Length, "the whole project library is searched without requiring RI");
+            Assert.IsTrue(results.All(result => result.MeasuredTerms.HasFlag(MeasuredTerms.Spectrum)));
+        }
+
+        [TestMethod()]
+        public void SpectrumOnlySearchDoesNotSetRetentionMatchFlagsOrMeasuredTerms() {
+            var parameter = new MsRefSearchParameterBase {
+                RtTolerance = 500f,
+                RiTolerance = 500f,
+                Ms1Tolerance = 0.5f,
+                Ms2Tolerance = 0.5f,
+                IsUseTimeForAnnotationScoring = true,
+            };
+            var reference = new MoleculeMsReference {
+                ScanID = 0,
+                Name = "ref",
+                InChIKey = "DUMMYINCHIKEY0",
+                ChromXs = new ChromXs { RT = new RetentionTime(5.0d, ChromXUnit.Min), RI = new RetentionIndex(1500d, ChromXUnit.None), MainType = ChromXType.RI },
+                Spectrum = Spectrum(),
+            };
+            var database = new MoleculeDataBase(new List<MoleculeMsReference> { reference }, "MspDB", DataBaseSource.Msp, SourceType.MspDB, "MspPath");
+            var item = new DataBaseItem<MoleculeDataBase>(database, new List<IAnnotatorParameterPair<MoleculeDataBase>>());
+            var calculator = new CalculateMatchScore(item, parameter, RetentionType.RI, RiCompoundType.Alkanes);
+            var scan = new MSScanProperty {
+                ScanID = 1,
+                ChromXs = new ChromXs { RT = new RetentionTime(5.0d, ChromXUnit.Min), RI = new RetentionIndex(1500d, ChromXUnit.None), MainType = ChromXType.RI },
+                Spectrum = Spectrum(),
+            };
+
+            var result = calculator.CalculateSpectrumOnlyMatches(scan).Single();
+
+            Assert.IsFalse(result.IsRtMatch);
+            Assert.IsFalse(result.IsRiMatch);
+            Assert.IsTrue(result.RtSimilarity < 0f);
+            Assert.IsTrue(result.RiSimilarity < 0f);
+            Assert.IsFalse(result.MeasuredTerms.HasFlag(MeasuredTerms.RetentionTime));
+            Assert.IsFalse(result.MeasuredTerms.HasFlag(MeasuredTerms.RetentionIndex));
+            Assert.IsTrue(result.MeasuredTerms.HasFlag(MeasuredTerms.Spectrum));
+        }
+
+        [TestMethod()]
+        public void SpectrumOnlySearchScoresAndRankingDoNotDependOnQueryPeakOrder() {
+            var parameter = new MsRefSearchParameterBase {
+                Ms1Tolerance = 0.5f,
+                Ms2Tolerance = 0.5f,
+            };
+            var references = new List<MoleculeMsReference> {
+                new MoleculeMsReference {
+                    ScanID = 0,
+                    Name = "complete spectrum",
+                    ChromXs = new ChromXs(1000d, ChromXType.RI, ChromXUnit.None),
+                    Spectrum = Spectrum(),
+                },
+                new MoleculeMsReference {
+                    ScanID = 1,
+                    Name = "missing low-mass ion",
+                    ChromXs = new ChromXs(2000d, ChromXType.RI, ChromXUnit.None),
+                    Spectrum = Spectrum().Skip(1).ToList(),
+                },
+            };
+            var database = new MoleculeDataBase(references, "MspDB", DataBaseSource.Msp, SourceType.MspDB, "MspPath");
+            var item = new DataBaseItem<MoleculeDataBase>(database, new List<IAnnotatorParameterPair<MoleculeDataBase>>());
+            var calculator = new CalculateMatchScore(item, parameter, RetentionType.RI, RiCompoundType.Alkanes);
+            var sorted = new MSScanProperty { Spectrum = Spectrum(), ChromXs = new ChromXs(1d, ChromXType.RT, ChromXUnit.Min) };
+            // An averaged scan can encounter a low-mass ion only in a later contributing scan.
+            var unsorted = new MSScanProperty { Spectrum = Spectrum().Skip(1).Concat(Spectrum().Take(1)).ToList(), ChromXs = new ChromXs(1d, ChromXType.RT, ChromXUnit.Min) };
+            var originalOrder = unsorted.Spectrum.Select(peak => peak.Mass).ToArray();
+
+            var expected = calculator.CalculateSpectrumOnlyMatches(sorted).OrderByDescending(result => result.TotalScore).ToArray();
+            var actual = calculator.CalculateSpectrumOnlyMatches(unsorted).OrderByDescending(result => result.TotalScore).ToArray();
+
+            CollectionAssert.AreEqual(expected.Select(result => result.LibraryID).ToArray(), actual.Select(result => result.LibraryID).ToArray());
+            foreach (var match in expected) {
+                var result = actual.Single(candidate => candidate.LibraryID == match.LibraryID);
+                Assert.AreEqual(match.TotalScore, result.TotalScore, 1e-6f);
+                Assert.AreEqual(match.SquaredWeightedDotProduct, result.SquaredWeightedDotProduct, 1e-6f);
+                Assert.AreEqual(match.SquaredSimpleDotProduct, result.SquaredSimpleDotProduct, 1e-6f);
+                Assert.AreEqual(match.SquaredReverseDotProduct, result.SquaredReverseDotProduct, 1e-6f);
+                Assert.AreEqual(match.MatchedPeaksCount, result.MatchedPeaksCount);
+            }
+            CollectionAssert.AreEqual(originalOrder, unsorted.Spectrum.Select(peak => peak.Mass).ToArray(), "Searching must not reorder the caller's spectrum.");
+        }
+
+        [TestMethod()]
+        public void SpectrumOnlySearchHonorsCancellation() {
+            var parameter = new MsRefSearchParameterBase {
+                Ms1Tolerance = 0.5f,
+                Ms2Tolerance = 0.5f,
+            };
+            var references = new List<MoleculeMsReference> {
+                new MoleculeMsReference {
+                    ScanID = 0,
+                    Name = "ref-0",
+                    ChromXs = new ChromXs(1000d, ChromXType.RI, ChromXUnit.None),
+                    Spectrum = Spectrum(),
+                },
+            };
+            var database = new MoleculeDataBase(references, "MspDB", DataBaseSource.Msp, SourceType.MspDB, "MspPath");
+            var item = new DataBaseItem<MoleculeDataBase>(database, new List<IAnnotatorParameterPair<MoleculeDataBase>>());
+            var calculator = new CalculateMatchScore(item, parameter, RetentionType.RI, RiCompoundType.Alkanes);
+            var scan = new MSScanProperty {
+                ScanID = 1,
+                ChromXs = new ChromXs(new RetentionTime(5d, ChromXUnit.Min)),
+                Spectrum = Spectrum(),
+            };
+            using var cancellation = new System.Threading.CancellationTokenSource();
+            cancellation.Cancel();
+            Assert.ThrowsException<System.OperationCanceledException>(() => calculator.CalculateSpectrumOnlyMatches(scan, cancellation.Token).ToArray());
+        }
+
+        [TestMethod()]
         public void TheCapsThemselves() {
             // Stated once, so that changing either constant is a visible decision.
             Assert.AreEqual(150d, RetentionMatchPolicy.EffectiveRetentionIndexTolerance(1e6d, RiCompoundType.Alkanes));
