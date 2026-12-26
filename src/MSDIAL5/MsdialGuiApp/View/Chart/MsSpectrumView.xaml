@@ -130,45 +130,7 @@
                     </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
-                    <DataTemplate DataType="{x:Type vm:SingleSpectrumViewModel}">
-                        <Grid Visibility="{Binding IsVisible.Value, Converter={StaticResource BooleanToVisibility}}">
-                            <StackPanel VerticalAlignment="Center">
-                                <StackPanel.Style>
-                                    <Style TargetType="StackPanel">
-                                        <Setter Property="Visibility" Value="Visible"/>
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding SpectrumLoaded.Value, Mode=OneWay}" Value="True">
-                                                <Setter Property="Visibility" Value="Collapsed"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </StackPanel.Style>
-                                <TextBlock Text="Loading ..." HorizontalAlignment="Center" FontSize="16" Margin="16"/>
-                                <ProgressBar IsIndeterminate="True" HorizontalAlignment="Center" Width="160" Height="16"/>
-                            </StackPanel>
-                            <chart:LineSpectrumControlSlim x:Name="MS2Line"
-                                                           ItemsSource="{Binding MsSpectrum.Value.Spectrum}"
-                                                           DataType="{x:Type components:SpectrumPeak}"
-                                                           HorizontalProperty="{Binding HorizontalProperty}"
-                                                           VerticalProperty="{Binding VerticalProperty}"
-                                                           LineBrush="{Binding Brush.Value}"
-                                                           LineThickness="{Binding LineThickness.Value}"
-                                                           StrokeDashArray="{Binding StrokeDashArray.Value}"
-                                                           HueProperty="SpectrumComment">
-                                <chart:LineSpectrumControlSlim.ToolTip>
-                                    <ToolTip DataContext="{Binding PlacementTarget, RelativeSource={RelativeSource Self}}"
-                                             d:DataContext="{d:DesignInstance Type={x:Type chart:LineSpectrumControlSlim}}">
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="m/z: "/>
-                                            <TextBlock Text="{mass:MassBinding FocusedItem.Mass, Format=G}"/>
-                                            <TextBlock Text=" Intensity: "/>
-                                            <TextBlock Text="{Binding FocusedItem.Intensity}"/>
-                                        </StackPanel>
-                                    </ToolTip>
-                                </chart:LineSpectrumControlSlim.ToolTip>
-                            </chart:LineSpectrumControlSlim>
-                        </Grid>
-                    </DataTemplate>
+                    <StaticResource ResourceKey="SpectrumPeakLayer"/>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
 

@@ -78,7 +78,9 @@ namespace CompMs.MsdialCore.Algorithm
                         recalibration?.ApplyTo(rawObj.SpectrumList);
                         return rawObj;
                     }
-                    Thread.Sleep(5000);
+                    if (i + 1 < retry) {
+                        await Task.Delay(5000, token).ConfigureAwait(false);
+                    }
                     token.ThrowIfCancellationRequested();
                 }
             }
@@ -116,9 +118,7 @@ namespace CompMs.MsdialCore.Algorithm
         }
 
         public async Task<ReadOnlyCollection<RawSpectrum>> LoadMsSpectrumsAsync(CancellationToken token = default) {
-            var spectra = _spectraTask.IsCompleted
-                ? _spectraTask.Result
-                : await _spectraTask.ConfigureAwait(false);
+            var spectra = await WaitWithCancellationAsync(_spectraTask, token).ConfigureAwait(false);
             return new ReadOnlyCollection<RawSpectrum>(spectra);
         }
 
@@ -128,7 +128,7 @@ namespace CompMs.MsdialCore.Algorithm
 
         private ConcurrentDictionary<int, Lazy<Task<ReadOnlyCollection<RawSpectrum>>>> cache = new ConcurrentDictionary<int, Lazy<Task<ReadOnlyCollection<RawSpectrum>>>>();
         public Task<ReadOnlyCollection<RawSpectrum>> LoadMsNSpectrumsAsync(int level, CancellationToken token = default) {
-            return cache.GetOrAdd(level,
+            var task = cache.GetOrAdd(level,
                 i => new Lazy<Task<ReadOnlyCollection<RawSpectrum>>>(async () => 
                 {
                     var spectra = _spectraTask.IsCompleted
@@ -136,6 +136,25 @@ namespace CompMs.MsdialCore.Algorithm
                         : await _spectraTask.ConfigureAwait(false);
                     return spectra.Where(spectrum => spectrum.MsLevel == level).ToList().AsReadOnly();
                 })).Value;
+            return WaitWithCancellationAsync(task, token);
+        }
+
+        private static async Task<T> WaitWithCancellationAsync<T>(Task<T> task, CancellationToken token) {
+            if (task.IsCompleted) {
+                token.ThrowIfCancellationRequested();
+                return await task.ConfigureAwait(false);
+            }
+            if (!token.CanBeCanceled) {
+                return await task.ConfigureAwait(false);
+            }
+            var cancelled = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using (token.Register(static state => ((TaskCompletionSource<bool>)state!).TrySetResult(true), cancelled)) {
+                var completed = await Task.WhenAny(task, cancelled.Task).ConfigureAwait(false);
+                if (completed != task) {
+                    token.ThrowIfCancellationRequested();
+                }
+            }
+            return await task.ConfigureAwait(false);
         }
     }
 }
