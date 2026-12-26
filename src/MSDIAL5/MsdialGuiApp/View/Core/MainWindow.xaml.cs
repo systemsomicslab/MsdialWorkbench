@@ -278,9 +278,20 @@ namespace CompMs.App.Msdial.View.Core
                     WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 };
                 dialog.Loaded += async (s, e) => {
-                    await viewmodel.RunAsync().ConfigureAwait(false);
-                    request.Result = true;
+                    try {
+                        await viewmodel.RunAsync().ConfigureAwait(false);
+                        request.Result = true;
+                    }
+                    catch (Exception ex) {
+                        // Closed, rather than left open with its bars standing still: the caller reads the error.
+                        request.Error = ex;
+                        request.Result = false;
+                    }
                     dialog.Dispatcher.Invoke(dialog.Close);
+                    // A wrong ion mode is told to the person by the caller; anything else is still reported as a crash.
+                    if (request.Error is { } error && error is not CompMs.MsdialCore.Algorithm.IonModeMismatchException) {
+                        System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();
+                    }
                 };
                 dialog.ShowDialog();
             }

@@ -17,6 +17,9 @@ namespace CompMs.Graphics.UI.ProgressBar
         public Func<ProgressBarMultiContainerVM, Task> AsyncAction { get; }
         public IReadOnlyList<string> Labels { get; }
         public bool? Result { get; set; } = null;
+
+        /// <summary>What the action failed with, when it failed; the window is closed then and <see cref="Result"/> is false.</summary>
+        public Exception? Error { get; set; }
     }
 
     public sealed class ProgressBarMultiContainerVM : ViewModelBase

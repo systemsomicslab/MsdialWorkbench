@@ -210,6 +210,7 @@ namespace CompMs.App.Msdial.Model.Imms
                 },
                 storage.AnalysisFiles.Select(file => file.AnalysisFileName).ToArray());
             _broker.Publish(request);
+            Service.IonModeMismatchReport.ThrowIfFailedBy(request);
 
             return request.Result ?? false;
         }

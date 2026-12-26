@@ -10,6 +10,7 @@ using CompMs.App.Msdial.ViewModel.Table;
 using CompMs.CommonMVVM;
 using CompMs.CommonMVVM.WindowService;
 using CompMs.Graphics.UI.ProgressBar;
+using CompMs.MsdialCore.Algorithm;
 using CompMs.MsdialCore.DataObj;
 using CompMs.MsdialCore.Parameter;
 using Reactive.Bindings;
@@ -135,15 +136,31 @@ namespace CompMs.App.Msdial.ViewModel.Core
         /// which is then the current one.
         /// </param>
         private async Task RunProcess(ProcessSettingViewModel viewmodel, IProjectModel? processed = null) {
-            _broker.Publish(viewmodel);
-            if (viewmodel.DialogResult.Value) {
-                await viewmodel.Model.RunProcessAsync().ConfigureAwait(false);
-                if (processed is null) {
-                    await Model.SaveAsync().ConfigureAwait(false);
+            while (true) {
+                _broker.Publish(viewmodel);
+                if (!viewmodel.DialogResult.Value) {
+                    return;
                 }
-                else {
-                    await Model.SaveProjectAsync(processed).ConfigureAwait(false);
+                try {
+                    // On this thread, so that the dialog can be shown again from here.
+                    await viewmodel.Model.RunProcessAsync();
+                    break;
                 }
+                catch (IonModeMismatchException mismatch) {
+                    // Found as the first file was read, before anything was saved: the settings open again for the ion
+                    // mode to be corrected. An existing dataset cannot change it, so the person is only told.
+                    _broker.Publish(IonModeMismatchReport.CreateMessage(mismatch, viewmodel.CanChangeIonMode));
+                    if (!viewmodel.CanChangeIonMode) {
+                        return;
+                    }
+                    viewmodel.ReturnToDatasetParameterSetting();
+                }
+            }
+            if (processed is null) {
+                await Model.SaveAsync().ConfigureAwait(false);
+            }
+            else {
+                await Model.SaveProjectAsync(processed).ConfigureAwait(false);
             }
         }
 
