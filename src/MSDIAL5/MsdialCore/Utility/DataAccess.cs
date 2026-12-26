@@ -179,7 +179,11 @@ namespace CompMs.MsdialCore.Utility {
         }
 
 
-
+        /// <summary>
+        /// Reads the intensities of the M+0 to M+<paramref name="maxIsotopes"/> ions of a singly charged ion from an MS1 spectrum.
+        /// The M+2 ions of S, Cl and Br are 11 to 14 mDa lighter than those of C, H, N and O, so both places are read, and the
+        /// same holds for every heavier ion that holds a 34S, 37Cl or 81Br. A peak is counted once per isotope.
+        /// </summary>
         public static List<IsotopicPeak> GetIsotopicPeaks(IReadOnlyList<RawPeakElement> spectrum, float targetedMz, float massTolerance, int maxIsotopes = 2) {
             var startID = SearchCollection.LowerBound(spectrum, new RawPeakElement() { Mz = targetedMz - massTolerance }, (a, b) => a.Mz.CompareTo(b.Mz));
             //var startID = GetMs1StartIndex(targetedMz, massTolerance, spectrum);
@@ -198,9 +202,9 @@ namespace CompMs.MsdialCore.Utility {
                 if (peak.Mz < targetedMz - massTolerance) continue;
                 if (peak.Mz > targetedMz + massDiffBase * maxIsotopeRange + massTolerance) break;
 
-                foreach (var isotope in isotopes) {
-                    if (Math.Abs(isotope.Mass - peak.Mz) < massTolerance) {
-                        isotope.AbsoluteAbundance += peak.Intensity;
+                for (int j = 0; j < isotopes.Count; j++) {
+                    if (IsIsotopicPeak(peak.Mz - targetedMz, j, massTolerance)) {
+                        isotopes[j].AbsoluteAbundance += peak.Intensity;
                     }
                 }
             }
@@ -212,6 +216,21 @@ namespace CompMs.MsdialCore.Utility {
                 isotope.RelativeAbundance = isotope.AbsoluteAbundance / baseIntensity * 100;
 
             return isotopes;
+        }
+
+        /// <summary>
+        /// Whether a mass difference from the monoisotopic ion fits the M+<paramref name="isotope"/> ion with 0, 1, 2, ... atoms of
+        /// 34S, 37Cl or 81Br (from 34S, the smallest step, to 81Br, the largest) and C, H, N and O isotopes for the rest.
+        /// </summary>
+        private static bool IsIsotopicPeak(double massDifference, int isotope, double massTolerance) {
+            for (int heavy = 0; heavy * 2 <= isotope; heavy++) {
+                var rest = (isotope - heavy * 2) * MassDiffDictionary.CHNO_AverageStepSize;
+                if (massDifference > rest + heavy * MassDiffDictionary.S34_S32 - massTolerance
+                    && massDifference < rest + heavy * MassDiffDictionary.Br81_Br79 + massTolerance) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>
