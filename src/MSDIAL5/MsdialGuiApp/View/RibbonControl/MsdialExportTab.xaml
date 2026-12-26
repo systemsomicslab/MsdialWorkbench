@@ -28,6 +28,10 @@
         <RibbonButton Label="Parameter export (Tab-delimited text)" LargeImageSource="{StaticResource Parameter_file_export_is}"
                       Command="{Binding ExportParameterCommand, Mode=OneTime, FallbackValue={x:Static common:NeverCommand.Instance}}"
                       KeyTip="T"/>
+        <RibbonButton Label="MB-POST submission sheet" LargeImageSource="{StaticResource Parameter_file_export_is}"
+                      Command="{Binding Path=(Window.DataContext).(vm:MainWindowVM.DatasetViewModel).Value.ExportMbPostSubmissionCommand, RelativeSource={RelativeSource AncestorType=Window}, FallbackValue={x:Static common:NeverCommand.Instance}}"
+                      KeyTip="B"
+                      ToolTip="Writes what registering this project's raw data in the MB-POST repository (repository.massbank.jp) needs: the preset and project fields filled from the project, the raw data files to upload and suggested replicate numbers. The sheet opens in the browser."/>
         <RibbonButton Label="Export as lipoquality database format"
                       IsEnabled="False"
                       KeyTip="D"/>
