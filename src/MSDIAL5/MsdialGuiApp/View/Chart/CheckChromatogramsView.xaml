@@ -388,7 +388,7 @@
                                         <StackPanel Orientation="Horizontal"
                                                     Margin="4">
                                             <CheckBox Content="MS2TIC" IsChecked="{Binding InsertMS2Tic.Value}"/>
-                                            <CheckBox Content="Gradient"
+                                            <CheckBox Content="Gradient Solvent B"
                                                       DataContext="{Binding Gradient}"
                                                       IsChecked="{Binding IsChecked.Value}"
                                                       Visibility="{Binding HasGradient.Value, Converter={StaticResource BooleanToVisibility}, FallbackValue=Collapsed}"/>
