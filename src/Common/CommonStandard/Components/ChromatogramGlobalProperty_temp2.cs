@@ -63,8 +63,12 @@ internal sealed class ChroChroChromatogram : IDisposable {
         return j;
     }
 
-    internal bool IsNoise(double maxPeakHeight, double minPeakHeight, double _minimumAmplitudeCriteria, double amplitudeNoiseFoldCriteria, int start, int end) {
-        return maxPeakHeight < _globalProperty.Noise || minPeakHeight < _minimumAmplitudeCriteria || minPeakHeight < (double)_noises.AmplitudeNoise * amplitudeNoiseFoldCriteria || (_globalProperty.IsHighBaseline && _chromatogram.HasBoundaryBelowThreshold(start, end, _globalProperty.BaselineMedian));
+    internal bool IsNoise(double maxPeakHeight, double minPeakHeight, double _minimumAmplitudeCriteria, double amplitudeNoiseFoldCriteria, int start, int end, double? manualNoiseThreshold = null) {
+        var globalNoiseGate = manualNoiseThreshold ?? _globalProperty.Noise;
+        return maxPeakHeight < globalNoiseGate
+            || minPeakHeight < _minimumAmplitudeCriteria
+            || minPeakHeight < (double)_noises.AmplitudeNoise * amplitudeNoiseFoldCriteria
+            || (_globalProperty.IsHighBaseline && _chromatogram.HasBoundaryBelowThreshold(start, end, _globalProperty.BaselineMedian));
     }
 
     internal PeakDetectionResult GetPeakDetectionResult(int peakTopId, int start, int end, double noiseFactor, double maxPeakHeight) {
@@ -233,7 +237,7 @@ internal sealed class ChroChroChromatogram : IDisposable {
         };
     }
 
-    public List<PeakDetectionResult> DetectPeaks(double noiseFactor, int averagePeakWidth, double amplitudeNoiseFoldCriteria, double slopeNoiseFoldCriteria, double minimumDatapointCriteria, double minimumAmplitudeCriteria) {
+    public List<PeakDetectionResult> DetectPeaks(double noiseFactor, int averagePeakWidth, double amplitudeNoiseFoldCriteria, double slopeNoiseFoldCriteria, double minimumDatapointCriteria, double minimumAmplitudeCriteria, double? manualNoiseThreshold = null) {
         var results = new List<PeakDetectionResult>();
         var infinitLoopCheck = false;
         var infinitLoopID = 0;
@@ -255,7 +259,7 @@ internal sealed class ChroChroChromatogram : IDisposable {
                     continue;
                 }
                 var (minPeakHeight, maxPeakHeight) = _chromatogram.PeakHeightFromBounds(newStart, newEnd, peakTopID);
-                if (IsNoise(maxPeakHeight, minPeakHeight, minimumAmplitudeCriteria, amplitudeNoiseFoldCriteria, newStart, newEnd)) {
+                if (IsNoise(maxPeakHeight, minPeakHeight, minimumAmplitudeCriteria, amplitudeNoiseFoldCriteria, newStart, newEnd, manualNoiseThreshold)) {
                     continue;
                 }
                 var result = GetPeakDetectionResult(peakTopID, newStart, newEnd, noiseFactor, maxPeakHeight);

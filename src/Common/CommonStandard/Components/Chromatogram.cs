@@ -797,23 +797,23 @@ namespace CompMs.Common.Components
             var peakTopId = GetPeakTopId(start, end);
 
             var newStart = start;
-            for (int j = peakTopId - averagePeakWidth; j >= start; j--) {
+            for (long j = (long)peakTopId - averagePeakWidth; j >= start; j--) {
                 if (j - 1 < start) {
                     break;
                 }
-                if (_peaks[j - 1].Intensity >= _peaks[j].Intensity) {
-                    newStart = j;
+                if (_peaks[(int)j - 1].Intensity >= _peaks[(int)j].Intensity) {
+                    newStart = (int)j;
                     break;
                 }
             }
 
             var newEnd = end;
-            for (int j = peakTopId + averagePeakWidth; j < end; j++) {
+            for (long j = (long)peakTopId + averagePeakWidth; j < end; j++) {
                 if (j + 1 >= end) {
                     break;
                 }
-                if (_peaks[j].Intensity <= _peaks[j + 1].Intensity) {
-                    newEnd = j + 1;
+                if (_peaks[(int)j].Intensity <= _peaks[(int)j + 1].Intensity) {
+                    newEnd = (int)j + 1;
                     break;
                 }
             }

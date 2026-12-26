@@ -132,7 +132,7 @@ namespace CompMs.Graphics.Chart
 
         public Type ItemsDataType {
             get => (Type)GetValue(ItemsDataTypeProperty);
-            set => SetValue(ItemsPropertyProperty, value);
+            set => SetValue(ItemsDataTypeProperty, value);
         }
 
         private static void OnItemsDataTypeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) {
@@ -163,8 +163,8 @@ namespace CompMs.Graphics.Chart
                 var results = new List<Series>();
                 foreach (var series in _seriesesCV.OfType<object>()) {
                     var rawItems = _itemsGetter(series);
-                    if (rawItems is IEnumerable<object> items) {
-                        results.Add(new Series() { raw = series, data = items.Select(item => new Data { x = xGetter(item, hAxis), y = yGetter(item, vAxis), }).ToArray() });
+                    if (rawItems is IEnumerable items) {
+                        results.Add(new Series() { raw = series, data = items.Cast<object>().Select(item => new Data { x = xGetter(item, hAxis), y = yGetter(item, vAxis), }).ToArray() });
                     }
                 }
                 return results;
@@ -289,6 +289,15 @@ namespace CompMs.Graphics.Chart
 
         }
 
+        public static readonly DependencyProperty CloseToZeroProperty = DependencyProperty.Register(
+            nameof(CloseToZero), typeof(bool), typeof(MultiAreaChartControl),
+            new FrameworkPropertyMetadata(true, FrameworkPropertyMetadataOptions.AffectsRender));
+
+        public bool CloseToZero {
+            get => (bool)GetValue(CloseToZeroProperty);
+            set => SetValue(CloseToZeroProperty, value);
+        }
+
         protected override void OnRender(DrawingContext drawingContext) {
             base.OnRender(drawingContext);
             if (AreaBrush is null || _lazySerieses is null || HorizontalAxis is null || VerticalAxis is null) {
@@ -306,6 +315,37 @@ namespace CompMs.Graphics.Chart
             var baseHeight = vAxis.TranslateToRenderPoint(vAxis.TranslateToAxisValue(0d), flippedY, actualHeight);
             var segmentDatas = new List<Data>();
             foreach (var series in _lazySerieses.Value) {
+                if (!CloseToZero) {
+                    var polygonData = series.data;
+                    if (polygonData.Length < 3) {
+                        continue;
+                    }
+                    var minX = double.PositiveInfinity;
+                    var maxX = double.NegativeInfinity;
+                    for (var idx = 0; idx < polygonData.Length; idx++) {
+                        var x = polygonData[idx].x.Value;
+                        if (!double.IsNaN(x)) {
+                            if (x < minX) minX = x;
+                            if (x > maxX) maxX = x;
+                        }
+                    }
+                    if (minX > maxX || (hAxis.Range is { } hRange && (maxX < hRange.Minimum.Value || minX > hRange.Maximum.Value))) {
+                        continue;
+                    }
+                    var outline = ValuesToRenderPositions(polygonData, actualWidth, actualHeight, hAxis, vAxis, flippedX, flippedY);
+                    if (outline.Count >= 3) {
+                        var geometry = new StreamGeometry();
+                        using (var path = geometry.Open()) {
+                            path.BeginFigure(outline[0], isFilled: true, isClosed: true);
+                            for (var idx = 1; idx < outline.Count; idx++) {
+                                path.LineTo(outline[idx], isStroked: false, isSmoothJoin: false);
+                            }
+                        }
+                        geometry.Freeze();
+                        drawingContext.DrawGeometry(WithOpacity(brush.Map(series.raw), opacity), null, geometry);
+                    }
+                    continue;
+                }
                 var areaGeometry = new PathGeometry();
                 Data[] data = series.data;
                 if (data.Length != 0) {
