@@ -260,6 +260,7 @@ internal sealed class CheckChromatogramsViewModel : ViewModelBase, IDialogProper
         foreach (var value in DiplayEicSettingValues) {
             value.Commit();
         }
+        Gradient?.Apply();
         _model.Update();
     }
 
@@ -316,7 +317,7 @@ internal sealed class EicSettingViewModel(
     GradientOverlayViewModel? gradient = null) : BindableBase
 {
     public string Title { get; } = "Setting";
-    /// <summary>The LC gradient drawn over the chromatograms; its check box takes effect at once, without Apply.</summary>
+    /// <summary>The LC gradient drawn over the chromatograms; like TIC and BPC, its check box takes effect on Apply.</summary>
     public GradientOverlayViewModel? Gradient { get; } = gradient;
     public ReadOnlyReactiveCollection<PeakFeatureSearchValueViewModel> DiplayEicSettingValues { get; } = diplayEicSettingValues;
     public ReactivePropertySlim<bool> InsertTic { get; } = insertTic;

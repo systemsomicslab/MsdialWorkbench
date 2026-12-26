@@ -151,7 +151,7 @@
                                                                    TickPen="{Binding AxisPen, Mode=OneTime}"
                                                                    Margin="0,0,0,1"/>
                                         <TextBlock Grid.Row="1" Grid.Column="1"
-                                                   Text="B (%)"
+                                                   Text="Solvent B (%)"
                                                    Foreground="{Binding Brush, Mode=OneTime}"
                                                    FontFamily="Calibri" FontStyle="Italic" FontSize="13"
                                                    HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -388,15 +388,10 @@
                                         <StackPanel Orientation="Horizontal"
                                                     Margin="4">
                                             <CheckBox Content="MS2TIC" IsChecked="{Binding InsertMS2Tic.Value}"/>
-                                            <CheckBox DataContext="{Binding Gradient}"
-                                                      IsChecked="{Binding IsVisible.Value, Mode=TwoWay}"
-                                                      ToolTip="%B of the LC gradient in the raw data file, drawn at once on its own axis right of the chart"
-                                                      Visibility="{Binding HasGradient.Value, Converter={StaticResource BooleanToVisibility}, FallbackValue=Collapsed}">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Text="Gradient (%B)"/>
-                                                    <Line X1="0" X2="16" Y1="0" Y2="0" Stroke="#FFC05020" StrokeThickness="1.5" StrokeDashArray="2 1" VerticalAlignment="Center" Margin="4,0,0,0"/>
-                                                </StackPanel>
-                                            </CheckBox>
+                                            <CheckBox Content="Gradient"
+                                                      DataContext="{Binding Gradient}"
+                                                      IsChecked="{Binding IsChecked.Value}"
+                                                      Visibility="{Binding HasGradient.Value, Converter={StaticResource BooleanToVisibility}, FallbackValue=Collapsed}"/>
                                         </StackPanel>
                                     </StackPanel>
 

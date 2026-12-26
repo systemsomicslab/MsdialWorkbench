@@ -25,6 +25,7 @@ internal sealed class GradientOverlayViewModel : ViewModelBase
         reader ??= AcquisitionConditionsReader.Shared;
         Points = new ReactivePropertySlim<IReadOnlyList<GradientPoint>>(Array.Empty<GradientPoint>()).AddTo(Disposables);
         HasGradient = Points.Select(p => p.Count > 0).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
+        IsChecked = new ReactivePropertySlim<bool>(true).AddTo(Disposables);
         IsVisible = new ReactivePropertySlim<bool>(true).AddTo(Disposables);
         IsShown = HasGradient.CombineLatest(IsVisible, (has, visible) => has && visible).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
         if (AcquisitionConditionsReader.CanReadMethod(rawDataPath)) {
@@ -40,7 +41,14 @@ internal sealed class GradientOverlayViewModel : ViewModelBase
     /// <summary>The corners of %B over time (minutes); empty when the file records no gradient.</summary>
     public ReactivePropertySlim<IReadOnlyList<GradientPoint>> Points { get; }
     public ReadOnlyReactivePropertySlim<bool> HasGradient { get; }
+
+    /// <summary>The check box in the Setting pane. Like TIC and BPC, it takes effect on <see cref="Apply"/>.</summary>
+    public ReactivePropertySlim<bool> IsChecked { get; }
+
+    /// <summary>Whether the gradient is drawn, as last applied.</summary>
     public ReactivePropertySlim<bool> IsVisible { get; }
+
+    public void Apply() => IsVisible.Value = IsChecked.Value;
 
     /// <summary>True when there is a gradient and it is not hidden: the line and its axis are drawn.</summary>
     public ReadOnlyReactivePropertySlim<bool> IsShown { get; }

@@ -34,6 +34,22 @@ public class GradientOverlayViewModelTests
     }
 
     [TestMethod]
+    public void LikeTicTheCheckBoxTakesEffectOnApply() {
+        using var vm = new GradientOverlayViewModel(null);
+        vm.Points.Value = new[] { new CompMs.MsdialCore.Acquisition.GradientPoint(0, 10), new CompMs.MsdialCore.Acquisition.GradientPoint(10, 90) };
+
+        vm.IsChecked.Value = false;
+        Assert.IsTrue(vm.IsShown.Value, "Unchecking alone does not hide the gradient.");
+        vm.Apply();
+        Assert.IsFalse(vm.IsShown.Value);
+
+        vm.IsChecked.Value = true;
+        Assert.IsFalse(vm.IsShown.Value);
+        vm.Apply();
+        Assert.IsTrue(vm.IsShown.Value);
+    }
+
+    [TestMethod]
     public void TheAxisTicksAreSolidAndTheLineIsDashed() {
         using var vm = new GradientOverlayViewModel(null);
 
