@@ -40,8 +40,8 @@ namespace CompMs.MsdialCore.Algorithm.Alignment.Tests
 
             AlignmentVersionLog.Stamp(container, file, at);
 
-            Assert.AreEqual(MsdialBuildIdentity.FullIdentity, container.MsdialVersion);
-            Assert.AreEqual(MsdialBuildIdentity.FullIdentity, file.MsdialVersion);
+            Assert.AreEqual(MsdialBuildIdentity.PaperIdentity, container.MsdialVersion);
+            Assert.AreEqual(MsdialBuildIdentity.PaperIdentity, file.MsdialVersion);
             Assert.AreEqual(at, file.AlignedAt);
         }
 
@@ -58,7 +58,7 @@ namespace CompMs.MsdialCore.Algorithm.Alignment.Tests
             Assert.AreEqual(3, lines.Length);
             Assert.AreEqual(string.Join("\t", AlignmentVersionLog.Header), lines[0]);
             CollectionAssert.AreEqual(
-                new[] { "2026-12-26 14:03:00", "AlignmentResult_2026_12_26_14_00_00", MsdialBuildIdentity.FullIdentity, MsdialBuildIdentity.FullCommitId, MsdialBuildIdentity.BuildDate, "LCMS", "24" },
+                new[] { "2026-12-26 14:03:00", "AlignmentResult_2026_12_26_14_00_00", MsdialBuildIdentity.PaperIdentity, MsdialBuildIdentity.FullCommitId, MsdialBuildIdentity.BuildDate, "LCMS", "24" },
                 lines[1].Split('\t'));
             StringAssert.StartsWith(lines[2], "2026-12-26 15:04:05\tAlignmentResult_2026_12_26_15_00_00\t");
 
@@ -94,8 +94,10 @@ namespace CompMs.MsdialCore.Algorithm.Alignment.Tests
 
         [TestMethod()]
         public void DescribeSaysWhenTheVersionWasNotRecorded() {
-            Assert.AreEqual("Aligned with MS-DIAL 5.5.261226+04d5d529 on 2026-12-26 14:03",
-                AlignmentVersionLog.Describe("5.5.261226+04d5d529", new DateTime(2026, 12, 26, 14, 3, 30)));
+            Assert.AreEqual("Aligned with MS-DIAL ver. 5.5.261105 on 2026-12-26 14:03",
+                AlignmentVersionLog.Describe("MS-DIAL ver. 5.5.261105", new DateTime(2026, 12, 26, 14, 3, 30)));
+            Assert.AreEqual("Aligned with MS-DIAL (GitHub commit 04d5d529)",
+                AlignmentVersionLog.Describe("MS-DIAL (GitHub commit 04d5d529)", default));
             StringAssert.Contains(AlignmentVersionLog.Describe(null, default), "not recorded");
             StringAssert.Contains(AlignmentVersionLog.Describe("", default), "not recorded");
         }
@@ -172,17 +174,19 @@ namespace CompMs.MsdialCore.Algorithm.Alignment.Tests
         }
 
         [TestMethod()]
-        public void TheCitationTextNamesTheVersionAndTheCommit() {
-            Assert.AreEqual("MS-DIAL ver. 5.5.261226 (commit 04d5d529)", AlignmentVersionLog.CitationText("5.5.261226+04d5d529"));
-            Assert.AreEqual("MS-DIAL ver. 5.5.261226-dev (commit 04d5d529)", AlignmentVersionLog.CitationText("5.5.261226-dev+04d5d529"));
-            Assert.AreEqual("MS-DIAL ver. 5.5.261226", AlignmentVersionLog.CitationText("5.5.261226"), "a build from a source archive knows no commit");
+        public void TheCitationTextNamesTheReleaseOrTheCommit() {
+            Assert.AreEqual("MS-DIAL ver. 5.5.261105", AlignmentVersionLog.CitationText("MS-DIAL ver. 5.5.261105"));
+            Assert.AreEqual("MS-DIAL (GitHub commit 04d5d529)", AlignmentVersionLog.CitationText("MS-DIAL (GitHub commit 04d5d529)"));
+            // Recorded by the first builds of this feature: the number is a build date, not a release, so the commit names it.
+            Assert.AreEqual("MS-DIAL (GitHub commit 04d5d529)", AlignmentVersionLog.CitationText("5.5.261226+04d5d529"));
+            Assert.AreEqual("MS-DIAL (GitHub commit 04d5d529)", AlignmentVersionLog.CitationText("5.5.261226-dev+04d5d529"));
             Assert.IsNull(AlignmentVersionLog.CitationText(null));
             Assert.IsNull(AlignmentVersionLog.CitationText(" "));
         }
 
         [TestMethod()]
         public void TheShortDescriptionSaysWhenTheVersionWasNotRecorded() {
-            Assert.AreEqual("MS-DIAL 5.5.261226+04d5d529", AlignmentVersionLog.ShortDescription("5.5.261226+04d5d529"));
+            Assert.AreEqual("MS-DIAL ver. 5.5.261105", AlignmentVersionLog.ShortDescription("MS-DIAL ver. 5.5.261105"));
             Assert.AreEqual("MS-DIAL version not recorded", AlignmentVersionLog.ShortDescription(null));
         }
 

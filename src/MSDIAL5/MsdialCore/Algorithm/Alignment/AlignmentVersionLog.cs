@@ -24,8 +24,9 @@ namespace CompMs.MsdialCore.Algorithm.Alignment;
 ///   opens without MS-DIAL. It is only ever appended to, so it keeps the history of every alignment run in the folder,
 ///   including results deleted or overwritten since.
 ///
-/// The version is <see cref="MsdialBuildIdentity.FullIdentity"/> (main version, build date and short commit), and the
-/// log also carries the whole commit id, so that a locally built MS-DIAL can be traced to its exact source.
+/// What is recorded is <see cref="MsdialBuildIdentity.PaperIdentity"/>, the text a methods section uses: the release
+/// ("MS-DIAL ver. 5.5.261105") for a published release, otherwise the GitHub commit ("MS-DIAL (GitHub commit 04d5d529)").
+/// The log also carries the whole commit id and the build date.
 /// </remarks>
 public static class AlignmentVersionLog
 {
@@ -52,9 +53,9 @@ public static class AlignmentVersionLog
     /// the same bytes.
     /// </remarks>
     public static void Stamp(AlignmentResultContainer container, AlignmentFileBean? alignmentFile, DateTime alignedAt) {
-        container.MsdialVersion = MsdialBuildIdentity.FullIdentity;
+        container.MsdialVersion = MsdialBuildIdentity.PaperIdentity;
         if (alignmentFile is not null) {
-            alignmentFile.MsdialVersion = MsdialBuildIdentity.FullIdentity;
+            alignmentFile.MsdialVersion = MsdialBuildIdentity.PaperIdentity;
             alignmentFile.AlignedAt = alignedAt;
         }
     }
@@ -100,7 +101,7 @@ public static class AlignmentVersionLog
         {
             alignedAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
             Clean(alignmentFile.FileName),
-            MsdialBuildIdentity.FullIdentity,
+            MsdialBuildIdentity.PaperIdentity,
             MsdialBuildIdentity.FullCommitId,
             MsdialBuildIdentity.BuildDate,
             Clean(mode),
@@ -110,46 +111,51 @@ public static class AlignmentVersionLog
 
     /// <summary>
     /// How a navigator tooltip describes which build made a result, for example
-    /// "Aligned with MS-DIAL 5.5.261226+04d5d529 on 2026-12-26 14:03".
+    /// "Aligned with MS-DIAL ver. 5.5.261105 on 2026-12-26 14:03".
     /// </summary>
     public static string Describe(string? msdialVersion, DateTime alignedAt) {
-        if (string.IsNullOrWhiteSpace(msdialVersion)) {
+        if (CitationText(msdialVersion) is not { } name) {
             return "MS-DIAL version not recorded (aligned before MS-DIAL recorded it)";
         }
         if (alignedAt == default) {
-            return $"Aligned with MS-DIAL {msdialVersion}";
+            return $"Aligned with {name}";
         }
         // A saved project gives the time back in UTC (MessagePack stores a DateTime as UTC), and the person reads local
         // time, as the log beside the result writes it.
         var local = alignedAt.Kind == DateTimeKind.Utc ? alignedAt.ToLocalTime() : alignedAt;
-        return $"Aligned with MS-DIAL {msdialVersion} on {local.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}";
+        return $"Aligned with {name} on {local.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}";
     }
 
     /// <summary>
-    /// The line under a result in the navigator, for example "MS-DIAL 5.5.261226+04d5d529".
+    /// The line under a result in the navigator: the same text as <see cref="CitationText"/>, or "MS-DIAL version not
+    /// recorded".
     /// </summary>
     public static string ShortDescription(string? msdialVersion) {
-        return string.IsNullOrWhiteSpace(msdialVersion) ? "MS-DIAL version not recorded" : $"MS-DIAL {msdialVersion}";
+        return CitationText(msdialVersion) ?? "MS-DIAL version not recorded";
     }
 
     /// <summary>
-    /// The version as a methods section names it, for example "MS-DIAL ver. 5.5.261226 (commit 04d5d529)". Null when
-    /// the result does not record its version.
+    /// The version as a methods section names it: "MS-DIAL ver. 5.5.261105" for a release, or
+    /// "MS-DIAL (GitHub commit 04d5d529)" for any other build. Null when the result does not record its version.
     /// </summary>
     /// <remarks>
-    /// The commit is kept because a locally built MS-DIAL shares its version number with every build made the same day;
-    /// the commit is what lets a reader find the source.
+    /// A result records <see cref="MsdialBuildIdentity.PaperIdentity"/>, which is this text already. Results aligned by
+    /// the first builds of this feature recorded the full identity instead ("5.5.261226+04d5d529"), whose number is a
+    /// build date and not a release; those are named by their commit.
     /// </remarks>
     public static string? CitationText(string? msdialVersion) {
         if (string.IsNullOrWhiteSpace(msdialVersion)) {
             return null;
         }
         var version = msdialVersion!.Trim();
-        var separator = version.LastIndexOf('+');
-        if (separator <= 0 || separator == version.Length - 1) {
-            return $"MS-DIAL ver. {version}";
+        if (version.StartsWith("MS-DIAL", StringComparison.Ordinal)) {
+            return version;
         }
-        return $"MS-DIAL ver. {version.Substring(0, separator)} (commit {version.Substring(separator + 1)})";
+        var separator = version.LastIndexOf('+');
+        if (separator > 0 && separator < version.Length - 1) {
+            return $"MS-DIAL (GitHub commit {version.Substring(separator + 1)})";
+        }
+        return $"MS-DIAL {version}";
     }
 
     /// <summary>The log beside <paramref name="alignmentFile"/>, or null when there is none.</summary>

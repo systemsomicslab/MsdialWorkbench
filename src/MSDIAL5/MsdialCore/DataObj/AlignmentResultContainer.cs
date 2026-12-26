@@ -25,7 +25,7 @@ namespace CompMs.MsdialCore.DataObj {
         [Key(4)]
         public bool IsNormalized { get; set; }
         /// <summary>
-        /// The MS-DIAL build that aligned this result (<see cref="CompMs.Common.MsdialBuildIdentity.FullIdentity"/>).
+        /// The MS-DIAL build that aligned this result (<see cref="CompMs.Common.MsdialBuildIdentity.PaperIdentity"/>, for example "MS-DIAL ver. 5.5.261105").
         /// Null for a result aligned before it was recorded. Kept as loaded when the result is saved again.
         /// </summary>
         /// <remarks>

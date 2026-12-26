@@ -67,6 +67,59 @@ namespace CompMs.Common
             FullIdentity = CommitId == Unknown
                 ? DisplayVersion
                 : DisplayVersion + "+" + CommitId;
+            ReleaseVersion = ReleaseVersionOf(Metadata(assembly, "MsdialReleaseTag"));
+            PaperIdentity = ComposePaperIdentity(ReleaseVersion, CommitId, MainVersion);
+        }
+
+        /// <summary>
+        /// The published release this build is, for example "5.5.261105"; null when it is not one.
+        /// </summary>
+        /// <remarks>
+        /// A release is a commit carrying a release tag (MSDIAL-v5.5.261105), built with no change to it.
+        /// Decided at build time by Directory.Build.targets. A build from any other commit, or from a release
+        /// commit with local changes, is not a release, however its <see cref="DisplayVersion"/> reads: that
+        /// is the build date, and a build made today reads like a release that was never published.
+        /// </remarks>
+        public static string? ReleaseVersion { get; }
+
+        /// <summary>Whether this build is a published release (<see cref="ReleaseVersion"/>).</summary>
+        public static bool IsRelease => ReleaseVersion is not null;
+
+        /// <summary>
+        /// HOW A PAPER NAMES THIS BUILD: "MS-DIAL ver. 5.5.261105" for a release, otherwise
+        /// "MS-DIAL (GitHub commit 04d5d529)".
+        /// </summary>
+        /// <remarks>
+        /// The two things a reader can look up: the release on the GitHub releases page, or the commit in
+        /// the repository. A build that knows neither (a source zip with no git history) says so rather
+        /// than borrow a number that names something else.
+        /// </remarks>
+        public static string PaperIdentity { get; }
+
+        /// <summary>"MSDIAL-v5.5.261105" becomes "5.5.261105"; anything else is no release.</summary>
+        internal static string? ReleaseVersionOf(string? tag) {
+            const string prefix = "MSDIAL-v";
+            if (string.IsNullOrWhiteSpace(tag)) {
+                return null;
+            }
+            var trimmed = tag!.Trim();
+            if (!trimmed.StartsWith(prefix, StringComparison.Ordinal) || trimmed.Length == prefix.Length
+                || trimmed.EndsWith("-dirty", StringComparison.Ordinal)) {
+                return null;
+            }
+            return trimmed.Substring(prefix.Length);
+        }
+
+        internal static string ComposePaperIdentity(string? releaseVersion, string commitId, string mainVersion) {
+            if (releaseVersion is not null) {
+                return $"MS-DIAL ver. {releaseVersion}";
+            }
+            if (commitId != Unknown) {
+                return $"MS-DIAL (GitHub commit {commitId})";
+            }
+            return mainVersion == Unknown
+                ? "MS-DIAL (built from source, commit unknown)"
+                : $"MS-DIAL {mainVersion} (built from source, commit unknown)";
         }
 
         /// <summary>The main version, as set in Directory.Build.props. For example "5.5".</summary>

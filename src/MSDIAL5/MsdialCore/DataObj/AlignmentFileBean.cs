@@ -21,7 +21,7 @@ public class AlignmentFileBean : IFileBean {
     public string ProteinAssembledResultFilePath { get; set; } = string.Empty;
 
     /// <summary>
-    /// The MS-DIAL build that made this result (<see cref="CompMs.Common.MsdialBuildIdentity.FullIdentity"/>), kept so
+    /// The MS-DIAL build that made this result (<see cref="CompMs.Common.MsdialBuildIdentity.PaperIdentity"/>, for example "MS-DIAL ver. 5.5.261105"), kept so
     /// that it survives the project being saved by a newer build. Null for a result aligned before it was recorded.
     /// </summary>
     [Key(6)]

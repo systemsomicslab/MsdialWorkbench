@@ -69,14 +69,14 @@ public class AlignmentFileBeanViewModelVersionTests
 
     [TestMethod]
     public void ARecordedResultShowsItsVersionAndTheTextItCopies() {
-        var bean = new AlignmentFileBean { FileName = "new", FilePath = Path.Combine(_folder, "new.arf"), MsdialVersion = "5.5.261226+04d5d529", AlignedAt = new DateTime(2026, 12, 26, 14, 3, 0) };
+        var bean = new AlignmentFileBean { FileName = "new", FilePath = Path.Combine(_folder, "new.arf"), MsdialVersion = "MS-DIAL ver. 5.5.261105", AlignedAt = new DateTime(2026, 12, 26, 14, 3, 0) };
         using var file = new AlignmentFileBeanModel(bean, Array.Empty<AnalysisFileBean>());
         using var viewModel = new AlignmentFileBeanViewModel(file);
 
-        Assert.AreEqual("MS-DIAL 5.5.261226+04d5d529", viewModel.VersionShortDescription);
-        Assert.AreEqual("MS-DIAL ver. 5.5.261226 (commit 04d5d529)", viewModel.CopyVersionPreview);
+        Assert.AreEqual("MS-DIAL ver. 5.5.261105", viewModel.VersionShortDescription);
+        Assert.AreEqual("MS-DIAL ver. 5.5.261105", viewModel.CopyVersionPreview);
         Assert.IsTrue(viewModel.CopyVersionForPaperCommand.CanExecute(null));
-        Assert.AreEqual("Aligned with MS-DIAL 5.5.261226+04d5d529 on 2026-12-26 14:03", viewModel.VersionDescription);
+        Assert.AreEqual("Aligned with MS-DIAL ver. 5.5.261105 on 2026-12-26 14:03", viewModel.VersionDescription);
 
         Assert.IsFalse(viewModel.OpenVersionLogCommand.CanExecute(null));
         AlignmentVersionLog.Append(bean, "LCMS", 1, bean.AlignedAt);
@@ -86,7 +86,7 @@ public class AlignmentFileBeanViewModelVersionTests
     [TestMethod]
     public void CopyPutsTheMethodsTextOnTheClipboard() {
         TestApplication.Ensure();
-        var bean = new AlignmentFileBean { FileName = "new", FilePath = Path.Combine(_folder, "new.arf"), MsdialVersion = "5.5.261226+04d5d529" };
+        var bean = new AlignmentFileBean { FileName = "new", FilePath = Path.Combine(_folder, "new.arf"), MsdialVersion = "MS-DIAL ver. 5.5.261105" };
         using var file = new AlignmentFileBeanModel(bean, Array.Empty<AnalysisFileBean>());
         using var viewModel = new AlignmentFileBeanViewModel(file);
 
@@ -94,7 +94,7 @@ public class AlignmentFileBeanViewModelVersionTests
             var before = Clipboard.GetDataObject();
             try {
                 viewModel.CopyVersionForPaperCommand.Execute(null);
-                Assert.AreEqual("MS-DIAL ver. 5.5.261226 (commit 04d5d529)", Clipboard.GetText());
+                Assert.AreEqual("MS-DIAL ver. 5.5.261105", Clipboard.GetText());
             }
             finally {
                 // Leave the clipboard of the person running the tests as it was.
@@ -108,7 +108,7 @@ public class AlignmentFileBeanViewModelVersionTests
     [TestMethod]
     public void TheNavigatorShowsTheVersionUnderTheNameAndOffersTheCopy() {
         TestApplication.Ensure();
-        var bean = new AlignmentFileBean { FileName = "new", FilePath = Path.Combine(_folder, "new.arf"), MsdialVersion = "5.5.261226+04d5d529" };
+        var bean = new AlignmentFileBean { FileName = "new", FilePath = Path.Combine(_folder, "new.arf"), MsdialVersion = "MS-DIAL ver. 5.5.261105" };
         using var file = new AlignmentFileBeanModel(bean, Array.Empty<AnalysisFileBean>());
         using var viewModel = new AlignmentFileBeanViewModel(file);
 
@@ -123,7 +123,7 @@ public class AlignmentFileBeanViewModelVersionTests
                 item.DataContext = viewModel;
                 Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
                 var texts = item.Children.OfType<TextBlock>().Select(text => text.Text).ToArray();
-                CollectionAssert.AreEqual(new[] { "new", "MS-DIAL 5.5.261226+04d5d529" }, texts);
+                CollectionAssert.AreEqual(new[] { "new", "MS-DIAL ver. 5.5.261105" }, texts);
 
                 var menu = new ListBoxItem { Style = list.ItemContainerStyle, }.ContextMenu;
                 menu.DataContext = viewModel;
@@ -131,7 +131,7 @@ public class AlignmentFileBeanViewModelVersionTests
                 Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
                 var copy = menu.Items.OfType<MenuItem>().Single(entry => entry.Command == viewModel.CopyVersionForPaperCommand);
                 var header = ((Panel)copy.Header).Children.OfType<TextBlock>().Select(text => text.Text).ToArray();
-                CollectionAssert.AreEqual(new[] { "Copy", "MS-DIAL ver. 5.5.261226 (commit 04d5d529)" }, header);
+                CollectionAssert.AreEqual(new[] { "Copy", "MS-DIAL ver. 5.5.261105" }, header);
                 Assert.AreEqual(0, menu.Items.IndexOf(copy), "Copy is the first item of the menu.");
                 Assert.IsTrue(menu.Items.OfType<MenuItem>().Any(entry => entry.Command == viewModel.OpenVersionLogCommand));
             }

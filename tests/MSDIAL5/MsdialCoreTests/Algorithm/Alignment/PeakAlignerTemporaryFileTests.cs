@@ -69,7 +69,7 @@ namespace CompMs.MsdialCore.Algorithm.Alignment.Tests
 
             var container = aligner.Alignment(AnalysisFiles(), alignmentFile, ChromatogramSerializerFactory.CreateSpotSerializer("CSS1"));
 
-            Assert.AreEqual(CompMs.Common.MsdialBuildIdentity.FullIdentity, container.MsdialVersion);
+            Assert.AreEqual(CompMs.Common.MsdialBuildIdentity.PaperIdentity, container.MsdialVersion);
             Assert.AreEqual(container.MsdialVersion, alignmentFile.MsdialVersion);
             Assert.AreNotEqual(default, alignmentFile.AlignedAt);
             var lines = File.ReadAllLines(Path.Combine(_folder, AlignmentVersionLog.FileName));
