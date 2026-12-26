@@ -25,8 +25,8 @@ internal sealed class GradientOverlayViewModel : ViewModelBase
         reader ??= AcquisitionConditionsReader.Shared;
         Points = new ReactivePropertySlim<IReadOnlyList<GradientPoint>>(Array.Empty<GradientPoint>()).AddTo(Disposables);
         HasGradient = Points.Select(p => p.Count > 0).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
-        IsChecked = new ReactivePropertySlim<bool>(true).AddTo(Disposables);
-        IsVisible = new ReactivePropertySlim<bool>(true).AddTo(Disposables);
+        IsChecked = new ReactivePropertySlim<bool>(false).AddTo(Disposables);
+        IsVisible = new ReactivePropertySlim<bool>(false).AddTo(Disposables);
         IsShown = HasGradient.CombineLatest(IsVisible, (has, visible) => has && visible).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
         if (AcquisitionConditionsReader.CanReadMethod(rawDataPath)) {
             Task.Run(() => reader.ReadLcMethod(rawDataPath!))
