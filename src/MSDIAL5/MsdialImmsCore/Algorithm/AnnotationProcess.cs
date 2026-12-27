@@ -63,7 +63,7 @@ public sealed class AnnotationProcess
         IMatchResultEvaluator<MsScanMatchResult> evaluator,
         IMatchResultRefer<MoleculeMsReference, MsScanMatchResult> refer,
         MsdialImmsParameter parameter) {
-        var isotopes = DataAccess.GetIsotopicPeaks(spectrum, (float)chromPeakFeature.PeakFeature.Mass, parameter.CentroidMs1Tolerance, parameter.PeakPickBaseParam.MaxIsotopesDetectedInMs1Spectrum);
+        var isotopes = DataAccess.GetIsotopicPeaksForLibraryComparison(spectrum, (float)chromPeakFeature.PeakFeature.Mass, parameter.CentroidMs1Tolerance, parameter.PeakPickBaseParam.MaxIsotopesDetectedInMs1Spectrum);
 
         SetMspAnnotationResult(chromPeakFeature, msdecResult, collisionEnergy, isotopes, mspAnnotator, parameter.MspSearchParam);
         SetTextDBAnnotationResult(chromPeakFeature, msdecResult, collisionEnergy, isotopes, textDBAnnotator, parameter.TextDbSearchParam);

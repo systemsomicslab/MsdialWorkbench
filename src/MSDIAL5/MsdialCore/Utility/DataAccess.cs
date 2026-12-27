@@ -185,6 +185,24 @@ namespace CompMs.MsdialCore.Utility {
         /// same holds for every heavier ion that holds a 34S, 37Cl or 81Br. A peak is counted once per isotope.
         /// </summary>
         public static List<IsotopicPeak> GetIsotopicPeaks(IReadOnlyList<RawPeakElement> spectrum, float targetedMz, float massTolerance, int maxIsotopes = 2) {
+            return GetIsotopicPeaksCore(spectrum, targetedMz, massTolerance, maxIsotopes, readsHeavyElements: true);
+        }
+
+        /// <summary>
+        /// Reads the isotopic peaks that are compared with the isotope list of a library compound: the M+n ions at the CHNO steps
+        /// only, without the M+2 ions of S, Cl and Br that <see cref="GetIsotopicPeaks(IReadOnlyList{RawPeakElement}, float, float, int)"/> reads.
+        /// </summary>
+        /// <remarks>
+        /// The comparison is by position, and the lists of the MSP, LBM and text libraries are not M+0, M+1, M+2: they hold no 13C,
+        /// 18O, 37Cl and 81Br, and the third entry of a compound with N and S is 33S (0.8 %), not 34S. Against such a list the measured
+        /// M+2 of a compound with S lowers its own similarity, and another formula of the same mass is put before it. When the lists
+        /// are corrected, <see cref="GetIsotopicPeaks(IReadOnlyList{RawPeakElement}, float, float, int)"/> is the right reading here too.
+        /// </remarks>
+        public static List<IsotopicPeak> GetIsotopicPeaksForLibraryComparison(IReadOnlyList<RawPeakElement> spectrum, float targetedMz, float massTolerance, int maxIsotopes = 2) {
+            return GetIsotopicPeaksCore(spectrum, targetedMz, massTolerance, maxIsotopes, readsHeavyElements: false);
+        }
+
+        private static List<IsotopicPeak> GetIsotopicPeaksCore(IReadOnlyList<RawPeakElement> spectrum, float targetedMz, float massTolerance, int maxIsotopes, bool readsHeavyElements) {
             var startID = SearchCollection.LowerBound(spectrum, new RawPeakElement() { Mz = targetedMz - massTolerance }, (a, b) => a.Mz.CompareTo(b.Mz));
             //var startID = GetMs1StartIndex(targetedMz, massTolerance, spectrum);
             var massDiffBase = MassDiffDictionary.CHNO_AverageStepSize;
@@ -203,7 +221,7 @@ namespace CompMs.MsdialCore.Utility {
                 if (peak.Mz > targetedMz + massDiffBase * maxIsotopeRange + massTolerance) break;
 
                 for (int j = 0; j < isotopes.Count; j++) {
-                    if (IsIsotopicPeak(peak.Mz - targetedMz, j, massTolerance)) {
+                    if (IsIsotopicPeak(peak.Mz - targetedMz, j, massTolerance, readsHeavyElements)) {
                         isotopes[j].AbsoluteAbundance += peak.Intensity;
                     }
                 }
@@ -220,10 +238,12 @@ namespace CompMs.MsdialCore.Utility {
 
         /// <summary>
         /// Whether a mass difference from the monoisotopic ion fits the M+<paramref name="isotope"/> ion with 0, 1, 2, ... atoms of
-        /// 34S, 37Cl or 81Br (from 34S, the smallest step, to 81Br, the largest) and C, H, N and O isotopes for the rest.
+        /// 34S, 37Cl or 81Br (from 34S, the smallest step, to 81Br, the largest) and C, H, N and O isotopes for the rest. Without
+        /// <paramref name="readsHeavyElements"/> only the ion with none of these atoms fits.
         /// </summary>
-        private static bool IsIsotopicPeak(double massDifference, int isotope, double massTolerance) {
-            for (int heavy = 0; heavy * 2 <= isotope; heavy++) {
+        private static bool IsIsotopicPeak(double massDifference, int isotope, double massTolerance, bool readsHeavyElements) {
+            var maxHeavy = readsHeavyElements ? isotope / 2 : 0;
+            for (int heavy = 0; heavy <= maxHeavy; heavy++) {
                 var rest = (isotope - heavy * 2) * MassDiffDictionary.CHNO_AverageStepSize;
                 if (massDifference > rest + heavy * MassDiffDictionary.S34_S32 - massTolerance
                     && massDifference < rest + heavy * MassDiffDictionary.Br81_Br79 + massTolerance) {
