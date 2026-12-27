@@ -3,6 +3,7 @@ using CompMs.Common.Components;
 using CompMs.Common.DataObj.Property;
 using CompMs.Common.DataObj.Result;
 using CompMs.Common.FormulaGenerator.Function;
+using CompMs.Common.Enum;
 using CompMs.Common.Interfaces;
 using CompMs.Common.Parameter;
 using CompMs.Common.Utility;
@@ -19,15 +20,18 @@ namespace CompMs.MsdialLcMsApi.Algorithm.Annotation
     {
         private static readonly IComparer<IMSProperty> comparer = CompositeComparer.Build(MassComparer.Comparer, ChromXsComparer.RTComparer);
 
-        public LcmsTextDBAnnotator(MoleculeDataBase textDB, MsRefSearchParameterBase parameter, string annotatorID, int priority)
+        public LcmsTextDBAnnotator(MoleculeDataBase textDB, MsRefSearchParameterBase parameter, string annotatorID, int priority, TargetOmics omics = TargetOmics.Metabolomics)
             : base(textDB.Database, parameter, annotatorID, priority, SourceType.TextDB) {
             Id = annotatorID;
+            this.omics = omics;
             this.db.Sort(comparer);
             this.ReferObject = textDB;
             Evaluator = new MsScanMatchResultEvaluator(parameter);
         }
 
         public string Id { get; }
+
+        private readonly TargetOmics omics;
 
         private readonly IMatchResultEvaluator<MsScanMatchResult> Evaluator;
 
@@ -102,7 +106,7 @@ namespace CompMs.MsdialLcMsApi.Algorithm.Annotation
             // record necessary: without it an export cannot separate these names from MS/MS
             // reference matches.
             result.EvidenceSource = AnnotationEvidenceSource.PrecursorOnly;
-            result.TotalScore = (float)CalculateTotalScoreCore(result, parameter);
+            result.TotalScore = (float)CalculateTotalScoreCore(result, parameter, omics);
 
             return result;
         }
@@ -111,25 +115,23 @@ namespace CompMs.MsdialLcMsApi.Algorithm.Annotation
             if (parameter is null) {
                 parameter = Parameter;
             }
-            return CalculateTotalScoreCore(result, parameter);
+            return CalculateTotalScoreCore(result, parameter, omics);
         }
 
         public double CalculateSuggestedScore(MsScanMatchResult result, MsRefSearchParameterBase parameter = null) {
             if (parameter is null) {
                 parameter = Parameter;
             }
-            return CalculateTotalScoreCore(result, parameter);
+            return CalculateTotalScoreCore(result, parameter, omics);
         }
 
-        private static double CalculateTotalScoreCore(MsScanMatchResult result, MsRefSearchParameterBase parameter) {
+        private static double CalculateTotalScoreCore(MsScanMatchResult result, MsRefSearchParameterBase parameter, TargetOmics omics) {
             var scores = new List<double> { };
             if (result.AcurateMassSimilarity >= 0)
                 scores.Add(result.AcurateMassSimilarity);
             if (parameter.IsUseTimeForAnnotationScoring && result.RtSimilarity >= 0)
                 scores.Add(result.RtSimilarity);
-            if (result.IsIsotopeComparisonPerformed)
-                scores.Add(Math.Max(0, result.IsotopeSimilarity)); // below 0 for the worst mismatches
-            return scores.DefaultIfEmpty().Average();
+            return AnnotationScoreAverage.WithIsotope(scores, result, omics);
         }
 
         public IMatchResultRefer<MoleculeMsReference, MsScanMatchResult> ReferObject { get; }

@@ -23,7 +23,7 @@ namespace CompMs.MsdialImmsCore.Parser
                 return new ImmsMspAnnotator(database, key.Parameter, Parameter.TargetOmics, key.Key, key.Priority);
             }
             else if (key.SourceType.HasFlag(SourceType.TextDB)) {
-                return new ImmsTextDBAnnotator(database, key.Parameter, key.Key, key.Priority);
+                return new ImmsTextDBAnnotator(database, key.Parameter, key.Key, key.Priority, Parameter.TargetOmics);
             }
             throw new NotSupportedException(key.SourceType.ToString());
         }
@@ -33,7 +33,7 @@ namespace CompMs.MsdialImmsCore.Parser
         }
 
         public ISerializableAnnotator<IAnnotationQuery<MsScanMatchResult>, MoleculeMsReference, MsScanMatchResult, MoleculeDataBase> Visit(TextDbRestorationKey key, MoleculeDataBase database) {
-            return new ImmsTextDBAnnotator(database, Parameter.TextDbSearchParam, key.Key, key.Priority);
+            return new ImmsTextDBAnnotator(database, Parameter.TextDbSearchParam, key.Key, key.Priority, Parameter.TargetOmics);
         }
 
         public ISerializableAnnotator<IPepAnnotationQuery, PeptideMsReference, MsScanMatchResult, ShotgunProteomicsDB> Visit(ShotgunProteomicsRestorationKey key, ShotgunProteomicsDB database) {

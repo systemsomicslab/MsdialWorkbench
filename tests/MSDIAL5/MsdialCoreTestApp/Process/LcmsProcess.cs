@@ -615,7 +615,7 @@ public sealed class LcmsProcess
             using var timing = StageTiming.Measure(StageTiming.IsEnabled ? StageTiming.LibraryLabel("text", i + 1) : null, "annotator build");
             var annotatorPairs = new List<IAnnotatorParameterPair<MoleculeDataBase>>();
             foreach (var setting in textDB.AnnotatorSettings) {
-                var annotator = new LcmsTextDBAnnotator(textDB.DataBase, setting.SearchParameter, setting.AnnotatorId, setting.Priority);
+                var annotator = new LcmsTextDBAnnotator(textDB.DataBase, setting.SearchParameter, setting.AnnotatorId, setting.Priority, param.TargetOmics);
                 annotatorPairs.Add(new MetabolomicsAnnotatorParameterPair(annotator.Save(), new AnnotationQueryFactory(annotator, param.PeakPickBaseParam, setting.SearchParameter, ignoreIsotopicPeak: false)));
             }
             if (annotatorPairs.Count > 0) {
