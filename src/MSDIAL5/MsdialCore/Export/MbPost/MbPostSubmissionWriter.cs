@@ -70,155 +70,165 @@ namespace CompMs.MsdialCore.Export.MbPost
             return f.IsDirectory ? name + ".zip" : name;
         }
 
+        private static readonly MbPostPresetCategory[] CategoryOrder =
+        {
+            MbPostPresetCategory.Sample, MbPostPresetCategory.Preparation, MbPostPresetCategory.AnalyticalCondition, MbPostPresetCategory.SoftwareSetting,
+        };
+
+        /// <summary>
+        /// A page laid out like MB-POST's own steps (presets, project, files). Each value is a box that copies itself when clicked;
+        /// red boxes are the ones to fill in on MB-POST, yellow ones are guesses to check.
+        /// </summary>
         public static string ToHtml(MbPostSubmissionSheet sheet, DateTime createdAt) {
             var sb = new StringBuilder();
-            var required = sheet.Project.Concat(sheet.Presets.SelectMany(p => p.Fields)).Count(f => f.Status == MbPostFieldStatus.NeedsInput);
             sb.Append(@"<!DOCTYPE html>
 <html lang=""en"">
 <head>
 <meta charset=""utf-8"">
 <meta name=""viewport"" content=""width=device-width, initial-scale=1"">
-<title>MB-POST submission sheet - ").Append(H(sheet.ProjectName)).Append(@"</title>
+<title>MB-POST - ").Append(H(sheet.ProjectName)).Append(@"</title>
 <style>
-:root { --ink:#1f2328; --muted:#59636e; --line:#d1d9e0; --bg:#f6f8fa; --accent:#0969da;
-  --ok:#1a7f37; --ok-bg:#dafbe1; --warn:#9a6700; --warn-bg:#fff8c5; --need:#cf222e; --need-bg:#ffebe9; }
-* { box-sizing: border-box; }
-body { margin:0; font:14px/1.5 -apple-system, ""Segoe UI"", ""Noto Sans"", Meiryo, sans-serif; color:var(--ink); background:#fff; }
-header { padding:24px 32px 16px; border-bottom:1px solid var(--line); background:var(--bg); }
-header h1 { margin:0 0 4px; font-size:22px; }
-header p { margin:2px 0; color:var(--muted); }
-main { padding:8px 32px 48px; max-width:1200px; }
-h2 { margin:32px 0 8px; font-size:18px; border-bottom:1px solid var(--line); padding-bottom:4px; }
-h3 { margin:20px 0 6px; font-size:15px; }
-a { color:var(--accent); }
-.links a { display:inline-block; margin:8px 8px 0 0; padding:6px 12px; border:1px solid var(--accent); border-radius:6px; text-decoration:none; }
-.links a.primary { background:var(--accent); color:#fff; }
-ol.steps li { margin:4px 0; }
-.legend span { margin-right:12px; }
-.warn-box { border:1px solid #d4a72c; background:var(--warn-bg); border-radius:6px; padding:8px 16px; margin:12px 0; }
-.warn-box li { margin:2px 0; }
-table { border-collapse:collapse; width:100%; margin:6px 0 12px; }
-th, td { border:1px solid var(--line); padding:6px 8px; vertical-align:top; text-align:left; }
-th { background:var(--bg); font-weight:600; }
-td.label { width:22%; font-weight:600; }
-td.label .req { color:var(--need); margin-left:2px; }
-td.value { width:38%; }
-td.value .v { white-space:pre-wrap; word-break:break-word; }
-td.value .empty { color:var(--muted); font-style:italic; }
-td.note { color:var(--muted); }
-td.note .choices { display:block; margin-top:4px; font-size:12px; }
-.badge { display:inline-block; font-size:11px; font-weight:600; padding:1px 6px; border-radius:10px; white-space:nowrap; }
-.s-FromProject { color:var(--ok); background:var(--ok-bg); }
-.s-Suggested { color:var(--warn); background:var(--warn-bg); }
-.s-NeedsInput { color:var(--need); background:var(--need-bg); }
-.s-Optional { color:var(--muted); background:var(--bg); }
-tr.NeedsInput td.label { box-shadow: inset 3px 0 0 var(--need); }
-button.copy { float:right; margin-left:8px; font-size:12px; padding:1px 8px; border:1px solid var(--line); border-radius:4px; background:#fff; cursor:pointer; }
-button.copy:hover { border-color:var(--accent); color:var(--accent); }
-button.copy.done { color:var(--ok); border-color:var(--ok); }
-table.files td, table.files th { font-size:12px; }
-table.files td.path { word-break:break-all; }
-.missing { color:var(--need); font-weight:600; }
-code { background:var(--bg); padding:0 4px; border-radius:4px; }
+:root { --ink:#1d2a2b; --muted:#6b7778; --line:#dfe5e5; --soft:#f3f6f6; --teal:#255C60; --teal2:#00A79D;
+  --need:#c0392b; --need-bg:#fdecea; --check-bg:#fff6d6; --check-line:#e8d27f; }
+* { box-sizing:border-box; }
+body { margin:0; font:14px/1.55 ""Segoe UI"", Meiryo, ""Noto Sans JP"", sans-serif; color:var(--ink); background:var(--soft); }
+.top { position:sticky; top:0; z-index:2; display:flex; align-items:center; gap:12px; padding:14px 28px; background:var(--teal); color:#fff; }
+.top .name { flex:1; min-width:0; }
+.top small { opacity:.8; font-size:12px; }
+.top h1 { margin:0; font-size:19px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.btn { padding:7px 14px; border-radius:6px; text-decoration:none; white-space:nowrap; font-size:13px; color:#fff; border:1px solid rgba(255,255,255,.55); }
+.btn.main { background:#fff; color:var(--teal); border-color:#fff; font-weight:600; }
+.layout { display:grid; grid-template-columns:210px minmax(0,1fr); gap:28px; max-width:1180px; margin:0 auto; padding:24px 28px 64px; }
+nav { position:sticky; top:84px; align-self:start; font-size:13px; }
+nav a { display:flex; justify-content:space-between; align-items:center; padding:3px 8px; border-radius:4px; color:var(--muted); text-decoration:none; }
+nav a.step { color:var(--ink); font-weight:600; margin-top:10px; }
+nav a.in { padding-left:20px; }
+nav a:hover { background:#e4ecec; }
+.count { background:var(--need); color:#fff; border-radius:9px; font-size:11px; line-height:18px; padding:0 6px; font-weight:600; }
+.key { margin:0 0 18px; font-size:12px; color:var(--muted); }
+.sw { display:inline-block; width:11px; height:11px; border-radius:2px; vertical-align:-1px; margin:0 4px 0 12px; }
+.sw.need { border:1px dashed var(--need); background:var(--need-bg); }
+.sw.check { border:1px solid var(--check-line); background:var(--check-bg); }
+.warn { background:var(--check-bg); border:1px solid var(--check-line); border-radius:8px; padding:8px 16px; margin-bottom:20px; }
+.warn ul { margin:4px 0; padding-left:18px; }
+section { margin-bottom:36px; }
+[id] { scroll-margin-top:84px; }
+h2 { display:flex; align-items:center; gap:10px; margin:0; font-size:18px; }
+.num { display:inline-grid; place-items:center; width:26px; height:26px; border-radius:50%; background:var(--teal); color:#fff; font-size:14px; }
+.where { margin:2px 0 12px 36px; font-size:12px; color:var(--muted); }
+.card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:14px 20px 16px; margin-bottom:14px; }
+.card h3 { margin:0 0 10px; font-size:15px; display:flex; align-items:center; gap:8px; }
+.tabs { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+.tab { font:inherit; font-size:13px; padding:3px 12px; border:1px solid var(--line); border-radius:16px; background:#fff; color:var(--ink); cursor:pointer; }
+.tab.on { background:var(--teal); border-color:var(--teal); color:#fff; }
+.tab .count { margin-left:6px; }
+.panel { display:none; } .panel.on { display:block; }
+.row { display:grid; grid-template-columns:190px minmax(0,1fr); gap:12px; padding:6px 0; }
+.row + .row { border-top:1px solid var(--soft); }
+.lbl { padding-top:5px; color:var(--muted); }
+.req { color:var(--need); margin-left:2px; }
+.copy { display:block; width:100%; text-align:left; font:inherit; color:var(--ink); background:var(--soft); border:1px solid var(--line); border-radius:5px; padding:5px 10px; cursor:copy; white-space:pre-wrap; word-break:break-word; }
+.copy:hover { border-color:var(--teal2); }
+.check .copy { background:var(--check-bg); border-color:var(--check-line); }
+.copy.done, .check .copy.done { background:#e0f5f2; border-color:var(--teal2); }
+.blank { border:1px dashed var(--need); background:var(--need-bg); color:var(--need); border-radius:5px; padding:5px 10px; }
+.hint { margin-top:3px; font-size:12px; color:var(--muted); }
+.rest { margin-top:8px; font-size:12px; color:var(--muted); }
+.group { padding:10px 0; }
+.group + .group { border-top:1px solid var(--line); }
+.tags span { display:inline-block; margin:0 6px 4px 0; padding:1px 8px; font-size:12px; background:var(--soft); border:1px solid var(--line); border-radius:4px; }
+.tags b { font-weight:600; }
+ul.files { columns:2; column-gap:28px; margin:6px 0 0; padding-left:18px; font-size:13px; }
+ul.files small { color:var(--muted); }
+.folder { display:grid; grid-template-columns:auto minmax(0,1fr); gap:10px; align-items:center; margin-bottom:6px; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { padding:5px 8px; border-bottom:1px solid var(--line); text-align:left; }
+th { color:var(--muted); font-weight:600; }
+td.n { text-align:center; width:110px; }
+.bad { color:var(--need); font-weight:600; }
+p { margin:6px 0; }
+footer { font-size:12px; color:var(--muted); }
+@media (max-width:820px) { .layout { grid-template-columns:1fr; } nav { display:none; } .row { grid-template-columns:1fr; gap:2px; } ul.files { columns:1; } }
 </style>
 </head>
 <body>
-<header>
-<h1>MB-POST submission sheet</h1>
-<p>Project: <strong>").Append(H(sheet.ProjectName)).Append(@"</strong> &middot; created by MS-DIAL on ").Append(H(createdAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture))).Append(@"</p>
-<p>The values below are what MS-DIAL knows about this project, laid out in the order of the MB-POST forms. Copy each value into the form; enter the red ones yourself.</p>
-<div class=""links"">
-<a class=""primary"" href=""").Append(MbPostSubmissionSheetBuilder.SubmitUrl).Append(@""" target=""_blank"">Open MB-POST Submit</a>
-<a href=""").Append(MbPostSubmissionSheetBuilder.DemoUrl).Append(@""" target=""_blank"">Demo site (practice)</a>
-<a href=""").Append(MbPostSubmissionSheetBuilder.ManualUrl).Append(@""" target=""_blank"">MB-POST manual</a>
+<div class=""top"">
+<div class=""name""><small>MB-POST submission &middot; ").Append(sheet.RawFiles.Count).Append(" raw files &middot; ").Append(H(createdAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture))).Append(@"</small>
+<h1>").Append(H(sheet.ProjectName)).Append(@"</h1></div>
+<a class=""btn"" href=""").Append(MbPostSubmissionSheetBuilder.ManualUrl).Append(@""" target=""_blank"">Manual</a>
+<a class=""btn"" href=""").Append(MbPostSubmissionSheetBuilder.DemoUrl).Append(@""" target=""_blank"">Demo site</a>
+<a class=""btn main"" href=""").Append(MbPostSubmissionSheetBuilder.SubmitUrl).Append(@""" target=""_blank"">Open MB-POST</a>
 </div>
-</header>
-<main>
-<h2>Steps</h2>
-<ol class=""steps"">
-<li>Sign up and log in at MB-POST (the account must be verified by email).</li>
-<li><strong>Submit &gt; Preset experimental procedure</strong>: register the presets in <a href=""#presets"">Presets</a> (Sample, Preparation, Analytical condition, Software setting).</li>
-<li><strong>Submit &gt; Project and files &gt; Define project</strong>: fill in <a href=""#project"">Project</a>.</li>
-<li><strong>Select files &gt; Raw</strong>: select the presets of each group of files and drop the files listed in <a href=""#raw"">Raw data files</a> (<code>").Append(UploadListFileName).Append(@"</code> lists their paths).</li>
-<li><strong>Identification result</strong> (required): export the alignment result from MS-DIAL (Export &gt; Alignment result; mzTab-M is recommended by MB-POST) and upload it. A peak list (Export &gt; Peak list result) can go to <strong>Peak</strong>.</li>
-<li><strong>Replicate</strong> (required): click &quot;Generate replicates file&quot; in MB-POST, then copy the numbers from <a href=""#replicates"">Replicates</a> (<code>").Append(ReplicatesFileName).Append(@"</code>) row by row, matching the file names, and upload the workbook.</li>
-<li><strong>Upload files</strong>, then <strong>Confirm and submit</strong>. Choose &quot;Unfixed&quot; announcement for a paper under review; set the date from Mypage once it is accepted.</li>
-</ol>
-<p class=""legend""><span class=""badge s-FromProject"">from project</span> taken from the MS-DIAL project
-<span class=""badge s-Suggested"">check</span> a likely value; confirm it
-<span class=""badge s-NeedsInput"">enter</span> required by MB-POST, not known to MS-DIAL (").Append(required).Append(@" fields)
-<span class=""badge s-Optional"">optional</span></p>
+<div class=""layout"">
 ");
+            AppendNav(sb, sheet);
+            sb.Append("<main>\n<p class=\"key\">Click a value to copy it.<span class=\"sw need\"></span>Fill in on MB-POST<span class=\"sw check\"></span>Guessed, check it</p>\n");
+
             if (sheet.Warnings.Count > 0) {
-                sb.Append(@"<div class=""warn-box""><strong>Before you upload</strong><ul>");
+                sb.Append("<div class=\"warn\"><b>Before uploading</b><ul>");
                 foreach (var w in sheet.Warnings) {
                     sb.Append("<li>").Append(H(w)).Append("</li>");
                 }
                 sb.Append("</ul></div>\n");
             }
 
-            sb.Append(@"<h2 id=""presets"">Presets <small>(Submit &gt; Preset experimental procedure)</small></h2>
-<p>Presets belong to your MB-POST account and can be reused across projects. Register each preset below with &quot;Add new preset&quot; in its tab.</p>
-");
-            foreach (var category in new[] { MbPostPresetCategory.Sample, MbPostPresetCategory.Preparation, MbPostPresetCategory.AnalyticalCondition, MbPostPresetCategory.SoftwareSetting }) {
+            sb.Append("<section id=\"presets\"><h2><span class=\"num\">1</span>Presets</h2><p class=\"where\">Submit &rsaquo; Preset experimental procedure &rsaquo; Add new preset</p>\n");
+            foreach (var category in CategoryOrder) {
                 var presets = sheet.Presets.Where(p => p.Category == category).ToList();
-                foreach (var preset in presets) {
-                    sb.Append("<h3>").Append(H(CategoryLabel(category))).Append(": ").Append(H(preset.PresetName)).Append("</h3>\n");
-                    AppendFields(sb, preset.Fields);
+                if (presets.Count == 0) {
+                    continue;
                 }
+                sb.Append("<div class=\"card\" id=\"").Append(CategoryId(category)).Append("\"><h3>").Append(H(CategoryLabel(category)));
+                if (presets.Count > 1) {
+                    sb.Append(" <small style=\"font-weight:400;color:var(--muted)\">").Append(presets.Count).Append(" presets</small>");
+                }
+                sb.Append("</h3>\n");
+                if (presets.Count > 1) {
+                    sb.Append("<div class=\"tabs\">");
+                    for (var i = 0; i < presets.Count; i++) {
+                        sb.Append("<button type=\"button\" class=\"tab").Append(i == 0 ? " on" : string.Empty).Append("\" data-p=\"").Append(CategoryId(category)).Append('-').Append(i).Append("\">")
+                            .Append(H(presets[i].PresetName));
+                        AppendCount(sb, NeedCount(presets[i].Fields));
+                        sb.Append("</button>");
+                    }
+                    sb.Append("</div>\n");
+                }
+                for (var i = 0; i < presets.Count; i++) {
+                    sb.Append("<div class=\"panel").Append(i == 0 ? " on" : string.Empty).Append("\" id=\"").Append(CategoryId(category)).Append('-').Append(i).Append("\">\n");
+                    AppendFields(sb, presets[i].Fields);
+                    sb.Append("</div>\n");
+                }
+                sb.Append("</div>\n");
             }
+            sb.Append("</section>\n");
 
-            sb.Append(@"<h2 id=""project"">Project <small>(Submit &gt; Project and files &gt; Define project)</small></h2>
-");
+            sb.Append("<section id=\"project\"><h2><span class=\"num\">2</span>Project</h2><p class=\"where\">Submit &rsaquo; Project and files &rsaquo; Define project</p>\n<div class=\"card\">\n");
             AppendFields(sb, sheet.Project);
+            sb.Append("</div></section>\n");
 
-            sb.Append(@"<h2 id=""raw"">Raw data files <small>(Select files &gt; Raw)</small></h2>
-<p>").Append(sheet.RawFiles.Count).Append(@" file(s) of the samples included in the project. Select the four presets of a row, then drop its files; rows with the same presets can be dropped together. The same table is in <code>").Append(RawFilesFileName).Append(@"</code>.</p>
-<table class=""files""><thead><tr><th>#</th><th>File</th><th>Class / type</th><th>Sample preset</th><th>Analytical condition preset</th><th>Preparation / Software</th><th>Path</th></tr></thead><tbody>
+            sb.Append("<section id=\"files\"><h2><span class=\"num\">3</span>Files</h2><p class=\"where\">Submit &rsaquo; Project and files &rsaquo; Select files, then Upload files &rsaquo; Confirm and submit</p>\n");
+            AppendRawFiles(sb, sheet);
+            sb.Append(@"<div class=""card"" id=""identification""><h3>Identification result<span class=""req"">*</span></h3>
+<p>In MS-DIAL, <b>Export &rsaquo; Alignment result</b> as <b>mzTab-M</b>, and upload that file.</p>
+<p class=""hint"">Optional: a peak list (Export &rsaquo; Peak list result) goes to <b>Peak</b>.</p>
+</div>
 ");
-            var i = 0;
-            foreach (var f in sheet.RawFiles) {
-                i++;
-                sb.Append("<tr><td>").Append(i).Append("</td><td>").Append(H(UploadNameOf(f)));
-                if (f.CompanionFiles.Count > 0) {
-                    sb.Append("<br><small>+ ").Append(H(string.Join(", ", f.CompanionFiles.Select(Path.GetFileName)))).Append("</small>");
-                }
-                if (f.IsDirectory) {
-                    sb.Append("<br><small class=\"missing\">folder: zip before upload</small>");
-                }
-                sb.Append("</td><td>").Append(H(f.FileClass)).Append(" / ").Append(H(f.FileType))
-                    .Append("</td><td>").Append(H(f.SamplePreset))
-                    .Append("</td><td>").Append(H(f.AnalyticalConditionPreset))
-                    .Append("</td><td>").Append(H(f.PreparationPreset)).Append(" / ").Append(H(f.SoftwareSettingPreset))
-                    .Append("</td><td class=\"path\">").Append(H(f.Path));
-                if (!f.Exists) {
-                    sb.Append(" <span class=\"missing\">(not found)</span>");
-                }
-                sb.Append("</td></tr>\n");
-            }
-            sb.Append("</tbody></table>\n");
-            if (sheet.ExcludedFiles.Count > 0) {
-                sb.Append("<p>Not listed because the project excludes them: ").Append(H(string.Join(", ", sheet.ExcludedFiles))).Append(".</p>\n");
-            }
-
-            sb.Append(@"<h2 id=""replicates"">Replicates <small>(Select files &gt; Replicate)</small></h2>
-<p>Suggested numbers: samples of one class are counted as biological replicates (1, 2, 3, ...); QC, standard and blank files of one class as injection replicates of one container. Change them where this is not how the samples were made (e.g. aliquots extracted separately are technical replicates). A number restarts from 1 whenever a number to its left changes. Do not copy preset IDs into MB-POST's workbook.</p>
-<table class=""files""><thead><tr><th>Raw file</th><th>Sample preset</th><th>Biological replicate</th><th>Technical replicate</th><th>Injection replicate</th></tr></thead><tbody>
-");
-            foreach (var f in sheet.RawFiles) {
-                sb.Append("<tr><td>").Append(H(UploadNameOf(f))).Append("</td><td>").Append(H(f.SamplePreset))
-                    .Append("</td><td>").Append(f.BiologicalReplicate).Append("</td><td>").Append(f.TechnicalReplicate).Append("</td><td>").Append(f.InjectionReplicate).Append("</td></tr>\n");
-            }
-            sb.Append("</tbody></table>\n");
-
-            sb.Append(@"<p><small>Form items follow MB-POST's form definition as of 2026-12. All data published on MB-POST are released under CC0 1.0.</small></p>
-</main>
-<script>
+            AppendReplicates(sb, sheet);
+            sb.Append("</section>\n<footer>Fields as in MB-POST's forms, December 2026. Data published on MB-POST are released under CC0 1.0.</footer>\n</main>\n</div>\n");
+            sb.Append(@"<script>
 document.addEventListener('click', function (e) {
-  var b = e.target.closest('button.copy');
+  var tab = e.target.closest('.tab');
+  if (tab) {
+    var card = tab.closest('.card');
+    card.querySelectorAll('.tab, .panel').forEach(function (x) { x.classList.remove('on'); });
+    tab.classList.add('on');
+    document.getElementById(tab.dataset.p).classList.add('on');
+    return;
+  }
+  var b = e.target.closest('.copy');
   if (!b) return;
-  var text = b.parentElement.querySelector('.v').textContent;
-  var done = function () { b.textContent = 'Copied'; b.classList.add('done'); setTimeout(function () { b.textContent = 'Copy'; b.classList.remove('done'); }, 1200); };
+  var text = b.dataset.copy || b.textContent;
+  var done = function () { b.classList.add('done'); setTimeout(function () { b.classList.remove('done'); }, 900); };
   if (navigator.clipboard && window.isSecureContext) {
     navigator.clipboard.writeText(text).then(done, function () { fallback(text); done(); });
   } else { fallback(text); done(); }
@@ -234,36 +244,142 @@ function fallback(text) {
             return sb.ToString();
         }
 
+        private static void AppendNav(StringBuilder sb, MbPostSubmissionSheet sheet) {
+            sb.Append("<nav>\n<a class=\"step\" href=\"#presets\">1 Presets</a>\n");
+            foreach (var category in CategoryOrder) {
+                var presets = sheet.Presets.Where(p => p.Category == category).ToList();
+                if (presets.Count == 0) {
+                    continue;
+                }
+                sb.Append("<a class=\"in\" href=\"#").Append(CategoryId(category)).Append("\">").Append(H(CategoryLabel(category)));
+                if (presets.Count > 1) {
+                    sb.Append(" &times;").Append(presets.Count);
+                }
+                AppendCount(sb, presets.Sum(p => NeedCount(p.Fields)));
+                sb.Append("</a>\n");
+            }
+            sb.Append("<a class=\"step\" href=\"#project\">2 Project");
+            AppendCount(sb, NeedCount(sheet.Project));
+            sb.Append("</a>\n<a class=\"step\" href=\"#files\">3 Files</a>\n")
+                .Append("<a class=\"in\" href=\"#raw\">Raw</a>\n<a class=\"in\" href=\"#identification\">Identification result</a>\n<a class=\"in\" href=\"#replicates\">Replicate</a>\n</nav>\n");
+        }
+
         private static void AppendFields(StringBuilder sb, IReadOnlyList<MbPostField> fields) {
-            sb.Append("<table><thead><tr><th>Field</th><th>Value</th><th>Status</th><th>Note</th></tr></thead><tbody>\n");
+            var rest = new List<string>();
             foreach (var f in fields) {
-                sb.Append("<tr class=\"").Append(f.Status).Append("\"><td class=\"label\">").Append(H(f.Label));
+                if (f.Value.Length == 0 && f.Status != MbPostFieldStatus.NeedsInput) {
+                    rest.Add(f.Label);
+                    continue;
+                }
+                var state = f.Status == MbPostFieldStatus.NeedsInput && f.Value.Length == 0 ? "need" : f.Status == MbPostFieldStatus.FromProject ? "ok" : "check";
+                sb.Append("<div class=\"row ").Append(state).Append("\"><div class=\"lbl\">").Append(H(f.Label));
                 if (f.Required) {
                     sb.Append("<span class=\"req\">*</span>");
                 }
-                sb.Append("</td><td class=\"value\">");
+                sb.Append("</div><div>");
                 if (f.Value.Length > 0) {
-                    sb.Append("<button class=\"copy\" type=\"button\">Copy</button><span class=\"v\">").Append(H(f.Value)).Append("</span>");
+                    sb.Append("<button type=\"button\" class=\"copy\" title=\"Click to copy\">").Append(H(f.Value)).Append("</button>");
                 }
                 else {
-                    sb.Append("<span class=\"empty\">").Append(f.Status == MbPostFieldStatus.NeedsInput ? "(enter in MB-POST)" : "-").Append("</span>");
+                    sb.Append("<div class=\"blank\">Fill in on MB-POST</div>");
                 }
-                sb.Append("</td><td><span class=\"badge s-").Append(f.Status).Append("\">").Append(StatusLabel(f.Status)).Append("</span></td><td class=\"note\">").Append(H(f.Note));
-                if (f.Choices.Count > 0) {
-                    sb.Append("<span class=\"choices\">Choices: ").Append(H(string.Join(" | ", f.Choices))).Append("</span>");
+                if (state != "ok" && f.Note.Length > 0) {
+                    sb.Append("<div class=\"hint\">").Append(H(f.Note)).Append("</div>");
                 }
-                sb.Append("</td></tr>\n");
+                if (state == "need" && f.Choices.Count > 0 && f.Name != "species") {
+                    sb.Append("<div class=\"hint\">Options: ").Append(H(string.Join(" / ", f.Choices))).Append("</div>");
+                }
+                sb.Append("</div></div>\n");
             }
-            sb.Append("</tbody></table>\n");
+            if (rest.Count > 0) {
+                sb.Append("<div class=\"rest\">Optional, left empty: ").Append(H(string.Join(", ", rest))).Append("</div>\n");
+            }
         }
 
-        private static string StatusLabel(MbPostFieldStatus status) {
-            return status switch
+        private static void AppendRawFiles(StringBuilder sb, MbPostSubmissionSheet sheet) {
+            sb.Append("<div class=\"card\" id=\"raw\"><h3>Raw<span class=\"req\">*</span></h3>\n");
+            var folders = sheet.RawFiles.Select(f => DirectoryOf(f.Path)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var folder = folders.Count == 1 ? folders[0] : string.Empty;
+            if (folder.Length > 0) {
+                sb.Append("<div class=\"folder\"><span class=\"lbl\" style=\"padding:0\">Folder</span><button type=\"button\" class=\"copy\" title=\"Paste into the address bar of the file dialog\">")
+                    .Append(H(folder)).Append("</button></div>\n");
+            }
+            var groups = sheet.RawFiles
+                .GroupBy(f => (f.SamplePreset, f.PreparationPreset, f.AnalyticalConditionPreset, f.SoftwareSettingPreset))
+                .ToList();
+            sb.Append("<p>").Append(groups.Count == 1 ? "Select these presets, then drop the files." : $"Upload in {groups.Count} groups: select a group's presets, then drop its files.")
+                .Append(" Full paths: <code>").Append(UploadListFileName).Append("</code></p>\n");
+            foreach (var g in groups) {
+                var files = g.ToList();
+                sb.Append("<div class=\"group\"><div class=\"tags\">")
+                    .Append("<span>Sample: <b>").Append(H(g.Key.SamplePreset)).Append("</b></span>")
+                    .Append("<span>Preparation: <b>").Append(H(g.Key.PreparationPreset)).Append("</b></span>")
+                    .Append("<span>Analytical condition: <b>").Append(H(g.Key.AnalyticalConditionPreset)).Append("</b></span>")
+                    .Append("<span>Software setting: <b>").Append(H(g.Key.SoftwareSettingPreset)).Append("</b></span>")
+                    .Append("</div><ul class=\"files\">");
+                foreach (var f in files) {
+                    sb.Append("<li>").Append(H(folder.Length > 0 ? UploadNameOf(f) : f.Path + (f.IsDirectory ? ".zip" : string.Empty)));
+                    if (f.CompanionFiles.Count > 0) {
+                        sb.Append(" <small>+ ").Append(H(string.Join(", ", f.CompanionFiles.Select(c => CompanionSuffix(c, f.Path))))).Append("</small>");
+                    }
+                    if (f.IsDirectory) {
+                        sb.Append(" <span class=\"bad\">zip first</span>");
+                    }
+                    if (!f.Exists) {
+                        sb.Append(" <span class=\"bad\">not found</span>");
+                    }
+                    sb.Append("</li>");
+                }
+                sb.Append("</ul></div>\n");
+            }
+            if (sheet.ExcludedFiles.Count > 0) {
+                sb.Append("<p class=\"hint\">Left out (excluded in the project): ").Append(H(string.Join(", ", sheet.ExcludedFiles))).Append("</p>\n");
+            }
+            sb.Append("</div>\n");
+        }
+
+        private static void AppendReplicates(StringBuilder sb, MbPostSubmissionSheet sheet) {
+            sb.Append(@"<div class=""card"" id=""replicates""><h3>Replicate<span class=""req"">*</span></h3>
+<p>Click <b>Generate replicates file</b> on MB-POST, fill in these numbers, and upload the workbook (also in <code>").Append(ReplicatesFileName).Append(@"</code>).</p>
+<p class=""hint"">Suggested: files of one sample class are biological replicates 1, 2, 3&hellip;; QC, blank and standard files are injection replicates. Change them if your samples were made otherwise.</p>
+<table><thead><tr><th>Raw file</th><th>Sample preset</th><th class=""n"">Biological</th><th class=""n"">Technical</th><th class=""n"">Injection</th></tr></thead><tbody>
+");
+            foreach (var f in sheet.RawFiles) {
+                sb.Append("<tr><td>").Append(H(UploadNameOf(f))).Append("</td><td>").Append(H(f.SamplePreset))
+                    .Append("</td><td class=\"n\">").Append(f.BiologicalReplicate).Append("</td><td class=\"n\">").Append(f.TechnicalReplicate).Append("</td><td class=\"n\">").Append(f.InjectionReplicate).Append("</td></tr>\n");
+            }
+            sb.Append("</tbody></table></div>\n");
+        }
+
+        private static void AppendCount(StringBuilder sb, int count) {
+            if (count > 0) {
+                sb.Append("<span class=\"count\" title=\"Fields to fill in\">").Append(count).Append("</span>");
+            }
+        }
+
+        private static int NeedCount(IReadOnlyList<MbPostField> fields) => fields.Count(f => f.Status == MbPostFieldStatus.NeedsInput && f.Value.Length == 0);
+
+        private static string DirectoryOf(string path) {
+            if (string.IsNullOrEmpty(path)) {
+                return string.Empty;
+            }
+            return Path.GetDirectoryName(path.TrimEnd('\\', '/')) ?? string.Empty;
+        }
+
+        /// <summary>What a companion file adds to the raw file's name, e.g. ".wiff.scan" for "a.wiff.scan" next to "a.wiff2".</summary>
+        private static string CompanionSuffix(string companion, string rawPath) {
+            var stem = Path.GetFileNameWithoutExtension(rawPath.TrimEnd('\\', '/'));
+            var name = Path.GetFileName(companion);
+            return name.StartsWith(stem, StringComparison.OrdinalIgnoreCase) ? name.Substring(stem.Length) : name;
+        }
+
+        private static string CategoryId(MbPostPresetCategory category) {
+            return category switch
             {
-                MbPostFieldStatus.FromProject => "from project",
-                MbPostFieldStatus.Suggested => "check",
-                MbPostFieldStatus.NeedsInput => "enter",
-                _ => "optional",
+                MbPostPresetCategory.Sample => "sample",
+                MbPostPresetCategory.Preparation => "preparation",
+                MbPostPresetCategory.AnalyticalCondition => "analytical",
+                _ => "software",
             };
         }
 

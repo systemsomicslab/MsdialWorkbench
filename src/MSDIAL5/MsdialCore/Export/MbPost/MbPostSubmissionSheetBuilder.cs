@@ -78,7 +78,7 @@ namespace CompMs.MsdialCore.Export.MbPost
             var included = files.Where(f => f.AnalysisFileIncluded).OrderBy(f => f.AnalysisFileAnalyticalOrder).ThenBy(f => f.AnalysisFileId).ToList();
             var excluded = files.Where(f => !f.AnalysisFileIncluded).Select(f => f.AnalysisFileName).ToList();
             if (included.Count == 0) {
-                warnings.Add("No sample is included in the project, so no raw data file is listed. MB-POST needs at least one raw data file.");
+                warnings.Add("No file is included in the project, so there is nothing to upload.");
             }
 
             var projectName = Path.GetFileNameWithoutExtension(project.ProjectFileName);
@@ -145,17 +145,17 @@ namespace CompMs.MsdialCore.Export.MbPost
 
             var missing = rawFiles.Where(f => !f.Exists).ToList();
             if (missing.Count > 0) {
-                warnings.Add($"{missing.Count} raw data file(s) are not found where the project expects them, e.g. {missing[0].Path}. Find them before uploading.");
+                warnings.Add($"{missing.Count} raw data file(s) are not found where the project expects them, e.g. {missing[0].Path}.");
             }
             var folders = rawFiles.Where(f => f.IsDirectory).ToList();
             if (folders.Count > 0) {
-                warnings.Add($"{folders.Count} raw data file(s) are folders (e.g. {Path.GetFileName(folders[0].Path)}). MB-POST cannot upload a folder: zip each one and upload the zip file.");
+                warnings.Add($"{folders.Count} raw data file(s) are folders (e.g. {Path.GetFileName(folders[0].Path)}). MB-POST cannot upload folders: zip each one.");
             }
             if (rawFiles.Any(f => f.CompanionFiles.Count > 0)) {
-                warnings.Add("Some raw data files need a companion file (e.g. SCIEX .wiff.scan). Upload the companion files with them; they are listed in the raw data table.");
+                warnings.Add("SCIEX files come with .wiff / .wiff.scan files. Upload them together (shown next to each file under Raw).");
             }
             if (rawFiles.Any(f => f.Path.EndsWith(".abf", StringComparison.OrdinalIgnoreCase) || f.Path.EndsWith(".ibf", StringComparison.OrdinalIgnoreCase))) {
-                warnings.Add("Some files are in the ABF/IBF format converted for MS-DIAL. Upload the original vendor raw data files instead.");
+                warnings.Add("Some files are ABF/IBF conversions. Upload the original vendor files instead.");
             }
 
             var fields = BuildProjectFields(parameter, included, projectName);
@@ -185,10 +185,10 @@ namespace CompMs.MsdialCore.Export.MbPost
             var authorsNote = string.IsNullOrWhiteSpace(project.Authors) ? "Name of the PI." : $"Name of the PI. Authors in the project properties: {project.Authors}";
             return new List<MbPostField>
             {
-                new MbPostField("title", "Title", true, projectName, MbPostFieldStatus.Suggested, "The project file name; give a title that describes the dataset."),
-                new MbPostField("description", "Description", true, description, MbPostFieldStatus.Suggested, "A draft from the project; complete the bracketed part."),
-                new MbPostField("keywords", "Keywords", true, string.Join(", ", keywords), MbPostFieldStatus.Suggested, "Comma-separated; add the organism, tissue and topic."),
-                new MbPostField("announcement", "Announcement", false, "Unfixed", MbPostFieldStatus.Suggested, "MB-POST recommends Unfixed for data of a paper under review; a published project can no longer be changed.", AnnouncementChoices),
+                new MbPostField("title", "Title", true, projectName, MbPostFieldStatus.Suggested, "From the project file name."),
+                new MbPostField("description", "Description", true, description, MbPostFieldStatus.Suggested, "Fill in the bracketed part."),
+                new MbPostField("keywords", "Keywords", true, string.Join(", ", keywords), MbPostFieldStatus.Suggested, "Add the organism, tissue and topic."),
+                new MbPostField("announcement", "Announcement", false, "Unfixed", MbPostFieldStatus.Suggested, "Unfixed while the paper is under review.", AnnouncementChoices),
                 new MbPostField("principalInvestigator", "Principal investigator", true, string.Empty, MbPostFieldStatus.NeedsInput, authorsNote),
                 new MbPostField("affiliation", "Affiliation", true, string.Empty, MbPostFieldStatus.NeedsInput, "Affiliation of the PI."),
                 new MbPostField("pubmedId", "Publication", false, string.Empty, MbPostFieldStatus.Optional, "PubMed ID or DOI; can be added later from Mypage."),
@@ -211,24 +211,24 @@ namespace CompMs.MsdialCore.Export.MbPost
                     fields.Add(new MbPostField("sampleCategory", "Sample category", true, "STD", MbPostFieldStatus.FromProject, "The file type is Standard.", SampleCategoryChoices));
                     break;
                 case AnalysisFileType.Blank:
-                    fields.Add(new MbPostField("sampleCategory", "Sample category", true, "Solvent Blank", MbPostFieldStatus.Suggested, "The file type is Blank: Solvent Blank, or Sample Preparation Blank if it went through the extraction.", SampleCategoryChoices));
+                    fields.Add(new MbPostField("sampleCategory", "Sample category", true, "Solvent Blank", MbPostFieldStatus.Suggested, "Sample Preparation Blank if it went through the extraction.", SampleCategoryChoices));
                     break;
                 default:
-                    fields.Add(new MbPostField("sampleCategory", "Sample category", true, "Organism", MbPostFieldStatus.Suggested, "Organism for biological samples; otherwise Medium, Food, Environment or Microbiome.", SampleCategoryChoices));
+                    fields.Add(new MbPostField("sampleCategory", "Sample category", true, "Organism", MbPostFieldStatus.Suggested, "Or Medium, Food, Environment, Microbiome.", SampleCategoryChoices));
                     break;
             }
             fields.Add(new MbPostField("environmentalMicroorganism", "Is your sample an environmental microorganism?", true, "No", MbPostFieldStatus.Suggested, string.Empty, YesNoChoices));
             if (isOrganism) {
-                fields.Add(new MbPostField("species", "Species", true, string.Empty, MbPostFieldStatus.NeedsInput, "MB-POST needs the organism to accept the project. Pick from the list or search the whole taxonomy with \"Looking for more items\".", SpeciesChoices));
+                fields.Add(new MbPostField("species", "Species", true, string.Empty, MbPostFieldStatus.NeedsInput, "Pick from the list, or search with \"Looking for more items\".", SpeciesChoices));
                 fields.Add(new MbPostField("sampleType", "Sample type", true, string.Empty, MbPostFieldStatus.NeedsInput, "Required when the sample category is Organism.", SampleTypeChoices));
-                fields.Add(new MbPostField("organTissue", "Organ / Tissue", true, string.Empty, MbPostFieldStatus.NeedsInput, "A body fluid from the list (Plasma, Serum, ...), an organ such as Liver, or Not applicable.", OrganTissueChoices));
+                fields.Add(new MbPostField("organTissue", "Organ / Tissue", true, string.Empty, MbPostFieldStatus.NeedsInput, "Or an organ such as Liver.", OrganTissueChoices));
                 fields.Add(new MbPostField("cellType", "Cell type", false, string.Empty, MbPostFieldStatus.Optional, "e.g. Epithelial cell"));
                 fields.Add(new MbPostField("cellLine", "Cell line", false, string.Empty, MbPostFieldStatus.Optional, "e.g. HeLa cell"));
                 fields.Add(new MbPostField("diseaseClass", "Disease class", false, string.Empty, MbPostFieldStatus.Optional));
                 fields.Add(new MbPostField("disease", "Disease", false, string.Empty, MbPostFieldStatus.Optional));
             }
             else {
-                fields.Add(new MbPostField("species", "Species", true, "Blank", MbPostFieldStatus.Suggested, "MB-POST's examples give \"Blank\" for a blank; search it with \"Looking for more items\".", SpeciesChoices));
+                fields.Add(new MbPostField("species", "Species", true, "Blank", MbPostFieldStatus.Suggested, "Search \"Blank\" with \"Looking for more items\".", SpeciesChoices));
                 fields.Add(new MbPostField("sampleType", "Sample type", true, "Not applicable", MbPostFieldStatus.Suggested, "Only needed for Organism.", SampleTypeChoices));
                 fields.Add(new MbPostField("organTissue", "Organ / Tissue", true, "Not applicable", MbPostFieldStatus.Suggested, "Only needed for Organism.", OrganTissueChoices));
             }
@@ -302,7 +302,7 @@ namespace CompMs.MsdialCore.Export.MbPost
                 new MbPostField("collisionEnergy", "Collision energy", false, project.CollisionEnergy ?? string.Empty,
                     string.IsNullOrWhiteSpace(project.CollisionEnergy) ? MbPostFieldStatus.Optional : MbPostFieldStatus.FromProject, "e.g. 20 eV (fixed); 10, 30, 45 eV (stepped NCE)."),
                 new MbPostField("purpose", "Purpose", true, "Relative quantification", MbPostFieldStatus.Suggested, "Absolute quantification when concentrations are reported.", PurposeChoices),
-                new MbPostField("note", "Note", true, gradient, MbPostFieldStatus.NeedsInput, "Required by MB-POST: give the separation details, such as the LC gradient."),
+                new MbPostField("note", "Note", true, gradient, MbPostFieldStatus.NeedsInput, "Column, mobile phases and gradient."),
             };
             return new MbPostPreset(MbPostPresetCategory.AnalyticalCondition, presetName, fields);
         }
