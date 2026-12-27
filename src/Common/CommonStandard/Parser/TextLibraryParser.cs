@@ -26,7 +26,7 @@ namespace CompMs.Common.Parser
         private static readonly string help_message = string.Join("\r\n", new string[]
         {
                 "",
-                "You should write the following information as the reference library for post identification method.",
+                "You should write the following information as the reference library for the annotation.",
                 "First- and second columns are required, and the others are option.",
                 "[0]Compound Name\t[1]m/z\t[2]Retention time[min]\t[3]adduct\t[4]inchikey\t[5]formula\t[6]smiles\t[7]ontology\t[8]CCS",
                 "Metabolite A\t100.000\t5.0\t[M+H]+\tAAAAAAAAAAAAA-BBBBBBBB\tC6H12O6\tCOCOCOCOC\tSugar\t210.2",

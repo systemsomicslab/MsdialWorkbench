@@ -79,7 +79,7 @@ namespace CompMs.App.Msdial.ViewModel.Export
         public ReactiveProperty<string> TopN { get; }
         public ReactivePropertySlim<bool> ExportOtherCandidates { get; }
         [RegularExpression(@"\d*\.?\d+")]
-        [Range(0, 100, ErrorMessage = "Identification score must be between 0 and 100")]
+        [Range(0, 100, ErrorMessage = "Annotation score must be between 0 and 100")]
         public ReactiveProperty<string> IdentificationScoreCutOff { get; }
         public ReactivePropertySlim<bool> IncludeMsLevel1 { get; }
         public ReactivePropertySlim<bool> UseMs1LevelForQuant { get; }

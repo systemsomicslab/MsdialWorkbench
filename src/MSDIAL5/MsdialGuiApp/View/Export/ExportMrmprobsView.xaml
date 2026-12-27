@@ -66,17 +66,17 @@
                     <CheckBox IsChecked="{Binding ExportParameter.ExportOtherCandidates.Value}" VerticalContentAlignment="Center"/>
                     <ui:LabeledContent.ToolTip>
                         <TextBlock>
-                            If checked, all other candidates having more than an identification score are exported.<LineBreak />
-                            This option is available when 'se reference spectrum to make MRMPROBS library' is checked.
+                            If checked, all other candidates above the annotation score cut off are exported.<LineBreak />
+                            This option is available when 'Use reference spectrum to make MRMPROBS library' is checked.
                         </TextBlock>
                     </ui:LabeledContent.ToolTip>
                 </ui:LabeledContent>
-                <ui:LabeledContent PrependLabel="Identification method"
+                <ui:LabeledContent PrependLabel="Annotation method"
                                    IsEnabled="{Binding ExportParameter.ExportOtherCandidates.Value}">
                     <ComboBox ItemsSource="{Binding ExportUsecase.CompoundSearchers.Items}"
                               SelectedItem="{Binding ExportUsecase.SelectedCompoundSearcher}"/>
                 </ui:LabeledContent>
-                <ui:LabeledContent PrependLabel="Identification score cut off (%)"
+                <ui:LabeledContent PrependLabel="Annotation score cut off (%)"
                                    IsEnabled="{Binding ExportParameter.ExportOtherCandidates.Value}">
                     <TextBox Text="{Binding ExportParameter.IdentificationScoreCutOff.Value}"/>
                 </ui:LabeledContent>
@@ -97,7 +97,7 @@
                           ToolTip="Ion abundance of MS1 information will be set as the quant mass in reference."/>
                 <CheckBox Content="Export the focused (target) peak spot"
                           IsChecked="{Binding FocusedSpotOutput.Value}"
-                          ToolTip="If unchecked, all of identified spots are exported."/>
+                          ToolTip="If unchecked, all annotated spots (reference matched) are exported."/>
                 <CheckBox Content="Use reference spectrum to make MRMPROBS library"
                           IsChecked="{Binding ReferenceBaseOutput.Value}"
                           ToolTip="If unchecked, the experimental spectrum is used as the output."/>

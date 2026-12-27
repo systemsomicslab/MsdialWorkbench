@@ -31,14 +31,14 @@ namespace CompMs.App.Msdial.UiTests.Infrastructure
         /// Goes through the project wizard and presses Run.
         /// </summary>
         /// <param name="onMeasurementPage">
-        /// Anything more to set on the "Measurement parameters" page, after the data type and
+        /// Anything more to set on the "Measurement" page, after the data type and
         /// polarity, such as the project metadata.
         /// </param>
         /// <param name="beforeRun">
         /// Anything more to set on the later pages (see <see cref="ShowWizardPage"/>) before Run.
         /// </param>
         /// <param name="onFilesPage">
-        /// Anything more to set on the "Raw measurement files" page once the files are listed,
+        /// Anything more to set on the "Analysis files" page once the files are listed,
         /// such as their types and classes.
         /// </param>
         public static void CreateProjectAndRun(MsdialSession session, RawDataset dataset, string work, bool dragAndDrop, Action<Window>? onMeasurementPage = null, Action<Window>? beforeRun = null, Action<Window>? onFilesPage = null) {
@@ -69,7 +69,7 @@ namespace CompMs.App.Msdial.UiTests.Infrastructure
                 session.ById(wizard, id, WizardTitle).AsRadioButton().IsChecked = true;
             }
             onMeasurementPage?.Invoke(wizard);
-            Next(session, wizard); // Basic settings
+            Next(session, wizard); // Peak
 
             session.ById(wizard, "TextBox_MinimumPeakHeight", WizardTitle).AsTextBox().Enter(dataset.MinimumPeakHeight.ToString());
             beforeRun?.Invoke(wizard);
@@ -77,8 +77,8 @@ namespace CompMs.App.Msdial.UiTests.Infrastructure
         }
 
         /// <summary>
-        /// Opens a page of the project wizard by its name in the list on the left ("Identification",
-        /// "Alignment parameters", ...), as a user jumps to it.
+        /// Opens a page of the project wizard by its name in the list on the left ("Annotation",
+        /// "Alignment", ...), as a user jumps to it.
         /// </summary>
         public static void ShowWizardPage(MsdialSession session, Window wizard, string page) {
             var item = session.WaitFor($"finding the '{page}' page of the project settings",
@@ -88,6 +88,13 @@ namespace CompMs.App.Msdial.UiTests.Infrastructure
                 title => title == WizardTitle);
             item.Select();
             session.Settle($"opening the '{page}' page of the project settings", WizardTitle);
+        }
+
+        /// <summary>Opens the annotation page of the project wizard with the part that has every setting.</summary>
+        public static void ShowAllAnnotationSettings(MsdialSession session, Window wizard) {
+            ShowWizardPage(session, wizard, "Annotation");
+            session.ById(wizard, "Expander_AllAnnotationSettings", WizardTitle).Patterns.ExpandCollapse.Pattern.Expand();
+            session.Settle("opening all annotation settings", WizardTitle);
         }
 
         private static void Next(MsdialSession session, Window wizard) {

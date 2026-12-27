@@ -130,7 +130,7 @@ existing `_tags.xml` sidecar, keyed by master peak or master alignment ID:
 
 Opening a result reads its saved tags and judges nothing. The first version tagged every linked ion with the source
 `FoundInUpperMsMs`; these tags stay until the data are processed again. To refresh them, run the analysis again from
-the identification step, with the alignment. This needs the raw data for the chromatograms. An alignment alone uses the
+the annotation step, with the alignment. This needs the raw data for the chromatograms. An alignment alone uses the
 judgments saved with the peaks; peaks of the first version have none, so that the new alignment has no such tags.
 
 Reprocessing replaces only the tags of these two sources. Tags of other sources and suppressions are respected.

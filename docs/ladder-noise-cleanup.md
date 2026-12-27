@@ -20,7 +20,7 @@ other files show the peak too.
 | Where | What it switches |
 | --- | --- |
 | **Remove ladder noise**, on the Peak detection page | the first step, and with it the second one, on or off |
-| **Remove shallow rows that only a few files show**, on the Alignment parameters page | the second step only |
+| **Remove shallow rows that only a few files show**, on the Alignment page | the second step only |
 | `Remove ladder noise` in a method file | the first step only |
 | `Remove ladder noise at alignment` in a method file | the second step only |
 
@@ -33,7 +33,7 @@ switch or a loaded file does it.
   Switching the first one again sets both again.
 - **Only the alignment is repeated.** The peak lists are used as they are. The first
   step cannot run, and its page is disabled, so that the text there cannot be read.
-  The text on the Alignment parameters page, in the Advanced panel, says whether the
+  The text on the Alignment page, in the Advanced panel, says whether the
   peak lists were made with the first step and whether the second one will run. The
   second step has the setting that the project was saved with and can be changed.
 - **The second step without the first.** It works: it judges the rows and does not
@@ -164,7 +164,7 @@ clear, and its row stays.
 ### Settings of the second step
 
 They are in the **Ladder noise, second step** group in the Advanced panel of the
-Alignment parameters page and in the method file:
+Alignment page and in the method file:
 
 | Method-file key | Unit | Default | Range |
 | --- | --- | ---: | --- |

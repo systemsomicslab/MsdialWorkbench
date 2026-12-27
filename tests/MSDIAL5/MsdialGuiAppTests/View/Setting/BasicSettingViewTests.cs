@@ -1,73 +1,51 @@
 using CompMs.App.Msdial.Model.Setting;
-using CompMs.App.Msdial.Utility.Tests;
 using CompMs.App.Msdial.View.Help;
 using CompMs.App.Msdial.ViewModel.Setting;
-using CompMs.App.Msdial.ViewModel.Setting.Tests;
-using CompMs.Common.DataObj.Result;
 using CompMs.Common.Enum;
 using CompMs.Graphics.UI;
-using CompMs.MsdialCore.DataObj;
 using CompMs.MsdialCore.Parameter;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using Reactive.Bindings.Notifiers;
-using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
-using System.Windows.Automation.Peers;
-using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
-using System.Windows.Threading;
+using static CompMs.App.Msdial.View.Setting.Tests.SettingDialogDriver;
 
 namespace CompMs.App.Msdial.View.Setting.Tests;
 
-/// <summary>The basic settings in the settings window, as a person sees and uses them.</summary>
+/// <summary>The page "Peak" and the list of the pages in the settings window, as a person sees and uses them.</summary>
 [TestClass]
 public class BasicSettingViewTests
 {
-    private const string Header = "All settings (optional)";
+    private const string AnnotationIsNext = "The annotation settings come next: press Next.";
     private const string ToCorrect = "Correct these pages before you press Run:";
 
     [DataTestMethod]
     [TestCategory("UI")]
-    [DataRow(MachineCategory.LCMS, TargetOmics.Metabolomics, "Instrument:|Minimum peak height:|MS/MS abundance cut off:|MS1 tolerance:|MS2 tolerance:|Library:")]
-    [DataRow(MachineCategory.LCMS, TargetOmics.Lipidomics, "Instrument:|Minimum peak height:|MS/MS abundance cut off:|MS1 tolerance:|MS2 tolerance:|Lipid classes and solvent type:")]
-    [DataRow(MachineCategory.LCIMMS, TargetOmics.Metabolomics, "Instrument:|Minimum peak height:|MS/MS abundance cut off:|MS1 tolerance:|MS2 tolerance:|Library:")]
-    [DataRow(MachineCategory.IFMS, TargetOmics.Metabolomics, "Instrument:|MS1 selection method:|Minimum peak height:|MS/MS abundance cut off:|MS1 tolerance:|MS2 tolerance:|Library:")]
-    [DataRow(MachineCategory.IMMS, TargetOmics.Lipidomics, "Instrument:|MS1 selection method:|Minimum peak height:|MS/MS abundance cut off:|MS1 tolerance:|MS2 tolerance:|Lipid classes and solvent type:")]
-    [DataRow(MachineCategory.IDIMS, TargetOmics.Lipidomics, "Instrument:|Minimum peak height:|MS/MS abundance cut off:|MS1 tolerance:|MS2 tolerance:|Lipid classes and solvent type:")]
-    [DataRow(MachineCategory.IIMMS, TargetOmics.Metabolomics, "Instrument:|Minimum peak height:|MS/MS abundance cut off:|MS1 tolerance:|MS2 tolerance:|Library:")]
-    [DataRow(MachineCategory.GCMS, TargetOmics.Metabolomics, "Mass accuracy:|Minimum peak height:|MSP file:|RI or RT:|Index file:")]
+    [DataRow(MachineCategory.LCMS, TargetOmics.Metabolomics, "Instrument:|Minimum peak height:|MS/MS abundance cut off:|MS1 tolerance:|MS2 tolerance:")]
+    [DataRow(MachineCategory.LCMS, TargetOmics.Lipidomics, "Instrument:|Minimum peak height:|MS/MS abundance cut off:|MS1 tolerance:|MS2 tolerance:")]
+    [DataRow(MachineCategory.LCIMMS, TargetOmics.Metabolomics, "Instrument:|Minimum peak height:|MS/MS abundance cut off:|MS1 tolerance:|MS2 tolerance:")]
+    [DataRow(MachineCategory.IFMS, TargetOmics.Metabolomics, "Instrument:|MS1 selection method:|Minimum peak height:|MS/MS abundance cut off:|MS1 tolerance:|MS2 tolerance:")]
+    [DataRow(MachineCategory.IMMS, TargetOmics.Lipidomics, "Instrument:|MS1 selection method:|Minimum peak height:|MS/MS abundance cut off:|MS1 tolerance:|MS2 tolerance:")]
+    [DataRow(MachineCategory.IDIMS, TargetOmics.Lipidomics, "Instrument:|Minimum peak height:|MS/MS abundance cut off:|MS1 tolerance:|MS2 tolerance:")]
+    [DataRow(MachineCategory.IIMMS, TargetOmics.Metabolomics, "Instrument:|Minimum peak height:|MS/MS abundance cut off:|MS1 tolerance:|MS2 tolerance:")]
+    [DataRow(MachineCategory.GCMS, TargetOmics.Metabolomics, "Mass accuracy:|Minimum peak height:")]
     public void ThePageShowsTheRowsOfItsKindOfProject(MachineCategory category, TargetOmics omics, string rows) => OnBasicPage(category, omics, (window, _) => {
         Assert.AreEqual(rows, string.Join("|", Rows(window).Select(row => row.PrependLabel)));
         foreach (var row in Rows(window)) {
             Assert.IsNotNull(SettingHelp.GetSlug(row), $"{row.PrependLabel} has no help mark.");
         }
         Assert.IsTrue(Texts(window).Any(text => text.StartsWith("Your data:")));
+        Assert.IsTrue(Texts(window).Contains(AnnotationIsNext));
+        Assert.IsFalse(SaysEnough(window), "The page after this one says it.");
     });
 
     [TestMethod]
     [TestCategory("UI")]
-    public void TheIndexFileIsAskedForOnlyWithRi() => OnBasicPage(MachineCategory.GCMS, TargetOmics.Metabolomics, (window, wizard) => {
-        Assert.IsTrue(Texts(window).Contains("Missing: press Set, or choose RT."));
-        Assert.IsFalse(Texts(window).Contains(ToCorrect), "It is corrected here, not on the page Identification.");
-        Assert.IsFalse(Button(window, "Next").IsEnabled);
-        Assert.IsFalse(SaysEnough(window));
-        Choose(window, "Retention time (RT)");
-        Assert.IsTrue(SaysEnough(window));
-        Assert.IsFalse(Rows(window).Any(row => Equals(row.PrependLabel, "Index file:")));
-        Assert.IsTrue(Button(window, "Next").IsEnabled && Button(window, "Run").IsEnabled);
-
-        var library = Box(window, "TextBox_MspFilePath");
-        Assert.IsFalse(ToolTipService.GetIsEnabled(library), "An empty box has no tool tip.");
-        Type(library, "my_library.msp");
-        Assert.AreEqual(("my_library.msp", true), (library.ToolTip, ToolTipService.GetIsEnabled(library)));
-
+    public void TheMassAccuracyOfGcmsIsTheOneOfThePeakDetection() => OnBasicPage(MachineCategory.GCMS, TargetOmics.Metabolomics, (window, wizard) => {
         Choose(window, "Accurate");
         var peakDetection = wizard.MethodSettingViewModel.Value!.SettingViewModels.OfType<GcmsPeakDetectionSettingViewModel>().Single();
         Assert.IsTrue(peakDetection.IsAccurateMS.Value);
@@ -92,10 +70,10 @@ public class BasicSettingViewTests
         Assert.AreEqual(reason, box.ToolTip);
         Assert.IsTrue(Visible<TextBlock>(AdornerLayer.GetAdornerLayer(box)).Any(text => text.Text == reason), "The reason is below the box.");
         Assert.IsFalse(Texts(window).Any(text => text.StartsWith("Lower peaks are left out.")), "The sentence makes room for the reason.");
-        Assert.IsFalse(SaysEnough(window) || Button(window, "Next").IsEnabled);
+        Assert.IsFalse(Texts(window).Contains(AnnotationIsNext) || Button(window, "Next").IsEnabled);
         Type(box, "1000");
         Assert.IsTrue(Texts(window).Any(text => text.StartsWith("Lower peaks are left out.")));
-        Assert.IsTrue(SaysEnough(window) && Button(window, "Next").IsEnabled && Button(window, "Run").IsEnabled);
+        Assert.IsTrue(Texts(window).Contains(AnnotationIsNext) && Button(window, "Next").IsEnabled && Button(window, "Run").IsEnabled);
     });
 
     [TestMethod]
@@ -123,20 +101,18 @@ public class BasicSettingViewTests
     [TestMethod]
     [TestCategory("UI")]
     public void AnErrorOnAnotherPageIsNamedAboveTheButtons() => OnBasicPage(MachineCategory.LCMS, TargetOmics.Metabolomics, (window, wizard) => {
-        Assert.IsTrue(SaysEnough(window));
         Assert.IsFalse(Texts(window).Contains(ToCorrect));
         var alignment = wizard.MethodSettingViewModel.Value!.SettingViewModels.OfType<AlignmentParameterSettingViewModel>().Single();
         alignment.PeakCountFilter.Value = "many";
         Update(window);
         Assert.IsTrue(Texts(window).Contains(ToCorrect));
-        Assert.IsFalse(SaysEnough(window), "Nobody is told to run with an error.");
-        Press(window, "Alignment parameters");
+        Press(window, "Alignment");
         Assert.AreSame(alignment, wizard.SelectedSettingViewModel.Value);
         Assert.AreSame(alignment, List(window).SelectedItem);
         Assert.IsFalse(Texts(window).Contains(ToCorrect), "This page marks the error itself.");
     });
 
-    /// <summary>The page has the choice of the method, but not the boxes that go with it. Those are on the page "Data collection".</summary>
+    /// <summary>The page has the choice of the method, but not the boxes that go with it. Those are on the page "Configuration".</summary>
     [DataTestMethod]
     [TestCategory("UI")]
     [DataRow(MachineCategory.IFMS, "TIC(total ion current)", "Average MS1 spectra by m/z", "Width of mz to average")]
@@ -155,12 +131,12 @@ public class BasicSettingViewTests
 
         Show<BasicSettingViewModel>(window, wizard);
         Assert.IsTrue(IsChosen(average) && Texts(window).Contains(ToCorrect));
-        Assert.IsFalse(SaysEnough(window) || Button(window, "Run").IsEnabled);
+        Assert.IsFalse(Button(window, "Run").IsEnabled);
         Choose(window, oneScan);
         Assert.IsFalse(Texts(window).Contains(ToCorrect), "One scan needs no width.");
-        Assert.IsTrue(SaysEnough(window) && Button(window, "Run").IsEnabled);
+        Assert.IsTrue(Button(window, "Run").IsEnabled);
         Choose(window, average);
-        Press(window, "Data collection");
+        Press(window, "Configuration");
         Assert.IsInstanceOfType(wizard.SelectedSettingViewModel.Value, typeof(DataCollectionSettingViewModel));
         Assert.AreEqual("wide", Width().Text);
         Type(Width(), "0.02");
@@ -169,145 +145,54 @@ public class BasicSettingViewTests
         Choose(window, oneScanThere);
         Assert.IsFalse(Width().IsEnabled);
         Show<BasicSettingViewModel>(window, wizard);
-        Assert.IsTrue(IsChosen(oneScan) && SaysEnough(window));
+        Assert.IsTrue(IsChosen(oneScan));
     });
 
+    public static IEnumerable<object[]> Lists {
+        get {
+            yield return [MachineCategory.LCMS, TargetOmics.Metabolomics, "Peak|Annotation", "Configuration|Peak detection|Deconvolution|Mass recalibration|Ion form|Alignment|Isotope tracking"];
+            yield return [MachineCategory.LCMS, TargetOmics.Lipidomics, "Peak|Annotation", "Configuration|Peak detection|Deconvolution|Mass recalibration|Ion form|Alignment|Isotope tracking"];
+            yield return [MachineCategory.LCMS, TargetOmics.Proteomics, "", "Configuration|Peak detection|Deconvolution|Annotation|Mass recalibration|Ion form|Alignment|Isotope tracking"];
+            yield return [MachineCategory.LCIMMS, TargetOmics.Metabolomics, "Peak|Annotation", "Configuration|Peak detection|Deconvolution|Ion form|Alignment|Ion mobility"];
+            yield return [MachineCategory.IFMS, TargetOmics.Metabolomics, "Peak|Annotation", "Configuration|Peak detection|Deconvolution|Ion form|Alignment"];
+            yield return [MachineCategory.IMMS, TargetOmics.Lipidomics, "Peak|Annotation", "Configuration|Peak detection|Deconvolution|Ion form|Alignment|Ion mobility"];
+            yield return [MachineCategory.IDIMS, TargetOmics.Lipidomics, "Peak|Annotation", "Configuration|Peak detection|Deconvolution|Ion form|Alignment"];
+            yield return [MachineCategory.IIMMS, TargetOmics.Metabolomics, "Peak|Annotation", "Configuration|Peak detection|Deconvolution|Ion form|Alignment|Ion mobility"];
+            yield return [MachineCategory.GCMS, TargetOmics.Metabolomics, "Peak|Annotation", "Configuration|Peak detection|Deconvolution|Alignment"];
+        }
+    }
+
+    /// <summary>The page "Annotation" is in the list once: with the basic settings, or at its old place where the project has none.</summary>
     [TestMethod]
     [TestCategory("UI")]
-    public void TheRowOfTheLibrarySaysWhatIsWrongWithTheFile() => OnBasicPage(MachineCategory.LCMS, TargetOmics.Metabolomics, (window, wizard) => {
-        const string unknown = "The ending of this file is not known. Choose the database type on the page Identification.", missing = "This file was not found.";
-        var identification = wizard.MethodSettingViewModel.Value!.SettingViewModels.OfType<IdentifySettingViewModel>().Single();
-        TextBlock Name() => Visible<TextBlock>(window).Single(text => AutomationProperties.GetAutomationId(text) == "TextBlock_Library");
-        Assert.AreEqual(("None", null), (Name().Text, Name().ToolTip));
-
-        // An existing file, whose ending is not one of a library.
-        identification.AddDataBase(typeof(BasicSettingViewTests).Assembly.Location);
-        Update(window);
-        Assert.AreEqual((Path.GetFileName(typeof(BasicSettingViewTests).Assembly.Location), typeof(BasicSettingViewTests).Assembly.Location), (Name().Text, Name().ToolTip));
-        Assert.IsTrue(Texts(window).Contains(unknown) && !Texts(window).Contains(missing));
-        Assert.IsFalse(SaysEnough(window) || Texts(window).Contains(ToCorrect));
-        var open = Visible<Button>(window).Single(button => button.CommandParameter == identification);
-        Assert.AreEqual("Open Identification", $"{string.Format(open.ContentStringFormat, open.Content)}");
-
-        ((DataBaseSettingViewModel)identification.DataBaseViewModels.Single()).DataBasePath.Value = "missing.msp";
-        Update(window);
-        Assert.IsTrue(Texts(window).Contains(missing) && !Texts(window).Contains(unknown));
-        Press(window, "Remove");
-        Assert.AreEqual("None", Name().Text);
-        Assert.IsTrue(SaysEnough(window) && !Texts(window).Contains(missing));
+    [DynamicData(nameof(Lists))]
+    public void TheListHasTheBasicPagesFirstAndThenTheOthers(MachineCategory category, TargetOmics omics, string basicPages, string otherPages) => OnBasicPage(category, omics, (window, _) => {
+        var hasBasicPages = basicPages.Length > 0;
+        Assert.AreEqual($"Project|Analysis files|Measurement|{basicPages}{(hasBasicPages ? "|" : "")}{otherPages}", string.Join("|", Labels(window)));
+        var headers = Visible<TextBlock>(List(window)).Where(text => text.FontStyle == FontStyles.Italic).Select(text => text.Text);
+        CollectionAssert.AreEqual(hasBasicPages ? new[] { "Basic settings", "Advanced settings (optional)" } : [], headers.ToArray());
     });
-
-    [TestMethod]
-    [TestCategory("UI")]
-    public void AFastaLibraryIsNamedAsOneThatIsNotSearched() => OnBasicPage(MachineCategory.LCIMMS, TargetOmics.Metabolomics, (window, wizard) => {
-        const string notSearched = "A FASTA library is searched only in LC-MS without ion mobility. Choose another library, or remove this one.";
-        var identification = wizard.MethodSettingViewModel.Value!.SettingViewModels.OfType<IdentifySettingViewModel>().Single();
-        var file = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.fasta");
-        File.WriteAllText(file, string.Empty);
-        try {
-            identification.AddDataBase(file);
-            Update(window);
-            Assert.IsTrue(Texts(window).Contains(notSearched));
-            Assert.IsFalse(Texts(window).Any(text => text.StartsWith("The ending of this file is not known.") || text == "This file was not found." || text == ToCorrect));
-            Assert.IsFalse(SaysEnough(window) || Button(window, "Run").IsEnabled);
-
-            Show<IdentifySettingViewModel>(window, wizard);
-            Assert.IsTrue(Texts(window).Contains(notSearched), "The page of the libraries says it too.");
-            Assert.IsFalse(Visible<GroupBox>(window).Any(group => Equals(group.Header, "Peptide database setting")));
-            var type = Visible<ComboBox>(window).Single(box => box.ItemsSource is IEnumerable<DataBaseSource>);
-            CollectionAssert.DoesNotContain(type.Items, DataBaseSource.Fasta);
-            Assert.AreEqual((-1, true), (type.SelectedIndex, Validation.GetHasError(type)), "No type is chosen, and the box is marked.");
-            var library = (DataBaseSettingViewModel)identification.DataBaseViewModels.Single();
-            Assert.AreEqual(DataBaseSource.Fasta, library.DBSource.Value);
-            type.SelectedItem = DataBaseSource.Msp;
-            Update(window);
-            Assert.AreEqual(DataBaseSource.Msp, library.DBSource.Value);
-            Assert.IsFalse(Texts(window).Contains(notSearched));
-            Assert.IsTrue(Button(window, "Run").IsEnabled);
-        }
-        finally {
-            File.Delete(file);
-        }
-    });
-
-    [DataTestMethod]
-    [TestCategory("UI")]
-    [DataRow(ProcessOption.All)]
-    [DataRow(ProcessOption.Identification | ProcessOption.Alignment)]
-    public void TheLibraryFileOfGcmsThatIsNotThereIsMarkedOnBothPages(ProcessOption option) => OnBasicPage(MachineCategory.GCMS, TargetOmics.Metabolomics, (window, wizard) => {
-        const string missing = "This file was not found.", sentence = "Your library of EI spectra.";
-        var identification = wizard.MethodSettingViewModel.Value!.SettingViewModels.OfType<GcmsIdentificationSettingViewModel>().Single();
-        identification.UseRT.Value = true;
-        Update(window);
-        TextBox Library() => Box(window, "TextBox_MspFilePath");
-        bool SaysMissing() => Visible<TextBlock>(AdornerLayer.GetAdornerLayer(Library())).Any(text => text.Text == missing && text.Foreground == Brushes.Red);
-        bool SaysSentence() => Texts(window).Any(text => text.StartsWith(sentence));
-        void AssertBasicPage(bool isMissing) {
-            Assert.AreEqual((isMissing, isMissing, !isMissing), (Validation.GetHasError(Library()), SaysMissing(), SaysSentence()));
-            Assert.AreEqual((!isMissing, !isMissing, !isMissing), (SaysEnough(window), Button(window, "Next").IsEnabled, Button(window, "Run").IsEnabled));
-            Assert.IsFalse(Texts(window).Contains(ToCorrect), "It is corrected here, not on the page Identification.");
-        }
-
-        AssertBasicPage(isMissing: false);
-        Type(Library(), "missing.msp");
-        AssertBasicPage(isMissing: true);
-        Assert.AreEqual("missing.msp", Library().ToolTip);
-
-        Show<GcmsIdentificationSettingViewModel>(window, wizard);
-        Assert.AreEqual("missing.msp", Library().Text);
-        Assert.IsTrue(Validation.GetHasError(Library()) && SaysMissing());
-        Assert.AreEqual(missing, Library().ToolTip);
-        Assert.IsFalse(Button(window, "Next").IsEnabled || Button(window, "Run").IsEnabled);
-        Show<GcmsAlignmentParameterSettingViewModel>(window, wizard);
-        Assert.IsTrue(Texts(window).Contains(ToCorrect) && Button(window, "Identification").IsEnabled, "The other pages name the page.");
-
-        Show<GcmsIdentificationSettingViewModel>(window, wizard);
-        Type(Library(), string.Empty);
-        Assert.IsFalse(Validation.GetHasError(Library()) || SaysMissing());
-        Assert.IsTrue(Button(window, "Next").IsEnabled && Button(window, "Run").IsEnabled);
-        Show<BasicSettingViewModel>(window, wizard);
-        AssertBasicPage(isMissing: false);
-        Type(Library(), typeof(BasicSettingViewTests).Assembly.Location);
-        AssertBasicPage(isMissing: false);
-    }, option);
-
-    /// <summary>The alignment does not read the library, and the box cannot be changed.</summary>
-    [TestMethod]
-    [TestCategory("UI")]
-    public void AnAlignmentOfGcmsRunsWithoutTheLibraryFile() => OnBasicPage(MachineCategory.GCMS, TargetOmics.Metabolomics, (window, wizard) => {
-        var identification = wizard.MethodSettingViewModel.Value!.SettingViewModels.OfType<GcmsIdentificationSettingViewModel>().Single();
-        identification.UseRT.Value = true;
-        identification.MspFilePath.Value = "missing.msp";
-        Update(window);
-        Assert.IsFalse(Box(window, "TextBox_MspFilePath").IsEnabled);
-        Assert.IsFalse(Validation.GetHasError(Box(window, "TextBox_MspFilePath")), "Nothing is wrong with this run.");
-        Assert.IsTrue(Button(window, "Next").IsEnabled && Button(window, "Run").IsEnabled);
-        Assert.IsFalse(Texts(window).Contains(ToCorrect));
-        Show<GcmsIdentificationSettingViewModel>(window, wizard);
-        Assert.AreEqual(("missing.msp", false, false), (Box(window, "TextBox_MspFilePath").Text, Box(window, "TextBox_MspFilePath").IsEnabled, Validation.GetHasError(Box(window, "TextBox_MspFilePath"))));
-    }, ProcessOption.Alignment);
 
     [DataTestMethod]
     [TestCategory("UI")]
     [DataRow(12d)]
     [DataRow(18d)]
-    public void TheOtherPagesFollowBelowAHeaderThatIsNoPage(double fontSize) => OnBasicPage(MachineCategory.LCMS, TargetOmics.Metabolomics, (window, wizard) => {
+    public void TheHeadersAreBetweenThePagesAndNoPagesThemselves(double fontSize) => OnBasicPage(MachineCategory.LCMS, TargetOmics.Metabolomics, (window, _) => {
         window.FontSize = fontSize;
         Update(window);
-        CollectionAssert.AreEqual(
-            new[] { "Project parameters", "Raw measurement files", "Measurement parameters", "Basic settings", "Data collection", "Peak detection", "Spectrum deconvolution", "Identification", "Mass recalibration", "Adduct ion", "Alignment parameters", "Isotope tracking" },
-            Labels(window));
-
         var list = List(window);
         double Top(FrameworkElement element) => element.TranslatePoint(new Point(), list).Y;
-        ListBoxItem Item(int index) => (ListBoxItem)list.ItemContainerGenerator.ContainerFromItem(wizard.MethodSettingViewModel.Value!.SettingViewModels[index]);
-        var header = Visible<TextBlock>(list).Single(text => text.Text == Header);
-        Assert.IsTrue(Top(Item(0)) + Item(0).ActualHeight <= Top(header) && Top(header) + header.ActualHeight <= Top(Item(1)), "The header is between the two pages.");
-        var hit = list.InputHitTest(header.TranslatePoint(new Point(header.ActualWidth / 2, header.ActualHeight / 2), list)) as DependencyObject;
-        while (hit is not null and not ListBox) {
-            Assert.IsNotInstanceOfType(hit, typeof(ListBoxItem), "A click on the header chooses no page.");
-            hit = VisualTreeHelper.GetParent(hit);
+        ListBoxItem Item(string name) => Visible<ListBoxItem>(list).Single(item => Visible<Label>(item).Any(label => Equals(label.Content, name)));
+        foreach (var (before, name, after) in new[] { ("Measurement", "Basic settings", "Peak"), ("Annotation", "Advanced settings (optional)", "Configuration") }) {
+            var header = Visible<TextBlock>(list).Single(text => text.Text == name);
+            Assert.IsTrue(Top(Item(before)) + Item(before).ActualHeight <= Top(header) && Top(header) + header.ActualHeight <= Top(Item(after)), $"{name} is between the two pages.");
+            var hit = list.InputHitTest(header.TranslatePoint(new Point(header.ActualWidth / 2, header.ActualHeight / 2), list)) as DependencyObject;
+            while (hit is not null and not ListBox) {
+                Assert.IsNotInstanceOfType(hit, typeof(ListBoxItem), "A click on the header chooses no page.");
+                hit = VisualTreeHelper.GetParent(hit);
+            }
         }
+        Assert.IsTrue(Top(Item("Peak")) + Item("Peak").ActualHeight == Top(Item("Annotation")), "The two basic pages are next to each other.");
     });
 
     [DataTestMethod]
@@ -317,115 +202,29 @@ public class BasicSettingViewTests
     [DataRow(MachineCategory.GCMS)]
     public void AnErrorIsNamedAsTheListNamesItsPage(MachineCategory category) => OnBasicPage(category, TargetOmics.Metabolomics, (window, wizard) => {
         var pages = wizard.DatasetSettingViewModel.Value!.SettingViewModels.Concat(wizard.MethodSettingViewModel.Value!.SettingViewModels);
-        CollectionAssert.AreEqual(Labels(window).Except(["Project parameters"]).ToArray(), pages.Select(page => new SettingPageLink(page).Name).ToArray());
-    });
-
-    [TestMethod]
-    [TestCategory("UI")]
-    public void AProteomicsProjectHasNeitherThePageNorTheHeader() => OnBasicPage(MachineCategory.LCMS, TargetOmics.Proteomics, (window, _) => {
-        Assert.IsFalse(Labels(window).Contains("Basic settings"));
-        Assert.IsFalse(Texts(window).Contains(Header));
+        CollectionAssert.AreEqual(Labels(window).Except(["Project"]).ToArray(), pages.Select(page => new SettingPageLink(page).Name).ToArray());
     });
 
     [TestMethod]
     [TestCategory("UI")]
     public void TheIonMobilityPageIsReachedFromHere() => OnBasicPage(MachineCategory.LCIMMS, TargetOmics.Metabolomics, (window, wizard) => {
-        Press(window, "Mobility parameters");
+        Press(window, "Ion mobility");
         Assert.IsInstanceOfType(wizard.SelectedSettingViewModel.Value, typeof(MobilitySettingViewModel));
     });
 
     [DataTestMethod]
     [TestCategory("UI")]
+    [DataRow(ProcessOption.All, true, true)]
     [DataRow(ProcessOption.Identification | ProcessOption.Alignment, false, true)]
     [DataRow(ProcessOption.Alignment, false, false)]
-    public void WhatAReanalysisDoesNotRepeatCannotBeChangedHere(ProcessOption option, bool canChangePeaks, bool canChangeLibrary) => OnBasicPage(MachineCategory.LCMS, TargetOmics.Metabolomics, (window, _) => {
+    public void WhatAReanalysisDoesNotRepeatCannotBeChangedHere(ProcessOption option, bool canChangePeaks, bool canChangeAnnotation) => OnBasicPage(MachineCategory.LCMS, TargetOmics.Metabolomics, (window, _) => {
         foreach (var id in new[] { "TextBox_MinimumPeakHeight", "TextBox_MsmsAbundanceCutOff", "TextBox_Ms1Tolerance", "TextBox_Ms2Tolerance" }) {
             Assert.AreEqual(canChangePeaks, Box(window, id).IsEnabled, id);
         }
         Assert.AreEqual(canChangePeaks, Visible<ComboBox>(window).Single(box => AutomationProperties.GetAutomationId(box) == "ComboBox_InstrumentTolerance").IsEnabled);
-        Assert.AreEqual(canChangeLibrary, Button(window, "Browse").IsEnabled);
         Assert.IsTrue(Visible<SettingHelpMark>(window).All(mark => mark.IsVisible), "The help stays.");
-        Assert.IsTrue(Texts(window).Contains("The grey settings belong to the first run and cannot be changed here."));
-        Assert.IsTrue(Texts(window).Contains("Chosen when the project was made. It cannot be changed any more."));
-        Assert.AreEqual(canChangeLibrary, SaysEnough(window));
+        Assert.AreEqual(!canChangePeaks, Texts(window).Contains("The grey settings belong to the first run and cannot be changed here."));
+        Assert.AreEqual(option != ProcessOption.All, Texts(window).Contains("Chosen when the project was made. It cannot be changed any more."));
+        Assert.AreEqual(canChangeAnnotation, Texts(window).Contains(AnnotationIsNext));
     }, option);
-
-    private static void OnBasicPage(MachineCategory category, TargetOmics omics, Action<Window, ProcessSettingViewModel> check, ProcessOption option = ProcessOption.All) {
-        TestApplication.Ensure();
-        Application.Current.Dispatcher.Invoke(() => {
-            // The window names its style files without an assembly.
-            Application.ResourceAssembly = typeof(ProjectSettingDialog).Assembly;
-            var file = Path.GetTempFileName();
-            var broker = new MessageBroker();
-            var dataset = new DatasetSettingModel(option != ProcessOption.All, new ProjectDataStorage(new ProjectParameter(DateTime.Now, Path.GetTempPath(), "sample.mdproject")), _ => { }, broker);
-            var project = new ProjectSettingModel(_ => Task.CompletedTask, broker);
-            project.ProjectParameterSettingModel.ProjectFolderPath = Path.GetTempPath();
-            using var wizard = new ProcessSettingViewModel(project, dataset, BasicSettingTestProject.Create(category, omics, option));
-            dataset.DatasetFileSettingModel.SetFiles([file]);
-            var window = new ProjectSettingDialog { DataContext = wizard, };
-            try {
-                window.Show();
-                wizard.SelectedSettingViewModel.Value = wizard.MethodSettingViewModel.Value!.SettingViewModels[0];
-                Update(window);
-                check(window, wizard);
-            }
-            finally {
-                window.Close();
-                File.Delete(file);
-            }
-        });
-        TestApplication.WaitForBackgroundWork();
-    }
-
-    private static void Show<TPage>(Window window, ProcessSettingViewModel wizard) where TPage : ISettingViewModel {
-        List(window).SelectedItem = wizard.MethodSettingViewModel.Value!.SettingViewModels.OfType<TPage>().Single();
-        Update(window);
-    }
-
-    private static ListBox List(Window window) => Visible<ListBox>(window).First(list => list.Items.Contains(((ProcessSettingViewModel)window.DataContext).SelectedSettingViewModel.Value));
-
-    private static string[] Labels(Window window) => Visible<ListBoxItem>(List(window)).Select(item => (string)Visible<Label>(item).Single().Content).ToArray();
-
-    private static LabeledContent[] Rows(Window window) => Visible<BasicSettingView>(window).SelectMany(Visible<LabeledContent>).ToArray();
-
-    private static string[] Texts(Window window) => Visible<TextBlock>(window).Select(block => new TextRange(block.ContentStart, block.ContentEnd).Text).ToArray();
-
-    private static bool SaysEnough(Window window) => Texts(window).Any(text => text.StartsWith("This is enough to run."));
-
-    private static TextBox Box(Window window, string id) => Visible<TextBox>(window).Single(box => AutomationProperties.GetAutomationId(box) == id);
-
-    private static Button Button(Window window, string name) => Visible<Button>(window).Single(button => Equals(button.Content, name));
-
-    private static void Type(TextBox box, string text) {
-        box.Text = text;
-        box.GetBindingExpression(TextBox.TextProperty).UpdateSource();
-        Update(Window.GetWindow(box));
-    }
-
-    private static void Press(Window window, string name) {
-        ((IInvokeProvider)new ButtonAutomationPeer(Button(window, name)).GetPattern(PatternInterface.Invoke)).Invoke();
-        Update(window);
-    }
-
-    private static void Choose(Window window, string name) {
-        ((ISelectionItemProvider)new RadioButtonAutomationPeer(Visible<RadioButton>(window).Single(button => Equals(button.Content, name))).GetPattern(PatternInterface.SelectionItem)).Select();
-        Update(window);
-    }
-
-    private static void Update(Window window) {
-        window.Dispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
-        window.UpdateLayout();
-    }
-
-    private static IEnumerable<T> Visible<T>(DependencyObject root) where T : UIElement {
-        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++) {
-            var child = VisualTreeHelper.GetChild(root, i);
-            if (child is T { IsVisible: true } element) {
-                yield return element;
-            }
-            foreach (var descendant in Visible<T>(child)) {
-                yield return descendant;
-            }
-        }
-    }
 }

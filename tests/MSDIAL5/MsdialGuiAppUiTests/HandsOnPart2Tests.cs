@@ -105,7 +105,7 @@ namespace CompMs.App.Msdial.UiTests
         }
 
         internal static void SetUpLipidAnnotation(MsdialSession session, Window wizard, string textLibrary) {
-            Workflow.ShowWizardPage(session, wizard, "Identification");
+            Workflow.ShowAllAnnotationSettings(session, wizard);
 
             // "Lipid database -> Set -> Check all".
             session.Press(session.ButtonNamed(wizard, "Configure lipid class", Workflow.WizardTitle), "Configure lipid class", Workflow.WizardTitle);
@@ -156,7 +156,7 @@ namespace CompMs.App.Msdial.UiTests
         }
 
         private static void RemoveFeaturesFoundInBlank(MsdialSession session, Window wizard) {
-            Workflow.ShowWizardPage(session, wizard, "Alignment parameters");
+            Workflow.ShowWizardPage(session, wizard, "Alignment");
             var advanced = session.WaitFor("finding the advanced alignment parameters",
                 () => wizard.FindFirstDescendant(cf => cf.ByName("Advanced").And(cf.ByClassName("Expander"))),
                 Controls.FindTimeout,

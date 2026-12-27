@@ -239,7 +239,7 @@ namespace CompMs.App.Msdial.ViewModel.Setting
         public ReactiveCommand MoveUpAnnotatorCommand { get; }
         public ReactiveCommand MoveDownAnnotatorCommand { get; }
 
-        private static readonly string DataBaseIDDuplicateErrorMessage = "DataBase name is duplicated.";
+        private static readonly string DataBaseIDDuplicateErrorMessage = "Database name is duplicated.";
         private static readonly string AnnotatorIDDuplicateErrorMessage = "Annotation method name is duplicated.";
 
         public ReadOnlyReactivePropertySlim<bool> IsEnabled { get; }

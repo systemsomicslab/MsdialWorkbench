@@ -1,0 +1,363 @@
+<UserControl x:Class="CompMs.App.Msdial.View.Setting.AnnotationSettingView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:help="clr-namespace:CompMs.App.Msdial.View.Help"
+             xmlns:local="clr-namespace:CompMs.App.Msdial.View.Setting"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:vm="clr-namespace:CompMs.App.Msdial.ViewModel.Setting"
+             xmlns:ui="clr-namespace:CompMs.Graphics.UI;assembly=ChartDrawing"
+             mc:Ignorable="d"
+             d:Background="White"
+             d:DataContext="{d:DesignInstance Type={x:Type vm:BasicAnnotationViewModel}}"
+             d:DesignHeight="600" d:DesignWidth="800">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="pack://application:,,,/Msdial;component/View/MainWindowStyle.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <StackPanel Margin="8">
+        <StackPanel x:Name="Rows" IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}">
+            <StackPanel.Resources>
+                <ResourceDictionary>
+                    <ResourceDictionary.MergedDictionaries>
+                        <!-- Only for the rows on top: the page below them has its own look. -->
+                        <ResourceDictionary Source="pack://application:,,,/Msdial;component/View/Setting/BasicSettingStyle.xaml"/>
+                    </ResourceDictionary.MergedDictionaries>
+
+                    <DataTemplate DataType="{x:Type vm:BasicLibraryViewModel}">
+                        <StackPanel>
+                            <ui:LabeledContent help:SettingHelp.Slug="database-path">
+                                <ui:LabeledContent.Style>
+                                    <Style TargetType="ui:LabeledContent" BasedOn="{StaticResource AlignedContent}">
+                                        <Setter Property="PrependLabel" Value="Library:"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasSeveral.Value}" Value="True">
+                                                <Setter Property="PrependLabel" Value="Libraries:"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ui:LabeledContent.Style>
+                                <DockPanel LastChildFill="True">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Right">
+                                        <Button Content="Browse"
+                                                Command="{Binding BrowseCommand, Mode=OneTime}"
+                                                ToolTip="Chooses the library. It takes the place of the one before, and all its annotation settings start from their defaults."
+                                                AutomationProperties.AutomationId="Button_BrowseLibrary"
+                                                Margin="4,0,0,0" Padding="8,1">
+                                            <Button.Style>
+                                                <Style TargetType="Button">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsOnlyNamed.Value}" Value="True">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                        </Button>
+                                        <Button Content="Remove"
+                                                Command="{Binding RemoveCommand, Mode=OneTime}"
+                                                AutomationProperties.AutomationId="Button_RemoveLibrary"
+                                                Visibility="{Binding IsEnabled, RelativeSource={RelativeSource Self}, Converter={StaticResource BooleanToVisibility}}"
+                                                Margin="4,0,0,0" Padding="8,1"/>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding Name.Value}"
+                                               ToolTip="{Binding FilePath.Value}"
+                                               AutomationProperties.AutomationId="TextBlock_Library"
+                                               TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                </DockPanel>
+                            </ui:LabeledContent>
+                            <TextBlock Text="This file was not found."
+                                       Visibility="{Binding IsFileMissing.Value, Converter={StaticResource BooleanToVisibility}}"
+                                       Foreground="Red" Margin="5,4"/>
+                            <TextBlock Text="{x:Static vm:DataBaseSettingViewModel.FastaIsNotSearched}"
+                                       Visibility="{Binding IsFastaNotSearched.Value, Converter={StaticResource BooleanToVisibility}}"
+                                       Foreground="Red" TextWrapping="Wrap" Margin="5,4"/>
+                            <TextBlock Text="MS-DIAL does not know this file type. Choose an MSP or text file, or set the database type below, in &quot;All annotation settings&quot;."
+                                       Visibility="{Binding IsTypeUnknown.Value, Converter={StaticResource BooleanToVisibility}}"
+                                       Foreground="Red" TextWrapping="Wrap" Margin="5,4"/>
+                            <TextBlock Text="{Binding Hint.Value}"
+                                       Style="{StaticResource Sentence}"/>
+                        </StackPanel>
+                    </DataTemplate>
+
+                    <DataTemplate DataType="{x:Type vm:BasicLipidViewModel}">
+                        <StackPanel Margin="0,0,0,10">
+                            <ui:LabeledContent PrependLabel="Lipid classes and solvent type:"
+                                               help:SettingHelp.Slug="lipid-classes-and-adducts">
+                                <DockPanel LastChildFill="True">
+                                    <Button Content="Select"
+                                            Command="{Binding Library.Value.LipidDBSetCommand}"
+                                            AutomationProperties.AutomationId="Button_SelectLipidClasses"
+                                            Padding="8,1" Margin="4,0,0,0"
+                                            DockPanel.Dock="Right">
+                                        <Button.Style>
+                                            <Style TargetType="Button">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Library.Value}" Value="{x:Null}">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
+                                    <TextBlock Text="{Binding Summary.Value}"
+                                               AutomationProperties.AutomationId="TextBlock_LipidClasses"
+                                               TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                </DockPanel>
+                            </ui:LabeledContent>
+                            <TextBlock Text="{Binding Hint.Value}"
+                                       Style="{StaticResource Sentence}" Margin="5,0,0,0"/>
+                            <TextBlock Text="{Binding FileHint.Value}"
+                                       ToolTip="{Binding FilePath.Value}"
+                                       AutomationProperties.AutomationId="TextBlock_LipidLibrary"
+                                       Style="{StaticResource Sentence}" Margin="5,0,0,0"/>
+                            <ui:LabeledContent PrependLabel="Other libraries:"
+                                               help:SettingHelp.Slug="database-name"
+                                               Margin="0,10,0,0">
+                                <ui:LabeledContent.Style>
+                                    <Style TargetType="ui:LabeledContent" BasedOn="{StaticResource AlignedContent}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding OtherLibraries.Value}" Value="">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ui:LabeledContent.Style>
+                                <TextBlock Text="{Binding OtherLibraries.Value}"
+                                           AutomationProperties.AutomationId="TextBlock_OtherLibraries"
+                                           TextWrapping="Wrap" VerticalAlignment="Center"/>
+                            </ui:LabeledContent>
+                            <TextBlock Text="{Binding OtherLibrariesHint.Value}"
+                                       Style="{StaticResource Sentence}" Margin="5,0,0,0"/>
+                        </StackPanel>
+                    </DataTemplate>
+
+                    <DataTemplate DataType="{x:Type vm:BasicSearchViewModel}">
+                        <StackPanel>
+                            <ui:LabeledContent PrependLabel="Accurate mass tolerance (MS1):"
+                                               help:SettingHelp.Slug="identification-ms1-tolerance"
+                                               AppendLabel="Da">
+                                <TextBox x:Name="Ms1Box" Text="{Binding Parameter.Ms1Tolerance.Value, UpdateSourceTrigger=PropertyChanged}"
+                                         AutomationProperties.AutomationId="TextBox_AnnotationMs1Tolerance" AutomationProperties.Name="Accurate mass tolerance (MS1)"/>
+                            </ui:LabeledContent>
+                            <TextBlock Text="How far the m/z of a compound may be from the one in the library. The instrument chosen on the page Peak does not change it." Tag="{Binding ElementName=Ms1Box}"
+                                       Style="{StaticResource Sentence}"/>
+                            <StackPanel Visibility="{Binding HasMs2, Mode=OneTime, Converter={StaticResource BooleanToVisibility}}">
+                                <ui:LabeledContent PrependLabel="Accurate mass tolerance (MS2):"
+                                                   help:SettingHelp.Slug="identification-ms2-tolerance"
+                                                   AppendLabel="Da">
+                                    <TextBox x:Name="Ms2Box" Text="{Binding Parameter.Ms2Tolerance.Value, UpdateSourceTrigger=PropertyChanged}"
+                                             AutomationProperties.AutomationId="TextBox_AnnotationMs2Tolerance" AutomationProperties.Name="Accurate mass tolerance (MS2)"/>
+                                </ui:LabeledContent>
+                                <TextBlock Text="The same for the ions of the MS/MS spectra." Tag="{Binding ElementName=Ms2Box}"
+                                           Style="{StaticResource Sentence}"/>
+                            </StackPanel>
+                            <StackPanel Visibility="{Binding HasRetentionTime, Mode=OneTime, Converter={StaticResource BooleanToVisibility}}">
+                                <ui:LabeledContent PrependLabel="Use retention time for filtering:"
+                                                   help:SettingHelp.Slug="use-rt-for-filtering"
+                                                   AppendLabel="min">
+                                    <DockPanel LastChildFill="True">
+                                        <CheckBox IsChecked="{Binding Parameter.IsUseTimeForAnnotationFiltering.Value}"
+                                                  AutomationProperties.AutomationId="CheckBox_AnnotationRtFiltering" AutomationProperties.Name="Use retention time for filtering"
+                                                  VerticalAlignment="Center"/>
+                                        <TextBlock Text="Tolerance:" VerticalAlignment="Center" Margin="16,0,0,0"/>
+                                        <help:SettingHelpMark Slug="identification-rt-tolerance" VerticalAlignment="Center" Margin="4,0,8,0"/>
+                                        <TextBox x:Name="RtBox" Text="{Binding Parameter.RtTolerance.Value, UpdateSourceTrigger=PropertyChanged}"
+                                                 AutomationProperties.AutomationId="TextBox_AnnotationRtTolerance" AutomationProperties.Name="Retention time tolerance"/>
+                                    </DockPanel>
+                                </ui:LabeledContent>
+                                <TextBlock Text="Check it only when the library has the retention times of your own method, and type a tolerance that fits them. Unchecked, no name is left out by its retention time." Tag="{Binding ElementName=RtBox}"
+                                           Style="{StaticResource Sentence}"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </DataTemplate>
+
+                    <DataTemplate DataType="{x:Type vm:GcmsIdentificationSettingViewModel}">
+                        <StackPanel>
+                            <ui:LabeledContent PrependLabel="MSP file:"
+                                               help:SettingHelp.Slug="gcms-msp-file">
+                                <DockPanel LastChildFill="True">
+                                    <Button Content="Browse"
+                                            Command="{Binding BrowseMspCommand, Mode=OneTime}"
+                                            AutomationProperties.AutomationId="Button_BrowseMsp"
+                                            Margin="4,0,0,0" Padding="8,1"
+                                            DockPanel.Dock="Right"/>
+                                    <TextBox x:Name="MspBox" Text="{Binding MspFilePath.Value}"
+                                             ToolTip="{Binding MspFilePath.Value}"
+                                             ToolTipService.IsEnabled="{Binding Text.Length, RelativeSource={RelativeSource Self}}"
+                                             AutomationProperties.AutomationId="TextBox_MspFilePath" AutomationProperties.Name="MSP file"
+                                             HorizontalContentAlignment="Left"/>
+                                </DockPanel>
+                            </ui:LabeledContent>
+                            <TextBlock Text="Your library of EI spectra. The MS-DIAL web page has libraries to download." Tag="{Binding ElementName=MspBox}"
+                                       Style="{StaticResource Sentence}"/>
+                            <ui:LabeledContent PrependLabel="RI or RT:"
+                                               help:SettingHelp.Slug="gcms-retention-type">
+                                <WrapPanel>
+                                    <RadioButton Content="Retention index (RI)" IsChecked="{Binding UseRI.Value}" Margin="0,2,16,2"/>
+                                    <RadioButton Content="Retention time (RT)" IsChecked="{Binding UseRT.Value}" Margin="0,2"/>
+                                </WrapPanel>
+                            </ui:LabeledContent>
+                            <TextBlock Text="RI needs alkanes or FAMEs measured with your samples. RT needs a library of your own method. With neither: choose RT, type 1000 as the tolerance and uncheck &quot;Use retention information for scoring&quot;. Then only the spectra are compared."
+                                       Style="{StaticResource Sentence}"/>
+                            <StackPanel Visibility="{Binding UseRI.Value, Converter={StaticResource BooleanToVisibility}}">
+                                <ui:LabeledContent PrependLabel="Index file:"
+                                                   help:SettingHelp.Slug="gcms-ri-index-files">
+                                    <DockPanel LastChildFill="True">
+                                        <Button Content="Set"
+                                                Command="{Binding IndexFileSetCommand, Mode=OneTime}"
+                                                AutomationProperties.AutomationId="Button_SetIndexFiles"
+                                                Padding="8,1" VerticalAlignment="Center"/>
+                                        <TextBlock Margin="8,0" TextWrapping="Wrap" VerticalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Text" Value="Missing: press Set, or choose RT."/>
+                                                    <Setter Property="Foreground" Value="Red"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsIndexImported.Value}" Value="True">
+                                                            <Setter Property="Text" Value="Imported"/>
+                                                            <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.ControlTextBrushKey}}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </DockPanel>
+                                </ui:LabeledContent>
+                                <TextBlock Text="The retention times of the alkanes or FAMEs, for each of your files."
+                                           Style="{StaticResource Sentence}"/>
+                                <ui:LabeledContent PrependLabel="Retention index tolerance:"
+                                                   help:SettingHelp.Slug="gcms-ri-tolerance">
+                                    <TextBox x:Name="RiBox" Text="{Binding SearchParameter.RiTolerance.Value}"
+                                             AutomationProperties.AutomationId="TextBox_AnnotationRiTolerance" AutomationProperties.Name="Retention index tolerance"/>
+                                </ui:LabeledContent>
+                                <TextBlock Text="How far the retention index of a compound may be from the one in the library. Up to twice this value is searched, unless the filtering below is checked." Tag="{Binding ElementName=RiBox}"
+                                           Style="{StaticResource Sentence}"/>
+                            </StackPanel>
+                            <StackPanel Visibility="{Binding UseRT.Value, Converter={StaticResource BooleanToVisibility}}">
+                                <ui:LabeledContent PrependLabel="Retention time tolerance:"
+                                                   help:SettingHelp.Slug="gcms-rt-tolerance"
+                                                   AppendLabel="min">
+                                    <TextBox x:Name="RtBox" Text="{Binding SearchParameter.RtTolerance.Value}"
+                                             AutomationProperties.AutomationId="TextBox_AnnotationRtTolerance" AutomationProperties.Name="Retention time tolerance"/>
+                                </ui:LabeledContent>
+                                <TextBlock Text="How far the retention time of a compound may be from the one in the library. Up to twice this value is searched, unless the filtering below is checked." Tag="{Binding ElementName=RtBox}"
+                                           Style="{StaticResource Sentence}"/>
+                            </StackPanel>
+                            <ui:LabeledContent PrependLabel="Use retention information for scoring:"
+                                               help:SettingHelp.Slug="gcms-use-retention-for-scoring">
+                                <CheckBox IsChecked="{Binding SearchParameter.IsUseTimeForAnnotationScoring.Value}"
+                                          AutomationProperties.AutomationId="CheckBox_AnnotationRetentionScoring" AutomationProperties.Name="Use retention information for scoring"
+                                          HorizontalAlignment="Left"/>
+                            </ui:LabeledContent>
+                            <TextBlock Text="Unchecked, only the spectra give the score. The tolerance still limits what is searched."
+                                       Style="{StaticResource Sentence}"/>
+                        </StackPanel>
+                    </DataTemplate>
+                </ResourceDictionary>
+            </StackPanel.Resources>
+
+            <ContentControl Content="{Binding Library, Mode=OneTime}" Style="{StaticResource Row}"/>
+            <ContentControl Content="{Binding Search.Value}" Style="{StaticResource Row}"/>
+            <StackPanel>
+                <StackPanel.Style>
+                    <Style TargetType="StackPanel">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding MethodNames.Value, FallbackValue=''}" Value="">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </StackPanel.Style>
+                <ui:LabeledContent PrependLabel="Annotation methods:"
+                                   help:SettingHelp.Slug="annotation-method-list">
+                    <TextBlock Text="{Binding MethodNames.Value}"
+                               AutomationProperties.AutomationId="TextBlock_AnnotationMethods"
+                               TextWrapping="Wrap" VerticalAlignment="Center"/>
+                </ui:LabeledContent>
+                <TextBlock Text="{Binding MethodsHint, Mode=OneTime}"
+                           Style="{StaticResource Sentence}"/>
+            </StackPanel>
+        </StackPanel>
+
+        <TextBlock Text="The grey settings belong to the first run and cannot be changed here."
+                   Visibility="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource BooleanToVisibility}}"
+                   TextWrapping="Wrap" Margin="5,4,0,0"/>
+        <TextBlock Text="A library has no annotation method, so it is not searched. Select it below and add a method with the + on the right."
+                   Visibility="{Binding IsNotSearched.Value, Converter={StaticResource BooleanToVisibility}, FallbackValue=Collapsed}"
+                   Foreground="Red" TextWrapping="Wrap" Margin="5,4,0,0"/>
+        <TextBlock Text="{Binding RunHint.Value}"
+                   AutomationProperties.AutomationId="TextBlock_RunHint"
+                   TextWrapping="Wrap" Margin="5,4,0,0">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                    <Style.Triggers>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsReadOnly, Mode=OneTime}" Value="False"/>
+                                <Condition Binding="{Binding ObserveHasErrors.Value}" Value="False"/>
+                                <Condition Binding="{Binding IsNotSearched.Value, FallbackValue=False}" Value="False"/>
+                                <!-- Nor is anything wrong on another page. -->
+                                <Condition Binding="{Binding DataContext.PagesToCorrect.Value.Length, RelativeSource={RelativeSource AncestorType=Window}}" Value="0"/>
+                            </MultiDataTrigger.Conditions>
+                            <Setter Property="Visibility" Value="Visible"/>
+                        </MultiDataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
+
+        <Expander IsExpanded="{Binding IsExpanded}"
+                  AutomationProperties.Name="All annotation settings"
+                  AutomationProperties.AutomationId="Expander_AllAnnotationSettings"
+                  Margin="0,16,0,0">
+            <Expander.Header>
+                <StackPanel>
+                    <TextBlock TextWrapping="Wrap">
+                        <Run Text="All annotation settings" FontWeight="Bold"/>
+                        <Run Text="{Binding PartsBelow, Mode=OneTime, StringFormat='({0})'}" Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"/>
+                    </TextBlock>
+                    <TextBlock Text="A value in here has to be corrected."
+                               Foreground="Red">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding HasErrorBelow.Value}" Value="True"/>
+                                            <Condition Binding="{Binding IsExpanded}" Value="False"/>
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </StackPanel>
+            </Expander.Header>
+            <StackPanel Margin="0,4,0,0">
+                <TextBlock Text="The rows above are here once more. A change in one place changes both."
+                           Visibility="{Binding IsShownTwice.Value, Converter={StaticResource BooleanToVisibility}}"
+                           TextWrapping="Wrap" Margin="8,0,0,4"/>
+                <ContentControl Content="{Binding Page, Mode=OneTime}"
+                                IsTabStop="False"
+                                IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}">
+                    <ContentControl.Resources>
+                        <DataTemplate DataType="{x:Type vm:IdentifySettingViewModel}">
+                            <local:IdentifySettingView/>
+                        </DataTemplate>
+                        <DataTemplate DataType="{x:Type vm:GcmsIdentificationSettingViewModel}">
+                            <local:GcmsIdentificationSettingView/>
+                        </DataTemplate>
+                    </ContentControl.Resources>
+                </ContentControl>
+            </StackPanel>
+        </Expander>
+    </StackPanel>
+</UserControl>

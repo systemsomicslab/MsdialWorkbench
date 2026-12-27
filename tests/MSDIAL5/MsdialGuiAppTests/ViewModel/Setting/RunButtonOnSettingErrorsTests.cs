@@ -241,7 +241,7 @@ public class RunButtonOnSettingErrorsTests
         using var project = new SettingWindowTestProject(LcMs, TargetOmics.Metabolomics, Ionization.EI);
         var window = project.Window;
         UseRetentionTimeInGcms(project.Method);
-        var basic = project.Method.BasicSetting!;
+        var annotation = project.Method.BasicAnnotation!;
         var identification = project.Method.SettingViewModels.OfType<GcmsIdentificationSettingViewModel>().Single();
         var library = project.CreateFile("library.msp", string.Empty);
 
@@ -258,11 +258,11 @@ public class RunButtonOnSettingErrorsTests
             identification.MspFilePath.Value = path;
             AssertCanRun(window, !isMissing, $"Library '{path}'");
             CollectionAssert.AreEqual(isMissing ? new[] { "This file was not found." } : [], Reasons(identification.MspFilePath), path);
-            CollectionAssert.AreEqual(isMissing ? new[] { identification } : [], basic.PagesOfErrors.Value, path);
-            foreach (var page in new ISettingViewModel[] { basic, identification }) {
-                window.SelectedSettingViewModel.Value = page;
-                Assert.AreEqual(!isMissing, window.ContinueCommand.CanExecute(), $"Next, {page.GetType().Name}, library '{path}'");
-            }
+            Assert.AreEqual((isMissing, false), (annotation.ObserveHasErrors.Value, annotation.HasErrorBelow.Value), path);
+            window.SelectedSettingViewModel.Value = identification;
+            Assert.AreEqual(!isMissing, window.ContinueCommand.CanExecute(), $"Next, library '{path}'");
+            window.SelectedSettingViewModel.Value = project.Method.BasicSetting;
+            CollectionAssert.AreEqual(isMissing ? new[] { "Annotation" } : [], window.PagesToCorrect.Value.Select(page => page.Name).ToArray(), path);
         }
     }
 
@@ -285,7 +285,7 @@ public class RunButtonOnSettingErrorsTests
         Assert.AreEqual(stored, path.Value);
         var isRead = option != ProcessOption.Alignment;
         AssertCanRun(window, !isRead, "As it is stored");
-        Assert.AreEqual(isRead, method.BasicSetting!.ObserveHasErrors.Value);
+        Assert.AreEqual(isRead, method.BasicAnnotation!.ObserveHasErrors.Value);
         CollectionAssert.AreEqual(isRead ? new[] { "This file was not found." } : [], Reasons(path));
         if (isRead) {
             path.Value = string.Empty;

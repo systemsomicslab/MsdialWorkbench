@@ -6,7 +6,7 @@
         xmlns:local="clr-namespace:CompMs.Graphics.UI.ProgressBar"
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance Type=local:ProgressBarMultiContainerVM}"
-        Title="Progress of each step: peak detection, identification, and alignment" Height="400" Width="680" ResizeMode="NoResize">
+        Title="Progress of each step: peak detection, annotation, and alignment" Height="400" Width="680" ResizeMode="NoResize">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="25"/>

@@ -31,7 +31,7 @@
     </Window.Resources>
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="200"/>
+            <ColumnDefinition Width="Auto" MinWidth="200"/>
             <ColumnDefinition Width="2"/>
             <ColumnDefinition/>
         </Grid.ColumnDefinitions>
@@ -44,39 +44,71 @@
             <ListBox.ItemContainerStyleSelector>
                 <local:SettingPageContainerStyleSelector>
                     <local:SettingPageContainerStyleSelector.BasicSettingStyle>
+                        <!-- The room for the header of the basic settings, which the label of their first page draws above itself. -->
+                        <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                            <Setter Property="Margin" Value="0,32,0,0"/>
+                        </Style>
+                    </local:SettingPageContainerStyleSelector.BasicSettingStyle>
+                    <local:SettingPageContainerStyleSelector.AnnotationStyle>
                         <!-- The room for the header of the other pages, which the label of this one draws below itself. -->
                         <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
                             <Setter Property="Margin" Value="0,0,0,32"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding DataContext.MethodSettingViewModel.Value.BasicAnnotation, RelativeSource={RelativeSource AncestorType=Window}}" Value="{x:Null}">
+                                    <Setter Property="Margin" Value="0"/>
+                                </DataTrigger>
+                            </Style.Triggers>
                         </Style>
-                    </local:SettingPageContainerStyleSelector.BasicSettingStyle>
+                    </local:SettingPageContainerStyleSelector.AnnotationStyle>
                 </local:SettingPageContainerStyleSelector>
             </ListBox.ItemContainerStyleSelector>
             <ListBox.Resources>
+                <Style TargetType="TextBlock" x:Key="PageHeader">
+                    <Setter Property="FontStyle" Value="Italic"/>
+                    <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"/>
+                    <Setter Property="IsHitTestVisible" Value="False"/>
+                </Style>
+                <!-- The annotation is the last page of the basic settings, or a page like the others where a project has none. -->
+                <DataTemplate x:Key="AnnotationLabel">
+                    <Grid>
+                        <Label Content="Annotation" IsEnabled="{Binding IsEnabled.Value}"/>
+                        <TextBlock Text="Advanced settings (optional)"
+                                   VerticalAlignment="Bottom"
+                                   Margin="5,0,-100,-28">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource PageHeader}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding DataContext.MethodSettingViewModel.Value.BasicAnnotation, RelativeSource={RelativeSource AncestorType=Window}}" Value="{x:Null}">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
+                </DataTemplate>
                 <DataTemplate DataType="{x:Type vm:ProjectParameterSettingViewModel}">
-                    <Label Content="Project parameters"/>
+                    <Label Content="Project"/>
                 </DataTemplate>
                 <DataTemplate DataType="{x:Type vm:DatasetFileSettingViewModel}">
-                    <Label Content="Raw measurement files" IsEnabled="{Binding IsEnabled.Value}"/>
+                    <Label Content="Analysis files" IsEnabled="{Binding IsEnabled.Value}"/>
                 </DataTemplate>
                 <DataTemplate DataType="{x:Type vm:DatasetParameterSettingViewModel}">
-                    <Label Content="Measurement parameters" IsEnabled="{Binding IsEnabled.Value}"/>
+                    <Label Content="Measurement" IsEnabled="{Binding IsEnabled.Value}"/>
                 </DataTemplate>
                 <DataTemplate DataType="{x:Type vm:BasicSettingViewModel}">
                     <Grid>
-                        <Label Content="Basic settings" IsEnabled="{Binding IsEnabled.Value}"/>
-                        <TextBlock Text="All settings (optional)"
-                                   FontStyle="Italic"
-                                   Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
-                                   IsHitTestVisible="False"
-                                   VerticalAlignment="Bottom"
-                                   Margin="5,0,-100,-28"/>
+                        <Label Content="Peak" IsEnabled="{Binding IsEnabled.Value}"/>
+                        <Border Height="24" VerticalAlignment="Top" Margin="5,-30,-100,0">
+                            <TextBlock Text="Basic settings" VerticalAlignment="Bottom" Style="{StaticResource PageHeader}"/>
+                        </Border>
                     </Grid>
                 </DataTemplate>
                 <DataTemplate DataType="{x:Type vm:DataCollectionSettingViewModel}">
-                    <Label Content="Data collection" IsEnabled="{Binding IsEnabled.Value}"/>
+                    <Label Content="Configuration" IsEnabled="{Binding IsEnabled.Value}"/>
                 </DataTemplate>
                 <DataTemplate DataType="{x:Type vm:GcmsDataCollectionSettingViewModel}">
-                    <Label Content="Data collection" IsEnabled="{Binding IsEnabled.Value}"/>
+                    <Label Content="Configuration" IsEnabled="{Binding IsEnabled.Value}"/>
                 </DataTemplate>
                 <DataTemplate DataType="{x:Type vm:PeakDetectionSettingViewModel}">
                     <Label Content="Peak detection" IsEnabled="{Binding IsEnabled.Value}"/>
@@ -85,31 +117,31 @@
                     <Label Content="Peak detection" IsEnabled="{Binding IsEnabled.Value}"/>
                 </DataTemplate>
                 <DataTemplate DataType="{x:Type vm:DeconvolutionSettingViewModel}">
-                    <Label Content="Spectrum deconvolution" IsEnabled="{Binding IsEnabled.Value}"/>
+                    <Label Content="Deconvolution" IsEnabled="{Binding IsEnabled.Value}"/>
                 </DataTemplate>
                 <DataTemplate DataType="{x:Type vm:GcmsDeconvolutionSettingViewModel}">
-                    <Label Content="Spectrum deconvolution" IsEnabled="{Binding IsEnabled.Value}"/>
+                    <Label Content="Deconvolution" IsEnabled="{Binding IsEnabled.Value}"/>
                 </DataTemplate>
                 <DataTemplate DataType="{x:Type vm:IdentifySettingViewModel}">
-                    <Label Content="Identification" IsEnabled="{Binding IsEnabled.Value}"/>
+                    <ContentControl Content="{Binding}" ContentTemplate="{StaticResource AnnotationLabel}" IsTabStop="False"/>
                 </DataTemplate>
                 <DataTemplate DataType="{x:Type vm:GcmsIdentificationSettingViewModel}">
-                    <Label Content="Identification" IsEnabled="{Binding IsEnabled.Value}"/>
+                    <ContentControl Content="{Binding}" ContentTemplate="{StaticResource AnnotationLabel}" IsTabStop="False"/>
                 </DataTemplate>
                 <DataTemplate DataType="{x:Type vm:MassRecalibrationSettingViewModel}">
                     <Label Content="Mass recalibration" IsEnabled="{Binding IsEnabled.Value}"/>
                 </DataTemplate>
                 <DataTemplate DataType="{x:Type vm:AdductIonSettingViewModel}">
-                    <Label Content="Adduct ion" IsEnabled="{Binding IsEnabled.Value}"/>
+                    <Label Content="Ion form" IsEnabled="{Binding IsEnabled.Value}"/>
                 </DataTemplate>
                 <DataTemplate DataType="{x:Type vm:AlignmentParameterSettingViewModel}">
-                    <Label Content="Alignment parameters" IsEnabled="{Binding IsEnabled.Value}"/>
+                    <Label Content="Alignment" IsEnabled="{Binding IsEnabled.Value}"/>
                 </DataTemplate>
                 <DataTemplate DataType="{x:Type vm:GcmsAlignmentParameterSettingViewModel}">
-                    <Label Content="Alignment parameters" IsEnabled="{Binding IsEnabled.Value}"/>
+                    <Label Content="Alignment" IsEnabled="{Binding IsEnabled.Value}"/>
                 </DataTemplate>
                 <DataTemplate DataType="{x:Type vm:MobilitySettingViewModel}">
-                    <Label Content="Mobility parameters" IsEnabled="{Binding IsEnabled.Value}"/>
+                    <Label Content="Ion mobility" IsEnabled="{Binding IsEnabled.Value}"/>
                 </DataTemplate>
                 <DataTemplate DataType="{x:Type vm:IsotopeTrackSettingViewModel}">
                     <Label Content="Isotope tracking" IsEnabled="{Binding IsEnabled.Value}"/>
@@ -192,6 +224,19 @@
                 <ContentControl Content="{Binding /, Source={StaticResource SettingViewModels}}"
                                 IsTabStop="False">
                     <ContentControl.Resources>
+                        <DataTemplate DataType="{x:Type vm:BasicAnnotationViewModel}">
+                            <local:AnnotationSettingView/>
+                        </DataTemplate>
+                        <!-- The page "Annotation" starts with its basic settings, and a project without them has every setting as before. -->
+                        <Style TargetType="ContentControl" x:Key="AnnotationPage">
+                            <Setter Property="IsTabStop" Value="False"/>
+                            <Setter Property="Content" Value="{Binding DataContext.MethodSettingViewModel.Value.BasicAnnotation, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding DataContext.MethodSettingViewModel.Value.BasicAnnotation, RelativeSource={RelativeSource AncestorType=Window}}" Value="{x:Null}">
+                                    <Setter Property="Content" Value="{Binding}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
                         <DataTemplate DataType="{x:Type vm:ProjectParameterSettingViewModel}">
                             <ScrollViewer>
                                 <local:ProjectParameterSettingView/>
@@ -241,14 +286,28 @@
                             </ScrollViewer>
                         </DataTemplate>
                         <DataTemplate DataType="{x:Type vm:IdentifySettingViewModel}">
-                            <ContentControl IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}">
-                                <local:IdentifySettingView IsEnabled="{Binding IsEnabled.Value}"/>
-                            </ContentControl>
+                            <ScrollViewer>
+                                <ContentControl IsEnabled="{Binding IsEnabled.Value}"
+                                                Style="{StaticResource AnnotationPage}">
+                                    <ContentControl.Resources>
+                                        <DataTemplate DataType="{x:Type vm:IdentifySettingViewModel}">
+                                            <local:IdentifySettingView IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"/>
+                                        </DataTemplate>
+                                    </ContentControl.Resources>
+                                </ContentControl>
+                            </ScrollViewer>
                         </DataTemplate>
                         <DataTemplate DataType="{x:Type vm:GcmsIdentificationSettingViewModel}">
-                            <ContentControl IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}">
-                                <local:GcmsIdentificationSettingView IsEnabled="{Binding IsEnabled.Value}"/>
-                            </ContentControl>
+                            <ScrollViewer>
+                                <ContentControl IsEnabled="{Binding IsEnabled.Value}"
+                                                Style="{StaticResource AnnotationPage}">
+                                    <ContentControl.Resources>
+                                        <DataTemplate DataType="{x:Type vm:GcmsIdentificationSettingViewModel}">
+                                            <local:GcmsIdentificationSettingView IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"/>
+                                        </DataTemplate>
+                                    </ContentControl.Resources>
+                                </ContentControl>
+                            </ScrollViewer>
                         </DataTemplate>
                         <DataTemplate DataType="{x:Type vm:MassRecalibrationSettingViewModel}">
                             <ScrollViewer IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}">

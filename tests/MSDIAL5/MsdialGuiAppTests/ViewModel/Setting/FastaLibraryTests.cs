@@ -28,7 +28,7 @@ using System.Windows.Threading;
 namespace CompMs.App.Msdial.ViewModel.Setting.Tests;
 
 /// <summary>
-/// A FASTA library has proteins. The program can search it in LC-MS without ion mobility only. The page "Identification"
+/// A FASTA library has proteins. The program can search it in LC-MS without ion mobility only. The page "Annotation"
 /// offers it there, and says so in the other kinds of project.
 /// </summary>
 [TestClass]
@@ -38,7 +38,7 @@ public class FastaLibraryTests
     private const SeparationType LcIonMobility = SeparationType.Chromatography | SeparationType.IonMobility;
     private const string Protein = ">sp|P1|A_HUMAN Protein A OS=Homo sapiens OX=9606 GN=A PE=1 SV=1\nMKWVTFISLLFLFSSAYSRGVFRRDAHKSEVAHRFKDLGEENFK\n";
 
-    /// <summary>Every kind of project whose page "Identification" has a list of libraries, for metabolites and for proteins.</summary>
+    /// <summary>Every kind of project whose page "Annotation" has a list of libraries, for metabolites and for proteins.</summary>
     public static IEnumerable<object[]> Kinds =>
         new[] { LcMs, LcIonMobility, SeparationType.Infusion, SeparationType.Infusion | SeparationType.IonMobility, SeparationType.Imaging, SeparationType.Imaging | SeparationType.IonMobility }
             .SelectMany(_ => new[] { TargetOmics.Metabolomics, TargetOmics.Proteomics }, (separation, omics) => new object[] { separation, omics });

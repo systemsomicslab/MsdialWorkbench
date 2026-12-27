@@ -20,7 +20,7 @@ using System.Windows.Threading;
 namespace CompMs.App.Msdial.View.Setting.Tests;
 
 /// <summary>
-/// The boxes of "MS1 selection method" on the page "Data collection": the time range of the MS1 scans, and how wide the
+/// The boxes of "MS1 selection method" on the page "Configuration": the time range of the MS1 scans, and how wide the
 /// m/z and the drift time are that go into one value of the averaged spectrum. Direct infusion and ion mobility have them.
 /// </summary>
 [TestClass]

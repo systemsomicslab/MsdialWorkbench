@@ -4,11 +4,17 @@ using System.Windows.Controls;
 
 namespace CompMs.App.Msdial.View.Setting;
 
-/// <summary>Gives the page of the basic settings its own style in the list of pages.</summary>
+/// <summary>Gives the pages of the basic settings their own styles in the list of pages.</summary>
 public sealed class SettingPageContainerStyleSelector : StyleSelector
 {
     public Style? BasicSettingStyle { get; set; }
 
-    public override Style? SelectStyle(object item, DependencyObject container) =>
-        item is BasicSettingViewModel ? BasicSettingStyle : base.SelectStyle(item, container);
+    public Style? AnnotationStyle { get; set; }
+
+    public override Style? SelectStyle(object item, DependencyObject container) => item switch
+    {
+        BasicSettingViewModel => BasicSettingStyle,
+        IdentifySettingViewModel or GcmsIdentificationSettingViewModel => AnnotationStyle,
+        _ => base.SelectStyle(item, container),
+    };
 }

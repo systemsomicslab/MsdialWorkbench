@@ -181,7 +181,7 @@ namespace CompMs.App.Msdial.ViewModel.Core
                 _broker.Publish(new ShortMessageRequest(MessageHelper.DatasetIsNotSelected));
                 return;
             }
-            if (!RawDataGuard.EnsureAll(dataset.AnalysisFiles.AnalysisFiles, _broker, "Identification")) {
+            if (!RawDataGuard.EnsureAll(dataset.AnalysisFiles.AnalysisFiles, _broker, "Annotation")) {
                 return;
             }
             using var vm = new ProcessSettingViewModel(project, dataset, dataset.IdentificationProcessMethodSettingModel, _broker);
