@@ -72,7 +72,7 @@
                 <DataTemplate x:Key="AnnotationLabel">
                     <Grid>
                         <Label Content="Annotation" IsEnabled="{Binding IsEnabled.Value}"/>
-                        <TextBlock Text="All settings (optional)"
+                        <TextBlock Text="Advanced settings (optional)"
                                    VerticalAlignment="Bottom"
                                    Margin="5,0,-100,-28">
                             <TextBlock.Style>
@@ -88,27 +88,27 @@
                     </Grid>
                 </DataTemplate>
                 <DataTemplate DataType="{x:Type vm:ProjectParameterSettingViewModel}">
-                    <Label Content="Project parameters"/>
+                    <Label Content="Project"/>
                 </DataTemplate>
                 <DataTemplate DataType="{x:Type vm:DatasetFileSettingViewModel}">
-                    <Label Content="Raw measurement files" IsEnabled="{Binding IsEnabled.Value}"/>
+                    <Label Content="Analysis files" IsEnabled="{Binding IsEnabled.Value}"/>
                 </DataTemplate>
                 <DataTemplate DataType="{x:Type vm:DatasetParameterSettingViewModel}">
-                    <Label Content="Measurement parameters" IsEnabled="{Binding IsEnabled.Value}"/>
+                    <Label Content="Measurement" IsEnabled="{Binding IsEnabled.Value}"/>
                 </DataTemplate>
                 <DataTemplate DataType="{x:Type vm:BasicSettingViewModel}">
                     <Grid>
-                        <Label Content="Peaks" IsEnabled="{Binding IsEnabled.Value}"/>
+                        <Label Content="Peak" IsEnabled="{Binding IsEnabled.Value}"/>
                         <Border Height="24" VerticalAlignment="Top" Margin="5,-30,-100,0">
                             <TextBlock Text="Basic settings" VerticalAlignment="Bottom" Style="{StaticResource PageHeader}"/>
                         </Border>
                     </Grid>
                 </DataTemplate>
                 <DataTemplate DataType="{x:Type vm:DataCollectionSettingViewModel}">
-                    <Label Content="Data collection" IsEnabled="{Binding IsEnabled.Value}"/>
+                    <Label Content="Configuration" IsEnabled="{Binding IsEnabled.Value}"/>
                 </DataTemplate>
                 <DataTemplate DataType="{x:Type vm:GcmsDataCollectionSettingViewModel}">
-                    <Label Content="Data collection" IsEnabled="{Binding IsEnabled.Value}"/>
+                    <Label Content="Configuration" IsEnabled="{Binding IsEnabled.Value}"/>
                 </DataTemplate>
                 <DataTemplate DataType="{x:Type vm:PeakDetectionSettingViewModel}">
                     <Label Content="Peak detection" IsEnabled="{Binding IsEnabled.Value}"/>
@@ -117,10 +117,10 @@
                     <Label Content="Peak detection" IsEnabled="{Binding IsEnabled.Value}"/>
                 </DataTemplate>
                 <DataTemplate DataType="{x:Type vm:DeconvolutionSettingViewModel}">
-                    <Label Content="Spectrum deconvolution" IsEnabled="{Binding IsEnabled.Value}"/>
+                    <Label Content="Deconvolution" IsEnabled="{Binding IsEnabled.Value}"/>
                 </DataTemplate>
                 <DataTemplate DataType="{x:Type vm:GcmsDeconvolutionSettingViewModel}">
-                    <Label Content="Spectrum deconvolution" IsEnabled="{Binding IsEnabled.Value}"/>
+                    <Label Content="Deconvolution" IsEnabled="{Binding IsEnabled.Value}"/>
                 </DataTemplate>
                 <DataTemplate DataType="{x:Type vm:IdentifySettingViewModel}">
                     <ContentControl Content="{Binding}" ContentTemplate="{StaticResource AnnotationLabel}" IsTabStop="False"/>
@@ -132,16 +132,16 @@
                     <Label Content="Mass recalibration" IsEnabled="{Binding IsEnabled.Value}"/>
                 </DataTemplate>
                 <DataTemplate DataType="{x:Type vm:AdductIonSettingViewModel}">
-                    <Label Content="Adduct ion" IsEnabled="{Binding IsEnabled.Value}"/>
+                    <Label Content="Ion form" IsEnabled="{Binding IsEnabled.Value}"/>
                 </DataTemplate>
                 <DataTemplate DataType="{x:Type vm:AlignmentParameterSettingViewModel}">
-                    <Label Content="Alignment parameters" IsEnabled="{Binding IsEnabled.Value}"/>
+                    <Label Content="Alignment" IsEnabled="{Binding IsEnabled.Value}"/>
                 </DataTemplate>
                 <DataTemplate DataType="{x:Type vm:GcmsAlignmentParameterSettingViewModel}">
-                    <Label Content="Alignment parameters" IsEnabled="{Binding IsEnabled.Value}"/>
+                    <Label Content="Alignment" IsEnabled="{Binding IsEnabled.Value}"/>
                 </DataTemplate>
                 <DataTemplate DataType="{x:Type vm:MobilitySettingViewModel}">
-                    <Label Content="Mobility parameters" IsEnabled="{Binding IsEnabled.Value}"/>
+                    <Label Content="Ion mobility" IsEnabled="{Binding IsEnabled.Value}"/>
                 </DataTemplate>
                 <DataTemplate DataType="{x:Type vm:IsotopeTrackSettingViewModel}">
                     <Label Content="Isotope tracking" IsEnabled="{Binding IsEnabled.Value}"/>

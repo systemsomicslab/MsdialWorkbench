@@ -29,7 +29,7 @@ namespace CompMs.App.Msdial.View.Setting.Tests;
 /// <summary>Opens the settings window of a project with invented files, and reads and uses it as a person does.</summary>
 internal static class SettingDialogDriver
 {
-    /// <summary>Shows the page "Peaks" of a project of this kind, or its first page where the project has no basic settings.</summary>
+    /// <summary>Shows the page "Peak" of a project of this kind, or its first page where the project has no basic settings.</summary>
     public static void OnBasicPage(MachineCategory category, TargetOmics omics, Action<Window, ProcessSettingViewModel> check, ProcessOption option = ProcessOption.All) =>
         OnPage(category, omics, method => method.SettingViewModels[0], check, option);
 
@@ -102,7 +102,7 @@ internal static class SettingDialogDriver
 
     public static string[] Labels(Window window) => Visible<ListBoxItem>(List(window)).Select(item => (string)Visible<Label>(item).Single().Content).ToArray();
 
-    /// <summary>The rows of the page "Peaks", or those on top of the page "Annotation".</summary>
+    /// <summary>The rows of the page "Peak", or those on top of the page "Annotation".</summary>
     public static LabeledContent[] Rows(Window window) =>
         Visible<BasicSettingView>(window).Concat<DependencyObject>(Visible<AnnotationSettingView>(window).Select(view => (DependencyObject)view.FindName("Rows")))
             .SelectMany(Visible<LabeledContent>).ToArray();

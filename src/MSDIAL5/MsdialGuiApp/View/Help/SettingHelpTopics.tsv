@@ -112,7 +112,7 @@ gcms-use-retention-for-scoring	identification	Use retention information for scor
 mass-recalibration	mass-recalibration	Recalibrate MS1 and MS2 m/z	Measures the m/z error of each file with its own safe annotations and corrects it when that helps.
 mass-recalibration-search-window	mass-recalibration	Search window	How far from the expected m/z ions are searched to measure the error.
 mass-recalibration-minimum-correction	mass-recalibration	Minimum correction	A smaller m/z error than this is not corrected.
-searched-adducts	adduct-ion	Adduct ion setting	Peaks at the same time are linked as one compound when their m/z fit two of the checked adducts.
+searched-adducts	adduct-ion	Ion form setting	Peaks at the same time are linked as one compound when their m/z fit two of the checked adducts.
 run-alignment	alignment-parameters	Alignment parameters setting	When off, each file is processed by itself and no table of all files is made.
 alignment-result-name	alignment-parameters	Result name	The name of the table that joins all files.
 alignment-reference-file	alignment-parameters	Reference file	The peaks of this file start the table, and the other files add what it lacks.

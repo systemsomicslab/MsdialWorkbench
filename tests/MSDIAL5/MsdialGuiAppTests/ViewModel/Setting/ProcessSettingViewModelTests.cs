@@ -54,7 +54,7 @@ public class ProcessSettingViewModelTests
         alignment.PeakCountFilter.Value = "many";
         detection.SmoothingLevel.Value = "strong";
         Assert.IsFalse(method.BasicSetting!.ObserveHasErrors.Value, "Neither is on this page.");
-        Assert.AreEqual("Peak detection, Alignment parameters", Named());
+        Assert.AreEqual("Peak detection, Alignment", Named());
 
         wizard.ShowPageCommand.Execute(wizard.PagesToCorrect.Value.Last().Page);
         Assert.AreSame(alignment, wizard.SelectedSettingViewModel.Value);
@@ -66,7 +66,7 @@ public class ProcessSettingViewModelTests
 
         var file = wizard.DatasetSettingViewModel.Value!.SettingViewModels.OfType<DatasetFileSettingViewModel>().Single().AnalysisFilePropertyCollection.First();
         file.AnalysisFileName.Value = string.Empty;
-        Assert.AreEqual("Raw measurement files", Named());
+        Assert.AreEqual("Analysis files", Named());
         wizard.ShowPageCommand.Execute(wizard.PagesToCorrect.Value.Single().Page);
         Assert.AreEqual(string.Empty, Named(), "The run cannot be started here.");
     });
@@ -82,7 +82,7 @@ public class ProcessSettingViewModelTests
         Assert.AreEqual(string.Empty, Named());
 
         wizard.ShowPageCommand.Execute(detection);
-        Assert.AreEqual("Data collection", Named(), "The other pages do not show this box.");
+        Assert.AreEqual("Configuration", Named(), "The other pages do not show this box.");
 
         wizard.ShowPageCommand.Execute(method.BasicSetting);
         detection.SmoothingLevel.Value = "strong";

@@ -153,7 +153,7 @@
                 <TextBlock Margin="0,4,0,0">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock" BasedOn="{StaticResource Sentence}">
-                            <Setter Property="Text" Value="Chosen on Measurement parameters. To change it, go back there and press Next: all settings then start again from their defaults."/>
+                            <Setter Property="Text" Value="Chosen on the Measurement page. To change it, go back there and press Next: all settings then start again from their defaults."/>
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding DataContext.DatasetSettingViewModel.Value.IsReadOnly, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
                                     <Setter Property="Text" Value="Chosen when the project was made. It cannot be changed any more."/>

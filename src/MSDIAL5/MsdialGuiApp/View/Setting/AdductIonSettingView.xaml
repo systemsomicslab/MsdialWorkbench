@@ -12,7 +12,7 @@
     <GroupBox BorderThickness="0">
         <GroupBox.Header>
             <StackPanel Orientation="Horizontal">
-                <Label Content="Adduct ion setting" FontStyle="Italic"/>
+                <Label Content="Ion form setting" FontStyle="Italic"/>
                 <help:SettingHelpMark Slug="searched-adducts"/>
             </StackPanel>
         </GroupBox.Header>

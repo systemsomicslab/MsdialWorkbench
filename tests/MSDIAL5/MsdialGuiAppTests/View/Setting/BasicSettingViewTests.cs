@@ -16,7 +16,7 @@ using static CompMs.App.Msdial.View.Setting.Tests.SettingDialogDriver;
 
 namespace CompMs.App.Msdial.View.Setting.Tests;
 
-/// <summary>The page "Peaks" and the list of the pages in the settings window, as a person sees and uses them.</summary>
+/// <summary>The page "Peak" and the list of the pages in the settings window, as a person sees and uses them.</summary>
 [TestClass]
 public class BasicSettingViewTests
 {
@@ -106,13 +106,13 @@ public class BasicSettingViewTests
         alignment.PeakCountFilter.Value = "many";
         Update(window);
         Assert.IsTrue(Texts(window).Contains(ToCorrect));
-        Press(window, "Alignment parameters");
+        Press(window, "Alignment");
         Assert.AreSame(alignment, wizard.SelectedSettingViewModel.Value);
         Assert.AreSame(alignment, List(window).SelectedItem);
         Assert.IsFalse(Texts(window).Contains(ToCorrect), "This page marks the error itself.");
     });
 
-    /// <summary>The page has the choice of the method, but not the boxes that go with it. Those are on the page "Data collection".</summary>
+    /// <summary>The page has the choice of the method, but not the boxes that go with it. Those are on the page "Configuration".</summary>
     [DataTestMethod]
     [TestCategory("UI")]
     [DataRow(MachineCategory.IFMS, "TIC(total ion current)", "Average MS1 spectra by m/z", "Width of mz to average")]
@@ -136,7 +136,7 @@ public class BasicSettingViewTests
         Assert.IsFalse(Texts(window).Contains(ToCorrect), "One scan needs no width.");
         Assert.IsTrue(Button(window, "Run").IsEnabled);
         Choose(window, average);
-        Press(window, "Data collection");
+        Press(window, "Configuration");
         Assert.IsInstanceOfType(wizard.SelectedSettingViewModel.Value, typeof(DataCollectionSettingViewModel));
         Assert.AreEqual("wide", Width().Text);
         Type(Width(), "0.02");
@@ -150,15 +150,15 @@ public class BasicSettingViewTests
 
     public static IEnumerable<object[]> Lists {
         get {
-            yield return [MachineCategory.LCMS, TargetOmics.Metabolomics, "Peaks|Annotation", "Data collection|Peak detection|Spectrum deconvolution|Mass recalibration|Adduct ion|Alignment parameters|Isotope tracking"];
-            yield return [MachineCategory.LCMS, TargetOmics.Lipidomics, "Peaks|Annotation", "Data collection|Peak detection|Spectrum deconvolution|Mass recalibration|Adduct ion|Alignment parameters|Isotope tracking"];
-            yield return [MachineCategory.LCMS, TargetOmics.Proteomics, "", "Data collection|Peak detection|Spectrum deconvolution|Annotation|Mass recalibration|Adduct ion|Alignment parameters|Isotope tracking"];
-            yield return [MachineCategory.LCIMMS, TargetOmics.Metabolomics, "Peaks|Annotation", "Data collection|Peak detection|Spectrum deconvolution|Adduct ion|Alignment parameters|Mobility parameters"];
-            yield return [MachineCategory.IFMS, TargetOmics.Metabolomics, "Peaks|Annotation", "Data collection|Peak detection|Spectrum deconvolution|Adduct ion|Alignment parameters"];
-            yield return [MachineCategory.IMMS, TargetOmics.Lipidomics, "Peaks|Annotation", "Data collection|Peak detection|Spectrum deconvolution|Adduct ion|Alignment parameters|Mobility parameters"];
-            yield return [MachineCategory.IDIMS, TargetOmics.Lipidomics, "Peaks|Annotation", "Data collection|Peak detection|Spectrum deconvolution|Adduct ion|Alignment parameters"];
-            yield return [MachineCategory.IIMMS, TargetOmics.Metabolomics, "Peaks|Annotation", "Data collection|Peak detection|Spectrum deconvolution|Adduct ion|Alignment parameters|Mobility parameters"];
-            yield return [MachineCategory.GCMS, TargetOmics.Metabolomics, "Peaks|Annotation", "Data collection|Peak detection|Spectrum deconvolution|Alignment parameters"];
+            yield return [MachineCategory.LCMS, TargetOmics.Metabolomics, "Peak|Annotation", "Configuration|Peak detection|Deconvolution|Mass recalibration|Ion form|Alignment|Isotope tracking"];
+            yield return [MachineCategory.LCMS, TargetOmics.Lipidomics, "Peak|Annotation", "Configuration|Peak detection|Deconvolution|Mass recalibration|Ion form|Alignment|Isotope tracking"];
+            yield return [MachineCategory.LCMS, TargetOmics.Proteomics, "", "Configuration|Peak detection|Deconvolution|Annotation|Mass recalibration|Ion form|Alignment|Isotope tracking"];
+            yield return [MachineCategory.LCIMMS, TargetOmics.Metabolomics, "Peak|Annotation", "Configuration|Peak detection|Deconvolution|Ion form|Alignment|Ion mobility"];
+            yield return [MachineCategory.IFMS, TargetOmics.Metabolomics, "Peak|Annotation", "Configuration|Peak detection|Deconvolution|Ion form|Alignment"];
+            yield return [MachineCategory.IMMS, TargetOmics.Lipidomics, "Peak|Annotation", "Configuration|Peak detection|Deconvolution|Ion form|Alignment|Ion mobility"];
+            yield return [MachineCategory.IDIMS, TargetOmics.Lipidomics, "Peak|Annotation", "Configuration|Peak detection|Deconvolution|Ion form|Alignment"];
+            yield return [MachineCategory.IIMMS, TargetOmics.Metabolomics, "Peak|Annotation", "Configuration|Peak detection|Deconvolution|Ion form|Alignment|Ion mobility"];
+            yield return [MachineCategory.GCMS, TargetOmics.Metabolomics, "Peak|Annotation", "Configuration|Peak detection|Deconvolution|Alignment"];
         }
     }
 
@@ -168,9 +168,9 @@ public class BasicSettingViewTests
     [DynamicData(nameof(Lists))]
     public void TheListHasTheBasicPagesFirstAndThenTheOthers(MachineCategory category, TargetOmics omics, string basicPages, string otherPages) => OnBasicPage(category, omics, (window, _) => {
         var hasBasicPages = basicPages.Length > 0;
-        Assert.AreEqual($"Project parameters|Raw measurement files|Measurement parameters|{basicPages}{(hasBasicPages ? "|" : "")}{otherPages}", string.Join("|", Labels(window)));
+        Assert.AreEqual($"Project|Analysis files|Measurement|{basicPages}{(hasBasicPages ? "|" : "")}{otherPages}", string.Join("|", Labels(window)));
         var headers = Visible<TextBlock>(List(window)).Where(text => text.FontStyle == FontStyles.Italic).Select(text => text.Text);
-        CollectionAssert.AreEqual(hasBasicPages ? new[] { "Basic settings", "All settings (optional)" } : [], headers.ToArray());
+        CollectionAssert.AreEqual(hasBasicPages ? new[] { "Basic settings", "Advanced settings (optional)" } : [], headers.ToArray());
     });
 
     [DataTestMethod]
@@ -183,7 +183,7 @@ public class BasicSettingViewTests
         var list = List(window);
         double Top(FrameworkElement element) => element.TranslatePoint(new Point(), list).Y;
         ListBoxItem Item(string name) => Visible<ListBoxItem>(list).Single(item => Visible<Label>(item).Any(label => Equals(label.Content, name)));
-        foreach (var (before, name, after) in new[] { ("Measurement parameters", "Basic settings", "Peaks"), ("Annotation", "All settings (optional)", "Data collection") }) {
+        foreach (var (before, name, after) in new[] { ("Measurement", "Basic settings", "Peak"), ("Annotation", "Advanced settings (optional)", "Configuration") }) {
             var header = Visible<TextBlock>(list).Single(text => text.Text == name);
             Assert.IsTrue(Top(Item(before)) + Item(before).ActualHeight <= Top(header) && Top(header) + header.ActualHeight <= Top(Item(after)), $"{name} is between the two pages.");
             var hit = list.InputHitTest(header.TranslatePoint(new Point(header.ActualWidth / 2, header.ActualHeight / 2), list)) as DependencyObject;
@@ -192,7 +192,7 @@ public class BasicSettingViewTests
                 hit = VisualTreeHelper.GetParent(hit);
             }
         }
-        Assert.IsTrue(Top(Item("Peaks")) + Item("Peaks").ActualHeight == Top(Item("Annotation")), "The two basic pages are next to each other.");
+        Assert.IsTrue(Top(Item("Peak")) + Item("Peak").ActualHeight == Top(Item("Annotation")), "The two basic pages are next to each other.");
     });
 
     [DataTestMethod]
@@ -202,13 +202,13 @@ public class BasicSettingViewTests
     [DataRow(MachineCategory.GCMS)]
     public void AnErrorIsNamedAsTheListNamesItsPage(MachineCategory category) => OnBasicPage(category, TargetOmics.Metabolomics, (window, wizard) => {
         var pages = wizard.DatasetSettingViewModel.Value!.SettingViewModels.Concat(wizard.MethodSettingViewModel.Value!.SettingViewModels);
-        CollectionAssert.AreEqual(Labels(window).Except(["Project parameters"]).ToArray(), pages.Select(page => new SettingPageLink(page).Name).ToArray());
+        CollectionAssert.AreEqual(Labels(window).Except(["Project"]).ToArray(), pages.Select(page => new SettingPageLink(page).Name).ToArray());
     });
 
     [TestMethod]
     [TestCategory("UI")]
     public void TheIonMobilityPageIsReachedFromHere() => OnBasicPage(MachineCategory.LCIMMS, TargetOmics.Metabolomics, (window, wizard) => {
-        Press(window, "Mobility parameters");
+        Press(window, "Ion mobility");
         Assert.IsInstanceOfType(wizard.SelectedSettingViewModel.Value, typeof(MobilitySettingViewModel));
     });
 

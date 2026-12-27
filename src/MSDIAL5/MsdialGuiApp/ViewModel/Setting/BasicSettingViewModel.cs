@@ -13,7 +13,7 @@ using System.Reactive.Linq;
 namespace CompMs.App.Msdial.ViewModel.Setting;
 
 /// <summary>
-/// The page "Peaks": the few settings that a person normally has to decide before the annotation, on one page before all
+/// The page "Peak": the few settings that a person normally has to decide before the annotation, on one page before all
 /// others. It has no values of its own: it shows the boxes of the other pages a second time, so a change here is the same
 /// change there, with the same check. <see cref="BasicAnnotationViewModel"/> does the same for the annotation.
 /// </summary>
@@ -65,7 +65,7 @@ internal sealed class BasicSettingViewModel : ViewModelBase, ISettingViewModel
         T? Find<T>() where T : class => pages.OfType<T>().FirstOrDefault();
     }
 
-    /// <summary>What was chosen on the page "Measurement parameters", for example "LC-MS, metabolites".</summary>
+    /// <summary>What was chosen on the page "Measurement", for example "LC-MS, metabolites".</summary>
     public string KindOfData { get; }
 
     /// <summary>The page with the mobility type; null without ion mobility.</summary>

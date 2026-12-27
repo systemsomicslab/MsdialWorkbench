@@ -13,7 +13,7 @@ namespace CompMs.App.Msdial.ViewModel.Setting;
 internal static class LadderNoiseStepsHint
 {
     private const string FirstStep = "'Remove ladder noise' on the Peak detection page";
-    private const string SecondStepPlace = "the Advanced panel of the Alignment parameters page";
+    private const string SecondStepPlace = "the Advanced panel of the Alignment page";
 
     /// <summary>The texts of the two pages; null where the analysis mode does not have both steps.</summary>
     public static (IObservable<string>? OnPeakDetectionPage, IObservable<string>? OnAlignmentPage) Create(MethodSettingModel model) =>

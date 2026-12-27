@@ -74,7 +74,7 @@ namespace CompMs.App.Msdial.Model.Setting
                 return null;
             }
             if (usesRefMatchedPeaksOnly) {
-                return "Labeled forms match no reference, so they get no spot while 'Do alignment for ref.matched peaks only' is on. Switch it off on the Alignment parameters page.";
+                return "Labeled forms match no reference, so they get no spot while 'Do alignment for ref.matched peaks only' is on. Switch it off on the Alignment page.";
             }
             if (NonLabeledReference is null) {
                 return "Select the non-labeled reference file.";

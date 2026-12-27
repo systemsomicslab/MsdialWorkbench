@@ -61,7 +61,7 @@ public class DataCollectionSettingViewTests
             var model = new DataCollectionSettingModel(parameter, new PeakPickBaseParameterModel(parameter.PeakPickBaseParam), new AnalysisFileBean[0], ProcessOption.All);
             using var viewModel = new DataCollectionSettingViewModel(model, Observable.Return(true));
             var page = new DataCollectionSettingView { DataContext = viewModel };
-            var window = new Window { Content = page, Width = 1000, Height = 900, Title = "Data collection page test" };
+            var window = new Window { Content = page, Width = 1000, Height = 900, Title = "Configuration page test" };
             try {
                 window.Show();
                 window.UpdateLayout();
