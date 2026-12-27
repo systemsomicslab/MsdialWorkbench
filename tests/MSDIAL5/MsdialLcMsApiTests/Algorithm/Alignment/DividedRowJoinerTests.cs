@@ -316,20 +316,38 @@ public class DividedRowJoinerTests
         // and more than the tolerance from the center of the joined row when it is at the first one.
         const int last = 12;
         var place = isInFirstPart ? 5.00 : 5.19;
-        var files = Enumerable.Range(0, last + 1).Select(i => i == last ? [] : new[] { Peak(i, Mz, i < 3 ? 5.00 : 5.19, halfWidth: 0.2) }).ToArray();
-        var row = Join(files, isOn: true).Single();
-        var spectra = Enumerable.Range(0, 400).Select(i => 4d + 0.005 * i).Select((time, i) => new RawSpectrum {
-            Index = i, ScanNumber = i, ScanStartTime = time, MsLevel = 1, ScanPolarity = ScanPolarity.Positive,
-            Spectrum = [new RawPeakElement { Mz = Mz, Intensity = Math.Round(900d * Math.Exp(-Math.Pow((time - place) / 0.05, 2) / 2d)) }],
-        }).ToArray();
-        var parameter = new MsdialLcmsParameter { AlignmentBaseParam = Parameter(isOn: true) };
-        parameter.IsForceInsertForGapFilling = isForceInsert;
+        var row = Join(MovedIonWithAGapInTheLastFile(last), isOn: true).Single();
 
-        new LcmsGapFiller(parameter).GapFill(new Ms1Spectra(spectra, IonMode.Positive, AcquisitionType.DDA), row, last);
+        FillLastFile(row, last, place, isOn: true, isForceInsert);
 
         var filled = row.AlignedPeakProperties[last];
         Assert.AreEqual(place, filled.ChromXsTop.RT.Value, 0.006);
         Assert.IsTrue(filled.PeakHeightTop > 850d, $"height {filled.PeakHeightTop}");
+    }
+
+    [TestMethod]
+    public void SwitchedOffAGapIsFilledWithinTheToleranceOnly() {
+        // The same row and the same signal, 0.14 min from the center of the row. The tolerance is 0.1 min.
+        const int last = 12;
+        var row = Join(MovedIonWithAGapInTheLastFile(last), isOn: true).Single();
+
+        FillLastFile(row, last, place: 5.00, isOn: false, isForceInsert: false);
+
+        Assert.AreEqual(0d, row.AlignedPeakProperties[last].PeakHeightTop);
+    }
+
+    private static ChromatogramPeakFeature[][] MovedIonWithAGapInTheLastFile(int last) =>
+        Enumerable.Range(0, last + 1).Select(i => i == last ? [] : new[] { Peak(i, Mz, i < 3 ? 5.00 : 5.19, halfWidth: 0.2) }).ToArray();
+
+    private static void FillLastFile(AlignmentSpotProperty row, int last, double place, bool isOn, bool isForceInsert) {
+        var spectra = Enumerable.Range(0, 400).Select(i => 4d + 0.005 * i).Select((time, i) => new RawSpectrum {
+            Index = i, ScanNumber = i, ScanStartTime = time, MsLevel = 1, ScanPolarity = ScanPolarity.Positive,
+            Spectrum = [new RawPeakElement { Mz = Mz, Intensity = Math.Round(900d * Math.Exp(-Math.Pow((time - place) / 0.05, 2) / 2d)) }],
+        }).ToArray();
+        var parameter = new MsdialLcmsParameter { AlignmentBaseParam = Parameter(isOn) };
+        parameter.IsForceInsertForGapFilling = isForceInsert;
+
+        new LcmsGapFiller(parameter).GapFill(new Ms1Spectra(spectra, IonMode.Positive, AcquisitionType.DDA), row, last);
     }
 
     [TestMethod]

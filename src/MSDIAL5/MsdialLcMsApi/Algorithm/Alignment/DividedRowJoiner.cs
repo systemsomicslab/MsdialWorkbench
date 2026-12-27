@@ -43,7 +43,7 @@ namespace CompMs.MsdialLcMsApi.Algorithm.Alignment;
 /// The scatter is measured, because the MS1 tolerance does not tell it: rows 5 mDa apart are two ions in the data of an
 /// Orbitrap and can be one ion in the data of a TOF. One number serves the whole data. The scatter of a single row is not
 /// used: a row of one or two peaks does not show it, and a row that holds two ions already shows too much. It is in ppm,
-/// because in ppm it changes up to fivefold over the m/z range, and in mDa up to fortyfold. Twelve median distances are
+/// because in ppm it changes far less over the m/z range than in mDa. Twelve median distances are
 /// about eight standard deviations. That leaves room for low peaks, high m/z, saturated peaks and data of a few files,
 /// which all scatter more than the median says. When all peaks of every row have the same m/z, only equal values join.
 /// </para>
