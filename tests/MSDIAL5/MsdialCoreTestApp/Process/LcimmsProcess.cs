@@ -80,13 +80,19 @@ public sealed class LcimmsProcess {
         return ExecuteAsync(container, outputFolder, isProjectSaved).Result;
     }
 
+    // As the GUI: the deconvolution results are numbered over the LC peaks and their drift peaks together, so the process for a
+    // flat list of peaks would compare an LC peak with the MS/MS of another ion, and would leave the drift peaks without a name.
+    internal static IAnnotationProcess CreateAnnotationProcess(IMsdialDataStorage<MsdialLcImMsParameter> storage, IMatchResultEvaluator<MsScanMatchResult> evaluator) {
+        return new LcimmsStandardAnnotationProcess(storage.CreateAnnotationQueryFactoryStorage().MoleculeQueryFactories, evaluator, storage.DataBaseMapper);
+    }
+
     private async Task<int> ExecuteAsync(IMsdialDataStorage<MsdialLcImMsParameter> storage, string outputFolder, bool isProjectSaved) {
         var projectDataStorage = new ProjectDataStorage(new ProjectParameter(DateTime.Now, outputFolder, Path.ChangeExtension(storage.Parameter.ProjectParam.ProjectFileName, ".mdproject")));
         projectDataStorage.AddStorage(storage);
 
         var files = storage.AnalysisFiles;
         var evaluator = new MsScanMatchResultEvaluator(storage.Parameter.MspSearchParam);
-        var annotationProcess = new StandardAnnotationProcess(storage.CreateAnnotationQueryFactoryStorage().MoleculeQueryFactories, evaluator, storage.DataBaseMapper);
+        var annotationProcess = CreateAnnotationProcess(storage, evaluator);
         var providerFactory = new StandardDataProviderFactory(5, false);
         var accProviderFactory = new LcimmsAccumulateDataProviderFactory();
         var process = new FileProcess(providerFactory, accProviderFactory, annotationProcess, evaluator, storage, isGuiProcess: false);
