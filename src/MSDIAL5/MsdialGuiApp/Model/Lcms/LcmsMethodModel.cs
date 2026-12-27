@@ -109,7 +109,7 @@ namespace CompMs.App.Msdial.Model.Lcms
                 new ExportType("Retention time", new LegacyQuantValueAccessor("RT", storage.Parameter), "Rt"),
                 new ExportType("S/N", new LegacyQuantValueAccessor("SN", storage.Parameter), "SN"),
                 new ExportType("MS/MS included", new LegacyQuantValueAccessor("MSMS", storage.Parameter), "MsmsIncluded"),
-                new ExportType("Identification method", new AnnotationMethodAccessor(), "IdentificationMethod"),
+                new ExportType("Annotation method", new AnnotationMethodAccessor(), "IdentificationMethod"),
             ];
             var peakMeta = new AccessPeakMetaModel(new LcmsAlignmentMetadataAccessorFactory(storage.DataBaseMapper, storage.Parameter));
             var fileMeta = new AccessFileMetaModel(fileProperties).AddTo(Disposables);
@@ -298,7 +298,7 @@ namespace CompMs.App.Msdial.Model.Lcms
                 if (processOption.HasFlag(ProcessOption.PeakSpotting)) {
                     recalibration = MassRecalibrationProcess.FromParameter(parameter.MassRecalibrationParam, _storage.DataBases, parameter.TargetOmics, out var refusal);
                     if (refusal is not null) {
-                        _broker.Publish(new ShortMessageRequest($"{refusal} Change the Identification or the Mass recalibration step, or turn mass recalibration off, and run again. Nothing was processed."));
+                        _broker.Publish(new ShortMessageRequest($"{refusal} Change the Annotation or the Mass recalibration step, or turn mass recalibration off, and run again. Nothing was processed."));
                         return;
                     }
                     // Picking the peaks again clears each file's recalibration, so an earlier run's audit would no longer

@@ -11,8 +11,8 @@ using System.Reactive.Linq;
 namespace CompMs.App.Msdial.ViewModel.Setting;
 
 /// <summary>
-/// The library of the identification page as one row: the file, and buttons to choose and to remove it. More than one,
-/// or the library of an earlier run, is only named; that page has the rest.
+/// The library of the annotation page as one row: the file, and buttons to choose and to remove it. More than one, or the
+/// library of an earlier run, is only named; the part of the page with every setting has the rest.
 /// </summary>
 internal sealed class BasicLibraryViewModel : ViewModelBase
 {
@@ -22,7 +22,6 @@ internal sealed class BasicLibraryViewModel : ViewModelBase
     public BasicLibraryViewModel(IdentifySettingViewModel identification, IMessageBroker broker) {
         _identification = identification;
         _broker = broker;
-        Page = new SettingPageLink(identification);
         var changes = identification.DataBaseViewModels.CollectionChangedAsObservable().ToUnit().StartWith(Unit.Default)
             .Merge(identification.DataBaseViewModels.ObserveElementObservableProperty(library => library.DBSource).ToUnit());
         Library = changes.Select(_ => FindSingle()).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
@@ -44,13 +43,10 @@ internal sealed class BasicLibraryViewModel : ViewModelBase
         RemoveCommand = Library.Select(library => library is not null).ToReactiveCommand().WithSubscribe(Remove).AddTo(Disposables);
     }
 
-    /// <summary>The page that has all libraries.</summary>
-    public SettingPageLink Page { get; }
-
     /// <summary>The library that the row can change; null when there is none, more than one, or one without a file to choose.</summary>
     public ReadOnlyReactivePropertySlim<DataBaseSettingViewModel?> Library { get; }
 
-    /// <summary>The libraries are changed on the identification page.</summary>
+    /// <summary>The libraries are changed where every setting is.</summary>
     public ReadOnlyReactivePropertySlim<bool> IsOnlyNamed { get; }
 
     /// <summary>The name of the file, the names of the libraries, or "None".</summary>
@@ -87,7 +83,7 @@ internal sealed class BasicLibraryViewModel : ViewModelBase
 
     /// <summary>
     /// The library is added when its file is chosen: a cancelled dialog leaves none, which is no error. Another file is
-    /// another library, not another path of the first one: the search settings of the identification page are made for
+    /// another library, not another path of the first one: the search settings of the annotation page are made for
     /// the kind of the library and have its name.
     /// </summary>
     private void Open(string path) {

@@ -71,7 +71,7 @@
             </ui:LabeledContent>
             <GroupBox BorderThickness="0" Grid.Row="1">
                 <GroupBox.Header>
-                    <TextBlock Text="MS/MS identification setting"
+                    <TextBlock Text="MS/MS annotation setting"
                                FontStyle="Italic"
                                VerticalAlignment="Center"/>
                 </GroupBox.Header>

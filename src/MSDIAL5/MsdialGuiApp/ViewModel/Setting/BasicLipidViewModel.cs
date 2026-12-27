@@ -11,8 +11,8 @@ using System.Reactive.Linq;
 namespace CompMs.App.Msdial.ViewModel.Setting;
 
 /// <summary>
-/// The lipid classes and the solvent type as one row: what is chosen, and the window of the identification page in which
-/// both are chosen. The lipid library itself is loaded by the program.
+/// The lipid classes and the solvent type as one row: what is chosen, and the window of the annotation page in which both
+/// are chosen. The lipid library itself is loaded by the program.
 /// </summary>
 internal sealed class BasicLipidViewModel : ViewModelBase
 {
@@ -20,23 +20,25 @@ internal sealed class BasicLipidViewModel : ViewModelBase
 
     public BasicLipidViewModel(IdentifySettingViewModel identification) {
         _identification = identification;
-        Page = new SettingPageLink(identification);
-        Library = identification.DataBaseViewModels.CollectionChangedAsObservable().ToUnit().StartWith(Unit.Default)
-            .Merge(identification.DataBaseViewModels.ObserveElementObservableProperty(library => library.DBSource).ToUnit())
-            .Select(_ => identification.DataBaseViewModels.OfType<DataBaseSettingViewModel>().FirstOrDefault(library => library.IsLipidDataBase.Value))
+        var changes = identification.DataBaseViewModels.CollectionChangedAsObservable().ToUnit().StartWith(Unit.Default)
+            .Merge(identification.DataBaseViewModels.ObserveElementObservableProperty(library => library.DBSource).ToUnit());
+        Library = changes.Select(_ => identification.DataBaseViewModels.OfType<DataBaseSettingViewModel>().FirstOrDefault(library => library.IsLipidDataBase.Value))
             .ToReadOnlyReactivePropertySlim().AddTo(Disposables);
         // The command returns when its window is closed.
-        Summary = Library.SelectSwitch(library => library?.LipidDBSetCommand.ToUnit().StartWith(Unit.Default) ?? Observable.Return(Unit.Default))
+        Summary = Library.SelectSwitch(library => library?.LipidDBSetCommand.ToUnit().StartWith(Unit.Default) ?? Observable.Return(Unit.Default)).Merge(changes)
             .Select(_ => Describe()).ToReadOnlyReactivePropertySlim(string.Empty).AddTo(Disposables);
+        OtherLibraries = changes.Merge(identification.DataBaseViewModels.ObserveElementObservableProperty(library => library.DataBaseID).ToUnit())
+            .Select(_ => string.Join(", ", identification.DataBaseViewModels.Where(library => Library.Value is null ? library is not LoadedDataBaseSettingViewModel : library != Library.Value).Select(library => library.DataBaseID.Value)))
+            .ToReadOnlyReactivePropertySlim(string.Empty).AddTo(Disposables);
     }
-
-    /// <summary>The page that has all libraries.</summary>
-    public SettingPageLink Page { get; }
 
     /// <summary>The library whose classes can be chosen; null when there is none or when it is the one of an earlier run.</summary>
     public ReadOnlyReactivePropertySlim<DataBaseSettingViewModel?> Library { get; }
 
     public ReadOnlyReactivePropertySlim<string> Summary { get; }
+
+    /// <summary>The names of the libraries that the summary leaves out; empty when there is none.</summary>
+    public ReadOnlyReactivePropertySlim<string> OtherLibraries { get; }
 
     private string Describe() {
         if (Library.Value is not { } library) {

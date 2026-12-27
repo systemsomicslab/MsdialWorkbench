@@ -61,7 +61,7 @@ public class SettingHelpViewTests
     private static readonly (string, TargetOmics)[] _projects = [
         ("LC-MS", TargetOmics.Metabolomics), ("LC-MS", TargetOmics.Lipidomics), ("LC-MS", TargetOmics.Proteomics),
         ("DIMS", TargetOmics.Metabolomics), ("IMMS", TargetOmics.Metabolomics), ("LC-IM-MS", TargetOmics.Metabolomics),
-        ("GC-MS", TargetOmics.Metabolomics),
+        ("GC-MS", TargetOmics.Metabolomics), ("GC-MS, RT", TargetOmics.Metabolomics),
     ];
 
     [TestMethod]
@@ -72,12 +72,18 @@ public class SettingHelpViewTests
             OnSettingsWindow(mode, omics, (window, page) => {
                 var name = $"{mode}, {omics}, {page.GetType().Name}";
                 var marks = Marks(window);
-                CollectionAssert.AllItemsAreUnique(marks.Select(mark => mark.Slug).ToArray(), name);
+                // The page "Annotation" has a few of its settings twice: on top, and in the part with every setting.
+                var top = Descendants(window).OfType<AnnotationSettingView>().SelectMany(view => Marks((DependencyObject)view.FindName("Rows"))).ToArray();
+                var others = marks.Except(top).Select(mark => mark.Slug).ToArray();
+                CollectionAssert.AllItemsAreUnique(others, name);
+                CollectionAssert.AllItemsAreUnique(top.Select(mark => mark.Slug).ToArray(), name);
                 shown.UnionWith(marks.Select(mark => mark.Slug!));
 
                 if (page is MobilitySettingViewModel) return; // The mobility page is not covered yet.
-                if (mode == "GC-MS" && page is not BasicSettingViewModel) return; // Nor are the other pages of GC-MS.
-                var missing = Settings(window).Where(setting => setting.Marks != 1).Select(setting => setting.Label);
+                if (mode.StartsWith("GC-MS") && page is not BasicSettingViewModel) return; // Nor are the other pages of GC-MS.
+                CollectionAssert.IsSubsetOf(top.Select(mark => mark.Slug).ToArray(), others, name);
+                // One row on top has the tolerance beside its check box, with a mark of its own.
+                var missing = Settings(window).Where(setting => setting.Marks != (setting.Label == "Use retention time for filtering:" ? 2 : 1)).Select(setting => setting.Label);
                 // On the basic settings every row has a mark: "Instrument" is a setting there, not a note about the study.
                 Assert.AreEqual(string.Empty, string.Join(", ", missing.Except(page is BasicSettingViewModel ? [] : _withoutMark)), $"{name}: settings without a help mark. Add them to SettingHelpTopics.tsv and set help:SettingHelp.Slug on their rows.");
             });
@@ -153,7 +159,7 @@ public class SettingHelpViewTests
         SettingHelp.Launcher = opened.Add;
         try {
             var expected = new Queue<string>([
-                "measurement-parameters", "basic-settings", "data-collection", "peak-detection", "spectrum-deconvolution", "identification",
+                "measurement-parameters", "basic-settings", "identification", "data-collection", "peak-detection", "spectrum-deconvolution",
                 "mass-recalibration", "adduct-ion", "alignment-parameters", "isotope-tracking",
             ]);
             OnSettingsWindow("LC-MS", TargetOmics.Metabolomics, (window, page) => {
@@ -335,6 +341,7 @@ public class SettingHelpViewTests
             "IMMS" => new MsdialImmsDataStorage { AnalysisFiles = files, MsdialImmsParameter = new MsdialImmsParameter() },
             "LC-IM-MS" => new MsdialLcImMsDataStorage { AnalysisFiles = files, MsdialLcImMsParameter = new MsdialLcImMsParameter() },
             "GC-MS" => new MsdialGcmsDataStorage { AnalysisFiles = files, MsdialGcmsParameter = new MsdialGcmsParameter { RetentionType = RetentionType.RI } },
+            "GC-MS, RT" => new MsdialGcmsDataStorage { AnalysisFiles = files, MsdialGcmsParameter = new MsdialGcmsParameter { RetentionType = RetentionType.RT } },
             _ => throw new ArgumentException(mode),
         };
         storage.Parameter.ProjectParam.TargetOmics = omics;

@@ -72,7 +72,7 @@
 
             <GroupBox>
                 <GroupBox.Header>
-                    <TextBlock Text="MSP file and identification setting" FontStyle="Italic"/>
+                    <TextBlock Text="MSP file and annotation setting" FontStyle="Italic"/>
                 </GroupBox.Header>
                 <StackPanel>
                     <ui:ExecutableBar Label="MSP file:"
@@ -124,7 +124,7 @@
                     <ui:LabeledContent PrependLabel="Reverse dot product score cut off:">
                         <TextBox Text="{Binding SearchParameter.ReverseDotProductCutOff.Value}" IsReadOnly="{Binding IsReadOnly, Mode=OneTime}"/>
                     </ui:LabeledContent>
-                    <ui:LabeledContent PrependLabel="Identification score cut off:">
+                    <ui:LabeledContent PrependLabel="Annotation score cut off:">
                         <TextBox Text="{Binding SearchParameter.TotalScoreCutoff.Value}" IsReadOnly="{Binding IsReadOnly, Mode=OneTime}"/>
                     </ui:LabeledContent>
                     <ui:LabeledContent PrependLabel="Use retention information for scoring:"
@@ -136,11 +136,11 @@
                         <CheckBox IsChecked="{Binding SearchParameter.IsUseTimeForAnnotationFiltering.Value}"/>
                     </ui:LabeledContent>
                     <ui:LabeledContent PrependLabel="Use quant masses defined in MSP format file:"
-                                       ToolTip="If checked, the quant mass of identified metabolites was calculated by the information of 'QUANTMASS: ' field in MSP.">
+                                       ToolTip="If checked, the quant mass of annotated metabolites was calculated by the information of 'QUANTMASS: ' field in MSP.">
                         <CheckBox IsChecked="{Binding UseQuantMassesDefinedInMsp.Value}"/>
                     </ui:LabeledContent>
                     <ui:LabeledContent PrependLabel="Only report the top hit:"
-                                       ToolTip="One result having the top score will be reported as a result of the post identification process.">
+                                       ToolTip="One result having the top score will be reported as a result of the annotation.">
                         <CheckBox IsChecked="{Binding OnlyReportTopHit.Value}"/>
                     </ui:LabeledContent>
                 </StackPanel>

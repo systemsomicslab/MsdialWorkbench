@@ -4,7 +4,6 @@ using CompMs.CommonMVVM;
 using CompMs.MsdialCore.Parameter;
 using Reactive.Bindings;
 using Reactive.Bindings.Extensions;
-using Reactive.Bindings.Notifiers;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -14,28 +13,27 @@ using System.Reactive.Linq;
 namespace CompMs.App.Msdial.ViewModel.Setting;
 
 /// <summary>
-/// The few settings that a person normally has to decide, on one page before all others. It has no values of its own:
-/// it shows the boxes of the other pages a second time, so a change here is the same change there, with the same check.
+/// The page "Peaks": the few settings that a person normally has to decide before the annotation, on one page before all
+/// others. It has no values of its own: it shows the boxes of the other pages a second time, so a change here is the same
+/// change there, with the same check. <see cref="BasicAnnotationViewModel"/> does the same for the annotation.
 /// </summary>
 internal sealed class BasicSettingViewModel : ViewModelBase, ISettingViewModel
 {
-    private BasicSettingViewModel(ParameterBase parameter, IObservable<bool> isEnabled, ISettingViewModel peakDetection, ViewModelBase library, bool isReadOnlyPeakDetection, bool isReadOnlyIdentification, params (ISettingViewModel Page, IObservable<bool> HasError)[] rows) {
+    private BasicSettingViewModel(ParameterBase parameter, IObservable<bool> isEnabled, ISettingViewModel peakDetection, bool isReadOnlyPeakDetection, bool isReadOnlyAnnotation, params (ISettingViewModel Page, IObservable<bool> HasError)[] rows) {
         KindOfData = $"{NameOf(parameter.MachineCategory)}, {(parameter.TargetOmics == TargetOmics.Lipidomics ? "lipids" : "metabolites")}";
         PeakDetection = peakDetection;
-        Library = library;
         IsReadOnlyPeakDetection = isReadOnlyPeakDetection;
-        IsReadOnlyIdentification = isReadOnlyIdentification;
+        IsReadOnlyAnnotation = isReadOnlyAnnotation;
         IsEnabled = isEnabled.ToReadOnlyReactivePropertySlim().AddTo(Disposables);
         PagesOfErrors = rows.Select(row => row.HasError.CombineLatest(row.Page.ObserveHasErrors, (hasError, isCounted) => hasError && isCounted ? row.Page : null)).CombineLatest()
             .Select(pages => pages.OfType<ISettingViewModel>().ToArray()).ToReadOnlyReactivePropertySlim([]).AddTo(Disposables);
         ObserveHasErrors = PagesOfErrors.Select(pages => pages.Length > 0).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
     }
 
-    private BasicSettingViewModel(ParameterBase parameter, IObservable<bool> isEnabled, DataCollectionSettingViewModel dataCollection, PeakDetectionSettingViewModel peakDetection, DeconvolutionSettingViewModel deconvolution, IdentifySettingViewModel identification, ViewModelBase library, IObservable<bool> hasLibraryError, MobilitySettingViewModel? mobility)
-        : this(parameter, isEnabled, peakDetection, library, dataCollection.IsReadOnly, identification.IsReadOnly,
+    private BasicSettingViewModel(ParameterBase parameter, IObservable<bool> isEnabled, DataCollectionSettingViewModel dataCollection, PeakDetectionSettingViewModel peakDetection, DeconvolutionSettingViewModel deconvolution, IdentifySettingViewModel identification, MobilitySettingViewModel? mobility)
+        : this(parameter, isEnabled, peakDetection, dataCollection.IsReadOnly, identification.IsReadOnly,
             (peakDetection, peakDetection.MinimumAmplitude.ObserveHasErrors), (deconvolution, deconvolution.AmplitudeCutoff.ObserveHasErrors),
-            (dataCollection, dataCollection.Ms1Tolerance.ObserveHasErrors), (dataCollection, dataCollection.Ms2Tolerance.ObserveHasErrors), (identification, hasLibraryError)) {
-        library.AddTo(Disposables);
+            (dataCollection, dataCollection.Ms1Tolerance.ObserveHasErrors), (dataCollection, dataCollection.Ms2Tolerance.ObserveHasErrors)) {
         DataCollection = dataCollection;
         Deconvolution = deconvolution;
         Mobility = mobility is null ? null : new SettingPageLink(mobility);
@@ -46,9 +44,7 @@ internal sealed class BasicSettingViewModel : ViewModelBase, ISettingViewModel
     }
 
     private BasicSettingViewModel(ParameterBase parameter, IObservable<bool> isEnabled, GcmsPeakDetectionSettingViewModel peakDetection, GcmsIdentificationSettingViewModel identification)
-        : this(parameter, isEnabled, peakDetection, identification, peakDetection.IsReadOnly, identification.IsReadOnly,
-            (peakDetection, peakDetection.MinimumAmplitude.ObserveHasErrors), (identification, identification.MspFilePath.ObserveHasErrors),
-            (identification, identification.UseRI.CombineLatest(identification.IsIndexImported, (useRi, isImported) => useRi && !isImported))) {
+        : this(parameter, isEnabled, peakDetection, peakDetection.IsReadOnly, identification.IsReadOnly, (peakDetection, peakDetection.MinimumAmplitude.ObserveHasErrors)) {
         MassAccuracy = peakDetection;
     }
 
@@ -62,11 +58,7 @@ internal sealed class BasicSettingViewModel : ViewModelBase, ISettingViewModel
         }
         if (Find<DataCollectionSettingViewModel>() is { } dataCollection && Find<PeakDetectionSettingViewModel>() is { } peakDetection
             && Find<DeconvolutionSettingViewModel>() is { } deconvolution && Find<IdentifySettingViewModel>() is { } identification) {
-            if (parameter.TargetOmics == TargetOmics.Lipidomics) {
-                return new BasicSettingViewModel(parameter, isEnabled, dataCollection, peakDetection, deconvolution, identification, new BasicLipidViewModel(identification), Observable.Return(false), Find<MobilitySettingViewModel>());
-            }
-            var library = new BasicLibraryViewModel(identification, MessageBroker.Default);
-            return new BasicSettingViewModel(parameter, isEnabled, dataCollection, peakDetection, deconvolution, identification, library, library.ObserveHasErrors, Find<MobilitySettingViewModel>());
+            return new BasicSettingViewModel(parameter, isEnabled, dataCollection, peakDetection, deconvolution, identification, Find<MobilitySettingViewModel>());
         }
         return null;
 
@@ -95,12 +87,10 @@ internal sealed class BasicSettingViewModel : ViewModelBase, ISettingViewModel
 
     public DataCollectionSettingViewModel? DataCollection { get; }
 
-    /// <summary>The library, the lipid classes, or the library and the retention index of GC-MS.</summary>
-    public ViewModelBase Library { get; }
-
     public bool IsReadOnlyPeakDetection { get; }
 
-    public bool IsReadOnlyIdentification { get; }
+    /// <summary>The page that comes next is only shown.</summary>
+    public bool IsReadOnlyAnnotation { get; }
 
     public ReadOnlyReactivePropertySlim<bool> IsEnabled { get; }
 

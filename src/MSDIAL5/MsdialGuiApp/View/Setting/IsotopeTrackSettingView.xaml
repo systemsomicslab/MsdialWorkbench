@@ -48,7 +48,7 @@
                               DisplayMemberPath="ElementName"
                               SelectedIndex="{Binding IsotopeTrackingDictionary.SelectedID}"
                               IsReadOnly="{Binding IsReadOnly, Mode=OneTime}"
-                              ToolTip="A label of two or three elements (13C+15N, for example) is tracked for identified compounds only, because its forms are calculated from the formula."
+                              ToolTip="A label of two or three elements (13C+15N, for example) is tracked for annotated compounds only, because its forms are calculated from the formula."
                               HorizontalAlignment="Stretch" />
                 </ui:LabeledContent>
                 <ui:LabeledContent PrependLabel="Non-labeled reference file:"

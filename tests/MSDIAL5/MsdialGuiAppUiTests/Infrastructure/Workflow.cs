@@ -69,7 +69,7 @@ namespace CompMs.App.Msdial.UiTests.Infrastructure
                 session.ById(wizard, id, WizardTitle).AsRadioButton().IsChecked = true;
             }
             onMeasurementPage?.Invoke(wizard);
-            Next(session, wizard); // Basic settings
+            Next(session, wizard); // Peaks
 
             session.ById(wizard, "TextBox_MinimumPeakHeight", WizardTitle).AsTextBox().Enter(dataset.MinimumPeakHeight.ToString());
             beforeRun?.Invoke(wizard);
@@ -77,7 +77,7 @@ namespace CompMs.App.Msdial.UiTests.Infrastructure
         }
 
         /// <summary>
-        /// Opens a page of the project wizard by its name in the list on the left ("Identification",
+        /// Opens a page of the project wizard by its name in the list on the left ("Annotation",
         /// "Alignment parameters", ...), as a user jumps to it.
         /// </summary>
         public static void ShowWizardPage(MsdialSession session, Window wizard, string page) {
@@ -88,6 +88,13 @@ namespace CompMs.App.Msdial.UiTests.Infrastructure
                 title => title == WizardTitle);
             item.Select();
             session.Settle($"opening the '{page}' page of the project settings", WizardTitle);
+        }
+
+        /// <summary>Opens the annotation page of the project wizard with the part that has every setting.</summary>
+        public static void ShowAllAnnotationSettings(MsdialSession session, Window wizard) {
+            ShowWizardPage(session, wizard, "Annotation");
+            session.ById(wizard, "Expander_AllAnnotationSettings", WizardTitle).Patterns.ExpandCollapse.Pattern.Expand();
+            session.Settle("opening all annotation settings", WizardTitle);
         }
 
         private static void Next(MsdialSession session, Window wizard) {

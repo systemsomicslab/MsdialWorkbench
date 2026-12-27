@@ -106,6 +106,8 @@ max-modifications-per-peptide	identification	Max number of modifications per pep
 gcms-retention-type	identification	RI or RT	Compares the retention index or the retention time of a peak with the one in the library.
 gcms-ri-index-files	identification	Index files	The retention times of the alkanes or FAMEs, from which the retention index of each peak is calculated.
 gcms-msp-file	identification	MSP file	The library of EI spectra that is searched for names.
+gcms-ri-tolerance	identification	Retention index tolerance	How far the retention index of a peak may be from the one in the library.
+gcms-rt-tolerance	identification	Retention time tolerance (GC-MS)	How far the retention time of a peak may be from the one in the library.
 mass-recalibration	mass-recalibration	Recalibrate MS1 and MS2 m/z	Measures the m/z error of each file with its own safe annotations and corrects it when that helps.
 mass-recalibration-search-window	mass-recalibration	Search window	How far from the expected m/z ions are searched to measure the error.
 mass-recalibration-minimum-correction	mass-recalibration	Minimum correction	A smaller m/z error than this is not corrected.

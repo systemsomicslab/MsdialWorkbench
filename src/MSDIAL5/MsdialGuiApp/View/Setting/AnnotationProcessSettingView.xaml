@@ -42,7 +42,7 @@
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
-            <TextBlock Text="Identification setting" FontStyle="Italic"
+            <TextBlock Text="Annotation setting" FontStyle="Italic"
                        Margin="8,4"
                        Grid.Row="0"/>
             <StackPanel Orientation="Horizontal"

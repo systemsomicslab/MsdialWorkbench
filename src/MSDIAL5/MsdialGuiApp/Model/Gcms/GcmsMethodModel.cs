@@ -96,7 +96,7 @@ namespace CompMs.App.Msdial.Model.Gcms
                     new ExportType("Retention time", new LegacyQuantValueAccessor("RT", storage.Parameter), "Rt"),
                     new ExportType("Retention index", new LegacyQuantValueAccessor("RI", storage.Parameter), "Ri"),
                     new ExportType("S/N", new LegacyQuantValueAccessor("SN", storage.Parameter), "SN"),
-                    //new ExportType("Identification method", new AnnotationMethodAccessor(), "IdentificationMethod"),
+                    //new ExportType("Annotation method", new AnnotationMethodAccessor(), "IdentificationMethod"),
                 ];
             AccessPeakMetaModel peakMeta = new(metadataAccessorFactory);
             AccessFileMetaModel fileMeta = new AccessFileMetaModel(fileProperties).AddTo(Disposables);

@@ -1,4 +1,5 @@
 ﻿using CompMs.App.Msdial.Model.Setting;
+using CompMs.App.Msdial.ViewModel.DataObj;
 using CompMs.Common.DataObj.Result;
 using CompMs.Common.Enum;
 using CompMs.Common.Parameter;
@@ -161,6 +162,8 @@ namespace CompMs.App.Msdial.ViewModel.Setting.Tests
         }
 
         public IAnnotatorSettingModel Model { get; }
+
+        public MsRefSearchParameterBaseViewModel ParameterViewModel { get; } = new MsRefSearchParameterBaseViewModel(new MsRefSearchParameterBase());
 
         public ReactiveProperty<string> AnnotatorID { get; }
 

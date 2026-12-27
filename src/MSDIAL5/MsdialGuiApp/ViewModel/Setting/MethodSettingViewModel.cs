@@ -37,7 +37,7 @@ namespace CompMs.App.Msdial.ViewModel.Setting
                 CreatePeakDetectionSettingViewModel(model.PeakDetectionSettingModel, isEnabled, ladderNoiseHintAtDetection)?.AddTo(Disposables),
                 CreateDeconvolutionSettingViewModel(model.DeconvolutionSettingModel, model.Storage.Parameter.ProjectParam.MachineCategory, isEnabled)?.AddTo(Disposables),
                 CreateIdentificationSettingViewModel(model.IdentifySettingModel, model.Storage, MessageBroker.Default, isEnabled)?.AddTo(Disposables),
-                // After Identification: it annotates against the libraries set there.
+                // After Annotation: it annotates against the libraries set there.
                 model.MassRecalibrationSettingModel is null ? null : new MassRecalibrationSettingViewModel(model.MassRecalibrationSettingModel, isEnabled).AddTo(Disposables),
                 model.AdductIonSettingModel is null ? null : new AdductIonSettingViewModel(model.AdductIonSettingModel, isEnabled)?.AddTo(Disposables),
                 CreateAlignmentParameterSettingViewModel(model.AlignmentParameterSettingModel, isEnabled, ladderNoiseHintAtAlignment)?.AddTo(Disposables),
@@ -48,7 +48,9 @@ namespace CompMs.App.Msdial.ViewModel.Setting
             };
             var pages = vms.OfType<ISettingViewModel>().ToArray();
             BasicSetting = BasicSettingViewModel.Create(model.Storage.Parameter, pages, isEnabled)?.AddTo(Disposables);
-            SettingViewModels = new ObservableCollection<ISettingViewModel>(BasicSetting is null ? pages : [BasicSetting, .. pages]);
+            BasicAnnotation = BasicSetting is null ? null : BasicAnnotationViewModel.Create(model.Storage.Parameter, pages)?.AddTo(Disposables);
+            SettingViewModels = new ObservableCollection<ISettingViewModel>(BasicSetting is null || BasicAnnotation is null
+                ? pages : [BasicSetting, BasicAnnotation.Page, .. pages.Where(page => page != BasicAnnotation.Page)]);
 
             IsReadOnlyPeakPickParameter = model.IsReadOnlyPeakPickParameter;
             IsReadOnlyAnnotationParameter = model.IsReadOnlyAnnotationParameter;
@@ -73,11 +75,17 @@ namespace CompMs.App.Msdial.ViewModel.Setting
 
         public ReactivePropertySlim<ProcessOption> Option { get; }
 
-        /// <summary>The pages in their order: the basic settings first, when the project has them, then those with every setting.</summary>
+        /// <summary>
+        /// The pages in their order. Where the project has basic settings, these come first: the peaks and the annotation.
+        /// The others follow. The annotation page is in the list once, because it has its basic settings on top.
+        /// </summary>
         public ObservableCollection<ISettingViewModel> SettingViewModels { get; }
 
-        /// <summary>The page with the few settings that are normally needed; null when this kind of project has none.</summary>
+        /// <summary>The page with the few settings of the peaks that are normally needed; null when this kind of project has none.</summary>
         public BasicSettingViewModel? BasicSetting { get; }
+
+        /// <summary>What the annotation page shows on top; null when this kind of project has no basic settings.</summary>
+        public BasicAnnotationViewModel? BasicAnnotation { get; }
 
         public ReadOnlyReactivePropertySlim<bool> ObserveHasErrors { get; }
 

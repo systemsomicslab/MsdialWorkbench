@@ -51,7 +51,7 @@ namespace CompMs.App.Msdial.UiTests
         /// method for it is added on its own once the database is valid.
         /// </summary>
         private static void AddMspDataBase(MsdialSession session, Window wizard, string library) {
-            Workflow.ShowWizardPage(session, wizard, "Identification");
+            Workflow.ShowAllAnnotationSettings(session, wizard);
             session.Press(session.ById(wizard, "Button_AddDataBase", Workflow.WizardTitle).AsButton(), "Add database", Workflow.WizardTitle);
             session.ById(wizard, "TextBox_DataBasePath", Workflow.WizardTitle).AsTextBox().Enter(library);
             var name = Path.GetFileNameWithoutExtension(library);

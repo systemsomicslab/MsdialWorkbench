@@ -397,7 +397,7 @@ Cer 33:1;2O(d7)|Cer 18:1;2O/15:0(d7)	531.5476588	9.34	[M+H]+	HBULQAPKKLNTLT-BXLQ
             var result = TextLibraryParser.TextLibraryReader(sr, out string message);
             var expected = string.Join("\r\n", new string[] {
                 "",
-                "You should write the following information as the reference library for post identification method.",
+                "You should write the following information as the reference library for the annotation.",
                 "First- and second columns are required, and the others are option.",
                 "[0]Compound Name\t[1]m/z\t[2]Retention time[min]\t[3]adduct\t[4]inchikey\t[5]formula\t[6]smiles\t[7]ontology\t[8]CCS",
                 "Metabolite A\t100.000\t5.0\t[M+H]+\tAAAAAAAAAAAAA-BBBBBBBB\tC6H12O6\tCOCOCOCOC\tSugar\t210.2",
