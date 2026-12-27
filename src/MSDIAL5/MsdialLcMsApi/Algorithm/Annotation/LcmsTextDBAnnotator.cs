@@ -33,16 +33,16 @@ namespace CompMs.MsdialLcMsApi.Algorithm.Annotation
 
         public MsScanMatchResult Annotate(IAnnotationQuery<MsScanMatchResult> query) {
             var parameter = query.Parameter ?? Parameter;
-            return FindCandidatesCore(query.Property, query.Isotopes, parameter, Key).FirstOrDefault();
+            return FindCandidatesCore(query.Property, query.GetIsotopes, parameter, Key).FirstOrDefault();
         }
 
         public List<MsScanMatchResult> FindCandidates(IAnnotationQuery<MsScanMatchResult> query) {
             var parameter = query.Parameter ?? Parameter;
-            return FindCandidatesCore(query.Property, query.Isotopes, parameter, Key);
+            return FindCandidatesCore(query.Property, query.GetIsotopes, parameter, Key);
         }
 
         private List<MsScanMatchResult> FindCandidatesCore(
-            IMSIonProperty property, IReadOnlyList<IsotopicPeak> isotopes,
+            IMSIonProperty property, Func<AdductIon, IReadOnlyList<IsotopicPeak>> getIsotopes,
             MsRefSearchParameterBase parameter, string annotatorID) {
 
             var candidates = parameter.IsUseTimeForAnnotationFiltering
@@ -50,7 +50,7 @@ namespace CompMs.MsdialLcMsApi.Algorithm.Annotation
                 : SearchCore(property, parameter.Ms1Tolerance);
             var results = new List<MsScanMatchResult>(candidates.Count);
             foreach (var candidate in candidates) {
-                var result = CalculateScoreCore(property, isotopes, candidate, candidate.IsotopicPeaks, parameter, annotatorID);
+                var result = CalculateScoreCore(property, getIsotopes(candidate.AdductType), candidate, candidate.IsotopicPeaks, parameter, annotatorID);
                 ValidateCore(result, property, candidate, parameter);
                 results.Add(result);
             }
@@ -59,7 +59,7 @@ namespace CompMs.MsdialLcMsApi.Algorithm.Annotation
 
         public MsScanMatchResult CalculateScore(IAnnotationQuery<MsScanMatchResult> query, MoleculeMsReference reference) {
             var parameter = query.Parameter ?? Parameter;
-            var result = CalculateScoreCore(query.Property, query.Isotopes, reference, reference.IsotopicPeaks, parameter, Key);
+            var result = CalculateScoreCore(query.Property, query.GetIsotopes(reference.AdductType), reference, reference.IsotopicPeaks, parameter, Key);
             ValidateCore(result, query.Property, reference, parameter);
             return result;
         }

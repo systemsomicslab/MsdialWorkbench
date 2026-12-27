@@ -37,7 +37,7 @@ namespace CompMs.MsdialCore.Algorithm.Annotation
         private readonly DataBaseSource _dataBaseSource;
 
         public MsScanMatchResult Score(IAnnotationQuery<MsScanMatchResult> query, MoleculeMsReference reference) {
-            return CalculateScore(query.Property, query.NormalizedScan, query.Isotopes, reference, reference.IsotopicPeaks, query.Parameter);
+            return CalculateScore(query.Property, query.NormalizedScan, query.GetIsotopes(reference.AdductType), reference, reference.IsotopicPeaks, query.Parameter);
         }
 
         public MsScanMatchResult CalculateScore(IMSIonProperty property, IMSScanProperty scan, IReadOnlyList<IsotopicPeak> scanIsotopes, MoleculeMsReference reference, IReadOnlyList<IsotopicPeak> referenceIsotopes, MsRefSearchParameterBase parameter) {

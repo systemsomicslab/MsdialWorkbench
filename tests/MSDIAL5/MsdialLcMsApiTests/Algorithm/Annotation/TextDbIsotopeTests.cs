@@ -22,7 +22,8 @@ namespace CompMs.MsdialLcMsApi.Algorithm.Annotation.Tests;
 /// <remarks>
 /// All compounds are invented. The measured m/z is a few mDa off to the side of the wrong formula, so the m/z alone names the wrong
 /// one. The list of the library and the reading of the spectrum both have to be M+0, M+1 and M+2: with the earlier list (no 13C, 37Cl
-/// and 81Br) or the earlier reading (no 34S, 37Cl and 81Br) on either side, the wrong formula is first in every case but [M+Cl]-.
+/// and 81Br) or the earlier reading (no 34S, 37Cl and 81Br) on either side, the wrong formula is first in every case but [M+Cl]- and
+/// those with a doubly charged ion. These need the reading at half of the spacing: at +1 m/z the ion has its M+2.
 /// </remarks>
 [TestClass]
 public class TextDbIsotopeTests
@@ -69,6 +70,27 @@ public class TextDbIsotopeTests
         AssertRightFormulaIsFirst(
             "C9H18O5", 241.08482, "C10H14N2O5", 241.08300, "[M-H]-", -.003, "[M+Cl]-",
             (C13, 10.13), (MassDiffDictionary.Cl37_Cl35, 32.0), (2 * C13, 1.48));
+    }
+
+    [TestMethod]
+    public void DoublyChargedPositiveIon() {
+        AssertRightFormulaIsFirst(
+            "C40H66N8O14", 442.24220, "C29H31NO3", 442.23767, "[M+H]+", -.003, "[M+2H]2+",
+            (C13 / 2, 47.50), (C13, 13.92), (3 * C13 / 2, 3.04), (2 * C13, .54));
+    }
+
+    [TestMethod]
+    public void DoublyChargedNegativeIon() {
+        AssertRightFormulaIsFirst(
+            "C40H62N10O12", 436.22016, "C25H31N3O4", 436.22418, "[M-H]-", .003, "[M-2H]2-",
+            (C13 / 2, 48.06), (C13, 13.78), (3 * C13 / 2, 2.92), (2 * C13, .50));
+    }
+
+    [TestMethod]
+    public void SinglyChargedIonBeforeADoublyChargedOne() {
+        AssertRightFormulaIsFirst(
+            "C29H31NO3", 442.23767, "C40H66N8O14", 442.24220, "[M+2H]2+", .003, "[M+H]+",
+            (C13, 32.21), (2 * C13, 5.63));
     }
 
     [TestMethod]

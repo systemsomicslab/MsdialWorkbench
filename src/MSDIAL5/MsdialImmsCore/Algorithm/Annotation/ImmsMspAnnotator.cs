@@ -40,16 +40,16 @@ namespace CompMs.MsdialImmsCore.Algorithm.Annotation
 
         public MsScanMatchResult Annotate(IAnnotationQuery<MsScanMatchResult> query) {
             var parameter = query.Parameter ?? Parameter;
-            return FindCandidatesCore(query.Property, query.NormalizedScan, query.Isotopes, parameter, omics, Key).FirstOrDefault();
+            return FindCandidatesCore(query.Property, query.NormalizedScan, query.GetIsotopes, parameter, omics, Key).FirstOrDefault();
         }
 
         public List<MsScanMatchResult> FindCandidates(IAnnotationQuery<MsScanMatchResult> query) {
             var parameter = query.Parameter ?? Parameter;
-            return FindCandidatesCore(query.Property, query.NormalizedScan, query.Isotopes, parameter, omics, Key);
+            return FindCandidatesCore(query.Property, query.NormalizedScan, query.GetIsotopes, parameter, omics, Key);
         }
 
         private List<MsScanMatchResult> FindCandidatesCore(
-            IMSIonProperty property, IMSScanProperty normScan, IReadOnlyList<IsotopicPeak> isotopes,
+            IMSIonProperty property, IMSScanProperty normScan, Func<AdductIon, IReadOnlyList<IsotopicPeak>> getIsotopes,
             MsRefSearchParameterBase parameter, TargetOmics omics, string sourceKey) {
 
             var candidates = parameter.IsUseCcsForAnnotationFiltering
@@ -57,7 +57,7 @@ namespace CompMs.MsdialImmsCore.Algorithm.Annotation
                 : SearchCore(property, parameter.Ms1Tolerance);
             var results = new List<MsScanMatchResult>(candidates.Count);
             foreach (var candidate in candidates) {
-                var result = CalculateScoreCore(property, normScan, isotopes, candidate, candidate.IsotopicPeaks, parameter, omics, sourceKey);
+                var result = CalculateScoreCore(property, normScan, getIsotopes(candidate.AdductType), candidate, candidate.IsotopicPeaks, parameter, omics, sourceKey);
                 ValidateCore(result, property, normScan, candidate, parameter, omics);
                 results.Add(result);
             }
@@ -67,7 +67,7 @@ namespace CompMs.MsdialImmsCore.Algorithm.Annotation
         public MsScanMatchResult CalculateScore(IAnnotationQuery<MsScanMatchResult> query, MoleculeMsReference reference) {
             var parameter = query.Parameter ?? Parameter;
             var normScan = query.NormalizedScan;
-            var result = CalculateScoreCore(query.Property, normScan, query.Isotopes, reference, reference.IsotopicPeaks, parameter, omics, Key);
+            var result = CalculateScoreCore(query.Property, normScan, query.GetIsotopes(reference.AdductType), reference, reference.IsotopicPeaks, parameter, omics, Key);
             ValidateCore(result, query.Property, normScan, reference, parameter, omics);
             return result;
         }

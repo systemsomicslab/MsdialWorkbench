@@ -76,6 +76,21 @@ public class DataAccessIsotopicPeaksTests
         Assert.AreEqual(2 * MassDiffDictionary.CHNO_AverageStepSize, isotopes[2].MassDifferenceFromMonoisotopicIon, 1e-9);
     }
 
+    [DataTestMethod]
+    [DataRow(2)]
+    [DataRow(3)]
+    public void ChargedIonIsReadAtItsOwnSpacing(int charge) {
+        var spectrum = Spectrum(
+            (0, 1000), (MassDiffDictionary.C13_C12 / charge, 500), (MassDiffDictionary.Cl37_Cl35 / charge, 320), (2 * MassDiffDictionary.C13_C12 / charge, 120),
+            (3 * MassDiffDictionary.C13_C12 / charge, 60), (4 * MassDiffDictionary.C13_C12 / charge, 30));
+
+        var isotopes = DataAccess.GetIsotopicPeaks(spectrum, Mz, Tolerance, 2, charge);
+
+        CollectionAssert.AreEqual(new[] { 100d, 50d, 44d }, isotopes.Select(p => System.Math.Round(p.RelativeAbundance, 3)).ToArray());
+        Assert.AreEqual((double)Mz + 2 * MassDiffDictionary.CHNO_AverageStepSize / charge, isotopes[2].Mass, 1e-9);
+        Assert.AreEqual(2 * MassDiffDictionary.CHNO_AverageStepSize / charge, isotopes[2].MassDifferenceFromMonoisotopicIon, 1e-9);
+    }
+
     [TestMethod]
     public void ChlorineCompoundIsSimilarToItsOwnPattern() {
         var isotopes = DataAccess.GetIsotopicPeaks(Spectrum((0, 1000), (MassDiffDictionary.C13_C12, 110), (MassDiffDictionary.Cl37_Cl35, 325)), Mz, Tolerance);

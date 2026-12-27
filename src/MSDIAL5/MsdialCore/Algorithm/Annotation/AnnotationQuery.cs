@@ -16,7 +16,9 @@ namespace CompMs.MsdialCore.Algorithm.Annotation
     {
         private readonly IMatchResultFinder<AnnotationQuery, MsScanMatchResult> _finder;
         private readonly bool _ignoreIsotopicPeak;
+        private readonly Func<int, IReadOnlyList<IsotopicPeak>?>? _isotopeReader;
 
+        /// <param name="isotopeReader">Reads the isotopic peaks for a charge above one. Without it they are not compared with such library ions.</param>
         public AnnotationQuery(
             IMSIonProperty property,
             IMSScanProperty scan,
@@ -24,7 +26,8 @@ namespace CompMs.MsdialCore.Algorithm.Annotation
             IonFeatureCharacter ionFeature,
             MsRefSearchParameterBase parameter,
             IMatchResultFinder<AnnotationQuery, MsScanMatchResult> finder,
-            bool ignoreIsotopicPeak = true) {
+            bool ignoreIsotopicPeak = true,
+            Func<int, IReadOnlyList<IsotopicPeak>?>? isotopeReader = null) {
             if (property is null) {
                 throw new ArgumentNullException(nameof(property));
             }
@@ -40,6 +43,7 @@ namespace CompMs.MsdialCore.Algorithm.Annotation
             Parameter = parameter;
             _finder = finder;
             _ignoreIsotopicPeak = ignoreIsotopicPeak;
+            _isotopeReader = isotopeReader;
             IonFeature = ionFeature;
         }
 
@@ -59,6 +63,10 @@ namespace CompMs.MsdialCore.Algorithm.Annotation
         public MsRefSearchParameterBase Parameter { get; }
 
         public CancellationToken CancellationToken { get; set; }
+
+        public IReadOnlyList<IsotopicPeak>? GetIsotopes(AdductIon? adduct) {
+            return adduct is { ChargeNumber: > 1 } ? _isotopeReader?.Invoke(adduct.ChargeNumber) : Isotopes;
+        }
 
         public IEnumerable<MsScanMatchResult> FindCandidates(bool forceFind = false) {
             CancellationToken.ThrowIfCancellationRequested();
