@@ -2,6 +2,7 @@ using CompMs.App.Msdial.Model.Service;
 using CompMs.CommonMVVM;
 using CompMs.MsdialCore.DataObj;
 using CompMs.MsdialCore.Parameter;
+using CompMs.MsdialLcImMsApi.Parameter;
 using CompMs.MsdialLcmsApi.Parameter;
 using CompMs.MsdialLcMsApi.Algorithm.Alignment;
 using Reactive.Bindings.Notifiers;
@@ -31,7 +32,7 @@ namespace CompMs.App.Msdial.Model.Setting
         public AutomaticRtCorrectionSettingModel(ParameterBase parameter, IReadOnlyList<AnalysisFileBean> files, bool isReadOnly, IMessageBroker? broker = null) {
             _parameter = parameter ?? throw new ArgumentNullException(nameof(parameter));
             _broker = broker ?? MessageBroker.Default;
-            IsAvailable = parameter is MsdialLcmsParameter;
+            IsAvailable = parameter is MsdialLcmsParameter and not MsdialLcImMsParameter;
             IsReadOnly = isReadOnly;
             var references = new List<AutomaticRtCorrectionReferenceChoice> { AutomaticRtCorrectionReferenceChoice.Automatic };
             references.AddRange((files ?? Array.Empty<AnalysisFileBean>()).Select(file => new AutomaticRtCorrectionReferenceChoice(file.AnalysisFileId, file.AnalysisFileName)));
@@ -236,9 +237,15 @@ namespace CompMs.App.Msdial.Model.Setting
                 _parameter.RetentionTimeCorrectionCommon.RetentionTimeCorrectionParam.ExcuteRtCorrection);
         }
 
-        /// <summary>Writes every value into the project's parameter.</summary>
+        /// <summary>Writes every value into the project's parameter; turns the correction off where the project cannot run it.</summary>
         public void Commit() {
-            if (!IsAvailable || IsReadOnly) {
+            if (IsReadOnly) {
+                return;
+            }
+            if (!IsAvailable) {
+                if (_parameter.AlignmentBaseParam.AutomaticRtCorrection is { } saved) {
+                    saved.Execute = false;
+                }
                 return;
             }
             var target = _parameter.AlignmentBaseParam.AutomaticRtCorrection;

@@ -6,6 +6,7 @@ data-type-ms1	measurement-parameters
 data-type-ms2	measurement-parameters
 ion-mode	measurement-parameters
 target-omics	measurement-parameters
+instrument-tolerances	basic-settings
 ms1-tolerance	data-collection
 ms2-tolerance	data-collection
 ms1-selection-method	data-collection

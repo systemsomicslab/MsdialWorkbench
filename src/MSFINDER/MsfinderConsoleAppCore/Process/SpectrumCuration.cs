@@ -154,7 +154,7 @@ namespace Riken.Metabolomics.MsfinderConsoleApp.Process {
                     ChemOntologyDbParser.ConvertInChIKeyToChemicalOntology(this.chemicalOntologies, this.fragmentOntologyDB);
             },
             () => {
-                this.existFormulaDB = FileStorageUtility.GetExistFormulaDB();
+                this.existFormulaDB = FileStorageUtility.GetExistFormulaDB(this.param.FormulaDbFileName);
             }
             //,
             //() => {

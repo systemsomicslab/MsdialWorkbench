@@ -23,6 +23,13 @@ public sealed class AnalysisCSVExporterFactory {
         };
     }
 
+    /// <summary>Creates an exporter that selects each feature's deconvolution result by the supplied index.</summary>
+    public IAnalysisExporter<ChromatogramPeakFeatureCollection> CreateExporterWithIndex(IDataProviderFactory<AnalysisFileBean> providerFactory, IAnalysisMetadataAccessor metaAccessor, Func<ChromatogramPeakFeature, int> resultIndex) {
+        return new InternalAnalysisCSVExporter(providerFactory, metaAccessor, resultIndex ?? throw new ArgumentNullException(nameof(resultIndex))) {
+            Separator = _separator,
+        };
+    }
+
     /// <param name="resultsFactory">
     /// Gives the deconvolution results to export for a file, indexed as its .dcl file is
     /// (by <see cref="ChromatogramPeakFeature.GetMSDecResultID"/>).
@@ -49,15 +56,25 @@ internal sealed class InternalAnalysisCSVExporter : IAnalysisExporter<Chromatogr
     private readonly IDataProviderFactory<AnalysisFileBean> _providerFactory;
     private readonly IAnalysisMetadataAccessor _metaAccessor;
     private readonly Func<AnalysisFileBean, IReadOnlyList<MSDecResult>> _resultsFactory;
+    private readonly Func<ChromatogramPeakFeature, int> _resultIndex;
 
     public InternalAnalysisCSVExporter(IDataProviderFactory<AnalysisFileBean> providerFactory, IAnalysisMetadataAccessor metaAccessor)
-        : this(providerFactory, metaAccessor, LoadMSDecResults) {
+        : this(providerFactory, metaAccessor, LoadMSDecResults, feature => feature.GetMSDecResultID()) {
     }
 
-    public InternalAnalysisCSVExporter(IDataProviderFactory<AnalysisFileBean> providerFactory, IAnalysisMetadataAccessor metaAccessor, Func<AnalysisFileBean, IReadOnlyList<MSDecResult>> resultsFactory) {
+    public InternalAnalysisCSVExporter(IDataProviderFactory<AnalysisFileBean> providerFactory, IAnalysisMetadataAccessor metaAccessor, Func<AnalysisFileBean, IReadOnlyList<MSDecResult>> resultsFactory)
+        : this(providerFactory, metaAccessor, resultsFactory, feature => feature.GetMSDecResultID()) {
+    }
+
+    public InternalAnalysisCSVExporter(IDataProviderFactory<AnalysisFileBean> providerFactory, IAnalysisMetadataAccessor metaAccessor, Func<ChromatogramPeakFeature, int> resultIndex)
+        : this(providerFactory, metaAccessor, LoadMSDecResults, resultIndex) {
+    }
+
+    private InternalAnalysisCSVExporter(IDataProviderFactory<AnalysisFileBean> providerFactory, IAnalysisMetadataAccessor metaAccessor, Func<AnalysisFileBean, IReadOnlyList<MSDecResult>> resultsFactory, Func<ChromatogramPeakFeature, int> resultIndex) {
         _providerFactory = providerFactory;
         _metaAccessor = metaAccessor;
         _resultsFactory = resultsFactory;
+        _resultIndex = resultIndex;
     }
 
     private static IReadOnlyList<MSDecResult> LoadMSDecResults(AnalysisFileBean file) {
@@ -79,7 +96,7 @@ internal sealed class InternalAnalysisCSVExporter : IAnalysisExporter<Chromatogr
 
         // Content
         foreach (var feature in data.Items) {
-            WriteContent(sw, feature, msdecResults[feature.GetMSDecResultID()], provider, headers, _metaAccessor, analysisFile, exportStyle);
+            WriteContent(sw, feature, msdecResults[_resultIndex(feature)], provider, headers, _metaAccessor, analysisFile, exportStyle);
         }
     }
 

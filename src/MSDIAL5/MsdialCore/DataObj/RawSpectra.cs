@@ -183,10 +183,26 @@ public class RawSpectra : IRawSpectra
             .Select(i => _spectra[i])
             .Where(spectrum => spectrum.MsLevel == 2)
             .Where(spectrum => spectrum.ScanPolarity == scanPolarity)
+            .Where(spectrum => spectrum.Precursor is not null)
             .Where(spectrum => spectrum.Precursor.ContainsMz(rtPeakFeature.PeakFeature.Mass, ms2Tolerance, acquisitionType)) // mz is in range
             .Where(spectrum => spectrum.Precursor.ContainsDriftTime(driftTime) || spectrum.Precursor.IsNotDiapasefData) // in drift time range for diapasef or normal dia
             .ToArray();
         return new PeakMs2Spectra(spectra, scanPolarity, acquisitionType);
+    }
+
+    public PeakMs2Spectra GetPeakMs2SpectraForDriftPeak(ChromatogramPeakFeature rtPeak, ChromatogramPeakFeature driftPeak, double ms2Tolerance) {
+        var candidates = GetPeakMs2Spectra(rtPeak, ms2Tolerance, AcquisitionType, driftPeak.ChromXs.Drift);
+        if (AcquisitionType != AcquisitionType.AIF || candidates.Spectra.Any(scan => !scan.Precursor.IsNotDiapasefData)) {
+            return candidates;
+        }
+
+        var driftLeft = driftPeak.PeakFeature.ChromXsLeft.Drift;
+        var driftRight = driftPeak.PeakFeature.ChromXsRight.Drift;
+        var rtApex = rtPeak.ChromXs.RT.Value;
+        var driftApex = driftPeak.ChromXs.Drift.Value;
+        var eligible = candidates.Spectra.Where(scan => scan.IsInDriftTimeRange(driftLeft, driftRight)).ToArray();
+        return new PeakMs2Spectra(eligible, rtPeak.IonMode.ToPolarity(), AcquisitionType,
+            scan => (Math.Abs(scan.ScanStartTime - rtApex), Math.Abs(scan.DriftTime - driftApex), scan.OriginalIndex));
     }
 
     private IChromatogramTypedSpectra BuildIfNotExists(ChromXType type, ChromXUnit unit) {

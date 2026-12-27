@@ -248,6 +248,9 @@ namespace CompMs.App.Msdial.Model.Setting
                 // The switch at peak detection may have set it, and the peak lists of this run can be aligned later.
                 CommitLadderNoiseCleanup();
                 parameter.AlignmentBaseParam.JoinDividedRows = JoinDividedRows;
+                if (!AutomaticRtCorrection.IsAvailable) {
+                    AutomaticRtCorrection.Commit();
+                }
                 parameter.ProcessBaseParam.ProcessOption &= ~ProcessOption.Alignment;
                 return true;
             }

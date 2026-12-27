@@ -59,6 +59,23 @@ public class FragmentFormulaAssignerTests
         Assert.IsNull(FragmentFormulaAssigner.FromReference(new MoleculeMsReference { PrecursorMz = 195d }));
     }
 
+    [DataTestMethod]
+    [DataRow("[MH]+")]
+    [DataRow("[MNa]+")]
+    [DataRow("[2M H]+")]
+    [DataRow("[MM]+")]
+    [DataRow("[MTHM]+")]
+    public void ATermWithoutItsSignGivesNoAssigner(string adduct) {
+        Assert.IsNull(FragmentFormulaAssigner.FromReference(Record("C6H12O6", adduct)));
+    }
+
+    [TestMethod]
+    public void TheBareMoleculeIsReadWithoutTerms() {
+        var assigner = FragmentFormulaAssigner.FromReference(Record("C6H12O6", "[M]+"))!;
+
+        CollectionAssert.AreEquivalent(new Dictionary<string, int> { ["C"] = 6, ["H"] = 12, ["O"] = 6 }, new Dictionary<string, int>(assigner.Ion));
+    }
+
     [TestMethod]
     public void ACountBeyondTheRangeOfAnIntegerGivesNoAssignerRatherThanAnError() {
         Assert.IsNull(FragmentFormulaAssigner.ReadElements("C99999999999H2"));

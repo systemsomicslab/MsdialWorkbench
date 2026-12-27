@@ -48,7 +48,8 @@
 
             <DataTemplate DataType="{x:Type vm:InstrumentToleranceViewModel}">
                 <StackPanel>
-                    <ui:LabeledContent PrependLabel="Instrument:">
+                    <ui:LabeledContent PrependLabel="Instrument:"
+                                       help:SettingHelp.Slug="instrument-tolerances">
                         <ComboBox ItemsSource="{Binding Instruments, Mode=OneTime}"
                                   SelectedItem="{Binding Instrument.Value}"
                                   AutomationProperties.Name="Instrument"
@@ -184,6 +185,9 @@
                     <TextBlock Text="This file was not found."
                                Visibility="{Binding IsFileMissing.Value, Converter={StaticResource BooleanToVisibility}}"
                                Foreground="Red" Margin="5,4"/>
+                    <TextBlock Text="{x:Static vm:DataBaseSettingViewModel.FastaIsNotSearched}"
+                               Visibility="{Binding IsFastaNotSearched.Value, Converter={StaticResource BooleanToVisibility}}"
+                               Foreground="Red" TextWrapping="Wrap" Margin="5,4"/>
                     <WrapPanel Visibility="{Binding IsTypeUnknown.Value, Converter={StaticResource BooleanToVisibility}}" Margin="5,4">
                         <TextBlock Text="The ending of this file is not known. Choose the database type on the page Identification."
                                    Foreground="Red" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0"/>
@@ -265,14 +269,14 @@
                                     AutomationProperties.AutomationId="Button_BrowseMsp"
                                     Margin="4,0,0,0" Padding="8,1"
                                     DockPanel.Dock="Right"/>
-                            <TextBox Text="{Binding MspFilePath.Value}"
+                            <TextBox x:Name="MspBox" Text="{Binding MspFilePath.Value}"
                                      ToolTip="{Binding MspFilePath.Value}"
                                      ToolTipService.IsEnabled="{Binding Text.Length, RelativeSource={RelativeSource Self}}"
                                      AutomationProperties.AutomationId="TextBox_MspFilePath" AutomationProperties.Name="MSP file"
                                      HorizontalContentAlignment="Left"/>
                         </DockPanel>
                     </ui:LabeledContent>
-                    <TextBlock Text="Your library of EI spectra. Without it no compound gets a name."
+                    <TextBlock Text="Your library of EI spectra. Without it no compound gets a name." Tag="{Binding ElementName=MspBox}"
                                Style="{StaticResource Sentence}"/>
                     <ui:LabeledContent PrependLabel="RI or RT:"
                                        help:SettingHelp.Slug="gcms-retention-type">

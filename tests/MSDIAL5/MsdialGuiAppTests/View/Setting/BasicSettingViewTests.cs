@@ -3,6 +3,7 @@ using CompMs.App.Msdial.Utility.Tests;
 using CompMs.App.Msdial.View.Help;
 using CompMs.App.Msdial.ViewModel.Setting;
 using CompMs.App.Msdial.ViewModel.Setting.Tests;
+using CompMs.Common.DataObj.Result;
 using CompMs.Common.Enum;
 using CompMs.Graphics.UI;
 using CompMs.MsdialCore.DataObj;
@@ -44,7 +45,7 @@ public class BasicSettingViewTests
     [DataRow(MachineCategory.GCMS, TargetOmics.Metabolomics, "Mass accuracy:|Minimum peak height:|MSP file:|RI or RT:|Index file:")]
     public void ThePageShowsTheRowsOfItsKindOfProject(MachineCategory category, TargetOmics omics, string rows) => OnBasicPage(category, omics, (window, _) => {
         Assert.AreEqual(rows, string.Join("|", Rows(window).Select(row => row.PrependLabel)));
-        foreach (var row in Rows(window).Where(row => !Equals(row.PrependLabel, "Instrument:"))) {
+        foreach (var row in Rows(window)) {
             Assert.IsNotNull(SettingHelp.GetSlug(row), $"{row.PrependLabel} has no help mark.");
         }
         Assert.IsTrue(Texts(window).Any(text => text.StartsWith("Your data:")));
@@ -135,6 +136,42 @@ public class BasicSettingViewTests
         Assert.IsFalse(Texts(window).Contains(ToCorrect), "This page marks the error itself.");
     });
 
+    /// <summary>The page has the choice of the method, but not the boxes that go with it. Those are on the page "Data collection".</summary>
+    [DataTestMethod]
+    [TestCategory("UI")]
+    [DataRow(MachineCategory.IFMS, "TIC(total ion current)", "Average MS1 spectra by m/z", "Width of mz to average")]
+    [DataRow(MachineCategory.IMMS, "TIC(total ion current)", "Average(average all ms1 spectrums)", "Width of drift time to average")]
+    public void AWrongBoxOfTheChosenMethodIsNamedWithItsPage(MachineCategory category, string oneScanThere, string averageThere, string width) => OnBasicPage(category, TargetOmics.Metabolomics, (window, wizard) => {
+        const string oneScan = "Scan with the highest total signal (TIC)", average = "Average of all scans";
+        TextBox Width() => Visible<LabeledContent>(window).Where(row => Equals(row.PrependLabel, width)).SelectMany(Visible<TextBox>).Single();
+        bool IsChosen(string name) => Visible<RadioButton>(window).Single(button => Equals(button.Content, name)).IsChecked == true;
+
+        Choose(window, average);
+        Show<DataCollectionSettingViewModel>(window, wizard);
+        Assert.IsTrue(IsChosen(averageThere));
+        Type(Width(), "wide");
+        Assert.IsFalse(Button(window, "Run").IsEnabled || Button(window, "Next").IsEnabled);
+        Assert.IsFalse(Texts(window).Contains(ToCorrect), "This page marks the error itself.");
+
+        Show<BasicSettingViewModel>(window, wizard);
+        Assert.IsTrue(IsChosen(average) && Texts(window).Contains(ToCorrect));
+        Assert.IsFalse(SaysEnough(window) || Button(window, "Run").IsEnabled);
+        Choose(window, oneScan);
+        Assert.IsFalse(Texts(window).Contains(ToCorrect), "One scan needs no width.");
+        Assert.IsTrue(SaysEnough(window) && Button(window, "Run").IsEnabled);
+        Choose(window, average);
+        Press(window, "Data collection");
+        Assert.IsInstanceOfType(wizard.SelectedSettingViewModel.Value, typeof(DataCollectionSettingViewModel));
+        Assert.AreEqual("wide", Width().Text);
+        Type(Width(), "0.02");
+        Assert.IsTrue(Button(window, "Run").IsEnabled && Button(window, "Next").IsEnabled);
+
+        Choose(window, oneScanThere);
+        Assert.IsFalse(Width().IsEnabled);
+        Show<BasicSettingViewModel>(window, wizard);
+        Assert.IsTrue(IsChosen(oneScan) && SaysEnough(window));
+    });
+
     [TestMethod]
     [TestCategory("UI")]
     public void TheRowOfTheLibrarySaysWhatIsWrongWithTheFile() => OnBasicPage(MachineCategory.LCMS, TargetOmics.Metabolomics, (window, wizard) => {
@@ -159,6 +196,96 @@ public class BasicSettingViewTests
         Assert.AreEqual("None", Name().Text);
         Assert.IsTrue(SaysEnough(window) && !Texts(window).Contains(missing));
     });
+
+    [TestMethod]
+    [TestCategory("UI")]
+    public void AFastaLibraryIsNamedAsOneThatIsNotSearched() => OnBasicPage(MachineCategory.LCIMMS, TargetOmics.Metabolomics, (window, wizard) => {
+        const string notSearched = "A FASTA library is searched only in LC-MS without ion mobility. Choose another library, or remove this one.";
+        var identification = wizard.MethodSettingViewModel.Value!.SettingViewModels.OfType<IdentifySettingViewModel>().Single();
+        var file = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.fasta");
+        File.WriteAllText(file, string.Empty);
+        try {
+            identification.AddDataBase(file);
+            Update(window);
+            Assert.IsTrue(Texts(window).Contains(notSearched));
+            Assert.IsFalse(Texts(window).Any(text => text.StartsWith("The ending of this file is not known.") || text == "This file was not found." || text == ToCorrect));
+            Assert.IsFalse(SaysEnough(window) || Button(window, "Run").IsEnabled);
+
+            Show<IdentifySettingViewModel>(window, wizard);
+            Assert.IsTrue(Texts(window).Contains(notSearched), "The page of the libraries says it too.");
+            Assert.IsFalse(Visible<GroupBox>(window).Any(group => Equals(group.Header, "Peptide database setting")));
+            var type = Visible<ComboBox>(window).Single(box => box.ItemsSource is IEnumerable<DataBaseSource>);
+            CollectionAssert.DoesNotContain(type.Items, DataBaseSource.Fasta);
+            Assert.AreEqual((-1, true), (type.SelectedIndex, Validation.GetHasError(type)), "No type is chosen, and the box is marked.");
+            var library = (DataBaseSettingViewModel)identification.DataBaseViewModels.Single();
+            Assert.AreEqual(DataBaseSource.Fasta, library.DBSource.Value);
+            type.SelectedItem = DataBaseSource.Msp;
+            Update(window);
+            Assert.AreEqual(DataBaseSource.Msp, library.DBSource.Value);
+            Assert.IsFalse(Texts(window).Contains(notSearched));
+            Assert.IsTrue(Button(window, "Run").IsEnabled);
+        }
+        finally {
+            File.Delete(file);
+        }
+    });
+
+    [DataTestMethod]
+    [TestCategory("UI")]
+    [DataRow(ProcessOption.All)]
+    [DataRow(ProcessOption.Identification | ProcessOption.Alignment)]
+    public void TheLibraryFileOfGcmsThatIsNotThereIsMarkedOnBothPages(ProcessOption option) => OnBasicPage(MachineCategory.GCMS, TargetOmics.Metabolomics, (window, wizard) => {
+        const string missing = "This file was not found.", sentence = "Your library of EI spectra.";
+        var identification = wizard.MethodSettingViewModel.Value!.SettingViewModels.OfType<GcmsIdentificationSettingViewModel>().Single();
+        identification.UseRT.Value = true;
+        Update(window);
+        TextBox Library() => Box(window, "TextBox_MspFilePath");
+        bool SaysMissing() => Visible<TextBlock>(AdornerLayer.GetAdornerLayer(Library())).Any(text => text.Text == missing && text.Foreground == Brushes.Red);
+        bool SaysSentence() => Texts(window).Any(text => text.StartsWith(sentence));
+        void AssertBasicPage(bool isMissing) {
+            Assert.AreEqual((isMissing, isMissing, !isMissing), (Validation.GetHasError(Library()), SaysMissing(), SaysSentence()));
+            Assert.AreEqual((!isMissing, !isMissing, !isMissing), (SaysEnough(window), Button(window, "Next").IsEnabled, Button(window, "Run").IsEnabled));
+            Assert.IsFalse(Texts(window).Contains(ToCorrect), "It is corrected here, not on the page Identification.");
+        }
+
+        AssertBasicPage(isMissing: false);
+        Type(Library(), "missing.msp");
+        AssertBasicPage(isMissing: true);
+        Assert.AreEqual("missing.msp", Library().ToolTip);
+
+        Show<GcmsIdentificationSettingViewModel>(window, wizard);
+        Assert.AreEqual("missing.msp", Library().Text);
+        Assert.IsTrue(Validation.GetHasError(Library()) && SaysMissing());
+        Assert.AreEqual(missing, Library().ToolTip);
+        Assert.IsFalse(Button(window, "Next").IsEnabled || Button(window, "Run").IsEnabled);
+        Show<GcmsAlignmentParameterSettingViewModel>(window, wizard);
+        Assert.IsTrue(Texts(window).Contains(ToCorrect) && Button(window, "Identification").IsEnabled, "The other pages name the page.");
+
+        Show<GcmsIdentificationSettingViewModel>(window, wizard);
+        Type(Library(), string.Empty);
+        Assert.IsFalse(Validation.GetHasError(Library()) || SaysMissing());
+        Assert.IsTrue(Button(window, "Next").IsEnabled && Button(window, "Run").IsEnabled);
+        Show<BasicSettingViewModel>(window, wizard);
+        AssertBasicPage(isMissing: false);
+        Type(Library(), typeof(BasicSettingViewTests).Assembly.Location);
+        AssertBasicPage(isMissing: false);
+    }, option);
+
+    /// <summary>The alignment does not read the library, and the box cannot be changed.</summary>
+    [TestMethod]
+    [TestCategory("UI")]
+    public void AnAlignmentOfGcmsRunsWithoutTheLibraryFile() => OnBasicPage(MachineCategory.GCMS, TargetOmics.Metabolomics, (window, wizard) => {
+        var identification = wizard.MethodSettingViewModel.Value!.SettingViewModels.OfType<GcmsIdentificationSettingViewModel>().Single();
+        identification.UseRT.Value = true;
+        identification.MspFilePath.Value = "missing.msp";
+        Update(window);
+        Assert.IsFalse(Box(window, "TextBox_MspFilePath").IsEnabled);
+        Assert.IsFalse(Validation.GetHasError(Box(window, "TextBox_MspFilePath")), "Nothing is wrong with this run.");
+        Assert.IsTrue(Button(window, "Next").IsEnabled && Button(window, "Run").IsEnabled);
+        Assert.IsFalse(Texts(window).Contains(ToCorrect));
+        Show<GcmsIdentificationSettingViewModel>(window, wizard);
+        Assert.AreEqual(("missing.msp", false, false), (Box(window, "TextBox_MspFilePath").Text, Box(window, "TextBox_MspFilePath").IsEnabled, Validation.GetHasError(Box(window, "TextBox_MspFilePath"))));
+    }, ProcessOption.Alignment);
 
     [DataTestMethod]
     [TestCategory("UI")]

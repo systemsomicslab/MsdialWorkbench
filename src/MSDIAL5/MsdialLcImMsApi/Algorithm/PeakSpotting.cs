@@ -152,7 +152,8 @@ namespace CompMs.MsdialLcImMsApi.Algorithm {
             var backgroundSubtracted = _peakSpottingCore.GetBackgroundSubtractedPeaks(chromPeakFeatures, chromatogram);
             if (backgroundSubtracted == null || backgroundSubtracted.Count == 0) return null;
 
-            var driftAxisPeaks = _peakSpottingCore.ExecutePeakDetectionOnDriftTimeAxis(backgroundSubtracted, rawSpectra, _parameter.AccumulatedRtRange);
+            var driftAxisPeaks = _peakSpottingCore.ExecutePeakDetectionOnDriftTimeAxis(backgroundSubtracted, rawSpectra, _parameter.AccumulatedRtRange,
+                matchAifDrift: rawSpectra.AcquisitionType == AcquisitionType.AIF && !_parameter.IsAccumulateMS2Spectra);
             if (driftAxisPeaks == null || driftAxisPeaks.Count == 0) return null;
             return driftAxisPeaks;
         }

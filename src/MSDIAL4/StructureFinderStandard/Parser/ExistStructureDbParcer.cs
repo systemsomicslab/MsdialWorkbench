@@ -334,6 +334,7 @@ namespace Riken.Metabolomics.StructureFinder.Parser
                 case "Serum":
                     databaseQuery.Serum = true;
                     break;
+                case "CSF":
                 case "Csf":
                     databaseQuery.Csf = true;
                     break;

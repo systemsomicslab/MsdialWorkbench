@@ -6,6 +6,7 @@ data-type-ms1	measurement-parameters	Data type (MS1)	Tells whether the MS1 spect
 data-type-ms2	measurement-parameters	Data type (MS/MS)	Tells whether the MS/MS spectra in the files are profile, which MS-DIAL centroids first, or already centroid.
 ion-mode	measurement-parameters	Ion mode	Only scans, library records and adducts of this polarity are used, so a project has one polarity.
 target-omics	measurement-parameters	Target omics	Chooses how names are given: by library spectra, by lipid fragment rules or by a peptide search.
+instrument-tolerances	basic-settings	Instrument	Fills in the MS1 and the MS2 tolerance that fit your mass spectrometer, and changes nothing else.
 ms1-tolerance	data-collection	MS1 tolerance	MS1 ions within this distance of a peak's m/z are summed into its chromatogram and used for its isotopes and adducts.
 ms2-tolerance	data-collection	MS2 tolerance	Decides which MS/MS scan belongs to a peak in DDA, and how wide a product-ion chromatogram is in DIA.
 ms1-selection-method	data-collection	MS1 selection method	How the MS1 scans of a file become the one spectrum in which peaks are searched.

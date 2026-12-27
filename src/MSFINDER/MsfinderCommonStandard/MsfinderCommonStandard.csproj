@@ -10,17 +10,12 @@
   <EtmUrl>https://zenodo.org/records/12618137/files/MSMS-DBs-vs1.etm</EtmUrl>
   <DownloadLibraries Condition="'$(DownloadLibraries)' == ''">false</DownloadLibraries>
   </PropertyGroup>
-  <Target Name="DownloadContentFiles" BeforeTargets="Build">
-	  <ItemGroup>
-		  <_DeployToItemIcd Include="$(ProjectDir)\Resources\*.icd" />
-		  <_DeployToItemMsd Include="$(ProjectDir)\Resources\*.msd" />
-		  <_DeployToItemEsd Include="$(ProjectDir)\Resources\*.esd" />
-      <_DeployToItemEtm Include="$(ProjectDir)\Resources\*.etm" />
-	  </ItemGroup>
-	  <DownloadFile SourceUrl="$(IcdUrl)" DestinationFolder="$(ProjectDir)\Resources" Condition="!Exists('%(_DeployToItemIcd.FullPath)') AND '$(DownloadLibraries)' == 'true'"></DownloadFile>
-	  <DownloadFile SourceUrl="$(MsdUrl)" DestinationFolder="$(ProjectDir)\Resources" Condition="!Exists('%(_DeployToItemMsd.FullPath)') AND '$(DownloadLibraries)' == 'true'"></DownloadFile>
-	  <DownloadFile SourceUrl="$(EsdUrl)" DestinationFolder="$(ProjectDir)\Resources" Condition="!Exists('%(_DeployToItemEsd.FullPath)') AND '$(DownloadLibraries)' == 'true'"></DownloadFile>
-    <DownloadFile SourceUrl="$(EtmUrl)" DestinationFolder="$(ProjectDir)\Resources" Condition="!Exists('%(_DeployToItemEtm.FullPath)') AND '$(DownloadLibraries)' == 'true'"></DownloadFile>
+  <!-- A database is fetched when the file of its own name is not there; another version of it does not count. -->
+  <Target Name="DownloadContentFiles" BeforeTargets="Build" Condition="'$(DownloadLibraries)' == 'true'">
+    <ItemGroup>
+      <_DatabaseUrl Include="$(IcdUrl);$(MsdUrl);$(EsdUrl);$(EtmUrl)" />
+    </ItemGroup>
+    <DownloadFile SourceUrl="%(_DatabaseUrl.Identity)" DestinationFolder="$(ProjectDir)\Resources" Condition="!Exists('$(ProjectDir)\Resources\%(_DatabaseUrl.Filename)%(_DatabaseUrl.Extension)')" />
   </Target>
 
   <ItemGroup>

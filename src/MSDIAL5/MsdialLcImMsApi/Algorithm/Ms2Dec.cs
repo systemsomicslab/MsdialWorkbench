@@ -1,5 +1,7 @@
 ﻿using CompMs.Common.Components;
+using CompMs.Common.DataObj;
 using CompMs.Common.DataObj.Database;
+using CompMs.Common.Enum;
 using CompMs.Common.Extension;
 using CompMs.MsdialCore.Algorithm;
 using CompMs.MsdialCore.DataObj;
@@ -42,8 +44,17 @@ public sealed class Ms2Dec {
     public MSDecResult GetMS2DecResult(IDataProvider provider, ChromatogramPeakFeature rtChromPeak, ChromatogramPeakFeature dtChromPeak, MsdialLcImMsParameter param, ChromatogramPeaksDataSummaryDto summary, IupacDatabase iupac, double targetCE) {
         if (dtChromPeak.MS2RawSpectrumID < 0) return MSDecObjectHandler.GetDefaultMSDecResult(dtChromPeak);
 
-        // check target CE ID
-        var targetSpecID = DataAccess.GetTargetCEIndexForMS2RawSpectrum(dtChromPeak, targetCE);
+        RawSpectrum representative = null;
+        var requireTargetCe = _analysisFile.AcquisitionType == AcquisitionType.AIF
+            && !param.IsAccumulateMS2Spectra
+            && targetCE >= 0
+            && (representative = provider.LoadMsSpectrumFromIndex(dtChromPeak.MS2RawSpectrumID)).Precursor?.IsNotDiapasefData == true;
+        var targetSpecID = requireTargetCe
+            ? dtChromPeak.MS2RawSpectrumID2CE
+                .Where(pair => Math.Round(pair.Value, 2) == Math.Round(targetCE, 2))
+                .Select(pair => (int?)pair.Key)
+                .FirstOrDefault() ?? -1
+            : DataAccess.GetTargetCEIndexForMS2RawSpectrum(dtChromPeak, targetCE);
 
         List<SpectrumPeak> cSpectrum = null;
         if (param.IsAccumulateMS2Spectra) {
@@ -54,7 +65,9 @@ public sealed class Ms2Dec {
                 cSpectrum = [];
             }
             else {
-                var spectrum = provider.LoadMsSpectrumFromIndex(targetSpecID);
+                var spectrum = targetSpecID == dtChromPeak.MS2RawSpectrumID
+                    ? (representative ??= provider.LoadMsSpectrumFromIndex(targetSpecID))
+                    : provider.LoadMsSpectrumFromIndex(targetSpecID);
                 var intensityTop = spectrum.Spectrum.DefaultIfEmpty().Max(p => p.Intensity);
                 var intensityThreshold = Math.Max((float)intensityTop * param.ChromDecBaseParam.RelativeAmplitudeCutoff, param.ChromDecBaseParam.AmplitudeCutoff);
                 cSpectrum = DataAccess.GetCentroidMassSpectra(spectrum, param.MS2DataType, intensityThreshold, param.Ms2MassRangeBegin, param.Ms2MassRangeEnd);
@@ -82,8 +95,8 @@ public sealed class Ms2Dec {
         //    return MSDecObjectHandler.GetMSDecResultByRawSpectrum(dtChromPeak, curatedSpectra);
         //}
 
-        var ms2obj = provider.LoadMsSpectrumFromIndex(dtChromPeak.MS2RawSpectrumID);
-        var isDiaPasef = Math.Max(ms2obj.Precursor.TimeEnd, ms2obj.Precursor.TimeBegin) > 0;
+        representative ??= provider.LoadMsSpectrumFromIndex(dtChromPeak.MS2RawSpectrumID);
+        var isDiaPasef = Math.Max(representative.Precursor.TimeEnd, representative.Precursor.TimeBegin) > 0;
 
         if (isDiaPasef) {
             if (param.IsDoAndromedaMs2Deconvolution) {

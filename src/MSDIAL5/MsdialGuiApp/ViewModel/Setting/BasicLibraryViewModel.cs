@@ -33,9 +33,12 @@ internal sealed class BasicLibraryViewModel : ViewModelBase
             .Select(_ => Describe()).ToReadOnlyReactivePropertySlim(string.Empty).AddTo(Disposables);
 
         IsFileMissing = Library.SelectSwitch(library => library?.DataBasePath.ObserveHasErrors ?? Observable.Return(false)).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
+        IsFastaNotSearched = Library.SelectSwitch(library => library?.IsFastaNotSearched ?? Observable.Return(false))
+            .CombineLatest(IsFileMissing, (isNotSearched, isMissing) => isNotSearched && !isMissing).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
         IsTypeUnknown = Library.SelectSwitch(library => library?.DBSource.ObserveHasErrors ?? Observable.Return(false))
-            .CombineLatest(IsFileMissing, (isUnknown, isMissing) => isUnknown && !isMissing).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
-        ObserveHasErrors = IsFileMissing.CombineLatest(IsTypeUnknown, (isMissing, isUnknown) => isMissing || isUnknown).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
+            .CombineLatest(IsFileMissing, IsFastaNotSearched, (hasError, isMissing, isNotSearched) => hasError && !isMissing && !isNotSearched).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
+        ObserveHasErrors = IsFileMissing.CombineLatest(IsTypeUnknown, IsFastaNotSearched, (isMissing, isUnknown, isNotSearched) => isMissing || isUnknown || isNotSearched)
+            .ToReadOnlyReactivePropertySlim().AddTo(Disposables);
 
         BrowseCommand = new ReactiveCommand().WithSubscribe(Browse).AddTo(Disposables);
         RemoveCommand = Library.Select(library => library is not null).ToReactiveCommand().WithSubscribe(Remove).AddTo(Disposables);
@@ -60,6 +63,9 @@ internal sealed class BasicLibraryViewModel : ViewModelBase
 
     /// <summary>The name of the file does not say what kind of library it is. The run would leave the library out.</summary>
     public ReadOnlyReactivePropertySlim<bool> IsTypeUnknown { get; }
+
+    /// <summary>The file is a FASTA library, which this kind of project cannot search.</summary>
+    public ReadOnlyReactivePropertySlim<bool> IsFastaNotSearched { get; }
 
     public ReadOnlyReactivePropertySlim<bool> ObserveHasErrors { get; }
 

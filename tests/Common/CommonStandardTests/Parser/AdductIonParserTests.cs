@@ -250,6 +250,22 @@ namespace CompMs.Common.Parser.Tests
             Assert.AreEqual(0, m2Intensity, 1e-10);
         }
 
+        [DataTestMethod]
+        [DataRow("[M+H]+", "+H")]
+        [DataRow("[2M-H]-", "-H")]
+        [DataRow("[M]+", "")]
+        [DataRow("[M+DMSO+H]+", "+DMSO+H")]
+        [DataRow("[M+Mg-H]+", "+Mg-H")]
+        public void GetAdductContentKeepsEveryTermAfterTheMolecule(string adduct, string expected) {
+            Assert.AreEqual(expected, AdductIonParser.GetAdductContent(adduct));
+        }
+
+        [TestMethod]
+        public void ConvertDifferentChargedAdductKeepsDmso() {
+            var actual = AdductIonParser.ConvertDifferentChargedAdduct(AdductIon.GetAdductIon("[M+DMSO+H]+"), 2);
+            Assert.AreEqual("[M+DMSO+H]2+", actual.AdductIonName);
+        }
+
         [TestMethod]
         public void GetOrganicAddutFormulaAndMass() {
             (var formula, var mass) = AdductIonParser.GetOrganicAdductFormulaAndMass("C6H12O6", 1);

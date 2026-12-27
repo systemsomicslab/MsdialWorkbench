@@ -7,7 +7,7 @@
         xmlns:common="clr-namespace:Rfx.Riken.OsakaUniv;assembly=Common"
         xmlns:msfinder="clr-namespace:Rfx.Riken.OsakaUniv"
         Loaded="Window_Loaded"
-        Title="Analysis parameter setting" Height="575" Width="560">
+        Title="Analysis parameter setting" Height="600" Width="560">
     <i:Interaction.Behaviors>
         <local:ValidationBehavior HasViewError="{Binding HasViewError, Mode=OneWayToSource}" />
     </i:Interaction.Behaviors>
@@ -747,6 +747,7 @@
                             <RowDefinition Height="40" />
                             <RowDefinition Height="60" />
                             <RowDefinition Height="60" />
+                            <RowDefinition Height="60" />
                         </Grid.RowDefinitions>
 
                         <Grid Grid.Row="0">
@@ -833,8 +834,16 @@
 
                         </Grid>
 
+                        <Grid Grid.Row="4">
 
+                            <Label Content="Files of the local databases (structures, formulas)" FontStyle="Italic" Margin="10,0,0,0" />
 
+                            <StackPanel Orientation="Horizontal" Margin="25,25,0,0">
+                                <ComboBox Name="ComboBox_StructureDbFile" ItemsSource="{Binding Path=StructureDbFiles}" SelectedItem="{Binding Path=StructureDbFileName}" Width="230" Height="25" VerticalAlignment="Center" ToolTip="Structure database in the Resources folder" />
+                                <ComboBox Name="ComboBox_FormulaDbFile" ItemsSource="{Binding Path=FormulaDbFiles}" SelectedItem="{Binding Path=FormulaDbFileName}" Width="230" Height="25" Margin="12,0,0,0" VerticalAlignment="Center" ToolTip="Formula database in the Resources folder" />
+                            </StackPanel>
+
+                        </Grid>
 
                     </Grid>
 

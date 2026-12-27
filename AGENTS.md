@@ -2,11 +2,11 @@
 
 ### Issue tracker
 
-Issues and PRDs for this repo live in GitHub Issues, and external PRs are also a triage surface. See `docs/agents/issue-tracker.md`.
+Issues and PRDs for this repo live in GitHub Issues; pull requests are handled separately. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
-The canonical triage roles map directly to `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, and `wontfix`. See `docs/agents/triage-labels.md`.
+Specs ready to implement get `ready-for-agent`; most other triage roles have no label here. See `docs/agents/triage-labels.md`.
 
 ### Domain docs
 
@@ -15,6 +15,10 @@ This repo uses a multi-context layout with `CONTEXT-MAP.md` at the root pointing
 ### GUI review
 
 When reviewing or validating GUI changes, see `docs/agents/gui-review.md`.
+
+### Mode parity
+
+When changing or reviewing MSDIAL5 processing, settings or export for one mode, or for only the GUI or the Console, see `docs/agents/mode-parity.md`.
 
 ### Annotation review
 

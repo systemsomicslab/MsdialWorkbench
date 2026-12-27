@@ -13,12 +13,13 @@ namespace CompMs.App.Msdial.ViewModel.Gcms
 {
     internal sealed class GcmsAnalysisPeakTableViewModel : PeakSpotTableViewModelBase
     {
-        public GcmsAnalysisPeakTableViewModel(GcmsAnalysisPeakTableModel model, IObservable<IChromatogramLoader<Ms1BasedSpectrumFeature>> eicLoader, PeakSpotNavigatorViewModel peakSpotNavigatorViewModel, ICommand setUnknownCommand, UndoManagerViewModel undoManagerViewModel)
+        public GcmsAnalysisPeakTableViewModel(GcmsAnalysisPeakTableModel model, IObservable<IChromatogramLoader<Ms1BasedSpectrumFeature>> eicLoader, PeakSpotNavigatorViewModel peakSpotNavigatorViewModel, ICommand setUnknownCommand, UndoManagerViewModel undoManagerViewModel, bool isNominalMass)
             : base(model, peakSpotNavigatorViewModel, setUnknownCommand, undoManagerViewModel) {
             if (eicLoader is null) {
                 throw new ArgumentNullException(nameof(eicLoader));
             }
 
+            IsNominalMass = isNominalMass;
             MassMin = model.MassMin;
             MassMax = model.MassMax;
             RtMin = model.RtMin;
@@ -28,6 +29,7 @@ namespace CompMs.App.Msdial.ViewModel.Gcms
             EicLoader = eicLoader.ToReadOnlyReactivePropertySlim().AddTo(Disposables);
         }
 
+        public bool? IsNominalMass { get; }
         public double MassMin { get; }
         public double MassMax { get; }
         public double RtMin { get; }

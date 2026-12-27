@@ -152,6 +152,9 @@
                                help:SettingHelp.Slug="database-type">
                 <ComboBox ItemsSource="{Binding DBSources, Mode=OneTime}" SelectedItem="{Binding DBSource.Value}" IsEnabled="{Binding IsEditable.Value}"/>
             </ui:LabeledContent>
+            <TextBlock Text="{x:Static localVM:DataBaseSettingViewModel.FastaIsNotSearched}"
+                       Visibility="{Binding IsFastaNotSearched.Value, Converter={StaticResource BooleanToVisibility}}"
+                       Foreground="Red" TextWrapping="Wrap" Margin="8,0,8,4"/>
             <Grid Margin="8,0" Visibility="{Binding IsDataBasePathEnabled.Value, Converter={StaticResource BooleanToVisibility}}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>

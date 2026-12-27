@@ -475,6 +475,12 @@ namespace Rfx.Riken.OsakaUniv
             set { userDefinedDbFilePath = value; }
         }
 
+        /// <summary>The file of the structure database in the Resources folder; empty means the one MS-FINDER is shipped with.</summary>
+        public string StructureDbFileName { get; set; } = string.Empty;
+
+        /// <summary>The file of the formula database in the Resources folder; empty means the one MS-FINDER is shipped with.</summary>
+        public string FormulaDbFileName { get; set; } = string.Empty;
+
         public bool IsAllProcess
         {
             get { return isAllProcess; }

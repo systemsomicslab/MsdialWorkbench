@@ -126,7 +126,9 @@ namespace CompMs.App.Msdial.ViewModel.Setting
 
             RiDictionarySettingViewModel = new RiDictionarySettingViewModel(model.RiDictionarySettingModel, broker).AddTo(Disposables);
             IndexFileSetCommand = UseRI.ToReactiveCommand().WithSubscribe(() => broker.Publish(RiDictionarySettingViewModel)).AddTo(Disposables);
-            MspFilePath = model.ToReactivePropertyAsSynchronized(m => m.MspFilePath).AddTo(Disposables);
+            MspFilePath = model.ToReactivePropertyAsSynchronized(m => m.MspFilePath)
+                .SetValidateNotifyError(path => IsReadOnly || string.IsNullOrWhiteSpace(path) || File.Exists(path) ? null : "This file was not found.")
+                .AddTo(Disposables);
             BrowseMspCommand = new ReactiveCommand().WithSubscribe(Browse).AddTo(Disposables);
             SearchParameter = new MsRefSearchParameterBaseViewModel(model.SearchParameter).AddTo(Disposables);
             // MsRefSearchParameterBaseViewModel only pushes the box into the parameter, never back,
@@ -206,7 +208,11 @@ namespace CompMs.App.Msdial.ViewModel.Setting
         public RiDictionarySettingViewModel RiDictionarySettingViewModel { get; }
         public ReadOnlyReactivePropertySlim<bool> IsIndexImported => RiDictionarySettingViewModel.IsImported;
 
-        //[PathExists(ErrorMessage = "Msp file does not exist.", IsFile = true)]
+        /// <summary>
+        /// The library of EI spectra. It may be empty, which <see cref="PathExistsAttribute"/> does not allow: no compound gets a
+        /// name then. A file that does not exist is an error, because the run would leave it out without a word. Where the page
+        /// is only shown, the file is not read again and may have been moved.
+        /// </summary>
         public ReactiveProperty<string?> MspFilePath { get; }
         public ReactiveCommand BrowseMspCommand { get; }
         public MsRefSearchParameterBaseViewModel SearchParameter { get; }
@@ -218,7 +224,10 @@ namespace CompMs.App.Msdial.ViewModel.Setting
         private void Browse() {
             var filter = "MSP file(*.msp)|*.msp?";
 
-            var request = new OpenFileRequest(file => MspFilePath.Value = file)
+            var request = new OpenFileRequest(file => {
+                MspFilePath.Value = file;
+                MspFilePath.ForceValidate(); // The path can be the same as before, and the file is there only now.
+            })
             {
                 Title = "Import a library file",
                 Filter = filter,

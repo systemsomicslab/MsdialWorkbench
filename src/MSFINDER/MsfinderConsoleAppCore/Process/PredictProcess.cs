@@ -115,6 +115,9 @@ namespace Riken.Metabolomics.MsfinderConsoleApp.Process {
             }
             #endregion
 
+            LocalDatabase.WriteUsed(Path.Combine(outputfolder, "Databases-" + dateString + ".txt"), this.param,
+                this.userDefinedStructureDB != null ? this.param.UserDefinedDbFilePath : string.Empty);
+
             //checking libraries
             var errorMessage = string.Empty;
             if (!FileStorageUtility.IsLibrariesImported(this.param,
@@ -484,10 +487,10 @@ namespace Riken.Metabolomics.MsfinderConsoleApp.Process {
                     ChemOntologyDbParser.ConvertInChIKeyToChemicalOntology(this.chemicalOntologies, this.fragmentOntologyDB);
             },
             () => {
-                this.existFormulaDB = FileStorageUtility.GetExistFormulaDB();
+                this.existFormulaDB = FileStorageUtility.GetExistFormulaDB(this.param.FormulaDbFileName);
             },
             () => {
-                this.existStructureDB = FileStorageUtility.GetExistStructureDB();
+                this.existStructureDB = FileStorageUtility.GetExistStructureDB(this.param.StructureDbFileName);
             },
             () => {
                 this.eiFragmentDB = FileStorageUtility.GetEiFragmentDB();
@@ -514,6 +517,7 @@ namespace Riken.Metabolomics.MsfinderConsoleApp.Process {
                     var userDefinedDb = ExistStructureDbParcer.ReadExistStructureDB(this.param.UserDefinedDbFilePath);
                     ExistStructureDbParcer.SetExistStructureDbInfoToUserDefinedDB(this.existStructureDB, userDefinedDb);
                     this.userDefinedStructureDB = userDefinedDb;
+                    LocalDatabase.KeepChecksum(this.param.UserDefinedDbFilePath);
                 }
             }
         }

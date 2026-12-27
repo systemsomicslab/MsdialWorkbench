@@ -3,7 +3,6 @@ using CompMs.Common.Components;
 using CompMs.Common.DataObj.Result;
 using CompMs.Common.Enum;
 using CompMs.Common.Parameter;
-using CompMs.Common.Proteomics.DataObj;
 using CompMs.CommonMVVM;
 using CompMs.MsdialCore.Algorithm.Annotation;
 using CompMs.MsdialCore.DataObj;
@@ -89,54 +88,6 @@ namespace CompMs.App.Msdial.Model.Lcimms
         }
     }
 
-    public sealed class LcimmsProteomicsAnnotatorSettingModel : BindableBase, IProteomicsAnnotatorSettingModel {
-        private readonly ILoadAnnotatorVisitor _annotatorVisitor;
-        private readonly Func<IMatchResultRefer<MoleculeMsReference?, MsScanMatchResult?>, IAnnotationQueryFactoryGenerationVisitor> _createFuctory;
-
-        public LcimmsProteomicsAnnotatorSettingModel(DataBaseSettingModel dataBaseSettingModel, string annotatorID, MsRefSearchParameterBase? searchParameter, ILoadAnnotatorVisitor annotatorVisitor, Func<IMatchResultRefer<MoleculeMsReference?, MsScanMatchResult?>, IAnnotationQueryFactoryGenerationVisitor> createFuctory) {
-            DataBaseSettingModel = dataBaseSettingModel;
-            AnnotatorID = annotatorID;
-            SearchParameter = searchParameter ?? new MsRefSearchParameterBase {
-                SquaredSimpleDotProductCutOff = 0.0F,
-                SquaredWeightedDotProductCutOff = 0.0F,
-                SquaredReverseDotProductCutOff = 0.0F,
-                MatchedPeaksPercentageCutOff = 0.0F,
-                MinimumSpectrumMatch = 0.0F,
-                TotalScoreCutoff = 0.0F,
-                AndromedaScoreCutOff = 0.0F,
-                MassRangeBegin = 100,
-                MassRangeEnd = 1500
-            };
-            _annotatorVisitor = annotatorVisitor;
-            _createFuctory = createFuctory;
-            dataBaseSettingModel.ProteomicsParameter.CollisionType = dataBaseSettingModel.CollisionType;
-            ProteomicsParameter = dataBaseSettingModel.ProteomicsParameter;
-
-        }
-
-        public DataBaseSettingModel DataBaseSettingModel { get; }
-
-        public string AnnotatorID {
-            get => annotatorID;
-            set => SetProperty(ref annotatorID, value);
-        }
-        private string annotatorID = string.Empty;
-
-        public SourceType AnnotationSource { get; } = SourceType.FastaDB;
-
-        public MsRefSearchParameterBase SearchParameter { get; }
-        public ProteomicsParameter ProteomicsParameter { get; }
-
-        public IAnnotationQueryFactory<MsScanMatchResult> CreateAnnotationQueryFactory(int priority, ShotgunProteomicsDB db, IMatchResultRefer<MoleculeMsReference?, MsScanMatchResult?> refer) {
-            return new ShotgunProteomicsRestorationKey(AnnotatorID, priority, SearchParameter, ProteomicsParameter, SourceType.FastaDB).Accept(_createFuctory(refer), _annotatorVisitor, db);
-        }
-
-        public IReferRestorationKey<IPepAnnotationQuery, PeptideMsReference, MsScanMatchResult, ShotgunProteomicsDB> CreateRestorationKey(int priority) {
-            return new ShotgunProteomicsRestorationKey(AnnotatorID, priority, SearchParameter, ProteomicsParameter, SourceType.FastaDB);
-        }
-    }
-
-
     public sealed class LcimmsTextDBAnnotatorSettingModel : BindableBase, IMetabolomicsAnnotatorSettingModel
     {
         private readonly ILoadAnnotatorVisitor _annotatorVisitor;
@@ -180,6 +131,8 @@ namespace CompMs.App.Msdial.Model.Lcimms
             _annotatorVisitor = new LcimmsLoadAnnotatorVisitor(parameter);
         }
 
+        public bool CanSearchFasta => false;
+
         private IAnnotationQueryFactoryGenerationVisitor CreateFactory(IMatchResultRefer<MoleculeMsReference?, MsScanMatchResult?> refer) {
             return new LcimmsAnnotationQueryFactoryGenerationVisitor(_parameter.PeakPickBaseParam, _parameter.RefSpecMatchBaseParam, _parameter.ProteomicsParam, refer);
         }
@@ -191,9 +144,6 @@ namespace CompMs.App.Msdial.Model.Lcimms
                     return new LcimmsMspAnnotatorSettingModel(dataBaseSettingModel, annotatorID, searchParameter, _annotatorVisitor, CreateFactory);
                 case DataBaseSource.Text:
                     return new LcimmsTextDBAnnotatorSettingModel(dataBaseSettingModel, annotatorID, searchParameter, _annotatorVisitor, CreateFactory);
-                case DataBaseSource.Fasta:
-                    return new LcimmsProteomicsAnnotatorSettingModel(dataBaseSettingModel, annotatorID, searchParameter, _annotatorVisitor, CreateFactory);
-
                 default:
                     throw new NotSupportedException(nameof(dataBaseSettingModel.DBSource));
             }

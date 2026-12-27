@@ -152,6 +152,8 @@ namespace CompMs.App.Msdial.Model.Imms
             _annotatorVisitor = new ImmsLoadAnnotatorVisitor(parameter);
         }
 
+        public bool CanSearchFasta => false;
+
         private IAnnotationQueryFactoryGenerationVisitor CreateFactory(IMatchResultRefer<MoleculeMsReference?, MsScanMatchResult?> refer) {
             return new ImmsAnnotationQueryFactoryGenerationVisitor(_parameter.PeakPickBaseParam, _parameter.RefSpecMatchBaseParam, _parameter.ProteomicsParam, refer);
         }

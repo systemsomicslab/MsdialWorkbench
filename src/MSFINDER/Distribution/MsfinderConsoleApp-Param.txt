@@ -45,6 +45,10 @@ StructureMaximumReportNumber=100
 StructureScoreCutOff=0
 
 # ---- Structure databases (predict) ----
+# The files of the Resources folder to search: name one there, with or without its extension. Without these two
+# keys MS-FINDER takes the files it is shipped with. The result folder gets their names and SHA-256.
+#StructureDbFileName=MsfinderStructureDB-VS15.esd
+#FormulaDbFileName=MsfinderFormulaDB-VS13.efd
 HMDB=True
 YMDB=True
 PubChem=True

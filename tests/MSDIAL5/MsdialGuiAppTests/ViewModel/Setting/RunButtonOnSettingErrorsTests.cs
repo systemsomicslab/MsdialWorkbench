@@ -1,12 +1,16 @@
+using CompMs.App.Msdial.Model.Service;
 using CompMs.App.Msdial.Model.Setting;
 using CompMs.Common.DataObj.Result;
 using CompMs.Common.Enum;
 using CompMs.MsdialGcMsApi.Parameter;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Reactive.Bindings;
+using Reactive.Bindings.Notifiers;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Reactive.Linq;
 
 namespace CompMs.App.Msdial.ViewModel.Setting.Tests;
 
@@ -231,6 +235,103 @@ public class RunButtonOnSettingErrorsTests
         AssertCanRun(window, true, "The retention time needs none");
     }
 
+    /// <summary>The run leaves out a library file that does not exist, and no compound gets a name. An empty path is a choice.</summary>
+    [TestMethod]
+    public void ALibraryFileOfGcmsThatDoesNotExistStopsTheRun() {
+        using var project = new SettingWindowTestProject(LcMs, TargetOmics.Metabolomics, Ionization.EI);
+        var window = project.Window;
+        UseRetentionTimeInGcms(project.Method);
+        var basic = project.Method.BasicSetting!;
+        var identification = project.Method.SettingViewModels.OfType<GcmsIdentificationSettingViewModel>().Single();
+        var library = project.CreateFile("library.msp", string.Empty);
+
+        AssertLibrary(string.Empty, isMissing: false);
+        AssertLibrary(library + ".moved", isMissing: true);
+        AssertLibrary(library, isMissing: false);
+        AssertLibrary(Path.GetDirectoryName(library), isMissing: true);
+        AssertLibrary(string.Empty, isMissing: false);
+        AssertLibrary($"\"{library}\"", isMissing: true);
+        AssertLibrary(" ", isMissing: false);
+        AssertLibrary(library.ToUpperInvariant(), isMissing: false);
+
+        void AssertLibrary(string? path, bool isMissing) {
+            identification.MspFilePath.Value = path;
+            AssertCanRun(window, !isMissing, $"Library '{path}'");
+            CollectionAssert.AreEqual(isMissing ? new[] { "This file was not found." } : [], Reasons(identification.MspFilePath), path);
+            CollectionAssert.AreEqual(isMissing ? new[] { identification } : [], basic.PagesOfErrors.Value, path);
+            foreach (var page in new ISettingViewModel[] { basic, identification }) {
+                window.SelectedSettingViewModel.Value = page;
+                Assert.AreEqual(!isMissing, window.ContinueCommand.CanExecute(), $"Next, {page.GetType().Name}, library '{path}'");
+            }
+        }
+    }
+
+    /// <summary>A project whose library was moved: the alignment does not read it, the identification does.</summary>
+    [DataTestMethod]
+    [DataRow(ProcessOption.All)]
+    [DataRow(ProcessOption.IdentificationPlusAlignment)]
+    [DataRow(ProcessOption.Alignment)]
+    public void AMovedLibraryFileOfGcmsStopsOnlyTheRunThatReadsIt(ProcessOption option) {
+        using var project = new SettingWindowTestProject(LcMs, TargetOmics.Metabolomics, Ionization.EI);
+        var parameter = (MsdialGcmsParameter)project.Dataset.Storage.Parameter;
+        parameter.RetentionType = RetentionType.RT;
+        var library = project.CreateFile("library.msp", string.Empty);
+        var stored = library + ".moved";
+        parameter.ReferenceFileParam.MspFilePath = stored;
+
+        using var window = project.OpenAgain(option);
+        var method = window.MethodSettingViewModel.Value!;
+        var path = method.SettingViewModels.OfType<GcmsIdentificationSettingViewModel>().Single().MspFilePath;
+        Assert.AreEqual(stored, path.Value);
+        var isRead = option != ProcessOption.Alignment;
+        AssertCanRun(window, !isRead, "As it is stored");
+        Assert.AreEqual(isRead, method.BasicSetting!.ObserveHasErrors.Value);
+        CollectionAssert.AreEqual(isRead ? new[] { "This file was not found." } : [], Reasons(path));
+        if (isRead) {
+            path.Value = string.Empty;
+            AssertCanRun(window, true, "Without a library");
+            path.Value = stored;
+            AssertCanRun(window, false, "The stored path again");
+            path.Value = library;
+            AssertCanRun(window, true, "Where the library is now");
+        }
+        Assert.AreEqual(stored, parameter.MspFilePath, "The stored path changes with a run only.");
+    }
+
+    [TestMethod]
+    public void AParameterFileWithALibraryOfGcmsThatDoesNotExistStopsTheRun() {
+        using var project = new SettingWindowTestProject(LcMs, TargetOmics.Metabolomics, Ionization.EI);
+        var library = project.CreateFile("library.msp", string.Empty);
+        Load(library);
+        AssertCanRun(project.Window, true, "The library is there");
+        Load(library + ".moved");
+        AssertCanRun(project.Window, false, "The library is not there");
+        Load(string.Empty);
+        AssertCanRun(project.Window, true, "No library");
+
+        void Load(string path) {
+            var parameter = new MsdialGcmsParameter { RetentionType = RetentionType.RT, MspFilePath = path };
+            project.Method.Model.IdentifySettingModel!.LoadParameter(parameter);
+        }
+    }
+
+    /// <summary>The path in the box does not change then, but the file is there now.</summary>
+    [TestMethod]
+    public void TheLibraryFileOfGcmsIsLookedForAgainWhenItIsChosenAgain() {
+        using var project = new SettingWindowTestProject(LcMs, TargetOmics.Metabolomics, Ionization.EI);
+        var library = project.CreateFile("library.msp", string.Empty);
+        var broker = new MessageBroker();
+        broker.Subscribe<OpenFileRequest>(request => request.Run(library));
+        using var identification = new GcmsIdentificationSettingViewModel(
+            (GcmsIdentificationSettingModel)project.Method.Model.IdentifySettingModel!, broker, Observable.Return(true));
+        File.Delete(library);
+        identification.MspFilePath.Value = library;
+        Assert.IsTrue(identification.MspFilePath.HasErrors);
+        project.CreateFile("library.msp", string.Empty);
+        identification.BrowseMspCommand.Execute();
+        Assert.AreEqual((library, false), (identification.MspFilePath.Value, identification.MspFilePath.HasErrors));
+    }
+
     [TestMethod]
     public void ALoadedLibraryDoesNotKeepTheAddButtonOnWhileThereIsAnError() {
         using var project = new SettingWindowTestProject(LcMs, TargetOmics.Metabolomics);
@@ -260,6 +361,8 @@ public class RunButtonOnSettingErrorsTests
 
     private static void AssertCanRun(ProcessSettingViewModel window, bool expected, string message) =>
         Assert.AreEqual((expected, expected), (window.CanRun.Value, window.RunCommand.CanExecute()), message);
+
+    private static string[] Reasons(ReactiveProperty<string?> box) => (box.GetErrors(nameof(box.Value)) ?? Array.Empty<string>()).Cast<string>().ToArray();
 
     private static ReactiveProperty<string> MinimumPeakHeight(MethodSettingViewModel method) => method.SettingViewModels
         .Select(page => page is GcmsPeakDetectionSettingViewModel gcms ? gcms.MinimumAmplitude : (page as PeakDetectionSettingViewModel)?.MinimumAmplitude)
