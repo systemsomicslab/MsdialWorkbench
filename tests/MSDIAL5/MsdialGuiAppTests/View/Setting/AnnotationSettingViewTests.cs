@@ -108,6 +108,9 @@ public class AnnotationSettingViewTests
             var top = Box(window, id);
             var below = Visible<LabeledContent>(AllSettings(window)).Where(row => Equals(row.PrependLabel, label)).SelectMany(Visible<TextBox>).Single();
             Assert.AreEqual(top.Text, below.Text, label);
+            top.Text = "0.1 Da";
+            Update(window);
+            Assert.IsTrue(Validation.GetHasError(top) && !Button(window, "Run").IsEnabled, $"{label} is checked while it is typed.");
             Type(top, "0.123");
             Assert.AreEqual("0.123", below.Text, label);
             Assert.IsTrue(SaysEnough(window));

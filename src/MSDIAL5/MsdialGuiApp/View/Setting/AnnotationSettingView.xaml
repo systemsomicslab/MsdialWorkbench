@@ -141,16 +141,16 @@
                             <ui:LabeledContent PrependLabel="Accurate mass tolerance (MS1):"
                                                help:SettingHelp.Slug="identification-ms1-tolerance"
                                                AppendLabel="Da">
-                                <TextBox x:Name="Ms1Box" Text="{Binding Parameter.Ms1Tolerance.Value}"
+                                <TextBox x:Name="Ms1Box" Text="{Binding Parameter.Ms1Tolerance.Value, UpdateSourceTrigger=PropertyChanged}"
                                          AutomationProperties.AutomationId="TextBox_AnnotationMs1Tolerance" AutomationProperties.Name="Accurate mass tolerance (MS1)"/>
                             </ui:LabeledContent>
-                            <TextBlock Text="How far the m/z of a compound may be from the one in the library. The instrument chosen on the page Peaks does not change it." Tag="{Binding ElementName=Ms1Box}"
+                            <TextBlock Text="How far the m/z of a compound may be from the one in the library. The instrument chosen on the page Peak does not change it." Tag="{Binding ElementName=Ms1Box}"
                                        Style="{StaticResource Sentence}"/>
                             <StackPanel Visibility="{Binding HasMs2, Mode=OneTime, Converter={StaticResource BooleanToVisibility}}">
                                 <ui:LabeledContent PrependLabel="Accurate mass tolerance (MS2):"
                                                    help:SettingHelp.Slug="identification-ms2-tolerance"
                                                    AppendLabel="Da">
-                                    <TextBox x:Name="Ms2Box" Text="{Binding Parameter.Ms2Tolerance.Value}"
+                                    <TextBox x:Name="Ms2Box" Text="{Binding Parameter.Ms2Tolerance.Value, UpdateSourceTrigger=PropertyChanged}"
                                              AutomationProperties.AutomationId="TextBox_AnnotationMs2Tolerance" AutomationProperties.Name="Accurate mass tolerance (MS2)"/>
                                 </ui:LabeledContent>
                                 <TextBlock Text="The same for the ions of the MS/MS spectra." Tag="{Binding ElementName=Ms2Box}"
@@ -166,7 +166,7 @@
                                                   VerticalAlignment="Center"/>
                                         <TextBlock Text="Tolerance:" VerticalAlignment="Center" Margin="16,0,0,0"/>
                                         <help:SettingHelpMark Slug="identification-rt-tolerance" VerticalAlignment="Center" Margin="4,0,8,0"/>
-                                        <TextBox x:Name="RtBox" Text="{Binding Parameter.RtTolerance.Value}"
+                                        <TextBox x:Name="RtBox" Text="{Binding Parameter.RtTolerance.Value, UpdateSourceTrigger=PropertyChanged}"
                                                  AutomationProperties.AutomationId="TextBox_AnnotationRtTolerance" AutomationProperties.Name="Retention time tolerance"/>
                                     </DockPanel>
                                 </ui:LabeledContent>
