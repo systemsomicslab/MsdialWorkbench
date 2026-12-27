@@ -1,5 +1,7 @@
 ﻿using CompMs.Common.Components;
+using CompMs.Common.DataObj.Property;
 using CompMs.Common.DataObj.Result;
+using CompMs.Common.FormulaGenerator.Parser;
 using CompMs.MsdialCore.Algorithm.Annotation;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
@@ -50,6 +52,31 @@ namespace CompMs.MsdialCore.DataObj.Tests
             CollectionAssert.AreEqual(references.Select(item => item.ScanID).ToArray(), db.Database.Select(item => item.ScanID).ToArray());
             CollectionAssert.AreEqual(references.Select(item => item.Name).ToArray(), db.Database.Select(item => item.Name).ToArray());
             CollectionAssert.AreEqual(references.Select(item => item.Comment).ToArray(), db.Database.Select(item => item.Comment).ToArray());
+        }
+
+        [TestMethod()]
+        public void IsotopeListsSavedByAnEarlierVersionAreCorrectedWhenTheLibraryIsLoaded() {
+            // An invented compound, C9H10ClNO2, with the list an earlier version saved: M+0 and 15N.
+            var reference = new MoleculeMsReference {
+                ScanID = 0, Name = "A", Formula = FormulaStringParcer.OrganicElementsReader("C9H10ClNO2"), AdductType = AdductIon.GetAdductIon("[M+H]+"),
+                IsotopicPeaks = [new IsotopicPeak { RelativeAbundance = 100, }, new IsotopicPeak { RelativeAbundance = .365, }],
+            };
+            var db = new MoleculeDataBase([reference], "DB", DataBaseSource.Msp, SourceType.MspDB, "DBPath");
+            var digest = db.ContentDigest;
+
+            using (var stream = new MemoryStream()) {
+                db.Save(stream);
+                stream.Seek(0, SeekOrigin.Begin);
+                db.Load(stream, null);
+            }
+
+            var peaks = db.Database.Single().IsotopicPeaks;
+            Assert.AreNotSame(reference, db.Database.Single());
+            Assert.AreEqual(3, peaks.Count);
+            Assert.AreEqual(100, peaks[0].RelativeAbundance);
+            Assert.AreEqual(10.3, peaks[1].RelativeAbundance, .05);
+            Assert.AreEqual(32.9, peaks[2].RelativeAbundance, .05);
+            Assert.AreEqual(digest, db.ContentDigest, "The library is still the same one.");
         }
 
         [TestMethod()]

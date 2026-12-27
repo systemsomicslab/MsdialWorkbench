@@ -63,10 +63,10 @@ public sealed class AnnotationProcess
         IMatchResultEvaluator<MsScanMatchResult> evaluator,
         IMatchResultRefer<MoleculeMsReference, MsScanMatchResult> refer,
         MsdialImmsParameter parameter) {
-        var isotopes = DataAccess.GetIsotopicPeaksForLibraryComparison(spectrum, (float)chromPeakFeature.PeakFeature.Mass, parameter.CentroidMs1Tolerance, parameter.PeakPickBaseParam.MaxIsotopesDetectedInMs1Spectrum);
+        List<IsotopicPeak> ReadIsotopes(int charge) => DataAccess.GetIsotopicPeaks(spectrum, (float)chromPeakFeature.PeakFeature.Mass, parameter.CentroidMs1Tolerance, parameter.PeakPickBaseParam.MaxIsotopesDetectedInMs1Spectrum, charge);
 
-        SetMspAnnotationResult(chromPeakFeature, msdecResult, collisionEnergy, isotopes, mspAnnotator, parameter.MspSearchParam);
-        SetTextDBAnnotationResult(chromPeakFeature, msdecResult, collisionEnergy, isotopes, textDBAnnotator, parameter.TextDbSearchParam);
+        SetMspAnnotationResult(chromPeakFeature, msdecResult, collisionEnergy, ReadIsotopes, mspAnnotator, parameter.MspSearchParam);
+        SetTextDBAnnotationResult(chromPeakFeature, msdecResult, collisionEnergy, ReadIsotopes, textDBAnnotator, parameter.TextDbSearchParam);
 
         foreach (var queryFactory in queryFactories) {
             SetAnnotationResult(chromPeakFeature, msdecResult, collisionEnergy, spectrum, queryFactory, evaluator);
@@ -88,13 +88,13 @@ public sealed class AnnotationProcess
     }
 
     private static void SetMspAnnotationResult(
-        ChromatogramPeakFeature chromPeakFeature, MSDecResult msdecResult, double collisionEnergy, List<IsotopicPeak> isotopes,
+        ChromatogramPeakFeature chromPeakFeature, MSDecResult msdecResult, double collisionEnergy, Func<int, IReadOnlyList<IsotopicPeak>> isotopeReader,
         IAnnotator<IAnnotationQuery<MsScanMatchResult>, MoleculeMsReference, MsScanMatchResult>? mspAnnotator, MsRefSearchParameterBase mspSearchParameter) {
 
         if (mspAnnotator is null)
             return;
 
-        var candidates = new AnnotationQuery(chromPeakFeature, msdecResult, isotopes, chromPeakFeature.PeakCharacter, mspSearchParameter, mspAnnotator, ignoreIsotopicPeak: true).FindCandidates();
+        var candidates = new AnnotationQuery(chromPeakFeature, msdecResult, isotopeReader(1), chromPeakFeature.PeakCharacter, mspSearchParameter, mspAnnotator, ignoreIsotopicPeak: true, isotopeReader).FindCandidates();
         var results = mspAnnotator.FilterByThreshold(candidates);
         RecordCollisionEnergy(results, collisionEnergy);
         // This process keeps ONE result per (peak, annotator). MSRawID2MspIDs on the next line
@@ -125,12 +125,12 @@ public sealed class AnnotationProcess
     }
 
     private static void SetTextDBAnnotationResult(
-        ChromatogramPeakFeature chromPeakFeature, MSDecResult msdecResult, double collisionEnergy, List<IsotopicPeak> isotopes,
+        ChromatogramPeakFeature chromPeakFeature, MSDecResult msdecResult, double collisionEnergy, Func<int, IReadOnlyList<IsotopicPeak>> isotopeReader,
         IAnnotator<IAnnotationQuery<MsScanMatchResult>, MoleculeMsReference, MsScanMatchResult>? textDBAnnotator, MsRefSearchParameterBase textDBSearchParameter) {
 
         if (textDBAnnotator is null)
             return;
-        var candidates = new AnnotationQuery(chromPeakFeature, msdecResult, isotopes, chromPeakFeature.PeakCharacter, textDBSearchParameter, textDBAnnotator, ignoreIsotopicPeak: false).FindCandidates();
+        var candidates = new AnnotationQuery(chromPeakFeature, msdecResult, isotopeReader(1), chromPeakFeature.PeakCharacter, textDBSearchParameter, textDBAnnotator, ignoreIsotopicPeak: false, isotopeReader).FindCandidates();
         var results = textDBAnnotator.FilterByThreshold(candidates);
         RecordCollisionEnergy(results, collisionEnergy);
         var population = CandidatePopulation.Of(candidates, results, textDBAnnotator.IsReferenceMatched);

@@ -60,6 +60,29 @@ namespace CompMs.Common.DataObj.Property.Tests
             Assert.AreEqual(AdductIon.GetAdductIon(adductName), actual);
         }
 
+        [TestMethod()]
+        public void ReadingAnAdductKeepsTheCalculatedIsotopeIntensities() {
+            var adduct = AdductIon.GetAdductIon("[M+Cl]-");
+            var (m1, m2) = (adduct.M1Intensity, adduct.M2Intensity);
+
+            // A file that an earlier version wrote with other numbers. The adduct is shared by everything in the process.
+            Assert.AreSame(adduct, ReadStoredAdduct("[M+Cl]-", 1.5, 0));
+
+            Assert.AreEqual(m1, adduct.M1Intensity);
+            Assert.AreEqual(m2, adduct.M2Intensity);
+            Assert.AreEqual(.32, m2, .001);
+        }
+
+        internal static AdductIon ReadStoredAdduct(string name, double m1, double m2) {
+#pragma warning disable CS0618 // Type or member is obsolete
+            var stored = new AdductIon { AdductIonName = name, AdductIonXmer = 1, ChargeNumber = 1, FormatCheck = true, M1Intensity = m1, M2Intensity = m2, };
+#pragma warning restore CS0618 // Type or member is obsolete
+            var memory = new MemoryStream();
+            MessagePackDefaultHandler.SaveToStream(stored, memory);
+            memory.Position = 0;
+            return MessagePackDefaultHandler.LoadFromStream<AdductIon>(memory);
+        }
+
         public static IEnumerable<object[]> GetSerializedAdductIonTestData {
             get {
                 yield return new object[] { "[M+H]+", "9ACB3FF0200D240D4AF601A65B4D2B485D2B0100C3CB3F1E26644B61B0D3CB0000000000000000C2C2" };

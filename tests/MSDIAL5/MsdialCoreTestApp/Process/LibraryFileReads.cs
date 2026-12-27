@@ -31,10 +31,9 @@ internal delegate List<MoleculeMsReference> LibraryFileReader(string path, Param
 /// <item>What the readers share is read only: the IUPAC tables, the lipid queries and the parameter.</item>
 /// <item>
 /// The one exception is the adduct cache. Every reader takes adducts from it, and an LBM2 read (MessagePack) also
-/// writes the M1 and M2 intensities and the inclusion flag that the file stores for each adduct into the shared adduct
-/// (<c>AdductIon.AdductIonFormatter</c>). The other readers never read those fields, so only two LBM2 reads could
-/// disagree, and the LBM2 files are read one after another in today's order (<see cref="Start"/>): the values the
-/// adducts keep are the last file's, as today.
+/// writes the inclusion flag that the file stores for each adduct into the shared adduct
+/// (<c>AdductIon.AdductIonFormatter</c>). The other readers never read that flag, so only two LBM2 reads could
+/// disagree, and the LBM2 files are read one after another in today's order (<see cref="Start"/>).
 /// </item>
 /// <item>
 /// A reader can write a line to the console (the isotope calculation of a formula it cannot use). Whatever a read

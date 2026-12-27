@@ -55,16 +55,16 @@ namespace CompMs.MsdialCore.Algorithm.Annotation
 
         public MsScanMatchResult Annotate(IAnnotationQuery<MsScanMatchResult> query) {
             var parameter = query.Parameter ?? Parameter;
-            return FindCandidatesCore(query.Property, query.NormalizedScan, query.Isotopes, parameter, omics, source, Key, query.GetCancellationToken()).FirstOrDefault();
+            return FindCandidatesCore(query.Property, query.NormalizedScan, query.GetIsotopes, parameter, omics, source, Key, query.GetCancellationToken()).FirstOrDefault();
         }
 
         public List<MsScanMatchResult> FindCandidates(IAnnotationQuery<MsScanMatchResult> query) {
             var parameter = query.Parameter ?? Parameter;
-            return FindCandidatesCore(query.Property, query.NormalizedScan, query.Isotopes, parameter, omics, source, Key, query.GetCancellationToken());
+            return FindCandidatesCore(query.Property, query.NormalizedScan, query.GetIsotopes, parameter, omics, source, Key, query.GetCancellationToken());
         }
 
         private List<MsScanMatchResult> FindCandidatesCore(
-            IMSProperty property, IMSScanProperty scan, IReadOnlyList<IsotopicPeak> isotopes,
+            IMSProperty property, IMSScanProperty scan, Func<AdductIon, IReadOnlyList<IsotopicPeak>> getIsotopes,
             MsRefSearchParameterBase parameter, TargetOmics omics, SourceType source, string sourceKey, CancellationToken token = default) {
             token.ThrowIfCancellationRequested();
 
@@ -72,7 +72,7 @@ namespace CompMs.MsdialCore.Algorithm.Annotation
             var results = new List<MsScanMatchResult>(candidates.Count);
             foreach (var candidate in candidates) {
                 token.ThrowIfCancellationRequested();
-                var result = CalculateScoreCore(property, scan, isotopes, candidate, candidate.IsotopicPeaks, parameter, omics, source, sourceKey);
+                var result = CalculateScoreCore(property, scan, getIsotopes(candidate.AdductType), candidate, candidate.IsotopicPeaks, parameter, omics, source, sourceKey);
                 ValidateCore(result, property, scan, candidate, parameter, omics);
                 results.Add(result);
             }
@@ -82,7 +82,7 @@ namespace CompMs.MsdialCore.Algorithm.Annotation
         public MsScanMatchResult CalculateScore(IAnnotationQuery<MsScanMatchResult> query, MoleculeMsReference reference) {
             var parameter = query.Parameter ?? Parameter;
             var normScan = query.NormalizedScan;
-            var result = CalculateScoreCore(query.Property, normScan, query.Isotopes, reference, reference.IsotopicPeaks, parameter, omics, source, Key);
+            var result = CalculateScoreCore(query.Property, normScan, query.GetIsotopes(reference.AdductType), reference, reference.IsotopicPeaks, parameter, omics, source, Key);
             ValidateCore(result, query.Property, normScan, reference, parameter, omics);
             return result;
         }
@@ -144,8 +144,8 @@ namespace CompMs.MsdialCore.Algorithm.Annotation
                 scores.Add((result.WeightedDotProduct + result.SimpleDotProduct + result.ReverseDotProduct) / 3);
             if (result.MatchedPeaksPercentage >= 0)
                 scores.Add(result.MatchedPeaksPercentage);
-            if (result.IsotopeSimilarity >= 0)
-                scores.Add(result.IsotopeSimilarity);
+            if (result.IsIsotopeComparisonPerformed)
+                scores.Add(Math.Max(0, result.IsotopeSimilarity)); // below 0 for the worst mismatches
             return scores.DefaultIfEmpty().Average();
         }
 
@@ -160,8 +160,8 @@ namespace CompMs.MsdialCore.Algorithm.Annotation
             var scores = new List<double> { };
             if (result.AcurateMassSimilarity >= 0)
                 scores.Add(result.AcurateMassSimilarity);
-            if (result.IsotopeSimilarity >= 0)
-                scores.Add(result.IsotopeSimilarity);
+            if (result.IsIsotopeComparisonPerformed)
+                scores.Add(Math.Max(0, result.IsotopeSimilarity)); // below 0 for the worst mismatches
             return scores.DefaultIfEmpty().Average();
         }
 
