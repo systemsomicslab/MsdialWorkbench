@@ -122,7 +122,7 @@ namespace CompMs.MsdialLcImMsApi.Algorithm.Annotation
             // RuleBased when this is a lipidomics run: the spectral comparison above is a
             // permissive pre-filter there, and the characteristic-ion rules decide the match.
             result.EvidenceSource = AnnotationEvidence.ForDatabaseMatch(result.MeasuredTerms, omics, _dataBaseSource);
-            result.TotalScore = (float)CalculateAnnotatedScoreCore(result, parameter);
+            result.TotalScore = (float)CalculateAnnotatedScoreCore(result, parameter, omics);
 
             return result;
         }
@@ -131,17 +131,17 @@ namespace CompMs.MsdialLcImMsApi.Algorithm.Annotation
             if (parameter is null) {
                 parameter = Parameter;
             }
-            return CalculateAnnotatedScoreCore(result, parameter);
+            return CalculateAnnotatedScoreCore(result, parameter, omics);
         }
 
         public double CalculateSuggestedScore(MsScanMatchResult result, MsRefSearchParameterBase parameter = null) {
             if (parameter is null) {
                 parameter = Parameter;
             }
-            return CalculateSuggestedScoreCore(result, parameter);
+            return CalculateSuggestedScoreCore(result, parameter, omics);
         }
 
-        private static double CalculateAnnotatedScoreCore(MsScanMatchResult result, MsRefSearchParameterBase parameter) {
+        private static double CalculateAnnotatedScoreCore(MsScanMatchResult result, MsRefSearchParameterBase parameter, TargetOmics omics) {
             var scores = new List<double> { };
             if (result.AcurateMassSimilarity >= 0)
                 scores.Add(result.AcurateMassSimilarity);
@@ -155,22 +155,18 @@ namespace CompMs.MsdialLcImMsApi.Algorithm.Annotation
                 scores.Add(result.RtSimilarity);
             if (parameter.IsUseCcsForAnnotationScoring && result.CcsSimilarity >= 0)
                 scores.Add(result.CcsSimilarity);
-            if (result.IsIsotopeComparisonPerformed)
-                scores.Add(Math.Max(0, result.IsotopeSimilarity)); // below 0 for the worst mismatches
-            return scores.DefaultIfEmpty().Average();
+            return AnnotationScoreAverage.WithIsotope(scores, result, omics);
         }
 
-        private static double CalculateSuggestedScoreCore(MsScanMatchResult result, MsRefSearchParameterBase parameter) {
-            var scores = new List<float> { };
+        private static double CalculateSuggestedScoreCore(MsScanMatchResult result, MsRefSearchParameterBase parameter, TargetOmics omics) {
+            var scores = new List<double> { };
             if (result.AcurateMassSimilarity >= 0)
                 scores.Add(result.AcurateMassSimilarity);
             if (parameter.IsUseTimeForAnnotationScoring && result.RtSimilarity >= 0)
                 scores.Add(result.RtSimilarity);
             if (parameter.IsUseCcsForAnnotationScoring && result.CcsSimilarity >= 0)
                 scores.Add(result.CcsSimilarity);
-            if (result.IsIsotopeComparisonPerformed)
-                scores.Add(Math.Max(0, result.IsotopeSimilarity)); // below 0 for the worst mismatches
-            return scores.DefaultIfEmpty().Average();
+            return AnnotationScoreAverage.WithIsotope(scores, result, omics);
         }
 
         public override MoleculeMsReference Refer(MsScanMatchResult result) {

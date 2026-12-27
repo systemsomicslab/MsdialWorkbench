@@ -122,7 +122,7 @@ namespace CompMs.MsdialCore.Algorithm.Annotation
             // through StandardLoadAnnotatorVisitor, and the GC-EI annotator, so it covers modes
             // whose own annotators are not in this list.
             result.EvidenceSource = AnnotationEvidence.ForDatabaseMatch(result.MeasuredTerms, omics, _dataBaseSource);
-            result.TotalScore = (float)CalculateAnnotatedScoreCore(result, parameter);
+            result.TotalScore = (float)CalculateAnnotatedScoreCore(result, parameter, omics);
 
             return result;
         }
@@ -131,10 +131,10 @@ namespace CompMs.MsdialCore.Algorithm.Annotation
             if (parameter is null) {
                 parameter = Parameter;
             }
-            return CalculateAnnotatedScoreCore(result, parameter);
+            return CalculateAnnotatedScoreCore(result, parameter, omics);
         }
 
-        private static double CalculateAnnotatedScoreCore(MsScanMatchResult result, MsRefSearchParameterBase parameter) {
+        private static double CalculateAnnotatedScoreCore(MsScanMatchResult result, MsRefSearchParameterBase parameter, TargetOmics omics) {
             var scores = new List<double> { };
             if (result.AcurateMassSimilarity >= 0)
                 scores.Add(result.AcurateMassSimilarity);
@@ -144,25 +144,21 @@ namespace CompMs.MsdialCore.Algorithm.Annotation
                 scores.Add((result.WeightedDotProduct + result.SimpleDotProduct + result.ReverseDotProduct) / 3);
             if (result.MatchedPeaksPercentage >= 0)
                 scores.Add(result.MatchedPeaksPercentage);
-            if (result.IsIsotopeComparisonPerformed)
-                scores.Add(Math.Max(0, result.IsotopeSimilarity)); // below 0 for the worst mismatches
-            return scores.DefaultIfEmpty().Average();
+            return AnnotationScoreAverage.WithIsotope(scores, result, omics);
         }
 
         public double CalculateSuggestedScore(MsScanMatchResult result, MsRefSearchParameterBase parameter = null) {
             if (parameter is null) {
                 parameter = Parameter;
             }
-            return CalculateSuggestedScoreCore(result, parameter);
+            return CalculateSuggestedScoreCore(result, parameter, omics);
         }
 
-        private static double CalculateSuggestedScoreCore(MsScanMatchResult result, MsRefSearchParameterBase parameter) {
+        private static double CalculateSuggestedScoreCore(MsScanMatchResult result, MsRefSearchParameterBase parameter, TargetOmics omics) {
             var scores = new List<double> { };
             if (result.AcurateMassSimilarity >= 0)
                 scores.Add(result.AcurateMassSimilarity);
-            if (result.IsIsotopeComparisonPerformed)
-                scores.Add(Math.Max(0, result.IsotopeSimilarity)); // below 0 for the worst mismatches
-            return scores.DefaultIfEmpty().Average();
+            return AnnotationScoreAverage.WithIsotope(scores, result, omics);
         }
 
         public string Key => sourceKey;

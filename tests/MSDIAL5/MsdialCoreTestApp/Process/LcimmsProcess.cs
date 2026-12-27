@@ -67,7 +67,7 @@ public sealed class LcimmsProcess {
             ]);
         }
         if (txtDB is { Database.Count: > 0 }) {
-            var textannotator = new LcimmsTextDBAnnotator(txtDB, param.TextDbSearchParam, param.TextDBFilePath, 2);
+            var textannotator = new LcimmsTextDBAnnotator(txtDB, param.TextDbSearchParam, param.TextDBFilePath, 2, param.TargetOmics);
             dbStorage.AddMoleculeDataBase(txtDB, [
                 new MetabolomicsAnnotatorParameterPair(textannotator.Save(), new AnnotationQueryFactory(textannotator, param.PeakPickBaseParam, param.TextDbSearchParam, ignoreIsotopicPeak: false)),
             ]);

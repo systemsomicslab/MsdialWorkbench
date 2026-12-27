@@ -66,7 +66,7 @@ public sealed class ImmsProcess
             ]);
         }
         if (txtDB is { Database.Count: > 0 }) {
-            var textDBAnnotator = new ImmsTextDBAnnotator(txtDB, param.TextDbSearchParam, "TextDB", 2);
+            var textDBAnnotator = new ImmsTextDBAnnotator(txtDB, param.TextDbSearchParam, "TextDB", 2, param.TargetOmics);
             dbStorage.AddMoleculeDataBase(txtDB, [
                 new MetabolomicsAnnotatorParameterPair(textDBAnnotator.Save(), new AnnotationQueryFactory(textDBAnnotator, param.PeakPickBaseParam, param.TextDbSearchParam, ignoreIsotopicPeak: false))
             ]);
@@ -97,7 +97,7 @@ public sealed class ImmsProcess
         ImmsTextDBAnnotator? txtDBAnnotator = null;
         var txtdb = storage.DataBases.MetabolomicsDataBases.FirstOrDefault(d => d.DataBase.DataBaseSource == DataBaseSource.Text);
         if (txtdb is { } && txtdb.Pairs.FirstOrDefault() is { } txtpair) {
-            txtDBAnnotator = new ImmsTextDBAnnotator(txtdb.DataBase, txtpair.AnnotationQueryFactory.PrepareParameter(), "TextDB", 2);
+            txtDBAnnotator = new ImmsTextDBAnnotator(txtdb.DataBase, txtpair.AnnotationQueryFactory.PrepareParameter(), "TextDB", 2, storage.Parameter.TargetOmics);
         }
 
         var processor = new FileProcess(storage, providerFactory, mspAnnotator, txtDBAnnotator, evaluator);

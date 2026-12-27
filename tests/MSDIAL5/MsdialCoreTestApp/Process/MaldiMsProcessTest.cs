@@ -80,7 +80,7 @@ namespace CompMs.App.MsdialConsole.Process
 
             var db = DataBaseStorage.CreateEmpty();
             var tdb = new MoleculeDataBase(TextLibraryParser.TextLibraryReader(param.TextDBFilePath, out string error), "TextDB", DataBaseSource.Text, SourceType.TextDB, param.TextDBFilePath);
-            var textDBAnnotator = new ImmsTextDBAnnotator(tdb, param.TextDbSearchParam, "TextDB", -1);
+            var textDBAnnotator = new ImmsTextDBAnnotator(tdb, param.TextDbSearchParam, "TextDB", -1, param.TargetOmics);
             db.AddMoleculeDataBase(
                 tdb,
                 [
@@ -180,7 +180,7 @@ namespace CompMs.App.MsdialConsole.Process
             container.DataBases = DataBaseStorage.CreateEmpty();
             if (txtDB is { Database.Count: > 0 })
             {
-                var annotator = new ImmsTextDBAnnotator(txtDB, param.TextDbSearchParam, param.TextDBFilePath, 1);
+                var annotator = new ImmsTextDBAnnotator(txtDB, param.TextDbSearchParam, param.TextDBFilePath, 1, param.TargetOmics);
                 container.DataBases.AddMoleculeDataBase(
                     txtDB,
                     [ 
