@@ -150,9 +150,9 @@ focused and add tests for changed behavior. For dependent changes, stack PRs on
 their prerequisite branch and retarget them to `master` after that prerequisite
 merges. Report the exact build/test commands and results.
 
-Lead developer: Hiroshi Tsugawa (TUAT/RIKEN). Main developers include Hiroshi
-Tsugawa, Mikiko Takahashi, Yuki Matsuzawa and Bujinlkham Buyantogtokh; past
-developers include Diego Pedrosa and Ipputa Tada. See also the repository's
+Lead developer: Hiroshi Tsugawa (Kyoto University/RIKEN). Main developers include
+Hiroshi Tsugawa, Mikiko Takahashi and Yuki Matsuzawa. Past developers include
+Diego Pedrosa, Ipputa Tada and Bujinlkham Buyantogtokh. See also the repository's
 contributors and commit history.
 
 ## License
