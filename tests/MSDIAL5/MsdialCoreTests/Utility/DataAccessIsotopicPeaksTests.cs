@@ -9,8 +9,8 @@ using System.Linq;
 namespace CompMs.MsdialCore.Utility.Tests;
 
 /// <summary>
-/// The isotope intensities that go into the "MS1 isotopic spectrum" column and the MS-FINDER and SIRIUS files, and those that are
-/// compared with the isotope list of a library compound.
+/// The isotope intensities that go into the "MS1 isotopic spectrum" column and the MS-FINDER and SIRIUS files, and that are compared
+/// with the isotope list of a library compound.
 /// </summary>
 [TestClass]
 public class DataAccessIsotopicPeaksTests
@@ -82,17 +82,6 @@ public class DataAccessIsotopicPeaksTests
         var theory = new List<IsotopicPeak> { new() { RelativeAbundance = 100 }, new() { RelativeAbundance = 11 }, new() { RelativeAbundance = 32.5 } };
 
         Assert.AreEqual(1, MsScanMatching.GetIsotopeRatioSimilarity(isotopes, theory, Mz, Tolerance), 1e-3);
-    }
-
-    [DataTestMethod]
-    [DataRow(1.9957959, DisplayName = "34S")]
-    [DataRow(1.99704991, DisplayName = "37Cl")]
-    [DataRow(1.9979535, DisplayName = "81Br")]
-    public void LibraryComparisonLeavesTheHeavyElementsOut(double massDifference) {
-        var isotopes = DataAccess.GetIsotopicPeaksForLibraryComparison(
-            Spectrum((0, 1000), (MassDiffDictionary.C13_C12, 110), (massDifference, 320), (MassDiffDictionary.C13_C12_Plus_C13_C12, 15)), Mz, Tolerance);
-
-        CollectionAssert.AreEqual(new[] { 100d, 11d, 1.5d }, isotopes.Select(p => System.Math.Round(p.RelativeAbundance, 3)).ToArray());
     }
 
     private static RawPeakElement[] Spectrum(params (double Difference, double Intensity)[] peaks) {

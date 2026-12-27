@@ -144,8 +144,8 @@ namespace CompMs.MsdialCore.Algorithm.Annotation
                 scores.Add((result.WeightedDotProduct + result.SimpleDotProduct + result.ReverseDotProduct) / 3);
             if (result.MatchedPeaksPercentage >= 0)
                 scores.Add(result.MatchedPeaksPercentage);
-            if (result.IsotopeSimilarity >= 0)
-                scores.Add(result.IsotopeSimilarity);
+            if (result.IsIsotopeComparisonPerformed)
+                scores.Add(Math.Max(0, result.IsotopeSimilarity)); // below 0 for the worst mismatches
             return scores.DefaultIfEmpty().Average();
         }
 
@@ -160,8 +160,8 @@ namespace CompMs.MsdialCore.Algorithm.Annotation
             var scores = new List<double> { };
             if (result.AcurateMassSimilarity >= 0)
                 scores.Add(result.AcurateMassSimilarity);
-            if (result.IsotopeSimilarity >= 0)
-                scores.Add(result.IsotopeSimilarity);
+            if (result.IsIsotopeComparisonPerformed)
+                scores.Add(Math.Max(0, result.IsotopeSimilarity)); // below 0 for the worst mismatches
             return scores.DefaultIfEmpty().Average();
         }
 

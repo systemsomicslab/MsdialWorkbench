@@ -127,8 +127,8 @@ namespace CompMs.MsdialLcMsApi.Algorithm.Annotation
                 scores.Add(result.AcurateMassSimilarity);
             if (parameter.IsUseTimeForAnnotationScoring && result.RtSimilarity >= 0)
                 scores.Add(result.RtSimilarity);
-            if (result.IsotopeSimilarity >= 0)
-                scores.Add(result.IsotopeSimilarity);
+            if (result.IsIsotopeComparisonPerformed)
+                scores.Add(Math.Max(0, result.IsotopeSimilarity)); // below 0 for the worst mismatches
             return scores.DefaultIfEmpty().Average();
         }
 

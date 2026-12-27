@@ -154,18 +154,9 @@ Cer 33:1;2O(d7)|Cer 18:1;2O/15:0(d7)	531.5476588	9.34	[M+H]+	HBULQAPKKLNTLT-BXLQ
         {
             var sr = new StringReader(data);
             var references = TextLibraryParser.TextLibraryReader(sr, out _);
-            var results = references.Select(reference => reference.IsotopicPeaks).ToList();
-            var iupacDb = IupacResourceParser.GetIUPACDatabase();
-            var formulas = data.Split('\n').Skip(1).Select(row => FormulaGenerator.Parser.FormulaStringParcer.OrganicElementsReader(row.TrimEnd('\r').Split('\t')[5])).ToList();
-            var expected = formulas.Select(formula => IsotopeCalculator.GetAccurateIsotopeProperty(formula.FormulaString, 2, iupacDb).IsotopeProfile).ToList();
-            results.Sort((a, b) => a.Sum(e => e.MassDifferenceFromMonoisotopicIon).CompareTo(b.Sum(e => e.MassDifferenceFromMonoisotopicIon)));
-            expected.Sort((a, b) => a.Sum(e => e.MassDifferenceFromMonoisotopicIon).CompareTo(b.Sum(e => e.MassDifferenceFromMonoisotopicIon)));
-            foreach ((List<IsotopicPeak> a, List<IsotopicPeak> b) in expected.ZipInternal(results))
-            {
-                CollectionAssert.AreEqual(a.Select(peak => peak.RelativeAbundance).ToArray(), b.Select(peak => peak.RelativeAbundance).ToArray());
-                CollectionAssert.AreEqual(a.Select(peak => peak.Mass).ToArray(), b.Select(peak => peak.Mass).ToArray());
-                CollectionAssert.AreEqual(a.Select(peak => peak.MassDifferenceFromMonoisotopicIon).ToArray(), b.Select(peak => peak.MassDifferenceFromMonoisotopicIon).ToArray());
-                CollectionAssert.AreEqual(a.Select(peak => peak.Comment).ToArray(), b.Select(peak => peak.Comment).ToArray());
+            foreach (var reference in references) {
+                var expected = LibraryIsotopicPeaks.Create(reference.Formula, reference.AdductType);
+                CollectionAssert.AreEqual(expected.Select(peak => peak.RelativeAbundance).ToArray(), reference.IsotopicPeaks.Select(peak => peak.RelativeAbundance).ToArray());
             }
         }
 

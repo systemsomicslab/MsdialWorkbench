@@ -1,4 +1,5 @@
-﻿using CompMs.Common.Components;
+﻿using CompMs.Common.Algorithm.IsotopeCalc;
+using CompMs.Common.Components;
 using CompMs.Common.DataObj.Result;
 using CompMs.Common.MessagePack;
 using CompMs.MsdialCore.Algorithm.Annotation;
@@ -124,6 +125,7 @@ namespace CompMs.MsdialCore.DataObj
         public void Load(Stream stream, string folderpath) {
             Database?.Clear();
             var db = LargeListMessagePack.Deserialize<MoleculeMsReference>(stream, CompactLibraryResolver.Instance);
+            LibraryIsotopicPeaks.CorrectStored(db);
             Database = new MoleculeMsReferenceCollection(db);
             _compoundCount = null;
             _contentDigest = null;

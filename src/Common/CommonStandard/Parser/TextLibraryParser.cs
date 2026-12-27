@@ -15,8 +15,6 @@ namespace CompMs.Common.Parser
     {
         private TextLibraryParser() { }
 
-        private static DataObj.Database.IupacDatabase iupacDb = IupacResourceParser.GetIUPACDatabase();
-
         private static readonly string[] error_message_templates = new string[]
         {
             "Error type 1: line {0} is not suitable.",
@@ -121,7 +119,7 @@ namespace CompMs.Common.Parser
                     if (reference.Formula is { } formula && formula.IsCorrectlyImported) {
                         reference.Formula.M1IsotopicAbundance = FormulaGenerator.Function.SevenGoldenRulesCheck.GetM1IsotopicAbundance(formula);
                         reference.Formula.M2IsotopicAbundance = FormulaGenerator.Function.SevenGoldenRulesCheck.GetM2IsotopicAbundance(formula);
-                        reference.IsotopicPeaks = IsotopeCalculator.GetAccurateIsotopeProperty(formula.FormulaString, 2, iupacDb)?.IsotopeProfile;
+                        reference.IsotopicPeaks = LibraryIsotopicPeaks.Create(formula, reference.AdductType);
                     }
                 }
                 if (n > 6)
