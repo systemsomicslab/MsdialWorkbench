@@ -180,6 +180,8 @@ namespace CompMs.MsdialCore.Algorithm.Annotation.Tests
 
             public IReadOnlyList<IsotopicPeak> Isotopes => throw new NotImplementedException();
 
+            public IReadOnlyList<IsotopicPeak> GetIsotopes(AdductIon adduct) => throw new NotImplementedException();
+
             public IonFeatureCharacter IonFeature => throw new NotImplementedException();
 
             public MsRefSearchParameterBase Parameter => throw new NotImplementedException();

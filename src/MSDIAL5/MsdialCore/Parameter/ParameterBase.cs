@@ -767,6 +767,7 @@ namespace CompMs.MsdialCore.Parameter
             pStrings.Add(String.Join(": ", new string[] { "MS1 factor for alignment", Ms1AlignmentFactor.ToString() }));
             pStrings.Add(String.Join(": ", new string[] { "Force insert peaks in gap filling", IsForceInsertForGapFilling.ToString() }));
             pStrings.Add(String.Join(": ", new string[] { "Use reference matched peaks only for alignment", AlignmentBaseParam.UseRefMatchedPeaksOnly.ToString() }));
+            pStrings.Add($"Join divided rows at alignment: {AlignmentBaseParam.JoinDividedRows}");
             var ladderNoiseRowCleanup = AlignmentBaseParam.GetLadderNoiseRowCleanupOptions();
             pStrings.Add($"Remove ladder noise at alignment: {AlignmentBaseParam.RemoveLadderNoise}");
             pStrings.Add(FormattableString.Invariant($"Alignment ladder noise maximum rise: {ladderNoiseRowCleanup.MaxRisePercent}"));
@@ -1451,6 +1452,13 @@ namespace CompMs.MsdialCore.Parameter
         public int? LadderNoiseMaxFiles { get; set; } = LadderNoiseRowCleanupOptions.DefaultMaxFiles;
         [Key(14)]
         public int? LadderNoiseMinRows { get; set; } = LadderNoiseRowCleanupOptions.DefaultMinRows;
+
+        /// <summary>
+        /// LC-MS only: joins the aligned rows of one ion that were divided because its retention time moved between the files.
+        /// Off in every project and method file that does not mention it. It has no control in the application.
+        /// </summary>
+        [Key(15)]
+        public bool JoinDividedRows { get; set; }
 
         /// <summary>The settings the cleanup uses: those set above, the others by default.</summary>
         public LadderNoiseRowCleanupOptions GetLadderNoiseRowCleanupOptions() => new(

@@ -66,6 +66,11 @@ namespace CompMs.MsdialCore.Algorithm.Annotation
 
         public CancellationToken CancellationToken { get; set; }
 
+        // The isotopes are not compared with those of a peptide, so they are only read for a charge of one.
+        public IReadOnlyList<IsotopicPeak>? GetIsotopes(AdductIon? adduct) {
+            return adduct is { ChargeNumber: > 1 } ? null : Isotopes;
+        }
+
         public IEnumerable<MsScanMatchResult> FindCandidates(bool forceFind = false) {
             CancellationToken.ThrowIfCancellationRequested();
             if (_finder is null || (!forceFind && _ignoreIsotopicPeak && !IonFeature.IsMonoIsotopicIon)) {

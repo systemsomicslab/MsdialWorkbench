@@ -25,10 +25,10 @@ namespace CompMs.MsdialCore.Algorithm.Annotation
     {
         private readonly IMatchResultFinder<AnnotationQuery, MsScanMatchResult> _annotator;
         private readonly MsRefSearchParameterBase _searchParameter;
-        private readonly Func<IMSIonProperty, IReadOnlyList<RawPeakElement>, IReadOnlyList<IsotopicPeak>> _isotopeGetter;
+        private readonly Func<IMSIonProperty, IReadOnlyList<RawPeakElement>, int, IReadOnlyList<IsotopicPeak>> _isotopeGetter;
         private readonly bool _ignoreIsotopicPeak;
 
-        private AnnotationQueryFactory(IMatchResultFinder<AnnotationQuery, MsScanMatchResult> annotator, MsRefSearchParameterBase searchParameter, Func<IMSIonProperty, IReadOnlyList<RawPeakElement>, IReadOnlyList<IsotopicPeak>> isotopeGetter, bool ignoreIsotopicPeak) {
+        private AnnotationQueryFactory(IMatchResultFinder<AnnotationQuery, MsScanMatchResult> annotator, MsRefSearchParameterBase searchParameter, Func<IMSIonProperty, IReadOnlyList<RawPeakElement>, int, IReadOnlyList<IsotopicPeak>> isotopeGetter, bool ignoreIsotopicPeak) {
             _annotator = annotator;
             _searchParameter = searchParameter ?? throw new ArgumentNullException(nameof(searchParameter));
             _isotopeGetter = isotopeGetter;
@@ -51,7 +51,7 @@ namespace CompMs.MsdialCore.Algorithm.Annotation
             if (parameter is null) {
                 throw new ArgumentNullException(nameof(parameter));
             }
-            return new AnnotationQuery(property, scan, _isotopeGetter(property, spectrum), ionFeature, parameter, _annotator, _ignoreIsotopicPeak);
+            return new AnnotationQuery(property, scan, _isotopeGetter(property, spectrum, 1), ionFeature, parameter, _annotator, _ignoreIsotopicPeak, charge => _isotopeGetter(property, spectrum, charge));
         }
 
         IAnnotationQuery<MsScanMatchResult> IAnnotationQueryFactory<MsScanMatchResult>.Create(IMSIonProperty property, IMSScanProperty scan, IReadOnlyList<RawPeakElement> spectrum, IonFeatureCharacter ionFeature, MsRefSearchParameterBase parameter)
@@ -61,13 +61,13 @@ namespace CompMs.MsdialCore.Algorithm.Annotation
             return new MsRefSearchParameterBase(_searchParameter);
         }
 
-        private static Func<IMSIonProperty, IReadOnlyList<RawPeakElement>, IReadOnlyList<IsotopicPeak>> GetIsotopeGetter(PeakPickBaseParameter peakPickParameter) {
+        private static Func<IMSIonProperty, IReadOnlyList<RawPeakElement>, int, IReadOnlyList<IsotopicPeak>> GetIsotopeGetter(PeakPickBaseParameter peakPickParameter) {
             if (peakPickParameter is null) {
                 throw new ArgumentNullException(nameof(peakPickParameter));
             }
 
-            IReadOnlyList<IsotopicPeak> GetIsotope(IMSIonProperty property, IReadOnlyList<RawPeakElement> spectrums) {
-                return DataAccess.GetIsotopicPeaks(spectrums, (float)property.PrecursorMz, peakPickParameter.CentroidMs1Tolerance, peakPickParameter.MaxIsotopesDetectedInMs1Spectrum);
+            IReadOnlyList<IsotopicPeak> GetIsotope(IMSIonProperty property, IReadOnlyList<RawPeakElement> spectrums, int charge) {
+                return DataAccess.GetIsotopicPeaks(spectrums, (float)property.PrecursorMz, peakPickParameter.CentroidMs1Tolerance, peakPickParameter.MaxIsotopesDetectedInMs1Spectrum, charge);
             }
             return GetIsotope;
         }
@@ -156,14 +156,14 @@ namespace CompMs.MsdialCore.Algorithm.Annotation
         private readonly IMatchResultRefer<MoleculeMsReference?, MsScanMatchResult?> _refer;
         private readonly IMatchResultFinder<(IAnnotationQuery<MsScanMatchResult>, MoleculeMsReference), MsScanMatchResult> _annotator;
         private readonly MsRefSearchParameterBase _searchParameter;
-        private readonly Func<IMSIonProperty, IReadOnlyList<RawPeakElement>, IReadOnlyList<IsotopicPeak>> _isotopeGetter;
+        private readonly Func<IMSIonProperty, IReadOnlyList<RawPeakElement>, int, IReadOnlyList<IsotopicPeak>> _isotopeGetter;
         private readonly bool _ignoreIsotopicPeak;
 
         private AnnotationQueryWithReferenceFactory(
             IMatchResultRefer<MoleculeMsReference?, MsScanMatchResult?> refer,
             IMatchResultFinder<(IAnnotationQuery<MsScanMatchResult>, MoleculeMsReference), MsScanMatchResult> annotator,
             MsRefSearchParameterBase searchParameter,
-            Func<IMSIonProperty, IReadOnlyList<RawPeakElement>, IReadOnlyList<IsotopicPeak>> isotopeGetter,
+            Func<IMSIonProperty, IReadOnlyList<RawPeakElement>, int, IReadOnlyList<IsotopicPeak>> isotopeGetter,
             bool ignoreIsotopicPeak) {
             _refer = refer ?? throw new ArgumentNullException(nameof(refer));
             _annotator = annotator;
@@ -196,11 +196,11 @@ namespace CompMs.MsdialCore.Algorithm.Annotation
                 .Where(r => r != null)
                 .FirstOrDefault(r => !r.Source.HasFlag(SourceType.GeneratedLipid) && !r.Source.HasFlag(SourceType.Unknown));
             if (result is null) {
-                return new AnnotationQueryWithReference(property, scan, null, _isotopeGetter(property, spectrum), ionFeature, parameter, _annotator, _ignoreIsotopicPeak);
+                return new AnnotationQueryWithReference(property, scan, null, _isotopeGetter(property, spectrum, 1), ionFeature, parameter, _annotator, _ignoreIsotopicPeak, charge => _isotopeGetter(property, spectrum, charge));
             }
             else {
                 var reference = _refer.Refer(result);
-                return new AnnotationQueryWithReference(property, scan, reference, _isotopeGetter(property, spectrum), ionFeature, parameter, _annotator, _ignoreIsotopicPeak);
+                return new AnnotationQueryWithReference(property, scan, reference, _isotopeGetter(property, spectrum, 1), ionFeature, parameter, _annotator, _ignoreIsotopicPeak, charge => _isotopeGetter(property, spectrum, charge));
             }
         }
 
@@ -215,13 +215,13 @@ namespace CompMs.MsdialCore.Algorithm.Annotation
             return new MsScanMatchResultEvaluator(_searchParameter);
         }
 
-        private static Func<IMSIonProperty, IReadOnlyList<RawPeakElement>, IReadOnlyList<IsotopicPeak>> GetIsotopeGetter(PeakPickBaseParameter peakPickParameter) {
+        private static Func<IMSIonProperty, IReadOnlyList<RawPeakElement>, int, IReadOnlyList<IsotopicPeak>> GetIsotopeGetter(PeakPickBaseParameter peakPickParameter) {
             if (peakPickParameter is null) {
                 throw new ArgumentNullException(nameof(peakPickParameter));
             }
 
-            IReadOnlyList<IsotopicPeak> GetIsotope(IMSIonProperty property, IReadOnlyList<RawPeakElement> spectrums) {
-                return DataAccess.GetIsotopicPeaks(spectrums, (float)property.PrecursorMz, peakPickParameter.CentroidMs1Tolerance, peakPickParameter.MaxIsotopesDetectedInMs1Spectrum);
+            IReadOnlyList<IsotopicPeak> GetIsotope(IMSIonProperty property, IReadOnlyList<RawPeakElement> spectrums, int charge) {
+                return DataAccess.GetIsotopicPeaks(spectrums, (float)property.PrecursorMz, peakPickParameter.CentroidMs1Tolerance, peakPickParameter.MaxIsotopesDetectedInMs1Spectrum, charge);
             }
             return GetIsotope;
         }

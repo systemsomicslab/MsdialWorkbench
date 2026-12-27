@@ -205,8 +205,10 @@ namespace CompMs.Common.DataObj.Property
                 reader.Skip();
                 reader.Skip();
                 reader.Skip();
-                adduct.M1Intensity = reader.ReadDouble();
-                adduct.M2Intensity = reader.ReadDouble();
+                // The M1 and M2 intensities of the file are not copied into the adduct, which everything in the process shares.
+                // GetAdductIon calculated them from the name; a file of an earlier version can hold other numbers.
+                reader.Skip();
+                reader.Skip();
                 reader.Skip();
                 var included = reader.ReadBoolean();
                 if (CapturedSelections.Value is { } selections) {

@@ -185,18 +185,28 @@ namespace CompMs.App.Msdial.Model.Setting
             return result;
         }
 
+        /// <summary>
+        /// Libraries are read side by side but added one after the other, in their order on the page: the lists of
+        /// <see cref="DataBaseStorage"/> are not safe for several threads, and a library could be lost without a message.
+        /// </summary>
+        private static async Task AddInOrderAsync(IEnumerable<Task<Action?>> tasks) {
+            foreach (var add in await Task.WhenAll(tasks).ConfigureAwait(false)) {
+                add?.Invoke();
+            }
+        }
+
         private void SetAnnotatorContainer(DataBaseStorage storage, IMatchResultRefer<MoleculeMsReference?, MsScanMatchResult?> refer) {
             var request = new ProcessMessageRequest("Loading msp, lbm and text libraries...",
                 async () =>
                 {
-                    var tasks = new List<Task>();
+                    var tasks = new List<Task<Action?>>();
                     foreach (var group in AnnotatorModels.OfType<IMetabolomicsAnnotatorSettingModel>().GroupBy(m => m.DataBaseSettingModel)) {
-                        var task = Task.Run(() =>
+                        var task = Task.Run<Action?>(() =>
                         {
                             var dbModel = group.Key;
                             var db = dbModel.CreateMoleculeDataBase();
                             if (db is null) {
-                                return;
+                                return null;
                             }
                             var results = new List<IAnnotatorParameterPair<MoleculeDataBase>>();
                             foreach (var annotatorModel in group) {
@@ -205,11 +215,11 @@ namespace CompMs.App.Msdial.Model.Setting
                                 var key = annotatorModel.CreateRestorationKey(AnnotatorModels.Count - index);
                                 results.Add(new MetabolomicsAnnotatorParameterPair(key, queryFactory));
                             }
-                            storage.AddMoleculeDataBase(db, results);
+                            return () => storage.AddMoleculeDataBase(db, results);
                         });
                         tasks.Add(task);
                     }
-                    await Task.WhenAll(tasks).ConfigureAwait(false);
+                    await AddInOrderAsync(tasks).ConfigureAwait(false);
                 });
             _broker.Publish(request);
         }
@@ -218,14 +228,14 @@ namespace CompMs.App.Msdial.Model.Setting
             var request = new ProcessMessageRequest("Loading fasta libraries...",
                 async () =>
                 {
-                    var tasks = new List<Task>();
+                    var tasks = new List<Task<Action?>>();
                     foreach (var group in AnnotatorModels.OfType<IProteomicsAnnotatorSettingModel>().GroupBy(m => m.DataBaseSettingModel)) {
-                        var task = Task.Run(() =>
+                        var task = Task.Run<Action?>(() =>
                         {
                             var dbModel = group.Key;
                             var db = dbModel.CreatePorteomicsDB();
                             if (db is null) {
-                                return;
+                                return null;
                             }
                             var results = new List<IAnnotatorParameterPair<ShotgunProteomicsDB>>();
                             foreach (var annotatorModel in group) {
@@ -234,11 +244,11 @@ namespace CompMs.App.Msdial.Model.Setting
                                 var key = annotatorModel.CreateRestorationKey(AnnotatorModels.Count - index);
                                 results.Add(new ProteomicsAnnotatorParameterPair(key, queryFactory, db.ProteomicsParameter));
                             }
-                            storage.AddProteomicsDataBase(db, results);
+                            return () => storage.AddProteomicsDataBase(db, results);
                         });
                         tasks.Add(task);
                     }
-                    await Task.WhenAll(tasks).ConfigureAwait(false);
+                    await AddInOrderAsync(tasks).ConfigureAwait(false);
                 });
             _broker.Publish(request);
         }
@@ -247,9 +257,9 @@ namespace CompMs.App.Msdial.Model.Setting
             var request = new ProcessMessageRequest("Building in silico lipid libraries...",
                 async () =>
                 {
-                    var tasks = new List<Task>();
+                    var tasks = new List<Task<Action?>>();
                     foreach (var group in AnnotatorModels.OfType<IEadLipidAnnotatorSettingModel>().GroupBy(m => m.DataBaseSettingModel)) {
-                        var task = Task.Run(() =>
+                        var task = Task.Run<Action?>(() =>
                         {
                             var dbModel = group.Key;
                             EadLipidDatabase? db = null;
@@ -259,7 +269,7 @@ namespace CompMs.App.Msdial.Model.Setting
                                 case DataBaseSource.EidLipid: db = dbModel.CreateEidLipidDatabase(); break;
                             }
                             if (db is null) {
-                                return;
+                                return null;
                             }
                             var results = new List<IAnnotatorParameterPair<EadLipidDatabase>>();
                             foreach (var annotatorModel in group) {
@@ -268,11 +278,11 @@ namespace CompMs.App.Msdial.Model.Setting
                                 var key = annotatorModel.CreateRestorationKey(AnnotatorModels.Count - index);
                                 results.Add(new EadLipidAnnotatorParameterPair(key, queryFactory));
                             }
-                            storage.AddEadLipidomicsDataBase(db, results);
+                            return () => storage.AddEadLipidomicsDataBase(db, results);
                         });
                         tasks.Add(task);
                     }
-                    await Task.WhenAll(tasks).ConfigureAwait(false);
+                    await AddInOrderAsync(tasks).ConfigureAwait(false);
                 });
             _broker.Publish(request);
         }

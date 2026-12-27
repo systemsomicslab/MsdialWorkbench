@@ -1,6 +1,5 @@
 ﻿using CompMs.Common.Algorithm.IsotopeCalc;
 using CompMs.Common.Components;
-using CompMs.Common.DataObj.Database;
 using CompMs.Common.DataObj.Property;
 using CompMs.Common.Enum;
 using CompMs.Common.FormulaGenerator.Function;
@@ -17,8 +16,6 @@ using System.Text;
 namespace CompMs.Common.Parser
 {
     public static class MspFileParser {
-        static IupacDatabase IupacDatabase = IupacResourceParser.GetIUPACDatabase();
-
         // MSP is text with a point as the decimal separator on every machine, so its numbers are read
         // with the invariant culture rather than the regional format of the PC, which may use a comma.
         private static bool TryParseNumber(string text, out float value) {
@@ -245,6 +242,7 @@ namespace CompMs.Common.Parser
 
         public static List<MoleculeMsReference> ReadSerializedMspObject(string input) {
             var queries = MoleculeMsRefMethods.LoadMspFromFile(input);
+            LibraryIsotopicPeaks.CorrectStored(queries);
             return queries;
         }
 
@@ -391,6 +389,7 @@ namespace CompMs.Common.Parser
                 case "precursor_type":
                     mspObj.AdductType = AdductIon.GetAdductIon(fieldValue);
                     mspObj.IonMode = mspObj.AdductType.IonMode;
+                    LibraryIsotopicPeaks.Update(mspObj);
                      return false;
 
                 case "DB#":
@@ -471,10 +470,12 @@ namespace CompMs.Common.Parser
 
       
         // The formula field. Without a memo, or for a text the memo does not hold, this is the reading it has always
-        // been; a text whose formula imported and whose isotope profile was computed is then kept in the memo, and
-        // the next record with that text gets copies of the kept objects instead of parsing it again.
+        // been; a text whose formula imported is then kept in the memo, and the next record with that text gets a copy
+        // of the kept formula instead of parsing it again. The isotope list also depends on the adduct of the record,
+        // so it is made for each record, and again when the precursor type is read after the formula.
         internal static void SetFormula(MoleculeMsReference mspObj, string fieldValue, MspFormulaMemo memo) {
             if (memo != null && memo.TryApply(mspObj, fieldValue)) {
+                mspObj.IsotopicPeaks = LibraryIsotopicPeaks.Create(mspObj.Formula, mspObj.AdductType);
                 return;
             }
 
@@ -482,12 +483,8 @@ namespace CompMs.Common.Parser
             if (mspObj.Formula != null && mspObj.Formula.IsCorrectlyImported) {
                 mspObj.Formula.M1IsotopicAbundance = SevenGoldenRulesCheck.GetM1IsotopicAbundance(mspObj.Formula);
                 mspObj.Formula.M2IsotopicAbundance = SevenGoldenRulesCheck.GetM2IsotopicAbundance(mspObj.Formula);
-
-                var isotopeProp = IsotopeCalculator.GetAccurateIsotopeProperty(mspObj.Formula.FormulaString, 2, IupacDatabase);
-                mspObj.IsotopicPeaks = isotopeProp?.IsotopeProfile ?? new List<IsotopicPeak>(0);
-                if (memo != null && isotopeProp?.IsotopeProfile != null) {
-                    memo.Add(fieldValue, mspObj.Formula, mspObj.IsotopicPeaks);
-                }
+                mspObj.IsotopicPeaks = LibraryIsotopicPeaks.Create(mspObj.Formula, mspObj.AdductType);
+                memo?.Add(fieldValue, mspObj.Formula);
             }
         }
 

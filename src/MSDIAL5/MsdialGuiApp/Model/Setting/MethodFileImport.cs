@@ -200,6 +200,7 @@ internal static class MethodFileImport
         if (settings.AlignmentParameterSettingModel is AlignmentParameterSettingModel { IsReadOnly: false } alignment) {
             if (parameter is MsdialLcmsParameter and not MsdialLcImMsParameter) {
                 Register(MethodParameterKeys.UseReferenceMatchedPeaksOnlyForAlignment, () => alignment.UseRefMatchedPeaksOnly = parameter.AlignmentBaseParam.UseRefMatchedPeaksOnly);
+                Register(MethodParameterKeys.JoinDividedRowsAtAlignment, () => alignment.JoinDividedRows = parameter.AlignmentBaseParam.JoinDividedRows);
                 var ladder = parameter.AlignmentBaseParam;
                 Register(MethodParameterKeys.RemoveLadderNoiseAtAlignment, () => alignment.RemoveLadderNoise = ladder.RemoveLadderNoise);
                 Register(MethodParameterKeys.AlignmentLadderNoiseMaximumRise, () => alignment.LadderNoiseMaxRisePercent = ladder.GetLadderNoiseRowCleanupOptions().MaxRisePercent);

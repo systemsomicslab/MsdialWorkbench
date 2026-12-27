@@ -1,6 +1,5 @@
 ﻿using CompMs.Common.Algorithm.IsotopeCalc;
 using CompMs.Common.Components;
-using CompMs.Common.DataObj.Database;
 using CompMs.Common.DataObj.Property;
 using CompMs.Common.Enum;
 using CompMs.Common.FormulaGenerator.Function;
@@ -17,12 +16,11 @@ namespace CompMs.Common.Parser.Tests;
 /// <summary>
 /// The MSP reader as it was at 3dd53d4c9 (MspFileReader, ReadMspField, SetMspField, ReadSpectrum), copied
 /// verbatim apart from the class name (one indentation level less, in a file-scoped namespace), so the tests can
-/// compare today's reader with it on any input, exceptions included.
+/// compare today's reader with it on any input, exceptions included. The isotope list is not the one of that commit:
+/// it was wrong, and both readers now make it with <see cref="LibraryIsotopicPeaks"/>.
 /// </summary>
 internal static class MspFileParserBaseline
 {
-    static IupacDatabase IupacDatabase = IupacResourceParser.GetIUPACDatabase();
-
     private static bool TryParseNumber(string text, out float value) {
         return float.TryParse(text, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out value);
     }
@@ -86,9 +84,7 @@ internal static class MspFileParserBaseline
                 if (mspObj.Formula != null && mspObj.Formula.IsCorrectlyImported) {
                     mspObj.Formula.M1IsotopicAbundance = SevenGoldenRulesCheck.GetM1IsotopicAbundance(mspObj.Formula);
                     mspObj.Formula.M2IsotopicAbundance = SevenGoldenRulesCheck.GetM2IsotopicAbundance(mspObj.Formula);
-
-                    var isotopeProp = IsotopeCalculator.GetAccurateIsotopeProperty(mspObj.Formula.FormulaString, 2, IupacDatabase);
-                    mspObj.IsotopicPeaks = isotopeProp?.IsotopeProfile ?? new List<IsotopicPeak>(0);
+                    mspObj.IsotopicPeaks = LibraryIsotopicPeaks.Create(mspObj.Formula, mspObj.AdductType);
                 }
                 return false;
             case "smiles": mspObj.SMILES = fieldValue;  return false;
@@ -156,6 +152,7 @@ internal static class MspFileParserBaseline
             case "precursor_type":
                 mspObj.AdductType = AdductIon.GetAdductIon(fieldValue);
                 mspObj.IonMode = mspObj.AdductType.IonMode;
+                LibraryIsotopicPeaks.Update(mspObj);
                  return false;
 
             case "DB#":

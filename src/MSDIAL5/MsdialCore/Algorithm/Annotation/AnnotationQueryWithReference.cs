@@ -25,7 +25,8 @@ namespace CompMs.MsdialCore.Algorithm.Annotation
             IonFeatureCharacter ionFeature,
             MsRefSearchParameterBase parameter,
             IMatchResultFinder<(IAnnotationQuery<MsScanMatchResult>, MoleculeMsReference), MsScanMatchResult> annotator,
-            bool ignoreIsotopicPeak = true) {
+            bool ignoreIsotopicPeak = true,
+            Func<int, IReadOnlyList<IsotopicPeak>?>? isotopeReader = null) {
 
             Property = property ?? throw new ArgumentNullException(nameof(property));
             Scan = scan ?? throw new ArgumentNullException(nameof(scan));
@@ -35,7 +36,7 @@ namespace CompMs.MsdialCore.Algorithm.Annotation
             _finder = annotator ?? throw new ArgumentNullException(nameof(annotator));
             _ignoreIsotopicPeak = ignoreIsotopicPeak;
             IonFeature = ionFeature;
-            _baseQuery = new AnnotationQuery(Property, Scan, Isotopes, IonFeature, Parameter, null, ignoreIsotopicPeak);
+            _baseQuery = new AnnotationQuery(Property, Scan, Isotopes, IonFeature, Parameter, null, ignoreIsotopicPeak, isotopeReader);
         }
 
         public IMSIonProperty Property { get; }
@@ -51,6 +52,8 @@ namespace CompMs.MsdialCore.Algorithm.Annotation
         public MsRefSearchParameterBase Parameter { get; }
 
         public CancellationToken CancellationToken { get => _baseQuery.CancellationToken; set => _baseQuery.CancellationToken = value; }
+
+        public IReadOnlyList<IsotopicPeak>? GetIsotopes(AdductIon? adduct) => _baseQuery.GetIsotopes(adduct);
 
         public IEnumerable<MsScanMatchResult> FindCandidates(bool forceFind = false) {
             CancellationToken.ThrowIfCancellationRequested();

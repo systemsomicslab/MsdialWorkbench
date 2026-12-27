@@ -7,43 +7,38 @@ namespace CompMs.Common.Parser;
 
 /// <summary>
 /// The formula of MSP records by formula text, for one <see cref="MspFileParser.MspFileReader(string, bool)"/>
-/// call: the parsed <see cref="Formula"/> with its M1/M2 abundances and the isotope profile, kept once per
-/// distinct text and copied into every later record with that text. A library repeats a few tens of thousands
-/// of formulas over hundreds of thousands of records, and each parse runs about thirty regular expressions and an
-/// isotope convolution.
+/// call: the parsed <see cref="Formula"/> with its M1/M2 abundances, kept once per distinct text and copied into
+/// every later record with that text. A library repeats a few tens of thousands of formulas over hundreds of
+/// thousands of records, and each parse runs about thirty regular expressions.
 /// </summary>
 /// <remarks>
-/// What is kept is a function of the text alone: the formula parser, the M1/M2 abundances and the isotope
-/// calculation read only the text and the static IUPAC table. Only results that imported and got an isotope
-/// profile are kept; a null formula, one that did not import, a missing profile (which also writes its message
-/// to the console) or an exception is read again, as before, for every record. The memo keeps copies of its own
-/// and gives every record new objects, so no Formula, element dictionary, isotope list or isotopic peak is shared
-/// between records or with the memo.
+/// What is kept is a function of the text alone: the formula parser and the M1/M2 abundances read only the text.
+/// Only formulas that imported are kept; a null formula, one that did not import or an exception is read again, as
+/// before, for every record. The memo keeps copies of its own and gives every record new objects, so no Formula or
+/// element dictionary is shared between records or with the memo.
 /// </remarks>
 internal sealed class MspFormulaMemo
 {
-    private readonly Dictionary<string, (Formula Formula, List<IsotopicPeak> IsotopicPeaks)> _byText =
-        new Dictionary<string, (Formula, List<IsotopicPeak>)>(StringComparer.Ordinal);
+    private readonly Dictionary<string, Formula> _byText = new Dictionary<string, Formula>(StringComparer.Ordinal);
 
     /// <summary>The number of formula texts kept.</summary>
     public int Count => _byText.Count;
 
     /// <summary>
-    /// Gives <paramref name="record"/> copies of the formula and isotope profile kept for
-    /// <paramref name="formulaText"/>, as reading it again would; false, changing nothing, when none are kept.
+    /// Gives <paramref name="record"/> a copy of the formula kept for <paramref name="formulaText"/>, as reading it
+    /// again would; false, changing nothing, when none is kept.
     /// </summary>
     public bool TryApply(MoleculeMsReference record, string formulaText) {
         if (!_byText.TryGetValue(formulaText, out var kept)) {
             return false;
         }
-        record.Formula = Copy(kept.Formula);
-        record.IsotopicPeaks = Copy(kept.IsotopicPeaks);
+        record.Formula = Copy(kept);
         return true;
     }
 
-    /// <summary>Keeps copies of a formula read from <paramref name="formulaText"/> and its isotope profile.</summary>
-    public void Add(string formulaText, Formula formula, List<IsotopicPeak> isotopicPeaks) {
-        _byText[formulaText] = (Copy(formula), Copy(isotopicPeaks));
+    /// <summary>Keeps a copy of a formula read from <paramref name="formulaText"/>.</summary>
+    public void Add(string formulaText, Formula formula) {
+        _byText[formulaText] = Copy(formula);
     }
 
     // Every member Formula stores: the element counts (Cnum, C13num, ... read and write Element2Count), filled in
@@ -66,13 +61,5 @@ internal sealed class MspFormulaMemo
             MeoxCount = source.MeoxCount,
             IsCorrectlyImported = source.IsCorrectlyImported,
         };
-    }
-
-    internal static List<IsotopicPeak> Copy(List<IsotopicPeak> source) {
-        var copy = new List<IsotopicPeak>(source.Count);
-        foreach (var peak in source) {
-            copy.Add(peak is null ? null : new IsotopicPeak(peak));
-        }
-        return copy;
     }
 }

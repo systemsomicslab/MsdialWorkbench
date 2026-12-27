@@ -679,8 +679,8 @@ namespace CompMs.Common.Parser.Tests
             CollectionAssert.AreEqual(SerializeFormula(fresh.Formula), SerializeFormula(third.Formula));
             CollectionAssert.AreEqual(MessagePackSerializer.Serialize(fresh.IsotopicPeaks), MessagePackSerializer.Serialize(third.IsotopicPeaks));
 
-            // Texts that do not import, or that import without an isotope profile, are read again every time.
-            foreach (var garbage in new[] { "Unknown", "null", "Xx", "123", "P", "Si2" }) {
+            // Texts that do not import are read again every time.
+            foreach (var garbage in new[] { "Unknown", "null", "Xx", "123" }) {
                 var a = new MoleculeMsReference();
                 var b = new MoleculeMsReference();
                 MspFileParser.SetFormula(a, garbage, memo);
@@ -721,29 +721,11 @@ namespace CompMs.Common.Parser.Tests
                 Assert.AreEqual(property.GetValue(source), property.GetValue(copy), property.Name);
             }
 
-            // The members the copies write. A member added to Formula or IsotopicPeak fails here until the memo
-            // copies it too.
+            // The members the copy writes. A member added to Formula fails here until the memo copies it too.
             var formulaFields = typeof(Formula).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
             CollectionAssert.AreEquivalent(
                 new[] { "FormulaString", "Mass", "M1IsotopicAbundance", "M2IsotopicAbundance", "TmsCount", "MeoxCount", "IsCorrectlyImported", "Element2Count" },
                 Array.ConvertAll(formulaFields, f => f.Name.Replace("<", "").Replace(">k__BackingField", "")));
-            var peakFields = typeof(IsotopicPeak).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-            CollectionAssert.AreEquivalent(
-                new[] { "RelativeAbundance", "AbsoluteAbundance", "Mass", "MassDifferenceFromMonoisotopicIon", "Comment" },
-                Array.ConvertAll(peakFields, f => f.Name.Replace("<", "").Replace(">k__BackingField", "")));
-            Assert.AreEqual(typeof(IsotopicPeak), typeof(MoleculeMsReference).GetProperty(nameof(MoleculeMsReference.IsotopicPeaks)).PropertyType.GetGenericArguments()[0]);
-            Type[] commonTypes;
-            try { commonTypes = typeof(IsotopicPeak).Assembly.GetTypes(); }
-            catch (ReflectionTypeLoadException ex) { commonTypes = ex.Types.Where(t => t != null).ToArray(); }
-            Assert.IsFalse(commonTypes.Any(t => t.BaseType == typeof(IsotopicPeak)), "a subclass of IsotopicPeak would not survive the copy");
-
-            var peak = new IsotopicPeak { RelativeAbundance = 1, AbsoluteAbundance = 2, Mass = 3, MassDifferenceFromMonoisotopicIon = 4, Comment = "c" };
-            var peaks = MspFormulaMemo.Copy(new List<IsotopicPeak> { peak, null });
-            Assert.AreNotSame(peak, peaks[0]);
-            Assert.IsNull(peaks[1]);
-            foreach (var property in typeof(IsotopicPeak).GetProperties(BindingFlags.Instance | BindingFlags.Public)) {
-                Assert.AreEqual(property.GetValue(peak), property.GetValue(peaks[0]), property.Name);
-            }
         }
 
         [TestMethod]
