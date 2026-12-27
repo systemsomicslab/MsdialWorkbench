@@ -17,6 +17,7 @@ public class LcmsGapFiller : IGapFiller
     private int _smoothingLevel;
     private bool _isForceInsert; 
     private readonly double _mzTol, _rtTol;
+    private readonly bool _reachesAllPeaksOfRow;
     private readonly AlignmentRetentionTimeCorrectionCollection? _alignmentRtCorrection;
 
     public LcmsGapFiller(double rtTol, double mzTol, SmoothingMethod smoothingMethod, int smoothingLevel, bool isForceInsert) {
@@ -33,6 +34,7 @@ public class LcmsGapFiller : IGapFiller
         : this(param.RetentionTimeAlignmentTolerance, param.CentroidMs1Tolerance, param.SmoothingMethod,
               param.SmoothingLevel, param.IsForceInsertForGapFilling) {
         _alignmentRtCorrection = alignmentRtCorrection;
+        _reachesAllPeaksOfRow = param.AlignmentBaseParam.JoinDividedRows;
     }
 
     public void GapFill(Ms1Spectra ms1Spectra, RawSpectra rawSpectra, IReadOnlyList<RawSpectrum> spectra, AlignmentSpotProperty spot, int fileID) {
@@ -51,12 +53,16 @@ public class LcmsGapFiller : IGapFiller
             Mz = new MzValue(detected.Argmax(peak => peak.PeakHeightTop).Mass),
         };
         var peakWidth = detected.Max(peak => peak.PeakWidth(ChromXType.RT));
-        GapFillWithRtMapping(target, ms1Spectra, rtCenter, peakWidth, fileID);
+        // A joined row holds peaks that lie farther from its center than the tolerance. Its gaps are looked for as far away.
+        var reach = _reachesAllPeaksOfRow
+            ? Math.Max(_rtTol, detected.Max(peak => Math.Abs(peak.ChromXsTop.RT.Value - rtCenter.RT.Value)))
+            : _rtTol;
+        GapFillWithRtMapping(target, ms1Spectra, rtCenter, peakWidth, reach, fileID);
     }
 
     public void GapFill(Ms1Spectra ms1Spectra, AlignmentChromPeakFeature target, ChromXs center, double peakWidth, float estimatedNoise) {
         target.PeakShape.EstimatedNoise = estimatedNoise;
-        GapFillWithRtMapping(target, ms1Spectra, center, peakWidth, target.FileID);
+        GapFillWithRtMapping(target, ms1Spectra, center, peakWidth, _rtTol, target.FileID);
     }
 
     public bool NeedsGapFill(AlignmentSpotProperty spot, AnalysisFileBean analysisFile) {
@@ -80,9 +86,10 @@ public class LcmsGapFiller : IGapFiller
         Ms1Spectra ms1Spectra,
         ChromXs correctedCenter,
         double correctedPeakWidth,
+        double reach,
         int fileId) {
         if (_alignmentRtCorrection is null || !_alignmentRtCorrection.TryGetModel(fileId, out _)) {
-            GapFillCore(target, ms1Spectra, correctedCenter, correctedPeakWidth);
+            GapFillCore(target, ms1Spectra, correctedCenter, correctedPeakWidth, reach);
             return;
         }
 
@@ -98,11 +105,11 @@ public class LcmsGapFiller : IGapFiller
             correctedCenter.Mz,
             correctedCenter.MainType);
 
-        GapFillCore(target, ms1Spectra, originalCenter, originalPeakWidth);
+        GapFillCore(target, ms1Spectra, originalCenter, originalPeakWidth, reach);
         _alignmentRtCorrection.Correct(target, fileId);
     }
 
-    private void GapFillCore(AlignmentChromPeakFeature alignmentChromPeakFeature, Ms1Spectra ms1Spectra, ChromXs center, double peakWidth) {
+    private void GapFillCore(AlignmentChromPeakFeature alignmentChromPeakFeature, Ms1Spectra ms1Spectra, ChromXs center, double peakWidth, double reach) {
         using var smoothed = GetPeaks(ms1Spectra, center, peakWidth, _smoothingMethod, _smoothingLevel);
 
         if (smoothed.Length == 0) {
@@ -114,7 +121,7 @@ public class LcmsGapFiller : IGapFiller
             alignmentChromPeakFeature.PeakID = -2;
         }
 
-        (var id, var leftId, var rightId) = GetNearestPeak(smoothed, center.Value);
+        (var id, var leftId, var rightId) = GetNearestPeak(smoothed, center.Value, reach);
         if (id == -1 || leftId == -1 || rightId == -1) {
             SetDefaultValueToAlignmentChromPeakFeature(alignmentChromPeakFeature, center.Mz.Value);
             return;
@@ -122,13 +129,13 @@ public class LcmsGapFiller : IGapFiller
         SetAlignmentChromPeakFeature(alignmentChromPeakFeature, center, smoothed, id, leftId, rightId);
     }
 
-    private (int id, int leftId, int rightId) GetNearestPeak(Chromatogram chromatogram, double centralAx) {
+    private (int id, int leftId, int rightId) GetNearestPeak(Chromatogram chromatogram, double centralAx, double reach) {
         var nearestTopId = -1;
 
         for (int i = 0; i < chromatogram.Length; i++) {
             if (i - 2 < 0 || i + 2 >= chromatogram.Length) continue;
-            if (chromatogram.Time(i) < centralAx - _rtTol) continue;
-            if (centralAx + _rtTol < chromatogram.Time(i)) break;
+            if (chromatogram.Time(i) < centralAx - reach) continue;
+            if (centralAx + reach < chromatogram.Time(i)) break;
 
             if (IsPeakTopOfGap(chromatogram, i)
                 && (nearestTopId < 0

@@ -68,6 +68,12 @@ public class LcmsPeakJoiner : IPeakJoiner
         List<AlignmentSpotProperty> spots;
         using (StageTiming.Measure(null, "alignment join all")) {
             spots = JoinAll(master, analysisFiles, _accessor);
+            if (_parameter.JoinDividedRows) {
+                using var log = DividedRowJoinLog.Open(Environment.GetEnvironmentVariable(DividedRowJoinLog.EnvironmentVariable), Console.Error);
+                var joiner = new DividedRowJoiner(_parameter, analysisFiles, _evaluator, log);
+                spots = joiner.Join(spots);
+                Console.WriteLine($"Divided rows at alignment: {joiner.JoinedRows} rows were joined to another row. {joiner.LeftOutPeaks} detected peaks were left out, because their file has a higher peak in the same row.");
+            }
         }
         return spots;
     }

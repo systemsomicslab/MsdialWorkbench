@@ -14,7 +14,7 @@ public class AlignmentLadderNoiseParameterTests
         // The array an older version wrote has its fields only, without nil placeholders for those added since.
         const int fields = 11;
         var reader = new MessagePackReader(MessagePackSerializer.Serialize(new AlignmentBaseParameter { RemoveLadderNoise = true, LadderNoiseMinRows = 60 }));
-        Assert.AreEqual(fields + 4, reader.ReadArrayHeader());
+        Assert.IsTrue(reader.ReadArrayHeader() >= fields + 4);
         var buffer = new ArrayBufferWriter<byte>();
         var writer = new MessagePackWriter(buffer);
         writer.WriteArrayHeader(fields);

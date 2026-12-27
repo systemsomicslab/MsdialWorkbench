@@ -92,7 +92,7 @@ namespace CompMs.MsdialIntegrate.Parser
             public static MethodKeyOutcome UnusableValue => new MethodKeyOutcome(UNUSABLE);
             /// <summary>
             /// A key this Console knows and the mode being read has no use for: the automatic
-            /// alignment RT correction's keys outside LC-MS, and those of the tail spike and ladder noise cleanups. Neither applied nor a misspelling.
+            /// alignment RT correction's keys outside LC-MS, and those in <see cref="LcmsOnlyKeys"/>. Neither applied nor a misspelling.
             /// </summary>
             public static MethodKeyOutcome NotApplicable => new MethodKeyOutcome(NOT_APPLICABLE);
 
@@ -748,8 +748,9 @@ namespace CompMs.MsdialIntegrate.Parser
         public const string SampleMaxOverBlankAverageKey = "Sample max / blank average";
         public const string SampleAverageOverBlankAverageKey = "Sample average / blank average";
 
-        // Tail spikes and ladder noise are removed in LC-MS only (PeakSpottingCore, LadderNoiseRowCleanup).
-        private static readonly HashSet<string> LcmsPeakCleanupKeys = new HashSet<string>(StringComparer.Ordinal) {
+        // Tail spikes and ladder noise are removed in LC-MS only (PeakSpottingCore, LadderNoiseRowCleanup), and divided rows
+        // are joined there only (LcmsPeakJoiner).
+        private static readonly HashSet<string> LcmsOnlyKeys = new HashSet<string>(StringComparer.Ordinal) {
             MethodParameterKeys.RemoveTailingPeakArtifacts,
             MethodParameterKeys.TailingPeakCleanupStrength,
             MethodParameterKeys.TailingPeakMaximumHeight,
@@ -770,13 +771,14 @@ namespace CompMs.MsdialIntegrate.Parser
             MethodParameterKeys.AlignmentLadderNoiseMaximumRise,
             MethodParameterKeys.AlignmentLadderNoiseMaximumFiles,
             MethodParameterKeys.AlignmentLadderNoiseMinimumRows,
+            MethodParameterKeys.JoinDividedRowsAtAlignment,
         };
 
         public static MethodKeyOutcome ReadCommonParameter(ParameterBase param, string method, string value) {
             if (value.IsEmptyOrNull()) return false;
             if (method.IsEmptyOrNull()) return false;
             method = CanonicalKey(method);
-            if (LcmsPeakCleanupKeys.Contains(method) && (!(param is MsdialLcmsParameter) || param is MsdialLcImMsParameter)) {
+            if (LcmsOnlyKeys.Contains(method) && (!(param is MsdialLcmsParameter) || param is MsdialLcImMsParameter)) {
                 return MethodKeyOutcome.NotApplicable;
             }
             var valueLower = value.ToLowerInvariant();
@@ -1038,6 +1040,7 @@ namespace CompMs.MsdialIntegrate.Parser
                 case MethodParameterKeys.Ms1FactorForAlignment: return Number(valueLower, v => param.Ms1AlignmentFactor = (float)v);
                 case MethodParameterKeys.ForceInsertPeaksInGapFilling: return TrueOrFalse(valueLower, v => param.IsForceInsertForGapFilling = v);
                 case MethodParameterKeys.UseReferenceMatchedPeaksOnlyForAlignment: return TrueOrFalse(valueLower, v => param.AlignmentBaseParam.UseRefMatchedPeaksOnly = v);
+                case MethodParameterKeys.JoinDividedRowsAtAlignment: return TrueOrFalse(valueLower, v => param.AlignmentBaseParam.JoinDividedRows = v);
                 case MethodParameterKeys.RemoveLadderNoiseAtAlignment: return TrueOrFalse(valueLower, v => param.AlignmentBaseParam.RemoveLadderNoise = v);
                 case MethodParameterKeys.AlignmentLadderNoiseMaximumRise: return NumberFrom(LadderNoiseRowCleanupOptions.MaxRisePercentLowerBound, LadderNoiseRowCleanupOptions.MaxRisePercentUpperBound, valueLower, v => param.AlignmentBaseParam.LadderNoiseMaxRisePercent = v);
                 case MethodParameterKeys.AlignmentLadderNoiseMaximumFiles: return CountFrom(LadderNoiseRowCleanupOptions.MaxFilesLowerBound, LadderNoiseRowCleanupOptions.MaxFilesUpperBound, valueLower, v => param.AlignmentBaseParam.LadderNoiseMaxFiles = v);
