@@ -7,19 +7,21 @@ namespace MsdialCoreTestAppTests.Process;
 
 /// <summary>
 /// The light alignment holds one peak per spot, so it neither filters by blank nor keeps only the top hit of each
-/// name. It ignored both settings without a word; the run is refused instead, as it is for isotope tracking.
+/// name nor joins divided rows. Such a run is refused instead of ignoring the setting, as it is for isotope tracking.
 /// </summary>
 [TestClass]
 public sealed class AlignmentLightModeSettingsTests
 {
     private const string BlankFilter = "Remove feature based on peak height fold-change: True\n";
     private const string TopHit = "Only report top hit for MSP-based annotation: True\n";
+    private const string DividedRows = "Join divided rows at alignment: True\n";
     private const string Light = "Alignment light mode: True\n";
 
     [TestMethod]
     [DataRow(Light + BlankFilter, "'Remove feature based on peak height fold-change'")]
     [DataRow(Light + TopHit, "'Only report top hit for MSP-based annotation'")]
     [DataRow(Light + BlankFilter + TopHit, "'Remove feature based on peak height fold-change' and 'Only report top hit for MSP-based annotation'")]
+    [DataRow(Light + DividedRows, "'Join divided rows at alignment'")]
     public void ASettingTheLightModeDoesNotApplyIsRefused(string method, string named) {
         var refusal = Refusal(method);
 
@@ -30,8 +32,8 @@ public sealed class AlignmentLightModeSettingsTests
 
     [TestMethod]
     [DataRow(Light)]
-    [DataRow(BlankFilter + TopHit)]
-    [DataRow(Light + BlankFilter + TopHit + "Together with alignment: False\n")]
+    [DataRow(BlankFilter + TopHit + DividedRows)]
+    [DataRow(Light + BlankFilter + TopHit + DividedRows + "Together with alignment: False\n")]
     public void OtherwiseTheRunStarts(string method) {
         Assert.IsNull(Refusal(method));
     }

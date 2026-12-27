@@ -569,7 +569,7 @@ public static class MethodFileTemplate
         w.Comment("have nearly the same m/z and retention time and the same charge, few files have a peak in both, and they are not matched to");
         w.Comment("different references. One sample class must have a file with a peak of the one row only and a file with a peak of the other");
         w.Comment("row only, so give the files their classes. Nothing is joined when no two files have the same class.");
-        w.Comment("Off keeps the rows as they are. Alignment light mode does not do it.");
+        w.Comment("Off keeps the rows as they are. A run in alignment light mode is refused when it is on.");
         w.Value("Join divided rows at alignment", B(p.AlignmentBaseParam.JoinDividedRows));
     }
 

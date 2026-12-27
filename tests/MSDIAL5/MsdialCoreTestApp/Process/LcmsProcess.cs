@@ -463,7 +463,7 @@ public sealed class LcmsProcess
             }
         }
 
-        if (DescribeDividedRowJoin(param, isAlignmentLightMode) is { } dividedRowJoin) {
+        if (DescribeDividedRowJoin(param) is { } dividedRowJoin) {
             Console.WriteLine(dividedRowJoin);
         }
         if (DescribeLadderNoiseCleanup(param, analysisFiles.Count) is { } ladderNoiseCleanup) {
@@ -477,13 +477,11 @@ public sealed class LcmsProcess
     }
 
     /// <summary>Whether the run joins divided rows; null when its method does not ask for it.</summary>
-    internal static string? DescribeDividedRowJoin(MsdialLcmsParameter param, bool isAlignmentLightMode) {
+    internal static string? DescribeDividedRowJoin(MsdialLcmsParameter param) {
         if (!param.AlignmentBaseParam.JoinDividedRows) {
             return null;
         }
-        return "'Join divided rows at alignment': " + (!param.TogetherWithAlignment ? "not run, there is no alignment"
-            : isAlignmentLightMode ? "not run, the alignment light mode does not do it"
-            : "on");
+        return "'Join divided rows at alignment': " + (param.TogetherWithAlignment ? "on" : "not run, there is no alignment");
     }
 
     /// <summary>
@@ -523,7 +521,7 @@ public sealed class LcmsProcess
 
     /// <summary>
     /// Names the settings that are on and that the light alignment does not apply; null when there are none. It holds one
-    /// peak per spot, so it neither compares samples with blanks nor removes repeated names.
+    /// peak per spot, so it neither compares samples with blanks nor removes repeated names nor joins divided rows.
     /// </summary>
     internal static string? RefuseSettingsLightModeIgnores(MsdialLcmsParameter param, bool isAlignmentLightMode) {
         if (!isAlignmentLightMode || !param.TogetherWithAlignment) {
@@ -535,6 +533,9 @@ public sealed class LcmsProcess
         }
         if (param.OnlyReportTopHitInMspSearch) {
             ignored.Add("'Only report top hit for MSP-based annotation'");
+        }
+        if (param.AlignmentBaseParam.JoinDividedRows) {
+            ignored.Add("'Join divided rows at alignment'");
         }
         return ignored.Count == 0 ? null
             : $"'Alignment light mode' does not apply {string.Join(" and ", ignored)}. The run is refused rather than aligned without it. Set the light mode or the setting to False.";
