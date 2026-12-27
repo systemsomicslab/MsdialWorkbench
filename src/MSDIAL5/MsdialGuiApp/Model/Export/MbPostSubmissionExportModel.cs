@@ -48,6 +48,15 @@ namespace CompMs.App.Msdial.Model.Export
 
             try {
                 using (Process.Start(new ProcessStartInfo(html) { UseShellExecute = true, })) { }
+                // A browser that is already running opens the page as a new tab and often stays behind MS-DIAL,
+                // so say where the page went; otherwise the button seems to do nothing.
+                _broker.Publish(new MessageRequest
+                {
+                    Caption = "MB-POST",
+                    Content = "The page for MB-POST is open in your web browser. If you do not see it, switch to the browser window."
+                        + Environment.NewLine + Environment.NewLine + "Saved in:" + Environment.NewLine + folder,
+                    Severity = MessageSeverity.Information,
+                });
             }
             catch (Exception ex) {
                 _broker.Publish(new MessageRequest
