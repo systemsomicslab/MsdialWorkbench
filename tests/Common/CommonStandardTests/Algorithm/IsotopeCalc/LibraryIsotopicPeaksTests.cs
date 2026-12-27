@@ -1,5 +1,6 @@
 using CompMs.Common.Components;
 using CompMs.Common.DataObj.Property;
+using CompMs.Common.DataObj.Property.Tests;
 using CompMs.Common.FormulaGenerator.Function;
 using CompMs.Common.FormulaGenerator.Parser;
 using CompMs.Common.MessagePack;
@@ -72,6 +73,13 @@ public class LibraryIsotopicPeaksTests
         using var reader = new StringReader("Name\tMZ\tRT\tAdduct\tInChIKey\tFormula\na\t234.0094\t1\t[M+Cl]-\t\tC9H10ClNO2\n");
 
         AssertList(TextLibraryParser.TextLibraryReader(reader, out _).Single().IsotopicPeaks, 10.29, 64.88);
+    }
+
+    [TestMethod]
+    public void ListDoesNotDependOnTheAdductsOfAFileReadBefore() {
+        AdductIonTests.ReadStoredAdduct("[M+Cl]-", 0, 0);
+
+        AssertList(LibraryIsotopicPeaks.Create(Read("C9H10ClNO2"), AdductIon.GetAdductIon("[M+Cl]-")), 10.29, 64.88);
     }
 
     [TestMethod]

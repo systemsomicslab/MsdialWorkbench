@@ -1,5 +1,4 @@
-﻿using CompMs.Common.Algorithm.IsotopeCalc;
-using CompMs.Common.Components;
+﻿using CompMs.Common.Components;
 using CompMs.Common.DataObj.Database;
 using CompMs.Common.Extension;
 using CompMs.Common.MessagePack;
@@ -257,9 +256,7 @@ namespace CompMs.MsdialCore.DataObj
 
             protected static async Task<List<MoleculeMsReference>> LoadMspDBAsync(IStreamManager streamManager, string path) {
                 using (var stream = await streamManager.Get(path).ConfigureAwait(false)) {
-                    var db = LargeListMessagePack.Deserialize<MoleculeMsReference>(stream, CompactLibraryResolver.Instance);
-                    LibraryIsotopicPeaks.CorrectStored(db);
-                    return db;
+                    return LargeListMessagePack.Deserialize<MoleculeMsReference>(stream, CompactLibraryResolver.Instance);
                 }
             }
 
