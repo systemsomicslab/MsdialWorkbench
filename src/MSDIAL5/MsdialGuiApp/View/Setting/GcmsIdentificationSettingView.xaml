@@ -4,6 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
              xmlns:vm="clr-namespace:CompMs.App.Msdial.ViewModel.Setting"
+             xmlns:sys="clr-namespace:System;assembly=mscorlib"
              xmlns:ui="clr-namespace:CompMs.Graphics.UI;assembly=ChartDrawing"
              mc:Ignorable="d" 
              d:Background="White"
@@ -14,8 +15,12 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="pack://application:,,,/Msdial;component/View/MainWindowStyle.xaml"/>
             </ResourceDictionary.MergedDictionaries>
+            <!-- With large text a label takes a second line; it is not cut off. -->
+            <DataTemplate DataType="{x:Type sys:String}">
+                <TextBlock Text="{Binding}" TextWrapping="Wrap"/>
+            </DataTemplate>
             <Style TargetType="ui:LabeledContent" BasedOn="{StaticResource AlignedContent}">
-                <Setter Property="Height" Value="30"/>
+                <Setter Property="MinHeight" Value="30"/>
             </Style>
             <Style TargetType="GroupBox">
                 <Setter Property="BorderThickness" Value="0"/>
@@ -43,29 +48,35 @@
                 </GroupBox.Header>
                 <StackPanel>
                     <ui:LabeledContent PrependLabel="RI or RT:">
-                        <StackPanel Orientation="Horizontal" Margin="0">
-                            <RadioButton Content="Use retention index (RI)" IsChecked="{Binding UseRI.Value}"/>
-                            <RadioButton Content="Use retention time (min)" IsChecked="{Binding UseRT.Value}" d:IsChecked="True"/>
-                        </StackPanel>
+                        <WrapPanel>
+                            <RadioButton Content="Retention index (RI)" IsChecked="{Binding UseRI.Value}"/>
+                            <RadioButton Content="Retention time (RT)" IsChecked="{Binding UseRT.Value}" d:IsChecked="True"/>
+                        </WrapPanel>
                     </ui:LabeledContent>
                     <ui:LabeledContent PrependLabel="Index file:"
-                                       ToolTip="Carbon number and retention time dictionaly for RI calculation">
-                        <StackPanel Orientation="Horizontal" Margin="0">
+                                       ToolTip="The retention times of the alkanes or FAMEs, from which the retention index is calculated.">
+                        <DockPanel LastChildFill="True">
                             <Button Content="Set" Command="{Binding Path=IndexFileSetCommand, Mode=OneTime}"
-                                    Width="64"/>
-                            <TextBlock Margin="8,0">
+                                    Width="64" VerticalAlignment="Center"/>
+                            <TextBlock Margin="8,0" TextWrapping="Wrap" VerticalAlignment="Center">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
-                                        <Setter Property="Text" Value="Status: empty"/>
+                                        <Setter Property="Text" Value="Missing: press Set, or choose RT."/>
+                                        <Setter Property="Foreground" Value="Red"/>
                                         <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Path=UseRI.Value}" Value="False">
+                                                <Setter Property="Text" Value="Not needed with RT"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.ControlTextBrushKey}}"/>
+                                            </DataTrigger>
                                             <DataTrigger Binding="{Binding Path=IsIndexImported.Value}" Value="True">
-                                                <Setter Property="Text" Value="Status: imported"/>
+                                                <Setter Property="Text" Value="Imported"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.ControlTextBrushKey}}"/>
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
                                 </TextBlock.Style>
                             </TextBlock>
-                        </StackPanel>
+                        </DockPanel>
                     </ui:LabeledContent>
                 </StackPanel>
             </GroupBox>
@@ -77,6 +88,7 @@
                 <StackPanel>
                     <ui:ExecutableBar Label="MSP file:"
                                       ButtonContent="Browse"
+                                      ToolTip="Your library of EI spectra. Without it no compound gets a name."
                                       Command="{Binding BrowseMspCommand, Mode=OneTime}">
                         <ui:ExecutableBar.Style>
                             <Style TargetType="ui:ExecutableBar" BasedOn="{StaticResource AlignedExecutableBar}">
@@ -88,12 +100,6 @@
                                 </Style.Triggers>
                             </Style>
                         </ui:ExecutableBar.Style>
-                        <ui:ExecutableBar.ToolTip>
-                            <TextBlock>
-                                If you select FAMEs as RI, you do not have to select a msp since MS-DIAL has the Fiehn library internally.<LineBreak /> 
-                                But of course, you can select your own MSP file from here.
-                            </TextBlock>
-                        </ui:ExecutableBar.ToolTip>
                         <TextBox x:Name="MspBox" Text="{Binding Path=MspFilePath.Value}"
                                  AutomationProperties.AutomationId="TextBox_MspFilePath" AutomationProperties.Name="MSP file"
                                  HorizontalContentAlignment="Right" VerticalContentAlignment="Center"
@@ -102,7 +108,8 @@
                     <ui:LabeledContent PrependLabel="Retention index tolerance:">
                         <TextBox Text="{Binding SearchParameter.RiTolerance.Value}" IsReadOnly="{Binding IsReadOnly, Mode=OneTime}"/>
                     </ui:LabeledContent>
-                    <ui:LabeledContent PrependLabel="Retention time tolerance:">
+                    <ui:LabeledContent PrependLabel="Retention time tolerance:"
+                                       AppendLabel="min">
                         <TextBox Text="{Binding SearchParameter.RtTolerance.Value}" IsReadOnly="{Binding IsReadOnly, Mode=OneTime}"/>
                     </ui:LabeledContent>
                     <ui:LabeledContent PrependLabel="m/z range begin:">

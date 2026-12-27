@@ -31,7 +31,7 @@
     </Window.Resources>
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="200"/>
+            <ColumnDefinition Width="Auto" MinWidth="200"/>
             <ColumnDefinition Width="2"/>
             <ColumnDefinition/>
         </Grid.ColumnDefinitions>
@@ -224,6 +224,19 @@
                 <ContentControl Content="{Binding /, Source={StaticResource SettingViewModels}}"
                                 IsTabStop="False">
                     <ContentControl.Resources>
+                        <DataTemplate DataType="{x:Type vm:BasicAnnotationViewModel}">
+                            <local:AnnotationSettingView/>
+                        </DataTemplate>
+                        <!-- The page "Annotation" starts with its basic settings, and a project without them has every setting as before. -->
+                        <Style TargetType="ContentControl" x:Key="AnnotationPage">
+                            <Setter Property="IsTabStop" Value="False"/>
+                            <Setter Property="Content" Value="{Binding DataContext.MethodSettingViewModel.Value.BasicAnnotation, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding DataContext.MethodSettingViewModel.Value.BasicAnnotation, RelativeSource={RelativeSource AncestorType=Window}}" Value="{x:Null}">
+                                    <Setter Property="Content" Value="{Binding}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
                         <DataTemplate DataType="{x:Type vm:ProjectParameterSettingViewModel}">
                             <ScrollViewer>
                                 <local:ProjectParameterSettingView/>
@@ -275,21 +288,8 @@
                         <DataTemplate DataType="{x:Type vm:IdentifySettingViewModel}">
                             <ScrollViewer>
                                 <ContentControl IsEnabled="{Binding IsEnabled.Value}"
-                                                IsTabStop="False">
-                                    <ContentControl.Style>
-                                        <Style TargetType="ContentControl">
-                                            <Setter Property="Content" Value="{Binding DataContext.MethodSettingViewModel.Value.BasicAnnotation, RelativeSource={RelativeSource AncestorType=Window}}"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding DataContext.MethodSettingViewModel.Value.BasicAnnotation, RelativeSource={RelativeSource AncestorType=Window}}" Value="{x:Null}">
-                                                    <Setter Property="Content" Value="{Binding}"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </ContentControl.Style>
+                                                Style="{StaticResource AnnotationPage}">
                                     <ContentControl.Resources>
-                                        <DataTemplate DataType="{x:Type vm:BasicAnnotationViewModel}">
-                                            <local:AnnotationSettingView/>
-                                        </DataTemplate>
                                         <DataTemplate DataType="{x:Type vm:IdentifySettingViewModel}">
                                             <local:IdentifySettingView IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"/>
                                         </DataTemplate>
@@ -299,8 +299,14 @@
                         </DataTemplate>
                         <DataTemplate DataType="{x:Type vm:GcmsIdentificationSettingViewModel}">
                             <ScrollViewer>
-                                <local:AnnotationSettingView DataContext="{Binding DataContext.MethodSettingViewModel.Value.BasicAnnotation, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                             IsEnabled="{Binding Page.IsEnabled.Value}"/>
+                                <ContentControl IsEnabled="{Binding IsEnabled.Value}"
+                                                Style="{StaticResource AnnotationPage}">
+                                    <ContentControl.Resources>
+                                        <DataTemplate DataType="{x:Type vm:GcmsIdentificationSettingViewModel}">
+                                            <local:GcmsIdentificationSettingView IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"/>
+                                        </DataTemplate>
+                                    </ContentControl.Resources>
+                                </ContentControl>
                             </ScrollViewer>
                         </DataTemplate>
                         <DataTemplate DataType="{x:Type vm:MassRecalibrationSettingViewModel}">

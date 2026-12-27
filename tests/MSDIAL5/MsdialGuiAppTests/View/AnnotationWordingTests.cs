@@ -37,8 +37,8 @@ public class AnnotationWordingTests
     /// <summary>The search of the test before finds the texts of a view wherever they are written.</summary>
     [DataTestMethod]
     [DataRow("Reanalysis for peak annotation.")] // an element
-    [DataRow("mTIC: TIC of annotated metabolites")] // an attribute
-    [DataRow("Annotated:")] // in a dictionary of resources
+    [DataRow("mTIC: TIC of annotated metabolites (reference matched)")] // an attribute
+    [DataRow("Annotation:")] // in a dictionary of resources
     [DataRow("FASTA database and MS/MS identification setting")]
     [DataRow("Progress of each step: peak detection, annotation, and alignment")] // in the library of the controls
     public void TheTextsOfTheViewsAreFound(string text) => Assert.IsTrue(Views().Any(view => view.Texts.Any(found => found.Contains(text))));

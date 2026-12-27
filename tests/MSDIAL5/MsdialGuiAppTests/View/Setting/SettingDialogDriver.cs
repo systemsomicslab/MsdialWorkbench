@@ -37,6 +37,35 @@ internal static class SettingDialogDriver
     public static void OnAnnotationPage(MachineCategory category, TargetOmics omics, Action<Window, ProcessSettingViewModel> check, ProcessOption option = ProcessOption.All) =>
         OnPage(category, omics, method => method.SettingViewModels.Single(page => page is IdentifySettingViewModel or GcmsIdentificationSettingViewModel), check, option);
 
+    /// <summary>Shows the page "Annotation" of a project that is made in the window itself, with the values a user starts from, or of its re-analysis.</summary>
+    public static void OnAnnotationPageOf(Func<SettingWindowTestProject> create, Action<Window, ProcessSettingViewModel> check, ProcessOption? reanalysis = null) {
+        TestApplication.Ensure();
+        Application.Current.Dispatcher.Invoke(() => {
+            Application.ResourceAssembly = typeof(ProjectSettingDialog).Assembly;
+            using var project = create();
+            using var again = reanalysis is { } option ? project.OpenAgain(option) : null;
+            var wizard = again ?? project.Window;
+            var window = new ProjectSettingDialog { DataContext = wizard, };
+            try {
+                window.Show();
+                Update(window);
+                if (again is null) {
+                    // The project was made in one step of the dispatcher; the window tells its changes only now, as after a step back.
+                    wizard.SelectedSettingViewModel.Value = wizard.DatasetSettingViewModel.Value!.SettingViewModels.Last();
+                    Update(window);
+                    Press(window, "Next");
+                }
+                wizard.MoveToIdentificationSetting();
+                Update(window);
+                check(window, wizard);
+            }
+            finally {
+                window.Close();
+            }
+        });
+        TestApplication.WaitForBackgroundWork();
+    }
+
     private static void OnPage(MachineCategory category, TargetOmics omics, Func<MethodSettingViewModel, ISettingViewModel> page, Action<Window, ProcessSettingViewModel> check, ProcessOption option) {
         TestApplication.Ensure();
         Application.Current.Dispatcher.Invoke(() => {
@@ -110,7 +139,12 @@ internal static class SettingDialogDriver
 
     public static string[] Texts(Window window) => Visible<TextBlock>(window).Select(block => new TextRange(block.ContentStart, block.ContentEnd).Text).ToArray();
 
-    public static bool SaysEnough(Window window) => Texts(window).Any(text => text.StartsWith("This is enough to run."));
+    /// <summary>What a person can do now, in the words of the page "Annotation"; empty while something has to be done there first.</summary>
+    public static string RunHint(Window window) => Visible<TextBlock>(window).SingleOrDefault(text => AutomationProperties.GetAutomationId(text) == "TextBlock_RunHint")?.Text ?? string.Empty;
+
+    public static bool SaysEnough(Window window) => RunHint(window).StartsWith("This is enough to run:");
+
+    public static bool SaysNoLibrary(Window window) => RunHint(window).StartsWith("You can run without a library, but then no ");
 
     public static TextBox Box(Window window, string id) => Visible<TextBox>(window).Single(box => AutomationProperties.GetAutomationId(box) == id);
 

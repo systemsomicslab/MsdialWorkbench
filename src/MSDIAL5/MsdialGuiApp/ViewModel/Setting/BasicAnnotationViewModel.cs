@@ -19,11 +19,21 @@ namespace CompMs.App.Msdial.ViewModel.Setting;
 /// </summary>
 internal sealed class BasicAnnotationViewModel : ViewModelBase
 {
-    private BasicAnnotationViewModel(IdentifySettingViewModel page, ViewModelBase library, IObservable<bool> hasLibraryError, bool hasRetentionTime) {
+    private const string Enough = "This is enough to run: press Run. More annotation settings are below; all other settings come with Next.";
+    private const string WithoutLibrary = "You can run without a library, but then no {0} gets a name. All other settings come with Next.";
+
+    private BasicAnnotationViewModel(IdentifySettingViewModel page, ViewModelBase library, IObservable<bool> hasLibraryError, IObservable<bool> isLibrarySetBelow, ParameterBase parameter) {
         Page = page;
         Library = library.AddTo(Disposables);
-        PartsBelow = "several libraries, order of the methods, score cut offs, mass range";
         IsReadOnly = page.IsReadOnly;
+        var isLipidomics = parameter.TargetOmics == TargetOmics.Lipidomics;
+        var hasRetentionTime = parameter.MachineCategory is MachineCategory.LCMS or MachineCategory.LCIMMS;
+        var hasMobility = parameter.MachineCategory is MachineCategory.LCIMMS or MachineCategory.IMMS or MachineCategory.IIMMS;
+        PartsBelow = string.Join(", ", new[]
+        {
+            isLipidomics ? "another library file" : null, "several libraries and their priority", "score cut offs", "mass range",
+            hasRetentionTime ? "retention time for scoring" : null, hasMobility ? "collision cross section" : null,
+        }.Where(part => part is not null));
 
         var changes = page.DataBaseViewModels.CollectionChangedAsObservable().ToUnit().Merge(page.AnnotatorViewModels.CollectionChangedAsObservable().ToUnit()).StartWith(Unit.Default);
         Search = changes.Select(_ => page.DataBaseViewModels.Count == 1 && page.AnnotatorViewModels.Count == 1 ? page.AnnotatorViewModels[0] : null).DistinctUntilChanged()
@@ -31,9 +41,16 @@ internal sealed class BasicAnnotationViewModel : ViewModelBase
             .ToReadOnlyReactivePropertySlim().AddTo(Disposables);
         HasSeveral = changes.Select(_ => page.DataBaseViewModels.Count > 1 || page.AnnotatorViewModels.Count > 1).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
         MethodNames = changes.Merge(page.AnnotatorViewModels.ObserveElementObservableProperty(method => method.AnnotatorID).ToUnit())
-            .Select(_ => page.AnnotatorViewModels.Count == 0 ? "None" : string.Join(", ", page.AnnotatorViewModels.Select(method => method.AnnotatorID.Value)))
+            .Select(_ => page.DataBaseViewModels.Count == 1 && page.AnnotatorViewModels.Count > 1 ? string.Join(", ", page.AnnotatorViewModels.Select(method => method.AnnotatorID.Value)) : string.Empty)
             .ToReadOnlyReactivePropertySlim(string.Empty).AddTo(Disposables);
-        HasSeveral.Where(hasSeveral => hasSeveral).Subscribe(_ => IsExpanded = true).AddTo(Disposables);
+        var isNotSearched = changes.Merge(page.DataBaseViewModels.ObserveElementObservableProperty(library => library.ObserveHasErrors).ToUnit())
+            .Select(_ => !IsReadOnly && page.DataBaseViewModels.Any(library => !library.ObserveHasErrors.Value && page.AnnotatorViewModels.All(method => method.Model.DataBaseSettingModel != library.Model)));
+        // The program adds the method of a new library a moment later.
+        IsNotSearched = BasicLibraryViewModel.WhenItLasts(isNotSearched, 500).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
+        IsShownTwice = Search.CombineLatest(page.AnnotatorViewModel, (search, selected) => search is not null && selected is not null && !IsReadOnly).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
+        RunHint = changes.Select(_ => page.DataBaseViewModels.Count > 0 ? Enough : string.Format(WithoutLibrary, isLipidomics ? "lipid" : "compound"))
+            .ToReadOnlyReactivePropertySlim(string.Empty).AddTo(Disposables);
+        new[] { HasSeveral, isLibrarySetBelow, IsNotSearched }.Merge().Where(isNeeded => isNeeded).Subscribe(_ => IsExpanded = true).AddTo(Disposables);
 
         ObserveHasErrors = page.ObserveHasErrors;
         HasErrorBelow = ObserveErrorBelow(hasLibraryError.CombineLatest(Search.SelectSwitch(search => search?.ObserveHasErrors ?? Observable.Return(false)), (isLibrary, isSearch) => isLibrary || isSearch));
@@ -42,8 +59,11 @@ internal sealed class BasicAnnotationViewModel : ViewModelBase
     private BasicAnnotationViewModel(GcmsIdentificationSettingViewModel page) {
         Page = page;
         Library = page;
-        PartsBelow = "score cut offs, m/z range, use of the retention for scoring and filtering";
+        PartsBelow = "score cut offs, m/z range and tolerance, use of the retention for filtering, quant masses, number of hits";
         IsReadOnly = page.IsReadOnly;
+        IsShownTwice = Observable.Never<bool>().ToReadOnlyReactivePropertySlim(!IsReadOnly).AddTo(Disposables);
+        RunHint = page.MspFilePath.Select(path => string.IsNullOrWhiteSpace(path) ? string.Format(WithoutLibrary, "compound") : Enough)
+            .ToReadOnlyReactivePropertySlim(string.Empty).AddTo(Disposables);
         ObserveHasErrors = page.ObserveHasErrors.ToReadOnlyReactivePropertySlim().AddTo(Disposables);
         var search = page.SearchParameter;
         HasErrorBelow = ObserveErrorBelow(new[]
@@ -65,12 +85,12 @@ internal sealed class BasicAnnotationViewModel : ViewModelBase
         if (pages.OfType<IdentifySettingViewModel>().FirstOrDefault() is not { } page) {
             return null;
         }
-        var hasRetentionTime = parameter.MachineCategory is MachineCategory.LCMS or MachineCategory.LCIMMS;
         if (parameter.TargetOmics == TargetOmics.Lipidomics) {
-            return new BasicAnnotationViewModel(page, new BasicLipidViewModel(page), Observable.Return(false), hasRetentionTime);
+            var lipids = new BasicLipidViewModel(page);
+            return new BasicAnnotationViewModel(page, lipids, Observable.Return(false), lipids.IsSetBelow, parameter);
         }
         var library = new BasicLibraryViewModel(page, MessageBroker.Default);
-        return new BasicAnnotationViewModel(page, library, library.ObserveHasErrors, hasRetentionTime);
+        return new BasicAnnotationViewModel(page, library, library.ObserveHasErrors, library.IsSetBelow, parameter);
     }
 
     /// <summary>The page with every setting. It is the one in the list of the window, and it counts the errors and the changes.</summary>
@@ -88,10 +108,22 @@ internal sealed class BasicAnnotationViewModel : ViewModelBase
     /// <summary>More than one library or method is set. They are named on top, and the page below has their settings.</summary>
     public ReadOnlyReactivePropertySlim<bool>? HasSeveral { get; }
 
-    /// <summary>The names of the methods in their order.</summary>
+    /// <summary>The methods of the only library in their order, when it has more than one; else empty.</summary>
     public ReadOnlyReactivePropertySlim<string>? MethodNames { get; }
 
-    /// <summary>The page below the rows is open. It opens by itself when there is more than one library or method.</summary>
+    /// <summary>Where these methods are set; empty where they cannot be changed.</summary>
+    public string MethodsHint => IsReadOnly ? string.Empty : BasicLibraryViewModel.SeveralAreSetBelow;
+
+    /// <summary>A library has no method, so the run would leave it out without a word.</summary>
+    public ReadOnlyReactivePropertySlim<bool>? IsNotSearched { get; }
+
+    /// <summary>The page below shows the rows on top once more, and they can be changed.</summary>
+    public ReadOnlyReactivePropertySlim<bool> IsShownTwice { get; }
+
+    /// <summary>What a person can do now, when nothing is wrong.</summary>
+    public ReadOnlyReactivePropertySlim<string> RunHint { get; }
+
+    /// <summary>The page below the rows is open. It opens by itself when something has to be set there.</summary>
     public bool IsExpanded {
         get => _isExpanded;
         set => SetProperty(ref _isExpanded, value);

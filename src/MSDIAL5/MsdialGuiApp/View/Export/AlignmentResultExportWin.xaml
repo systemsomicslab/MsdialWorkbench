@@ -129,7 +129,11 @@
                                                   IsChecked="{Binding IsSelected, Mode=TwoWay}"
                                                   IsEnabled="{Binding Enabled.Value}"
                                                   HorizontalAlignment="Left" VerticalAlignment="Center"
-                                                  Margin="8,8,0,0" Width="180"/>
+                                                  Margin="8,8,0,0" Width="180">
+                                            <CheckBox.ToolTip>
+                                                <ToolTip Content="{Binding TargetLabel, Mode=OneTime}" ContentStringFormat="In the exported files this is called {0}."/>
+                                            </CheckBox.ToolTip>
+                                        </CheckBox>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
@@ -371,7 +375,11 @@
                                                   IsChecked="{Binding Path=IsSelected, Mode=TwoWay}"
                                                   IsEnabled="{Binding Path=Enabled.Value}"
                                                   HorizontalAlignment="Left" VerticalAlignment="Center"
-                                                  Margin="8,8,0,0" Width="180"/>
+                                                  Margin="8,8,0,0" Width="180">
+                                            <CheckBox.ToolTip>
+                                                <ToolTip Content="{Binding TargetLabel, Mode=OneTime}" ContentStringFormat="In the exported files this is called {0}."/>
+                                            </CheckBox.ToolTip>
+                                        </CheckBox>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>

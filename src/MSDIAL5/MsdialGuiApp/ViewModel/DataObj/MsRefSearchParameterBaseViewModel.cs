@@ -23,12 +23,12 @@ namespace CompMs.App.Msdial.ViewModel.DataObj
         public ReactiveProperty<string> MassRangeEnd { get; }
 
         [Required(ErrorMessage = "Retention time tolerance required.")]
-        [RegularExpression("[0-9]*\\.?[0-9]+", ErrorMessage = "Invalid format.")]
+        [RegularExpression("[0-9]*\\.?[0-9]+", ErrorMessage = "Type a number, for example 0.5.")]
         [Range(0d, double.MaxValue, ErrorMessage = "Positive value required.")]
         public ReactiveProperty<string> RtTolerance { get; }
 
         [Required(ErrorMessage = "Retention index tolerance required.")]
-        [RegularExpression("[0-9]*\\.?[0-9]+", ErrorMessage = "Invalid format.")]
+        [RegularExpression("[0-9]*\\.?[0-9]+", ErrorMessage = "Type a number, for example 20.")]
         [Range(0d, double.MaxValue, ErrorMessage = "Positive value required.")]
         public ReactiveProperty<string> RiTolerance { get; }
 
@@ -38,13 +38,13 @@ namespace CompMs.App.Msdial.ViewModel.DataObj
         public ReactiveProperty<string> CcsTolerance { get; }
 
         [Required(ErrorMessage = "Ms1 tolerance required.")]
-        [RegularExpression("[0-9]*\\.?[0-9]+", ErrorMessage = "Invalid format.")]
-        [Range(0.000001, double.MaxValue, ErrorMessage = "Too small value.")]
+        [RegularExpression("[0-9]*\\.?[0-9]+", ErrorMessage = "Type a number, for example 0.01.")]
+        [Range(0.000001, double.MaxValue, ErrorMessage = "Type a number larger than 0.")]
         public ReactiveProperty<string> Ms1Tolerance { get; }
 
         [Required(ErrorMessage = "Ms2 tolerance required.")]
-        [RegularExpression("[0-9]*\\.?[0-9]+", ErrorMessage = "Invalid format.")]
-        [Range(0.0000001, double.MaxValue, ErrorMessage = "Too small value.")]
+        [RegularExpression("[0-9]*\\.?[0-9]+", ErrorMessage = "Type a number, for example 0.05.")]
+        [Range(0.0000001, double.MaxValue, ErrorMessage = "Type a number larger than 0.")]
         public ReactiveProperty<string> Ms2Tolerance { get; }
 
         [Required(ErrorMessage = "Amplitude cut off required.")]

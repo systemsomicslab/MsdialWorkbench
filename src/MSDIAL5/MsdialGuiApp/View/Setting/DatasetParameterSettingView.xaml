@@ -275,8 +275,8 @@
                                  Margin="8,0,0,0">
                         <ToolTipService.ToolTip>
                             <TextBlock>
-                                Annotation method is optimized for metabolomics.<LineBreak />
-                                You have to use your own spectral (MSP) library for compound annotations.
+                                The annotation is optimized for metabolomics.<LineBreak />
+                                You need your own spectral library (MSP) to annotate compounds.
                             </TextBlock>
                         </ToolTipService.ToolTip>
                     </RadioButton>

@@ -84,7 +84,7 @@
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
-            <TextBlock Text="Database setting" FontStyle="Italic"
+            <TextBlock Text="Libraries (databases)" FontStyle="Italic"
                        Margin="8,4"
                        Grid.Row="0"/>
             <StackPanel Orientation="Horizontal"
@@ -117,36 +117,38 @@
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Top"
-                        Margin="8,4"
-                        Grid.Row="0">
-                <TextBlock Text="Annotation method setting" FontStyle="Italic"/>
-                <help:SettingHelpMark Slug="annotation-method-list" Margin="4,0,0,0"/>
-            </StackPanel>
-            <StackPanel Orientation="Horizontal"
-                        HorizontalAlignment="Right">
-                <Button Command="{Binding Path=AddAnnotatorCommand}"
-                        Content="{StaticResource Plus}"
-                        IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
-                        Foreground="Green"
-                        Style="{StaticResource IconButton}"/>
-                <Button Command="{Binding Path=RemoveAnnotatorCommand}"
-                        Content="{StaticResource Minus}"
-                        IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
-                        Foreground="Red"
-                        Style="{StaticResource IconButton}"/>
-                <Button Command="{Binding Path=MoveUpAnnotatorCommand}"
-                        AutomationProperties.AutomationId="Button_MoveUpAnnotator"
-                        Content="{StaticResource UpArrow}"
-                        IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
-                        Foreground="Black"
-                        Style="{StaticResource IconButton}"/>
-                <Button Command="{Binding Path=MoveDownAnnotatorCommand}"
-                        Content="{StaticResource DownArrow}"
-                        IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
-                        Foreground="Black"
-                        Style="{StaticResource IconButton}"/>
-            </StackPanel>
+            <DockPanel LastChildFill="True"
+                       Grid.Row="0">
+                <StackPanel Orientation="Horizontal"
+                            DockPanel.Dock="Right">
+                    <Button Command="{Binding Path=AddAnnotatorCommand}"
+                            Content="{StaticResource Plus}"
+                            IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
+                            Foreground="Green"
+                            Style="{StaticResource IconButton}"/>
+                    <Button Command="{Binding Path=RemoveAnnotatorCommand}"
+                            Content="{StaticResource Minus}"
+                            IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
+                            Foreground="Red"
+                            Style="{StaticResource IconButton}"/>
+                    <Button Command="{Binding Path=MoveUpAnnotatorCommand}"
+                            AutomationProperties.AutomationId="Button_MoveUpAnnotator"
+                            Content="{StaticResource UpArrow}"
+                            IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
+                            Foreground="Black"
+                            Style="{StaticResource IconButton}"/>
+                    <Button Command="{Binding Path=MoveDownAnnotatorCommand}"
+                            Content="{StaticResource DownArrow}"
+                            IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"
+                            Foreground="Black"
+                            Style="{StaticResource IconButton}"/>
+                </StackPanel>
+                <!-- With large text the help mark goes below the heading, not below the buttons. -->
+                <WrapPanel Margin="8,4,0,4">
+                    <TextBlock Text="Annotation method setting" FontStyle="Italic" Margin="0,0,4,0"/>
+                    <help:SettingHelpMark Slug="annotation-method-list"/>
+                </WrapPanel>
+            </DockPanel>
             <ListBox ItemsSource="{Binding Path=AnnotatorViewModels}"
                      Validation.ErrorTemplate="{StaticResource CollectionErrorTemplate}"
                      SelectedValue="{Binding Path=AnnotatorViewModel.Value}"
@@ -169,12 +171,12 @@
                         <ResourceDictionary Source="pack://application:,,,/Msdial;component/View/Setting/AnnotationSettingStyle.xaml"/>
                     </ResourceDictionary.MergedDictionaries>
                     <Style TargetType="ui:LabeledContent" BasedOn="{StaticResource AlignedContent}">
-                        <Setter Property="Height" Value="30"/>
+                        <Setter Property="MinHeight" Value="30"/>
                     </Style>
                     <Style TargetType="TextBox">
                         <Setter Property="HorizontalContentAlignment" Value="Right"/>
                         <Setter Property="VerticalContentAlignment" Value="Center"/>
-                        <Setter Property="Height" Value="25"/>
+                        <Setter Property="MinHeight" Value="25"/>
                         <Setter Property="Validation.ErrorTemplate" Value="{StaticResource BasicErrorTemplate}"/>
                     </Style>
                     <Style TargetType="Expander">
@@ -185,7 +187,7 @@
                     </Style>
                 </ResourceDictionary>
             </StackPanel.Resources>
-            <GroupBox Header="DataBase">
+            <GroupBox Header="Database">
                 <ContentControl Content="{Binding Path=DataBaseViewModel.Value, Mode=OneWay}"
                                 IsEnabled="{Binding IsReadOnly, Mode=OneTime, Converter={StaticResource NegativeConverter}}"/>
             </GroupBox>

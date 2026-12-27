@@ -1,6 +1,7 @@
 using CompMs.App.Msdial.Model.Setting;
 using CompMs.App.Msdial.View.Help;
 using CompMs.App.Msdial.ViewModel.Setting;
+using CompMs.App.Msdial.ViewModel.Setting.Tests;
 using CompMs.Common.DataObj.Result;
 using CompMs.Common.Enum;
 using CompMs.Graphics.UI;
@@ -29,6 +30,9 @@ public class AnnotationSettingViewTests
     private const string CorrectBelow = "A value in here has to be corrected.";
     private const string Tolerances = "|Accurate mass tolerance (MS1):|Accurate mass tolerance (MS2):", RetentionTime = "|Use retention time for filtering:";
 
+    private const string SetBelow = "Set them below, in \"All annotation settings\". Between two names of the same kind, the method higher in the list wins.";
+    private const string ShownTwice = "The rows above are here once more. A change in one place changes both.";
+
     private static string _folder = string.Empty;
 
     [ClassInitialize]
@@ -50,7 +54,11 @@ public class AnnotationSettingViewTests
     public void TheTolerancesComeWithTheLibrary(MachineCategory category, TargetOmics omics, string library, string search) => OnAnnotationPage(category, omics, (window, wizard) => {
         RemoveLibraries(window, wizard);
         AssertRows(window, library);
-        Assert.IsTrue(SaysEnough(window), "A run without a library is a choice.");
+        var isLipidomics = omics == TargetOmics.Lipidomics;
+        Assert.AreEqual($"You can run without a library, but then no {(isLipidomics ? "lipid" : "compound")} gets a name. All other settings come with Next.", RunHint(window));
+        Assert.IsTrue(Button(window, "Run").IsEnabled, "A run without a library is a choice.");
+        Assert.AreEqual(isLipidomics, AllSettings(window).IsExpanded, "The lipid library is added below, the other one in its row.");
+        Expand(window, isExpanded: false);
         AddLibrary(window, wizard, CreateFile(omics == TargetOmics.Lipidomics ? "lipids.lbm2" : "library.msp"));
         AssertRows(window, library + search);
         Assert.IsTrue(SaysEnough(window) && Button(window, "Run").IsEnabled && Button(window, "Next").IsEnabled);
@@ -69,18 +77,20 @@ public class AnnotationSettingViewTests
     [TestMethod]
     [TestCategory("UI")]
     public void GcmsAsksForTheIndexFileOnlyWithRi() => OnAnnotationPage(MachineCategory.GCMS, TargetOmics.Metabolomics, (window, wizard) => {
-        AssertRows(window, "MSP file:|RI or RT:|Index file:|Retention index tolerance:");
+        AssertRows(window, "MSP file:|RI or RT:|Index file:|Retention index tolerance:|Use retention information for scoring:");
         Assert.IsTrue(Texts(window).Contains("Missing: press Set, or choose RT."));
         Assert.IsFalse(Texts(window).Contains(ToCorrect) || Texts(window).Contains(CorrectBelow), "It is corrected here.");
-        Assert.IsFalse(SaysEnough(window) || Button(window, "Next").IsEnabled);
+        Assert.IsFalse(RunHint(window).Length > 0 || Button(window, "Next").IsEnabled);
         Choose(window, "Retention time (RT)");
-        AssertRows(window, "MSP file:|RI or RT:|Retention time tolerance:");
-        Assert.IsTrue(SaysEnough(window) && Button(window, "Next").IsEnabled && Button(window, "Run").IsEnabled);
+        AssertRows(window, "MSP file:|RI or RT:|Retention time tolerance:|Use retention information for scoring:");
+        Assert.IsTrue(SaysNoLibrary(window) && Button(window, "Next").IsEnabled && Button(window, "Run").IsEnabled);
 
         var library = Box(window, "TextBox_MspFilePath");
         Assert.IsFalse(ToolTipService.GetIsEnabled(library), "An empty box has no tool tip.");
         Type(library, "my_library.msp");
         Assert.AreEqual(("my_library.msp", true), (library.ToolTip, ToolTipService.GetIsEnabled(library)));
+        Type(library, CreateFile("ei_library.msp"));
+        Assert.IsTrue(SaysEnough(window));
 
         Type(Box(window, "TextBox_AnnotationRtTolerance"), "0.7");
         Assert.AreEqual("0.7", Page<GcmsIdentificationSettingViewModel>(wizard).SearchParameter.RtTolerance.Value);
@@ -148,26 +158,139 @@ public class AnnotationSettingViewTests
         AddLibrary(window, wizard, CreateFile("first.msp"));
         Assert.IsFalse(AllSettings(window).IsExpanded);
         AddLibrary(window, wizard, CreateFile("second.msp"));
-        AssertRows(window, "Library:|Annotation methods:");
+        AssertRows(window, "Libraries:");
+        Assert.AreEqual(1, Texts(window).Count(text => text == SetBelow));
         var page = Page<IdentifySettingViewModel>(wizard);
         string Text(string id) => Visible<TextBlock>(window).Single(text => AutomationProperties.GetAutomationId(text) == id).Text;
         Assert.AreEqual("first, second", Text("TextBlock_Library"));
-        Assert.AreEqual(string.Join(", ", page.AnnotatorViewModels.Select(method => method.AnnotatorID.Value)), Text("TextBlock_AnnotationMethods"));
-        Assert.IsTrue(Texts(window).Any(text => text.StartsWith("There is more than one library or method.")));
         Assert.IsTrue(AllSettings(window).IsExpanded);
         Assert.IsTrue(SaysEnough(window));
-
-        var last = page.AnnotatorViewModels.Last();
-        page.AnnotatorViewModel.Value = last;
-        page.MoveUpAnnotatorCommand.Execute();
-        last.AnnotatorID.Value = "own standards";
-        Update(window);
-        StringAssert.StartsWith(Text("TextBlock_AnnotationMethods"), "own standards, first");
+        Assert.IsFalse(Texts(window).Contains(ShownTwice), "The rows on top are not in the part below.");
 
         page.DataBaseViewModel.Value = page.DataBaseViewModels.First();
         page.RemoveDataBaseCommand.Execute();
         Update(window);
         AssertRows(window, "Library:" + Tolerances + RetentionTime);
+        Assert.IsTrue(Texts(window).Contains(ShownTwice) && !Texts(window).Contains(SetBelow));
+
+        // The only library is searched in two ways.
+        page.AddAnnotatorCommand.Execute();
+        WaitFor(window, () => page.AnnotatorViewModels.Count == 2);
+        AssertRows(window, "Library:|Annotation methods:");
+        Assert.AreEqual(1, Texts(window).Count(text => text == SetBelow));
+        var last = page.AnnotatorViewModels.Last();
+        page.AnnotatorViewModel.Value = last;
+        page.MoveUpAnnotatorCommand.Execute();
+        last.AnnotatorID.Value = "own standards";
+        Update(window);
+        StringAssert.StartsWith(Text("TextBlock_AnnotationMethods"), "own standards, second");
+    });
+
+    /// <summary>The run leaves out a library without a method and says nothing about it, so the page has to.</summary>
+    [TestMethod]
+    [TestCategory("UI")]
+    public void ALibraryWithoutAMethodIsNotEnough() => OnAnnotationPage(MachineCategory.LCMS, TargetOmics.Metabolomics, (window, wizard) => {
+        const string notSearched = "A library has no annotation method, so it is not searched. Select it below and add a method with the + on the right.";
+        var page = Page<IdentifySettingViewModel>(wizard);
+        AddLibrary(window, wizard, CreateFile("library.msp"));
+        Assert.IsFalse(WaitFor(window, () => Texts(window).Contains(notSearched), 1000), "The method came with the library.");
+        Assert.IsTrue(SaysEnough(window) && !AllSettings(window).IsExpanded);
+        page.RemoveAnnotatorCommand.Execute();
+        Assert.IsTrue(WaitFor(window, () => Texts(window).Contains(notSearched)));
+        Assert.IsTrue(AllSettings(window).IsExpanded && RunHint(window).Length == 0);
+        page.AddAnnotatorCommand.Execute();
+        Assert.IsTrue(WaitFor(window, () => !Texts(window).Contains(notSearched)) && SaysEnough(window));
+    });
+
+    /// <summary>What the last run searched with can be read, and the page says how to search with something else where that is possible.</summary>
+    [DataTestMethod]
+    [TestCategory("UI")]
+    [DataRow(TargetOmics.Metabolomics, ProcessOption.IdentificationPlusAlignment, "The library of the last run. To use another one, select it below, remove it with - and add the new one with +.")]
+    [DataRow(TargetOmics.Lipidomics, ProcessOption.IdentificationPlusAlignment, "The library and the classes of the last run. To change them, select the library below, remove it with - and add it again with +.")]
+    [DataRow(TargetOmics.Metabolomics, ProcessOption.Alignment, null)]
+    [DataRow(TargetOmics.Lipidomics, ProcessOption.Alignment, null)]
+    public void TheLibraryOfTheLastRunIsNamedWithTheWayToChangeIt(TargetOmics omics, ProcessOption option, string? hint) => OnAnnotationPageOf(() => ProjectWithResult(omics, "library"), (window, wizard) => {
+        var page = Page<IdentifySettingViewModel>(wizard);
+        Assert.IsInstanceOfType(page.DataBaseViewModels.Single(), typeof(LoadedDataBaseSettingViewModel));
+        AssertRows(window, (omics == TargetOmics.Lipidomics ? "Lipid classes and solvent type:" : "Library:") + Tolerances + RetentionTime);
+        Assert.AreEqual((hint is not null, hint is not null), (AllSettings(window).IsExpanded, SaysEnough(window)));
+        Assert.IsFalse(Texts(window).Any(text => text.StartsWith("Change it below") || text == SetBelow || text.StartsWith("Your library") || text.StartsWith("Keep only")));
+        if (hint is null) {
+            Assert.IsFalse(Texts(window).Any(text => text.Contains("last run")), "Nothing can be changed.");
+            Expand(window);
+            Assert.IsFalse(Texts(window).Contains(ShownTwice), "Nor above or below.");
+            return;
+        }
+        Assert.AreEqual(1, Texts(window).Count(text => text == hint));
+        Assert.IsFalse(Texts(window).Contains(ShownTwice), "No method is selected, so its rows are only on top.");
+        page.AnnotatorViewModel.Value = page.AnnotatorViewModels.Single();
+        Update(window);
+        Assert.IsTrue(Texts(window).Contains(ShownTwice));
+        page.DataBaseViewModel.Value = page.DataBaseViewModels.Single();
+        page.RemoveDataBaseCommand.Execute();
+        Update(window);
+        AddLibrary(window, wizard, CreateFile(omics == TargetOmics.Lipidomics ? "lipids.lbm2" : "library.msp"));
+        Assert.IsFalse(Texts(window).Contains(hint));
+    }, option);
+
+    [TestMethod]
+    [TestCategory("UI")]
+    public void NothingIsToldToBeSetWhereSeveralLibrariesCannotBeChanged() => OnAnnotationPageOf(() => ProjectWithResult(TargetOmics.Metabolomics, "first", "second"), (window, _) => {
+        AssertRows(window, "Libraries:");
+        Assert.IsFalse(Texts(window).Contains(SetBelow));
+    }, ProcessOption.Alignment);
+
+    /// <summary>A window that is new for the kind of the measurement has the values that a user starts from.</summary>
+    [TestMethod]
+    [TestCategory("UI")]
+    public void ANewGcmsProjectStartsWithTheseValuesOnTop() => OnAnnotationPageOf(() => new(SeparationType.Chromatography, TargetOmics.Metabolomics, Ionization.EI), (window, wizard) => {
+        var search = Page<GcmsIdentificationSettingViewModel>(wizard).SearchParameter;
+        CheckBox Scoring() => Visible<CheckBox>(window).Single(box => AutomationProperties.GetAutomationId(box) == "CheckBox_AnnotationRetentionScoring");
+        AssertRows(window, "MSP file:|RI or RT:|Index file:|Retention index tolerance:|Use retention information for scoring:");
+        Assert.AreEqual(("20", true, false), (Box(window, "TextBox_AnnotationRiTolerance").Text, Scoring().IsChecked, search.IsUseTimeForAnnotationFiltering.Value));
+        Choose(window, "Retention time (RT)");
+        Assert.AreEqual(("0.5", true), (Box(window, "TextBox_AnnotationRtTolerance").Text, Scoring().IsChecked));
+
+        Scoring().IsChecked = false;
+        Update(window);
+        Assert.IsFalse(search.IsUseTimeForAnnotationScoring.Value);
+        Expand(window);
+        var below = Visible<LabeledContent>(AllSettings(window)).Where(row => Equals(row.PrependLabel, "Use retention information for scoring:")).SelectMany(Visible<CheckBox>).Single();
+        Assert.AreEqual(false, below.IsChecked);
+        below.IsChecked = true;
+        Update(window);
+        Assert.AreEqual(true, Scoring().IsChecked);
+        Assert.IsTrue(Texts(window).Contains(ShownTwice));
+    });
+
+    [TestMethod]
+    [TestCategory("UI")]
+    public void NothingOfTheGcmsRowsIsCutOffWithLargeText() => OnAnnotationPageOf(() => new(SeparationType.Chromatography, TargetOmics.Metabolomics, Ionization.EI), (window, _) => {
+        Expand(window);
+        window.FontSize = 18;
+        window.Width = 1000;
+        Update(window);
+        foreach (var row in Visible<LabeledContent>(window)) {
+            foreach (var part in Visible<TextBlock>(row).Cast<FrameworkElement>().Concat(Visible<RadioButton>(row))) {
+                for (var element = part; element != row; element = (FrameworkElement)VisualTreeHelper.GetParent(element)) {
+                    var end = part.TransformToAncestor(element).Transform(new Point(part.ActualWidth, 0)).X;
+                    Assert.IsTrue(LayoutInformation.GetLayoutClip(element) is not { } clip || end <= clip.Bounds.Right + 1, $"{row.PrependLabel} {(part as TextBlock)?.Text}");
+                }
+            }
+        }
+    });
+
+    /// <summary>The window lets a person choose this pair, and there are no rows on top for it.</summary>
+    [TestMethod]
+    [TestCategory("UI")]
+    public void AGcmsProjectWithoutBasicPagesHasEverySettingAsBefore() => OnAnnotationPageOf(() => new(SeparationType.Chromatography, TargetOmics.Proteomics, Ionization.EI), (window, wizard) => {
+        Assert.IsNull(wizard.MethodSettingViewModel.Value!.BasicAnnotation);
+        Assert.IsFalse(Visible<AnnotationSettingView>(window).Any());
+        Assert.IsTrue(Visible<GcmsIdentificationSettingView>(window).Single().IsEnabled);
+        Assert.IsTrue(Box(window, "TextBox_MspFilePath").IsEnabled);
+        Assert.IsFalse(Button(window, "Run").IsEnabled, "The index file is missing.");
+        Choose(window, "Retention time (RT)");
+        Assert.IsTrue(Button(window, "Run").IsEnabled);
     });
 
     /// <summary>A library of lipids and another one: the classes are still chosen on top, and the other one is named.</summary>
@@ -177,8 +300,10 @@ public class AnnotationSettingViewTests
         RemoveLibraries(window, wizard);
         AddLibrary(window, wizard, CreateFile("lipids.lbm2"));
         AddLibrary(window, wizard, CreateFile("standards.txt"));
-        AssertRows(window, "Lipid classes and solvent type:|Other libraries:|Annotation methods:");
+        AssertRows(window, "Lipid classes and solvent type:|Other libraries:");
         Assert.IsTrue(Texts(window).Contains("standards"));
+        Assert.AreEqual(1, Texts(window).Count(text => text == SetBelow));
+        Assert.IsTrue(Texts(window).Contains("Library file: lipids.lbm2. Another one can be chosen below."));
         Assert.IsTrue(AllSettings(window).IsExpanded);
     });
 
@@ -213,7 +338,7 @@ public class AnnotationSettingViewTests
     [TestMethod]
     [TestCategory("UI")]
     public void TheRowOfTheLibrarySaysWhatIsWrongWithTheFile() => OnAnnotationPage(MachineCategory.LCMS, TargetOmics.Metabolomics, (window, wizard) => {
-        const string unknown = "The ending of this file is not known. Choose the database type below, in \"All annotation settings\".", missing = "This file was not found.";
+        const string unknown = "MS-DIAL does not know this file type. Choose an MSP or text file, or set the database type below, in \"All annotation settings\".", missing = "This file was not found.";
         var identification = Page<IdentifySettingViewModel>(wizard);
         TextBlock Name() => Visible<TextBlock>(window).Single(text => AutomationProperties.GetAutomationId(text) == "TextBlock_Library");
         Assert.AreEqual(("None", null), (Name().Text, Name().ToolTip));
@@ -224,8 +349,8 @@ public class AnnotationSettingViewTests
         Update(window);
         Assert.AreEqual(("library.unknown", file), (Name().Text, Name().ToolTip));
         Assert.IsTrue(Texts(window).Contains(unknown) && !Texts(window).Contains(missing));
-        Assert.IsFalse(SaysEnough(window) || Texts(window).Contains(ToCorrect) || Texts(window).Contains(CorrectBelow));
-        Expand(window);
+        Assert.IsFalse(RunHint(window).Length > 0 || Texts(window).Contains(ToCorrect) || Texts(window).Contains(CorrectBelow));
+        Assert.IsTrue(WaitFor(window, () => AllSettings(window).IsExpanded), "The database type is there.");
         var type = Visible<ComboBox>(window).Single(box => box.ItemsSource is IEnumerable<DataBaseSource>);
         type.SelectedItem = DataBaseSource.Msp;
         Update(window);
@@ -237,7 +362,7 @@ public class AnnotationSettingViewTests
         Assert.IsTrue(Texts(window).Contains(missing) && !Texts(window).Contains(unknown));
         Press(window, "Remove");
         Assert.AreEqual("None", Name().Text);
-        Assert.IsTrue(SaysEnough(window) && !Texts(window).Contains(missing));
+        Assert.IsTrue(SaysNoLibrary(window) && !Texts(window).Contains(missing));
     });
 
     [TestMethod]
@@ -248,7 +373,7 @@ public class AnnotationSettingViewTests
         identification.AddDataBase(CreateFile("proteins.fasta"));
         Update(window);
         Assert.AreEqual(1, Texts(window).Count(text => text == notSearched));
-        Assert.IsFalse(Texts(window).Any(text => text.StartsWith("The ending of this file is not known.") || text == "This file was not found." || text == ToCorrect));
+        Assert.IsFalse(Texts(window).Any(text => text.StartsWith("MS-DIAL does not know this file type.") || text == "This file was not found." || text == ToCorrect));
         Assert.IsFalse(SaysEnough(window) || Button(window, "Run").IsEnabled);
 
         Expand(window);
@@ -282,7 +407,7 @@ public class AnnotationSettingViewTests
                 Assert.AreEqual(isExpanded ? 2 : 1, Libraries().Length);
                 Assert.IsTrue(Libraries().All(box => Validation.GetHasError(box) == isMissing));
                 Assert.AreEqual(isMissing ? Libraries().Length : 0, CountMissing(), $"Open: {isExpanded}");
-                Assert.AreEqual((!isMissing, !isMissing, !isMissing, !isMissing), (Texts(window).Any(text => text.StartsWith(sentence)), SaysEnough(window), Button(window, "Next").IsEnabled, Button(window, "Run").IsEnabled));
+                Assert.AreEqual((!isMissing, !isMissing, !isMissing, !isMissing), (Texts(window).Any(text => text.StartsWith(sentence)), RunHint(window).Length > 0, Button(window, "Next").IsEnabled, Button(window, "Run").IsEnabled));
                 Assert.IsFalse(Texts(window).Contains(ToCorrect) || Texts(window).Contains(CorrectBelow), "It is corrected here.");
             }
         }
@@ -357,13 +482,30 @@ public class AnnotationSettingViewTests
         var view = Visible<IdentifySettingView>(window).Single();
         Assert.AreEqual(option == ProcessOption.All, view.IsEnabled);
         Assert.AreEqual(1, Parents(view).OfType<ScrollViewer>().Count());
-        Assert.IsTrue(Texts(window).Any(text => text.StartsWith("Database setting")));
+        Assert.IsTrue(Texts(window).Any(text => text.StartsWith("Libraries (databases)")));
     }, option);
 
     private static string CreateFile(string name) {
         var path = Path.Combine(_folder, name);
         File.WriteAllText(path, string.Empty);
         return path;
+    }
+
+    /// <summary>A project whose first run read these libraries. Each has one compound.</summary>
+    private static SettingWindowTestProject ProjectWithResult(TargetOmics omics, params string[] libraries) {
+        var project = new SettingWindowTestProject(SeparationType.Chromatography, omics);
+        var identification = (IdentifySettingModel)project.Method.Model.IdentifySettingModel!;
+        foreach (var library in identification.DataBaseModels.ToArray()) {
+            identification.RemoveDataBase(library);
+        }
+        foreach (var name in libraries) {
+            var library = identification.AddDataBase();
+            library.DataBasePath = project.CreateFile($"{name}.msp", "NAME: A\r\nPRECURSORMZ: 100.0\r\nPRECURSORTYPE: [M+H]+\r\nIONMODE: Positive\r\nNum Peaks: 1\r\n50.0\t100\r\n\r\n");
+            (library.DBSource, library.DataBaseID) = (DataBaseSource.Msp, name);
+            identification.AddAnnotator(library);
+        }
+        project.StoreLibraries();
+        return project;
     }
 
     private static T Page<T>(ProcessSettingViewModel wizard) => wizard.MethodSettingViewModel.Value!.SettingViewModels.OfType<T>().Single();
