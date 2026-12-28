@@ -13,6 +13,7 @@
     </UserControl.Resources>
     <Grid>
         <Image Source="{Binding Image.Value}"
+               Stretch="Uniform"
                HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
         <TextBlock Text="Loading..."
                    FontSize="18" FontFamily="Arial"

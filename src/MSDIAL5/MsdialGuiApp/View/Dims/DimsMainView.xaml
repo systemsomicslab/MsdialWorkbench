@@ -368,7 +368,7 @@
                                             <infoview:LipidmapsLinkView/>
                                         </DataTemplate>
                                         <DataTemplate DataType="{x:Type info:MoleculeStructureViewModel}">
-                                            <infoview:MoleculeStructureView/>
+                                            <infoview:ZoomableMoleculeStructureView/>
                                         </DataTemplate>
                                         <DataTemplate DataType="{x:Type info:MatchResultCandidatesViewModel}">
                                             <infoview:MatchResultCandidatesView/>

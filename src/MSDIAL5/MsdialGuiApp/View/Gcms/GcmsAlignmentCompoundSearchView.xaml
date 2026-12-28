@@ -177,9 +177,10 @@
             </Grid>
 
             <!-- Column B: Structure (no border) -->
-            <infoview:MoleculeStructureView Grid.Column="1"
+            <infoview:ZoomableMoleculeStructureView Grid.Column="1"
                                             DataContext="{Binding StructureViewModel}"
                                             Margin="8"
+                                            MaxHeight="200"
                                             VerticalAlignment="Stretch"
                                             HorizontalAlignment="Stretch"/>
 

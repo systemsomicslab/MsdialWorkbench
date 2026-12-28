@@ -5,7 +5,7 @@ using Reactive.Bindings;
 using Reactive.Bindings.Extensions;
 using System;
 using System.Reactive.Linq;
-using System.Windows.Media.Imaging;
+using System.Windows.Media;
 
 namespace CompMs.App.Msdial.ViewModel.Information
 {
@@ -18,7 +18,7 @@ namespace CompMs.App.Msdial.ViewModel.Information
             ReactiveProperty<MoleculeImage?> current = model.ObserveProperty(m => m.Current).SkipNull().ToReactiveProperty().AddTo(Disposables);
             Image = new[]
             {
-                current.TakeNull().ToConstant((BitmapSource?)null),
+                current.TakeNull().ToConstant((ImageSource?)null),
                 current.SkipNull().Select(c => c.Image).Switch(),
             }.Merge()
             .ToReadOnlyReactivePropertySlim()
@@ -31,7 +31,7 @@ namespace CompMs.App.Msdial.ViewModel.Information
                 .AddTo(Disposables);
         }
 
-        public ReadOnlyReactivePropertySlim<BitmapSource?> Image { get; }
+        public ReadOnlyReactivePropertySlim<ImageSource?> Image { get; }
         public ReadOnlyReactivePropertySlim<bool> IsLoading { get; }
         public IReadOnlyReactiveProperty<bool> IsFailed { get; }
     }
