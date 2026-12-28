@@ -124,8 +124,9 @@ namespace CompMs.MsdialGcMsApi.Process
             token.ThrowIfCancellationRequested();
             AnnotatedMSDecResult[] annotatedMSDecResults;
             using (StageTiming.Measure(analysisFile.AnalysisFileName, "annotation")) {
-                annotatedMSDecResults = Identification(msdecResults, option, progress);
+                annotatedMSDecResults = Identification(msdecResults, option, progress, token);
             }
+            token.ThrowIfCancellationRequested();
             SpectrumFeatureCollection spectrumFeatureCollection;
             using (StageTiming.Measure(analysisFile.AnalysisFileName, "quant mass recalculation")) {
                 spectrumFeatureCollection = _ms1Deconvolution.GetSpectrumFeaturesByQuantMassInformation(analysisFile, spectra, annotatedMSDecResults);
@@ -133,6 +134,7 @@ namespace CompMs.MsdialGcMsApi.Process
             }
 
             // save
+            token.ThrowIfCancellationRequested();
             using (StageTiming.Measure(analysisFile.AnalysisFileName, "save")) {
                 await chromPeakFeatures.SerializeAsync(analysisFile, token);
                 analysisFile.SaveMsdecResultWithAnnotationInfo(spectrumFeatureCollection.Items.Select(s => s.AnnotatedMSDecResult.MSDecResult).ToList());
@@ -185,12 +187,12 @@ namespace CompMs.MsdialGcMsApi.Process
             return (chromPeakFeatures, msdecResults, spectra);
         }
 
-        private AnnotatedMSDecResult[] Identification(List<MSDecResult> msdecResults, ProcessOption option, IProgress<int> progress) {
+        private AnnotatedMSDecResult[] Identification(List<MSDecResult> msdecResults, ProcessOption option, IProgress<int> progress, CancellationToken token) {
             if (option.HasFlag(ProcessOption.Identification)) {
                 // annotations
                 Console.WriteLine("Annotation started");
                 var reportAnnotation = ReportProgress.FromRange(progress, ANNOTATION_START, ANNOTATION_END);
-                return _annotation.MainProcess(msdecResults, reportAnnotation);
+                return _annotation.MainProcess(msdecResults, reportAnnotation, token);
             }
             else {
                 return msdecResults.Select(r => new AnnotatedMSDecResult(r, new())).ToArray();

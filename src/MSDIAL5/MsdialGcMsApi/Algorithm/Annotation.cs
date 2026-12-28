@@ -41,7 +41,11 @@ namespace CompMs.MsdialGcMsApi.Algorithm
         /// <param name="ms1DecResults"></param>
         /// <param name="reporter"></param>
         /// 
-        public AnnotatedMSDecResult[] MainProcess(IReadOnlyList<MSDecResult> ms1DecResults, ReportProgress reporter) {
+        public AnnotatedMSDecResult[] MainProcess(IReadOnlyList<MSDecResult> ms1DecResults, ReportProgress reporter) =>
+            MainProcess(ms1DecResults, reporter, default);
+
+        public AnnotatedMSDecResult[] MainProcess(IReadOnlyList<MSDecResult> ms1DecResults, ReportProgress reporter, CancellationToken token) {
+            token.ThrowIfCancellationRequested();
             Console.WriteLine("Annotation started");
             if (_parameter.IsIdentificationOnlyPerformedForAlignmentFile) {
                 return ms1DecResults.Select(r => new AnnotatedMSDecResult(r, new MsScanMatchResultContainer())).ToArray();
@@ -50,7 +54,7 @@ namespace CompMs.MsdialGcMsApi.Algorithm
             if (_calculateMatchScore != null && !_calculateMatchScore.LibraryIsEmpty) {
                 var containers = new MsScanMatchResultContainer[ms1DecResults.Count];
                 var counter = 0;
-                Parallel.For(0, ms1DecResults.Count, new ParallelOptions { MaxDegreeOfParallelism = _numThreads }, index => {
+                Parallel.For(0, ms1DecResults.Count, new ParallelOptions { MaxDegreeOfParallelism = _numThreads, CancellationToken = token }, index => {
                     var results = containers[index] = new MsScanMatchResultContainer();
                     // Materialised, unlike every other site: CalculateMatches is a yield-return
                     // iterator over the retention window of the EI library, so the population size
@@ -65,7 +69,7 @@ namespace CompMs.MsdialGcMsApi.Algorithm
                     // where the largest EI libraries are searched. Values are identical either way.
                     //
                     // The cap here is 5, not NUMBER_OF_ANNOTATION_RESULTS.
-                    var scored = _calculateMatchScore.CalculateMatches(ms1DecResults[index]).ToList();
+                    var scored = _calculateMatchScore.CalculateMatches(ms1DecResults[index], token).ToList();
                     // This path uses no evaluator; IsSpectrumMatch is the filter that stands in for
                     // FilterByThreshold, so it is the line CandidatesAboveThreshold is drawn at.
                     var named = scored.Where(result => result.IsSpectrumMatch).ToList();
@@ -78,6 +82,8 @@ namespace CompMs.MsdialGcMsApi.Algorithm
                     reporter.Report(Interlocked.Increment(ref counter), ms1DecResults.Count);
                 });
 
+                // Keep existing annotation fields intact when scoring is cancelled.
+                token.ThrowIfCancellationRequested();
                 var features = new AnnotatedMSDecResult[ms1DecResults.Count];
                 if (_parameter.OnlyReportTopHitInMspSearch) {
                     var used = new HashSet<MoleculeMsReference>(new MoleculeMsReferenceEqualityComparer());
