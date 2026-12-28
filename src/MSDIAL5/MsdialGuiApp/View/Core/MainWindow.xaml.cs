@@ -459,27 +459,15 @@ namespace CompMs.App.Msdial.View.Core
             });
         }
 
-        protected override void OnContentRendered(EventArgs e) {
+        protected override async void OnContentRendered(EventArgs e) {
             base.OnContentRendered(e);
 
             if (GlobalResources.Instance.IsLabPrivate) {
                 return;
             }
-            Mouse.OverrideCursor = Cursors.Wait;
-            var window = new ShortMessageWindow() {
-                Owner = this,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                Text = "Checking for updates.."
-            };
-            window.Show();
-            VersionUpdateNotificationService.CheckForUpdates(latestVersion => {
-                window.Close();
-                Mouse.OverrideCursor = null;
-                return UpdateNotificationWindow.Ask(this, latestVersion);
-            });
-            window.Close();
-
-            Mouse.OverrideCursor = null;
+            // Check silently in the background; only surface a dialog when a newer release exists.
+            await VersionUpdateNotificationService.CheckForUpdatesAsync(latestVersion =>
+                IsVisible ? UpdateNotificationWindow.Ask(this, latestVersion) : null);
         }
 
         protected override void OnClosing(CancelEventArgs e) {

@@ -9,6 +9,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
+using System.Threading.Tasks;
 
 namespace CompMs.App.Msdial.Model.Notification
 {
@@ -17,36 +18,43 @@ namespace CompMs.App.Msdial.Model.Notification
     /// </summary>
     public static class VersionUpdateNotificationService
     {
-        private static void FetchVersionDescriptionDocument(Uri uri, Action<VersionDescriptionDocument> callback)
+        /// <summary>
+        /// Reads the first stable MS-DIAL v5 release from the GitHub release feed. A network
+        /// interruption during the read or a malformed payload yields null instead of failing the
+        /// start.
+        /// </summary>
+        internal static VersionDescriptionDocument? ReadVersionDescriptionDocument(Stream jsonStream)
         {
-            var jsonStream = FetchVersionDescriptionDocument(uri);
-            if (jsonStream is null) {
-                return;
-            }
-
             var serializer = new DataContractJsonSerializer(typeof(List<ReleaseInfoDataTransferObject>));
             try {
                 var releaseInfoDataTransferObjects = (List<ReleaseInfoDataTransferObject>)serializer.ReadObject(jsonStream);
                 foreach (var dto in releaseInfoDataTransferObjects) {
                     if (!dto.IsPrerelease && (dto.TagName?.StartsWith("MSDIAL-v5") ?? false)) {
-                        var vdd = dto.ToVersionDescriptionDocument();
-                        callback?.Invoke(vdd);
-                        break;
+                        return dto.ToVersionDescriptionDocument();
                     }
                 }
             }
             catch (SerializationException) {
 
             }
+            catch (IOException) {
+            }
+            catch (WebException) {
+            }
+            return null;
         }
 
-        private static Stream? FetchVersionDescriptionDocument(Uri uri)
+        private static VersionDescriptionDocument? FetchVersionDescriptionDocument(Uri uri)
         {
             try {
                 using var client = new MyWebClient();
                 client.Headers.Add(HttpRequestHeader.UserAgent, "Msdial");
                 client.Headers.Add(HttpRequestHeader.ContentType, "application/json");
-                return client.OpenRead(uri);
+                using var jsonStream = client.OpenRead(uri);
+                if (jsonStream is null) {
+                    return null;
+                }
+                return ReadVersionDescriptionDocument(jsonStream);
             }
             catch (IOException) {
 
@@ -98,14 +106,16 @@ namespace CompMs.App.Msdial.Model.Notification
         }
 
         /// <summary>
-        /// Checks the release feed and, when a newer MS-DIAL is out, asks the user through
-        /// <paramref name="ask"/> what to do about it.
+        /// Checks the release feed in the background and, when a newer MS-DIAL is out, asks the
+        /// user through <paramref name="ask"/> what to do about it. The request runs off the
+        /// calling thread; <paramref name="ask"/> is invoked on the calling synchronization
+        /// context.
         /// </summary>
         /// <param name="ask">
         /// Shows the notification for the given version and returns the user's choice, or null
         /// when the user closed it without choosing.
         /// </param>
-        public static void CheckForUpdates(Func<string, UpdateNotificationChoice?> ask)
+        public static async Task CheckForUpdatesAsync(Func<string, UpdateNotificationChoice?> ask)
         {
             if (!NetworkInterface.GetIsNetworkAvailable()) {
                 return;
@@ -119,7 +129,10 @@ namespace CompMs.App.Msdial.Model.Notification
 
             // TODO: Show "Checking for updates" in status bar
             Uri updateUri = new Uri(Resources.VDD_URI);
-            FetchVersionDescriptionDocument(updateUri, vdd => ShowUpdatePopup(vdd, ask));
+            var vdd = await Task.Run(() => FetchVersionDescriptionDocument(updateUri)).ConfigureAwait(true);
+            if (vdd is not null) {
+                ShowUpdatePopup(vdd, ask);
+            }
         }
 
         // A broken user.config is reported and moved aside by MainWindowModel. Here it only means
