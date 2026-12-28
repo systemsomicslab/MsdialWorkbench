@@ -65,6 +65,8 @@ namespace CompMs.MsdialGcMsApi.Algorithm
 
         public bool LibraryIsEmpty => _mspDB.Length == 0;
 
+        public IReadOnlyList<MoleculeMsReference> GetAllReferences() => _mspDB;
+
         public IReadOnlyList<MoleculeMsReference> GetCandidateReferences(IMSScanProperty scan) {
             if (LibraryIsEmpty) { return Array.Empty<MoleculeMsReference>(); }
             var value = RetentionType == RetentionType.RT ? scan.ChromXs.RT.Value : scan.ChromXs.RI.Value;
@@ -165,6 +167,27 @@ namespace CompMs.MsdialGcMsApi.Algorithm
                         result.MeasuredTerms, TargetOmics.Metabolomics, _dataBaseSource);
                     yield return result;
                 }
+            }
+        }
+
+        public IEnumerable<MsScanMatchResult> CalculateSpectrumOnlyMatches(IMSScanProperty msScan, CancellationToken token = default) {
+            token.ThrowIfCancellationRequested();
+            if (LibraryIsEmpty) {
+                yield break;
+            }
+            var parameter = new MsRefSearchParameterBase(_searchParameter) { IsUseTimeForAnnotationScoring = false };
+            var orderedScan = new MSScanProperty {
+                ScanID = msScan.ScanID, PrecursorMz = msScan.PrecursorMz, IonMode = msScan.IonMode, ChromXs = new ChromXs(),
+                Spectrum = msScan.Spectrum is null ? new List<SpectrumPeak>() : msScan.Spectrum.OrderBy(peak => peak.Mass).ToList(),
+            };
+            var normalized = DataAccess.GetNormalizedMSScanProperty(orderedScan, parameter);
+            for (var i = 0; i < _mspDB.Length; i++) {
+                token.ThrowIfCancellationRequested();
+                var result = MsScanMatching.CompareEIMSScanProperties(normalized, _mspDB[i], parameter, isUseRetentionIndex: false);
+                result.LibraryIDWhenOrdered = i;
+                result.AnnotatorID = _annotatorID;
+                result.EvidenceSource = AnnotationEvidence.ForDatabaseMatch(result.MeasuredTerms, TargetOmics.Metabolomics, _dataBaseSource);
+                yield return result;
             }
         }
 

@@ -18,12 +18,27 @@ internal sealed class GcmsCompoundSearchCache
     private static readonly PropertyInfo[] ParameterProperties = typeof(MsRefSearchParameterBase).GetProperties()
         .Where(property => property.CanRead && property.GetIndexParameters().Length == 0).ToArray();
     private Entry? _last;
-    private readonly CalculateMatchScore _calculator;
+    private readonly Func<MSScanProperty, MsRefSearchParameterBase, IReadOnlyList<MoleculeMsReference>> _getReferences;
 
-    private GcmsCompoundSearchCache(CalculateMatchScore calculator) { _calculator = calculator; }
+    private GcmsCompoundSearchCache(Func<MSScanProperty, MsRefSearchParameterBase, IReadOnlyList<MoleculeMsReference>> getReferences) { _getReferences = getReferences; }
 
     public static GcmsCompoundSearchCache For(CalculateMatchScore calculator) => MainSearchCaches.GetValue(calculator,
-        key => new GcmsCompoundSearchCache(key));
+        key => new GcmsCompoundSearchCache((scan, settings) => key.With(settings).GetCandidateReferences(scan)));
+
+    public static GcmsCompoundSearchCache ForCalculators(IReadOnlyList<CalculateMatchScore> calculators, bool useRetention) =>
+        new((scan, settings) => useRetention ? GetCandidateReferences(calculators, scan, settings) : GetAllReferences(calculators));
+
+    private static IReadOnlyList<MoleculeMsReference> GetCandidateReferences(IReadOnlyList<CalculateMatchScore> calculators, MSScanProperty scan, MsRefSearchParameterBase settings) {
+        if (calculators.Count == 0) { return Array.Empty<MoleculeMsReference>(); }
+        if (calculators.Count == 1) { return calculators[0].With(settings).GetCandidateReferences(scan); }
+        return calculators.SelectMany(calculator => calculator.With(settings).GetCandidateReferences(scan)).ToArray();
+    }
+
+    private static IReadOnlyList<MoleculeMsReference> GetAllReferences(IReadOnlyList<CalculateMatchScore> calculators) {
+        if (calculators.Count == 0) { return Array.Empty<MoleculeMsReference>(); }
+        if (calculators.Count == 1) { return calculators[0].GetAllReferences(); }
+        return calculators.SelectMany(calculator => calculator.GetAllReferences()).ToArray();
+    }
 
     public IReadOnlyList<GcmsCompoundResult> Search(IMSScanProperty target, MsRefSearchParameterBase parameter,
         Func<MSScanProperty, MsRefSearchParameterBase, IReadOnlyList<GcmsCompoundResult>> search, CancellationToken token) {
@@ -38,7 +53,7 @@ internal sealed class GcmsCompoundSearchCache
         };
         var settings = new MsRefSearchParameterBase(parameter);
         var values = ParameterProperties.Select(property => property.GetValue(settings)).ToArray();
-        var references = _calculator.With(settings).GetCandidateReferences(snapshot);
+        var references = _getReferences(snapshot, settings);
         var previous = Volatile.Read(ref _last);
         if (previous is not null && previous.Parameters.SequenceEqual(values) && SameQuery(previous.Query, snapshot)
             && ReferenceSpectrumState.Matches(previous.Library, references, token)) {
@@ -50,7 +65,7 @@ internal sealed class GcmsCompoundSearchCache
         token.ThrowIfCancellationRequested();
         // One entry per library/search scope; annotation changes must not mutate cached scores.
         if (library is not null && ReferenceSpectrumState.Matches(library,
-            _calculator.With(settings).GetCandidateReferences(snapshot), token)) {
+            _getReferences(snapshot, settings), token)) {
             var entry = new Entry(snapshot, values, Copy(results, token), library);
             token.ThrowIfCancellationRequested();
             Volatile.Write(ref _last, entry);
