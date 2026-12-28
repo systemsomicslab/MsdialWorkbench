@@ -39,20 +39,20 @@ namespace CompMs.App.Msdial.Model.Gcms
         private readonly StudyContextModel _studyContext;
         private readonly FacadeMatchResultEvaluator _evaluator;
         private readonly IMessageBroker _broker;
-        private readonly StandardDataProviderFactory _providerFactory;
+        private readonly IDataProviderFactory<AnalysisFileBean> _providerFactory;
         private readonly PeakFilterModel _peakFilterModel;
         private readonly PeakSpotFiltering<AlignmentSpotPropertyModel> _peakSpotFiltering;
         private readonly List<CalculateMatchScore> _calculateMatchScores;
         private readonly ChromatogramSerializer<ChromatogramSpotInfo>? _chromatogramSpotSerializer;
         private readonly MsfinderSearcherFactory _msfinderSearcherFactory;
 
-        public GcmsMethodModel(AnalysisFileBeanModelCollection analysisFileBeanModelCollection, AlignmentFileBeanModelCollection alignmentFiles, IMsdialDataStorage<MsdialGcmsParameter> storage, FilePropertiesModel fileProperties, StudyContextModel studyContext, IMessageBroker broker) : base(analysisFileBeanModelCollection, alignmentFiles, fileProperties, broker) {
+        public GcmsMethodModel(AnalysisFileBeanModelCollection analysisFileBeanModelCollection, AlignmentFileBeanModelCollection alignmentFiles, IMsdialDataStorage<MsdialGcmsParameter> storage, FilePropertiesModel fileProperties, StudyContextModel studyContext, IMessageBroker broker, IDataProviderFactory<AnalysisFileBean>? providerFactory = null) : base(analysisFileBeanModelCollection, alignmentFiles, fileProperties, broker) {
             _storage = storage ?? throw new ArgumentNullException(nameof(storage));
             _fileProperties = fileProperties;
             _studyContext = studyContext;
             _evaluator = FacadeMatchResultEvaluator.FromDataBases(storage.DataBases);
             _broker = broker;
-            _providerFactory = new StandardDataProviderFactory(retry: 5, isGuiProcess: true);
+            _providerFactory = providerFactory ?? new StandardDataProviderFactory(retry: 5, isGuiProcess: true);
             _peakFilterModel = new PeakFilterModel(DisplayFilter.RefMatched | DisplayFilter.Unknown | DisplayFilter.Blank);
             _peakSpotFiltering = new PeakSpotFiltering<AlignmentSpotPropertyModel>(FilterEnableStatus.All & ~FilterEnableStatus.Dt & ~FilterEnableStatus.Protein).AddTo(Disposables);
             switch (storage.Parameter.RetentionType) {
@@ -186,7 +186,7 @@ namespace CompMs.App.Msdial.Model.Gcms
                 var numParallel = Math.Max(1, _storage.Parameter.ProcessBaseParam.UsableNumThreads / 2);
                 var processor = new FileProcess(_providerFactory, _storage, _calculateMatchScores.FirstOrDefault(), numParallel, _storage.AnalysisFiles.Count);
                 var runner = new ProcessRunner(processor, numParallel);
-                if (!RunFileProcess(runner, option)) {
+                if (!RunFileProcess(runner, option, token)) {
                     return;
                 }
             }
@@ -204,16 +204,24 @@ namespace CompMs.App.Msdial.Model.Gcms
             await LoadAnalysisFileAsync(AnalysisFileModelCollection.AnalysisFiles.FirstOrDefault(), token).ConfigureAwait(false);
         }
 
-        private bool RunFileProcess(ProcessRunner runner, ProcessOption processOption) {
+        private bool RunFileProcess(ProcessRunner runner, ProcessOption processOption, CancellationToken token) {
             var request = new ProgressBarMultiContainerRequest(
-                vm_ => runner.RunAllAsync(
-                    _storage.AnalysisFiles,
-                    processOption,
-                    vm_.ProgressBarVMs.Select(pbvm => new Progress<int>(v => pbvm.CurrentValue = v)),
-                    vm_.Increment,
-                    default),
+                async vm => {
+                    try {
+                        await runner.RunAllAsync(
+                            _storage.AnalysisFiles,
+                            processOption,
+                            vm.ProgressBarVMs.Select(pbvm => new Progress<int>(v => pbvm.CurrentValue = v)),
+                            vm.Increment,
+                            token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException ex) when (ex.CancellationToken == token && token.IsCancellationRequested) {
+                        // Let the progress window close before propagating cancellation to the caller.
+                    }
+                },
                 _storage.AnalysisFiles.Select(file => file.AnalysisFileName).ToArray());
             _broker.Publish(request);
+            token.ThrowIfCancellationRequested();
             return request.Result ?? false;
         }
 
