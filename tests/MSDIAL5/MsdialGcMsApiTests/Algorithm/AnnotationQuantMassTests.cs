@@ -91,6 +91,7 @@ namespace CompMs.MsdialGcMsApi.Algorithm.Tests
             parameter.MspSearchParam.Ms1Tolerance = .5f;
             parameter.MspSearchParam.Ms2Tolerance = .5f;
             parameter.MspSearchParam.RtTolerance = 1f;
+            parameter.MspSearchParam.IsUseTimeForAnnotationFiltering = true;
 
             var reference = new MoleculeMsReference
             {
