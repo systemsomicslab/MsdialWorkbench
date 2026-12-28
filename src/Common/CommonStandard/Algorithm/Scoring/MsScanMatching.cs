@@ -883,11 +883,18 @@ namespace CompMs.Common.Algorithm.Scoring
             return GetMatchedPeaksScores(SpectrumPeakData.From(prop1), SpectrumPeakData.From(prop2), bin, massBegin, massEnd);
         }
 
+        private static bool IsValidScoringBin(double bin) => bin > 0d && bin < double.PositiveInfinity;
+
+        private static bool CanAdvanceScoringBin(double bin, double firstMz, double lastMz) =>
+            firstMz + bin > firstMz && lastMz + bin > lastMz
+            && firstMz - bin < firstMz && lastMz - bin < lastMz;
+
         public static double[] GetMatchedPeaksScores(List<SpectrumPeak> peaks1, List<SpectrumPeak> peaks2, double bin,
             double massBegin, double massEnd) => GetMatchedPeaksScores(new SpectrumPeakData(peaks1), new SpectrumPeakData(peaks2), bin, massBegin, massEnd);
 
         private static double[] GetMatchedPeaksScores(SpectrumPeakData peaks1, SpectrumPeakData peaks2, double bin,
             double massBegin, double massEnd) {
+            if (!IsValidScoringBin(bin)) return new double[2] { -1, -1 };
             var count1 = peaks1.Count;
             var count2 = peaks2.Count;
             if (count1 == 0 || count2 == 0) return new double[2] { -1, -1 };
@@ -900,6 +907,7 @@ namespace CompMs.Common.Algorithm.Scoring
             if (maxMz > massEnd) maxMz = massEnd;
 
             double focusedMz = minMz;
+            if (focusedMz <= maxMz && !CanAdvanceScoringBin(bin, focusedMz, maxMz)) return new double[2] { -1, -1 };
             double maxLibIntensity = peaks2.MaxIntensity();
             int remaindIndexM = 0, remaindIndexL = 0;
             int counter = 0;
@@ -907,12 +915,12 @@ namespace CompMs.Common.Algorithm.Scoring
 
             while (focusedMz <= maxMz) {
                 sumL = 0;
-                for (int i = remaindIndexL; i < count2; i++) {
-                    var mass = peaks2.MassAt(i);
+                for (; remaindIndexL < count2; remaindIndexL++) {
+                    var mass = peaks2.MassAt(remaindIndexL);
                     if (mass < focusedMz - bin) continue;
                     else if (focusedMz - bin <= mass && mass < focusedMz + bin)
-                        sumL += peaks2.IntensityAt(i);
-                    else { remaindIndexL = i; break; }
+                        sumL += peaks2.IntensityAt(remaindIndexL);
+                    else { break; }
                 }
 
                 if (sumL >= 0.01 * maxLibIntensity)
@@ -921,12 +929,12 @@ namespace CompMs.Common.Algorithm.Scoring
                 }
 
                 sumM = 0;
-                for (int i = remaindIndexM; i < count1; i++) {
-                    var mass = peaks1.MassAt(i);
+                for (; remaindIndexM < count1; remaindIndexM++) {
+                    var mass = peaks1.MassAt(remaindIndexM);
                     if (mass < focusedMz - bin) continue;
                     else if (focusedMz - bin <= mass && mass < focusedMz + bin)
-                        sumM += peaks1.IntensityAt(i);
-                    else { remaindIndexM = i; break; }
+                        sumM += peaks1.IntensityAt(remaindIndexM);
+                    else { break; }
                 }
 
                 if (sumM > 0 && sumL >= 0.01 * maxLibIntensity)
@@ -935,6 +943,7 @@ namespace CompMs.Common.Algorithm.Scoring
                 }
 
                 if (focusedMz + bin > peaks2.MassAt(count2 - 1)) break;
+                if (remaindIndexL >= count2) break;
                 focusedMz = peaks2.MassAt(remaindIndexL);
             }
 
@@ -4434,6 +4443,7 @@ namespace CompMs.Common.Algorithm.Scoring
         public static double GetReverseDotProduct(IMSScanProperty prop1, IMSScanProperty prop2, double bin,
             double massBegin, double massEnd)
         {
+            if (!IsValidScoringBin(bin)) return -1;
             double scalarM = 0, scalarR = 0, covariance = 0;
             double sumM = 0, sumL = 0;
             var peaks1 = SpectrumPeakData.From(prop1);
@@ -4449,6 +4459,7 @@ namespace CompMs.Common.Algorithm.Scoring
             if (maxMz > massEnd) maxMz = massEnd;
 
             double focusedMz = minMz;
+            if (focusedMz <= maxMz && !CanAdvanceScoringBin(bin, focusedMz, maxMz)) return -1;
             int remaindIndexM = 0, remaindIndexL = 0;
             int counter = 0;
 
@@ -4461,21 +4472,21 @@ namespace CompMs.Common.Algorithm.Scoring
             while (focusedMz <= maxMz)
             {
                 sumL = 0;
-                for (int i = remaindIndexL; i < count2; i++) {
-                    var mass = peaks2.MassAt(i);
+                for (; remaindIndexL < count2; remaindIndexL++) {
+                    var mass = peaks2.MassAt(remaindIndexL);
                     if (mass < focusedMz - bin) continue;
                     else if (focusedMz - bin <= mass && mass < focusedMz + bin)
-                        sumL += peaks2.IntensityAt(i);
-                    else { remaindIndexL = i; break; }
+                        sumL += peaks2.IntensityAt(remaindIndexL);
+                    else { break; }
                 }
 
                 sumM = 0;
-                for (int i = remaindIndexM; i < count1; i++) {
-                    var mass = peaks1.MassAt(i);
+                for (; remaindIndexM < count1; remaindIndexM++) {
+                    var mass = peaks1.MassAt(remaindIndexM);
                     if (mass < focusedMz - bin) continue;
                     else if (focusedMz - bin <= mass && mass < focusedMz + bin)
-                        sumM += peaks1.IntensityAt(i);
-                    else { remaindIndexM = i; break; }
+                        sumM += peaks1.IntensityAt(remaindIndexM);
+                    else { break; }
                 }
 
                 if (sumM <= 0)
@@ -4499,6 +4510,7 @@ namespace CompMs.Common.Algorithm.Scoring
                 size++;
 
                 if (focusedMz + bin > peaks2.MassAt(count2 - 1)) break;
+                if (remaindIndexL >= count2) break;
                 focusedMz = peaks2.MassAt(remaindIndexL);
             }
 
@@ -4742,6 +4754,7 @@ namespace CompMs.Common.Algorithm.Scoring
         public static double GetWeightedDotProduct(IMSScanProperty prop1, IMSScanProperty prop2, double bin,
             double massBegin, double massEnd)
         {
+            if (!IsValidScoringBin(bin)) return -1;
             double scalarM = 0, scalarR = 0, covariance = 0;
             double sumM = 0, sumR = 0;
 
@@ -4758,6 +4771,7 @@ namespace CompMs.Common.Algorithm.Scoring
             if (maxMz > massEnd) maxMz = massEnd;
 
             double focusedMz = minMz;
+            if (focusedMz <= maxMz && !CanAdvanceScoringBin(bin, focusedMz, maxMz)) return -1;
             int remaindIndexM = 0, remaindIndexL = 0;
 
             SummedPeak[] measuredMassBuffer = ArrayPool<SummedPeak>.Shared.Rent(count1 + count2);
@@ -4769,20 +4783,20 @@ namespace CompMs.Common.Algorithm.Scoring
             while (focusedMz <= maxMz)
             {
                 sumM = 0;
-                for (int i = remaindIndexM; i < count1; i++) {
-                    var mass = peaks1.MassAt(i);
+                for (; remaindIndexM < count1; remaindIndexM++) {
+                    var mass = peaks1.MassAt(remaindIndexM);
                     if (mass < focusedMz - bin) { continue; }
-                    else if (focusedMz - bin <= mass && mass < focusedMz + bin) sumM += peaks1.IntensityAt(i);
-                    else { remaindIndexM = i; break; }
+                    else if (focusedMz - bin <= mass && mass < focusedMz + bin) sumM += peaks1.IntensityAt(remaindIndexM);
+                    else { break; }
                 }
 
                 sumR = 0;
-                for (int i = remaindIndexL; i < count2; i++) {
-                    var mass = peaks2.MassAt(i);
+                for (; remaindIndexL < count2; remaindIndexL++) {
+                    var mass = peaks2.MassAt(remaindIndexL);
                     if (mass < focusedMz - bin) continue;
                     else if (focusedMz - bin <= mass && mass < focusedMz + bin)
-                        sumR += peaks2.IntensityAt(i);
-                    else { remaindIndexL = i; break; }
+                        sumR += peaks2.IntensityAt(remaindIndexL);
+                    else { break; }
                 }
 
                 if (sumM <= 0 && sumR > 0)
@@ -4804,6 +4818,13 @@ namespace CompMs.Common.Algorithm.Scoring
                 size++;
 
                 if (focusedMz + bin > Math.Max(peaks1.MassAt(count1 - 1), peaks2.MassAt(count2 - 1))) break;
+                if (remaindIndexM >= count1 || remaindIndexL >= count2) {
+                    if (remaindIndexM >= count1 && remaindIndexL >= count2) break;
+                    focusedMz = remaindIndexL >= count2
+                        ? peaks1.MassAt(remaindIndexM)
+                        : peaks2.MassAt(remaindIndexL);
+                    continue;
+                }
                 if (focusedMz + bin > peaks2.MassAt(remaindIndexL) && focusedMz + bin <= peaks1.MassAt(remaindIndexM))
                     focusedMz = peaks1.MassAt(remaindIndexM);
                 else if (focusedMz + bin <= peaks2.MassAt(remaindIndexL) && focusedMz + bin > peaks1.MassAt(remaindIndexM))
@@ -4872,6 +4893,7 @@ namespace CompMs.Common.Algorithm.Scoring
         /// </remarks>>
         public static double GetSimpleDotProduct(IMSScanProperty prop1, IMSScanProperty prop2, double bin, double massBegin, double massEnd)
         {
+            if (!IsValidScoringBin(bin)) return -1;
             double scalarM = 0, scalarR = 0, covariance = 0;
             double sumM = 0, sumR = 0;
 
@@ -4894,6 +4916,7 @@ namespace CompMs.Common.Algorithm.Scoring
             double focusedMz = Math.Min(
                 remaindIndexM < count1 ? peaks1.MassAt(remaindIndexM) : double.MaxValue,
                 remaindIndexL < count2 ? peaks2.MassAt(remaindIndexL) : double.MaxValue);
+            if (focusedMz <= maxMz && !CanAdvanceScoringBin(bin, focusedMz, maxMz)) return -1;
 
             SummedPeak[] measuredMassBuffer = ArrayPool<SummedPeak>.Shared.Rent(count1 + count2);
             SummedPeak[] referenceMassBuffer = ArrayPool<SummedPeak>.Shared.Rent(count1 + count2);
