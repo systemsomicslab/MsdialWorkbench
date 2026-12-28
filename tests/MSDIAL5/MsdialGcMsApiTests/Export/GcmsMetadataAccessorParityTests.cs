@@ -148,6 +148,32 @@ namespace CompMs.MsdialGcMsApi.Export.Tests
             }
         }
 
+        [DataTestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public void MissingRetentionAxesExportAndRoundTripThroughDcl(bool missingChromXs) {
+            var feature = Feature();
+            var scan = feature.AnnotatedMSDecResult.MSDecResult;
+            scan.ChromXs = missingChromXs ? null! : new ChromXs {
+                RT = null!,
+                RI = null!,
+            };
+            var accessor = new GcmsAnalysisMetadataAccessor(new MockRefer(),
+                new DelegateMsScanPropertyLoader<SpectrumFeature>(f => f.AnnotatedMSDecResult.MSDecResult));
+            var content = accessor.GetContent(feature);
+            Assert.AreEqual((-1d).ToString("F3"), content["RT (min)"]);
+            Assert.AreEqual(string.Empty, content["Retention index"]);
+
+            using var stream = new MemoryStream();
+            MsdecResultsWriter.MSDecWriterVer1(stream, scan);
+            stream.Position = 0;
+            var restored = MsdecResultsReader.ReadMSDecResultVer1(stream, isAnnotationInfoIncluded: false);
+            Assert.AreEqual(-1d, restored.ChromXs.RT.Value);
+            Assert.AreEqual(-1d, restored.ChromXs.RI.Value);
+            Assert.AreEqual(scan.Spectrum.Count, restored.Spectrum.Count);
+            Assert.AreEqual(stream.Length, stream.Position);
+        }
+
         private static SpectrumFeature Feature(bool recorded = false) {
             var msdec = new MSDecResult
             {

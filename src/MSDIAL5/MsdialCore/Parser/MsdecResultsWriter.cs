@@ -141,10 +141,10 @@ namespace CompMs.MsdialCore.Parser {
 
             // chromXs
             var chromXs = msdecResult.ChromXs;
-            fs.Write(BitConverter.GetBytes(chromXs.RT.Value), 0, ByteConvertion.ToByteCount(chromXs.RT.Value)); // min
-            fs.Write(BitConverter.GetBytes(chromXs.RI.Value), 0, ByteConvertion.ToByteCount(chromXs.RI.Value)); // no unit
-            fs.Write(BitConverter.GetBytes(chromXs.Drift.Value), 0, ByteConvertion.ToByteCount(chromXs.Drift.Value)); // msec
-            fs.Write(BitConverter.GetBytes(chromXs.Mz.Value), 0, ByteConvertion.ToByteCount(chromXs.Mz.Value)); // Da
+            fs.Write(BitConverter.GetBytes(chromXs?.RT?.Value ?? -1d), 0, sizeof(double)); // min
+            fs.Write(BitConverter.GetBytes(chromXs?.RI?.Value ?? -1d), 0, sizeof(double)); // no unit
+            fs.Write(BitConverter.GetBytes(chromXs?.Drift?.Value ?? -1d), 0, sizeof(double)); // msec
+            fs.Write(BitConverter.GetBytes(chromXs?.Mz?.Value ?? -1d), 0, sizeof(double)); // Da
         }
 
         public static int GetSavedScanDataBytes(MSDecResult obj) {
@@ -153,10 +153,7 @@ namespace CompMs.MsdialCore.Parser {
                 + ByteConvertion.ToByteCount(obj.RawSpectrumID)
                 + ByteConvertion.ToByteCount(obj.PrecursorMz)
                 + ByteConvertion.ToByteCount((int)obj.IonMode)
-                + ByteConvertion.ToByteCount(obj.ChromXs.RT.Value)
-                + ByteConvertion.ToByteCount(obj.ChromXs.RI.Value)
-                + ByteConvertion.ToByteCount(obj.ChromXs.Drift.Value)
-                + ByteConvertion.ToByteCount(obj.ChromXs.Mz.Value);
+                + 4 * sizeof(double);
             return byteCount;
         }
 
