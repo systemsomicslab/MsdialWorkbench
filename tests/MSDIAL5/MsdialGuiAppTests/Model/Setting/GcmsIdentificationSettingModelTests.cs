@@ -119,9 +119,14 @@ namespace CompMs.App.Msdial.Model.Setting.Tests
                 MassRangeBegin = 85f,
                 MassRangeEnd = 650f,
                 Ms1Tolerance = 0.25f,
+                Ms2Tolerance = 0.037f,
+                RelativeAmpCutoff = 0.012f,
+                AbsoluteAmpCutoff = 15f,
                 WeightedDotProductCutOff = 0.75f,
                 SimpleDotProductCutOff = 0.5f,
                 ReverseDotProductCutOff = 0.25f,
+                MatchedPeaksPercentageCutOff = 0.35f,
+                MinimumSpectrumMatch = 4,
                 TotalScoreCutoff = 0.625f,
                 IsUseTimeForAnnotationScoring = true,
                 IsUseTimeForAnnotationFiltering = true,
@@ -135,9 +140,14 @@ namespace CompMs.App.Msdial.Model.Setting.Tests
             Assert.AreEqual(85f, parameter.MassRangeBegin);
             Assert.AreEqual(650f, parameter.MassRangeEnd);
             Assert.AreEqual(0.25f, parameter.Ms1Tolerance);
+            Assert.AreEqual(0.037f, parameter.Ms2Tolerance);
+            Assert.AreEqual(0.012f, parameter.RelativeAmpCutoff);
+            Assert.AreEqual(15f, parameter.AbsoluteAmpCutoff);
             Assert.AreEqual(0.75f, parameter.WeightedDotProductCutOff);
             Assert.AreEqual(0.5f, parameter.SimpleDotProductCutOff);
             Assert.AreEqual(0.25f, parameter.ReverseDotProductCutOff);
+            Assert.AreEqual(0.35f, parameter.MatchedPeaksPercentageCutOff);
+            Assert.AreEqual(4f, parameter.MinimumSpectrumMatch);
             Assert.AreEqual(0.625f, parameter.TotalScoreCutoff);
             Assert.IsTrue(parameter.IsUseTimeForAnnotationScoring);
             Assert.IsTrue(parameter.IsUseTimeForAnnotationFiltering);
@@ -148,9 +158,14 @@ namespace CompMs.App.Msdial.Model.Setting.Tests
             Assert.AreEqual("85", boxes.MassRangeBegin.Value);
             Assert.AreEqual("650", boxes.MassRangeEnd.Value);
             Assert.AreEqual("0.25", boxes.Ms1Tolerance.Value);
+            Assert.AreEqual("0.037", boxes.Ms2Tolerance.Value);
+            Assert.AreEqual("1.2", boxes.RelativeAmpCutoff.Value);
+            Assert.AreEqual("15", boxes.AbsoluteAmpCutoff.Value);
             Assert.AreEqual("750", boxes.WeightedDotProductCutOff.Value);
             Assert.AreEqual("500", boxes.SimpleDotProductCutOff.Value);
             Assert.AreEqual("250", boxes.ReverseDotProductCutOff.Value);
+            Assert.AreEqual("35", boxes.MatchedPeaksPercentageCutOff.Value);
+            Assert.AreEqual("4", boxes.MinimumSpectrumMatch.Value);
             Assert.AreEqual("625", boxes.TotalScoreCutoff.Value);
             Assert.IsTrue(boxes.IsUseTimeForAnnotationScoring.Value);
             Assert.IsTrue(boxes.IsUseTimeForAnnotationFiltering.Value);
@@ -158,6 +173,67 @@ namespace CompMs.App.Msdial.Model.Setting.Tests
             boxes.MassRangeEnd.Value = "none";
             model.LoadParameter(saved);
             Assert.AreEqual("650", boxes.MassRangeEnd.Value, "loading the file again replaces what cannot be used");
+        }
+
+        [TestMethod()]
+        public void CreateWritesLoadedSearchSettingsBackToTheParameter() {
+            var parameter = new MsdialGcmsParameter();
+            var model = new GcmsIdentificationSettingModel(
+                parameter,
+                new AnalysisFileBeanModelCollection(),
+                ProcessOption.All,
+                new MessageBroker());
+            var loaded = new MsdialGcmsParameter();
+            loaded.MspSearchParam.Ms2Tolerance = 0.037f;
+            loaded.MspSearchParam.RelativeAmpCutoff = 0.012f;
+            loaded.MspSearchParam.AbsoluteAmpCutoff = 15f;
+            loaded.MspSearchParam.MatchedPeaksPercentageCutOff = 0.35f;
+            loaded.MspSearchParam.MinimumSpectrumMatch = 4f;
+
+            model.LoadParameter(loaded);
+
+            model.Create(null!);
+
+            Assert.AreEqual(0.037f, parameter.MspSearchParam.Ms2Tolerance);
+            Assert.AreEqual(0.012f, parameter.MspSearchParam.RelativeAmpCutoff);
+            Assert.AreEqual(15f, parameter.MspSearchParam.AbsoluteAmpCutoff);
+            Assert.AreEqual(0.35f, parameter.MspSearchParam.MatchedPeaksPercentageCutOff);
+            Assert.AreEqual(4f, parameter.MspSearchParam.MinimumSpectrumMatch);
+        }
+
+        [TestMethod()]
+        public void LoadingIntoReadOnlyIdentificationSettingsDoesNotReplaceValues() {
+            var parameter = new MsdialGcmsParameter();
+            parameter.MspSearchParam.Ms2Tolerance = 0.5f;
+            parameter.MspSearchParam.RelativeAmpCutoff = 0.02f;
+            parameter.MspSearchParam.AbsoluteAmpCutoff = 35f;
+            parameter.MspSearchParam.MatchedPeaksPercentageCutOff = 0.4f;
+            parameter.MspSearchParam.MinimumSpectrumMatch = 6f;
+            var model = new GcmsIdentificationSettingModel(
+                parameter,
+                new AnalysisFileBeanModelCollection(),
+                ProcessOption.PeakSpotting,
+                new MessageBroker());
+            var incoming = new MsdialGcmsParameter();
+            incoming.MspSearchParam.Ms2Tolerance = 0.037f;
+            incoming.MspSearchParam.RelativeAmpCutoff = 0.012f;
+            incoming.MspSearchParam.AbsoluteAmpCutoff = 15f;
+            incoming.MspSearchParam.MatchedPeaksPercentageCutOff = 0.35f;
+            incoming.MspSearchParam.MinimumSpectrumMatch = 4f;
+
+            model.LoadParameter(incoming);
+
+            Assert.IsTrue(model.IsReadOnly);
+            Assert.AreEqual(0.5f, model.SearchParameter.Ms2Tolerance);
+            Assert.AreEqual(0.02f, model.SearchParameter.RelativeAmpCutoff);
+            Assert.AreEqual(35f, model.SearchParameter.AbsoluteAmpCutoff);
+            Assert.AreEqual(0.4f, model.SearchParameter.MatchedPeaksPercentageCutOff);
+            Assert.AreEqual(6f, model.SearchParameter.MinimumSpectrumMatch);
+            Assert.AreEqual(0.5f, parameter.MspSearchParam.Ms2Tolerance);
+            Assert.AreEqual(0.02f, parameter.MspSearchParam.RelativeAmpCutoff);
+            Assert.AreEqual(35f, parameter.MspSearchParam.AbsoluteAmpCutoff);
+            Assert.AreEqual(0.4f, parameter.MspSearchParam.MatchedPeaksPercentageCutOff);
+            Assert.AreEqual(6f, parameter.MspSearchParam.MinimumSpectrumMatch);
         }
 
         private static GcmsIdentificationSettingModel Create(RiCompoundType riCompoundType, float riTolerance) {

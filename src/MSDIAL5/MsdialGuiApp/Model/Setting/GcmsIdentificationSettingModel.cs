@@ -358,9 +358,14 @@ namespace CompMs.App.Msdial.Model.Setting
             SearchParameter.MassRangeBegin = parameter.RefSpecMatchBaseParam.MspSearchParam.MassRangeBegin;
             SearchParameter.MassRangeEnd = parameter.RefSpecMatchBaseParam.MspSearchParam.MassRangeEnd;
             SearchParameter.Ms1Tolerance = parameter.RefSpecMatchBaseParam.MspSearchParam.Ms1Tolerance;
+            SearchParameter.Ms2Tolerance = parameter.RefSpecMatchBaseParam.MspSearchParam.Ms2Tolerance;
+            SearchParameter.RelativeAmpCutoff = parameter.RefSpecMatchBaseParam.MspSearchParam.RelativeAmpCutoff;
+            SearchParameter.AbsoluteAmpCutoff = parameter.RefSpecMatchBaseParam.MspSearchParam.AbsoluteAmpCutoff;
             SearchParameter.SquaredWeightedDotProductCutOff = parameter.RefSpecMatchBaseParam.MspSearchParam.SquaredWeightedDotProductCutOff;
             SearchParameter.SquaredSimpleDotProductCutOff = parameter.RefSpecMatchBaseParam.MspSearchParam.SquaredSimpleDotProductCutOff;
             SearchParameter.SquaredReverseDotProductCutOff = parameter.RefSpecMatchBaseParam.MspSearchParam.SquaredReverseDotProductCutOff;
+            SearchParameter.MatchedPeaksPercentageCutOff = parameter.RefSpecMatchBaseParam.MspSearchParam.MatchedPeaksPercentageCutOff;
+            SearchParameter.MinimumSpectrumMatch = parameter.RefSpecMatchBaseParam.MspSearchParam.MinimumSpectrumMatch;
             SearchParameter.TotalScoreCutoff = parameter.RefSpecMatchBaseParam.MspSearchParam.TotalScoreCutoff;
             SearchParameter.IsUseTimeForAnnotationScoring = parameter.RefSpecMatchBaseParam.MspSearchParam.IsUseTimeForAnnotationScoring;
             SearchParameter.IsUseTimeForAnnotationFiltering = parameter.RefSpecMatchBaseParam.MspSearchParam.IsUseTimeForAnnotationFiltering;
