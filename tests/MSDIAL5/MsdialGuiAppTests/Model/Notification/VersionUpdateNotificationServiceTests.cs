@@ -1,5 +1,7 @@
 ﻿using CompMs.App.Msdial.Model.Notification;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System.IO;
+using System.Text;
 
 namespace CompMs.App.Msdial.Model.Notification.Tests
 {
@@ -53,6 +55,46 @@ namespace CompMs.App.Msdial.Model.Notification.Tests
         public void AMissingTagIsEmptyRatherThanNull() {
             Assert.AreEqual(string.Empty, VersionUpdateNotificationService.WithoutTagPrefix(null));
             Assert.AreEqual(string.Empty, VersionUpdateNotificationService.WithoutTagPrefix(string.Empty));
+        }
+
+        [TestMethod()]
+        public void AnInterruptedReleaseFeedReadYieldsNullInsteadOfThrowing() {
+            var document = VersionUpdateNotificationService.ReadVersionDescriptionDocument(new InterruptedStream());
+
+            Assert.IsNull(document);
+        }
+
+        [TestMethod()]
+        public void AMalformedReleaseFeedYieldsNullInsteadOfThrowing() {
+            using var stream = new MemoryStream(Encoding.UTF8.GetBytes("{ not json"));
+
+            var document = VersionUpdateNotificationService.ReadVersionDescriptionDocument(stream);
+
+            Assert.IsNull(document);
+        }
+
+        [TestMethod()]
+        public void TheFirstStableV5ReleaseIsSelected() {
+            using var stream = new MemoryStream(Encoding.UTF8.GetBytes(
+                "[{\"name\":\"v5.5.251202\",\"tag_name\":\"MSDIAL-v5.5.251202\",\"published_at\":\"2025-12-02T00:00:00Z\",\"html_url\":\"https://example.com/prerelease\",\"prerelease\":true}," +
+                "{\"name\":\"v5.5.251201\",\"tag_name\":\"MSDIAL-v5.5.251201\",\"published_at\":\"2025-12-01T00:00:00Z\",\"html_url\":\"https://example.com/release\",\"prerelease\":false}]"));
+
+            var document = VersionUpdateNotificationService.ReadVersionDescriptionDocument(stream);
+
+            Assert.IsNotNull(document);
+            Assert.AreEqual("5.5.251201", document.LatestVersion);
+            Assert.AreEqual("2025-12-01T00:00:00Z", document.DatePublished);
+            Assert.AreEqual("https://example.com/release", document.DownloadUri?.ToString());
+        }
+
+        private sealed class InterruptedStream : MemoryStream {
+            public override int Read(byte[] buffer, int offset, int count) {
+                throw new IOException("The request was aborted: The request was canceled.");
+            }
+
+            public override int ReadByte() {
+                throw new IOException("The request was aborted: The request was canceled.");
+            }
         }
     }
 }
