@@ -61,8 +61,8 @@ namespace CompMs.MsdialGcMsApi.Export
             content.Add("Average Rt(min)", spot.TimesCenter.RT.Value.ToString("F3"));
             content.Add("Average RI", spot.TimesCenter.RI.Value.ToString("F2"));
             content.Add("Quant mass", spot.QuantMass.ToString());
-            content.Add("Reference RT", ValueOrNull(reference?.ChromXs.RT.Value.ToString("F3")));
-            content.Add("Reference RI", ValueOrNull(reference?.ChromXs.RI.Value.ToString("F2")));
+            content.Add("Reference RT", ValueOrNull(reference?.ChromXs?.RT?.Value.ToString("F3")));
+            content.Add("Reference RI", ValueOrNull(reference?.ChromXs?.RI?.Value.ToString("F2")));
             content.Add("RT matched", (matchResult?.IsRtMatch ?? false).ToString());
             content.Add("RI matched", (matchResult?.IsRiMatch ?? false).ToString());
             content.Add("EI-MS matched", (matchResult?.IsSpectrumMatch ?? false).ToString());

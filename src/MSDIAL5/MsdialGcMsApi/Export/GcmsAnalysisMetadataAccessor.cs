@@ -62,8 +62,8 @@ namespace CompMs.MsdialGcMsApi.Export
             {
                 ["Name"] = UnknownIfEmpty(feature.AnnotatedMSDecResult.Molecule?.Name),
                 ["Scan"] = msdec.RawSpectrumID.ToString(),
-                ["RT (min)"] = msdec.ChromXs.RT.Value.ToString("F3"),
-                ["Retention index"] = EmptyIfNegative(msdec.ChromXs.RI.Value, "F2"),
+                ["RT (min)"] = (msdec.ChromXs?.RT?.Value ?? -1d).ToString("F3"),
+                ["Retention index"] = EmptyIfNegative(msdec.ChromXs?.RI?.Value ?? -1d, "F2"),
                 ["Model Masses"] = "[" + string.Join(",", msdec.ModelMasses) + "]",
                 ["Model ion mz"] = feature.QuantifiedChromatogramPeak.PeakFeature.Mass.ToString(),
                 ["Model ion height"] = feature.QuantifiedChromatogramPeak.PeakFeature.PeakHeightTop.ToString(),

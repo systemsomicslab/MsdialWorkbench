@@ -127,7 +127,7 @@ public sealed class GcmsMainCompoundSearchTests
         var selected = new MoleculeMsReference { ScanID = 0, Name = "Selected", ChromXs = new ChromXs(1000, type, unit), Spectrum = Spectrum() };
         var outside = new MoleculeMsReference { ScanID = 1, Name = "Outside", ChromXs = new ChromXs(1300, type, unit), Spectrum = Spectrum() };
         selected.TryCompactSpectrum(); outside.TryCompactSpectrum();
-        var settings = new MsRefSearchParameterBase { RiTolerance = 100, RtTolerance = 100 };
+        var settings = new MsRefSearchParameterBase { RiTolerance = 100, RtTolerance = 100, IsUseTimeForAnnotationFiltering = true };
         var calculator = new CalculateMatchScore(new DataBaseItem<MoleculeDataBase>(
             new MoleculeDataBase(new[] { selected, outside }, "Window", DataBaseSource.Msp, SourceType.MspDB, ""), []),
             settings, retention, RiCompoundType.Alkanes);
@@ -146,7 +146,7 @@ public sealed class GcmsMainCompoundSearchTests
         var unchanged = cache.Search(target, settings, Full, default);
         Assert.AreEqual(1, calls, "Unscored spectrum/name edits do not change this query's results.");
         Assert.AreEqual(1, unchanged.Count);
-        outside.ChromXs = new ChromXs(1100, type, unit);
+        outside.ChromXs = new ChromXs(1050, type, unit);
         var changed = cache.Search(target, settings, Full, default);
         Assert.AreEqual(2, calls, "Candidate membership must be checked again before reusing scores.");
         Assert.AreEqual(2, changed.Count);

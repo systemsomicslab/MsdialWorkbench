@@ -577,7 +577,10 @@ namespace CompMs.Common.Algorithm.Scoring
         public static MsScanMatchResult CompareEIMSScanProperties(IMSScanProperty scanProp, MoleculeMsReference refSpec,
             MsRefSearchParameterBase param, bool isUseRetentionIndex = false, double retentionMatchTolerance = double.MaxValue)
         {
-            var result = CompareMSScanProperties(scanProp, refSpec, param, param.Ms1Tolerance, param.MassRangeBegin, param.MassRangeEnd);
+            var result = CompareMSScanProperties(scanProp, refSpec, param, param.RtTolerance, param.RiTolerance,
+                param.Ms1Tolerance, param.Ms1Tolerance, param.MassRangeBegin, param.MassRangeEnd, useFiniteRetention: true);
+            result.Name = refSpec.Name;
+            result.InChIKey = refSpec.InChIKey;
             // Narrowed here, before IsReferenceMatched is derived from it below. The cap can only
             // take a verdict away, never grant one: the inner comparison has already refused the
             // pair if either side carries no value.
@@ -602,7 +605,9 @@ namespace CompMs.Common.Algorithm.Scoring
             }
             result.IsReferenceMatched = result.IsSpectrumMatch
                 && result.TotalScore > param.TotalScoreCutoff
-                && (!param.IsUseTimeForAnnotationScoring || (isUseRetentionIndex && result.IsRiMatch) || (!isUseRetentionIndex && result.IsRtMatch));
+                && (!param.IsUseTimeForAnnotationScoring
+                    || !result.MeasuredTerms.HasFlag(isUseRetentionIndex ? MeasuredTerms.RetentionIndex : MeasuredTerms.RetentionTime)
+                    || (isUseRetentionIndex ? result.IsRiMatch : result.IsRtMatch));
             return result;
         }
 
@@ -703,10 +708,14 @@ namespace CompMs.Common.Algorithm.Scoring
             float ms1Tol,
             float ms2Tol,
             float massRangeBegin,
-            float massRangeEnd)
-        {
+            float massRangeEnd) =>
+            CompareMSScanProperties(scanProp, refSpec, param, rtTol, riTol, ms1Tol, ms2Tol, massRangeBegin, massRangeEnd, useFiniteRetention: false);
 
-            var result = CompareBasicMSScanProperties(scanProp, refSpec, rtTol, riTol, ms1Tol, ms2Tol, massRangeBegin, massRangeEnd);
+        private static MsScanMatchResult CompareMSScanProperties(
+            IMSScanProperty scanProp, IMSScanProperty refSpec, MsRefSearchParameterBase param,
+            float rtTol, float riTol, float ms1Tol, float ms2Tol, float massRangeBegin, float massRangeEnd, bool useFiniteRetention)
+        {
+            var result = CompareBasicMSScanProperties(scanProp, refSpec, rtTol, riTol, ms1Tol, ms2Tol, massRangeBegin, massRangeEnd, useFiniteRetention);
             var matchedPeaksScores = GetMatchedPeaksScores(scanProp, refSpec, ms2Tol, massRangeBegin, massRangeEnd);
 
             result.MatchedPeaksCount = (float)matchedPeaksScores[1];
@@ -761,7 +770,11 @@ namespace CompMs.Common.Algorithm.Scoring
         }
 
         public static MsScanMatchResult CompareBasicMSScanProperties(IMSScanProperty scanProp, IMSScanProperty refSpec, float rttolerance, float ritolerance, float ms1tolerance,
-           float ms2Tol, float massRangeBegin, float massRangeEnd)
+           float ms2Tol, float massRangeBegin, float massRangeEnd) =>
+            CompareBasicMSScanProperties(scanProp, refSpec, rttolerance, ritolerance, ms1tolerance, ms2Tol, massRangeBegin, massRangeEnd, useFiniteRetention: false);
+
+        private static MsScanMatchResult CompareBasicMSScanProperties(IMSScanProperty scanProp, IMSScanProperty refSpec,
+            float rttolerance, float ritolerance, float ms1tolerance, float ms2Tol, float massRangeBegin, float massRangeEnd, bool useFiniteRetention)
         {
 
             var isRtMatch = false;
@@ -771,8 +784,12 @@ namespace CompMs.Common.Algorithm.Scoring
             var sqweightedDotProduct = GetWeightedDotProduct(scanProp, refSpec, ms2Tol, massRangeBegin, massRangeEnd);
             var sqsimpleDotProduct = GetSimpleDotProduct(scanProp, refSpec, ms2Tol, massRangeBegin, massRangeEnd);
             var sqreverseDotProduct = GetReverseDotProduct(scanProp, refSpec, ms2Tol, massRangeBegin, massRangeEnd);
-            var rtSimilarity = GetGaussianSimilarity(scanProp.ChromXs.RT, refSpec.ChromXs.RT, rttolerance, out isRtMatch);
-            var riSimilarity = GetGaussianSimilarity(scanProp.ChromXs.RI, refSpec.ChromXs.RI, ritolerance, out isRiMatch);
+            var rtSimilarity = useFiniteRetention
+                ? GetRetentionAxisSimilarity(scanProp.ChromXs?.RT, refSpec.ChromXs?.RT, rttolerance, out isRtMatch)
+                : GetGaussianSimilarity(scanProp.ChromXs.RT, refSpec.ChromXs.RT, rttolerance, out isRtMatch);
+            var riSimilarity = useFiniteRetention
+                ? GetRetentionAxisSimilarity(scanProp.ChromXs?.RI, refSpec.ChromXs?.RI, ritolerance, out isRiMatch)
+                : GetGaussianSimilarity(scanProp.ChromXs.RI, refSpec.ChromXs.RI, ritolerance, out isRiMatch);
 
             var ms1Tol = ms1tolerance;
             var ppm = Math.Abs(MolecularFormulaUtility.PpmCalculator(500.00, 500.00 + ms1Tol));
@@ -5099,6 +5116,20 @@ namespace CompMs.Common.Algorithm.Scoring
             if (Math.Abs(actual.Value - reference.Value) <= tolerance) isInTolerance = true;
             var similarity = GetGaussianSimilarity(actual.Value, reference.Value, tolerance);
             return similarity;
+        }
+
+        private static double GetRetentionAxisSimilarity(IChromX actual, IChromX reference, double tolerance, out bool isMatch)
+        {
+            isMatch = false;
+            if (actual is null || reference is null
+                || !RetentionMatchPolicy.IsValidRetentionValue(actual.Value)
+                || !RetentionMatchPolicy.IsValidRetentionValue(reference.Value)
+                || !(tolerance >= 0d))
+            {
+                return -1d;
+            }
+            isMatch = Math.Abs(actual.Value - reference.Value) <= tolerance;
+            return tolerance == 0d ? (isMatch ? 1d : 0d) : GetGaussianSimilarity(actual.Value, reference.Value, tolerance);
         }
 
         public static double GetGaussianSimilarity(double actual, double reference, double tolerance, out bool isInTolerance)

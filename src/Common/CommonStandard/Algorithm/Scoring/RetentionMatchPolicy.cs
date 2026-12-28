@@ -78,6 +78,10 @@ namespace CompMs.Common.Algorithm.Scoring
         /// </summary>
         public const double FiehnRetentionIndexMatchCap = 50000d;
 
+        // GC-MS uses this finite-value rule. Cross-mode handling of non-finite retention
+        // values will be addressed separately as a shared retention policy change.
+        public static bool IsValidRetentionValue(double value) => value > 0d && !double.IsInfinity(value);
+
         /// <summary>
         /// Whether a comparison was possible at all: both sides must carry a positive value. This is
         /// the same test the guarded <c>GetGaussianSimilarity</c> overloads apply before they will

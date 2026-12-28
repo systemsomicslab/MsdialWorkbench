@@ -167,7 +167,7 @@ public sealed class AlignmentCandidateExporter
             Sanitize(string.IsNullOrEmpty(candidate.InChIKey) ? reference?.InChIKey : candidate.InChIKey),
             Sanitize(reference?.SMILES),
             reference is null ? NotApplicable : Format(reference.PrecursorMz),
-            reference?.ChromXs is null ? NotApplicable : Format(reference.ChromXs.RT.Value),
+            reference?.ChromXs?.RT is { } retentionTime ? Format(retentionTime.Value) : NotApplicable,
             Sanitize(reference?.AdductType?.AdductIonName),
             DataAccess.GetAnnotationCode(candidate, _machineCategory).ToString(CultureInfo.InvariantCulture),
             BooleanText(candidate.IsReferenceMatched),
