@@ -61,23 +61,155 @@ public class PeakDetectionResult {
     }
 }
 
+public enum PeakDetectionNoiseThresholdMode {
+    Automatic,
+    Manual,
+}
+
+public readonly struct PeakDetectionNoiseEstimate {
+    public PeakDetectionNoiseEstimate(double estimatedNoise, double noiseFactor, double threshold) {
+        EstimatedNoise = estimatedNoise;
+        NoiseFactor = noiseFactor;
+        Threshold = threshold;
+    }
+
+    public double EstimatedNoise { get; }
+    public double NoiseFactor { get; }
+    public double Threshold { get; }
+}
+
+public readonly struct PeakDetectionOptions {
+    public const double DefaultMinimumDatapointCriteria = 1d;
+    public const double DefaultMinimumAmplitudeCriteria = 0d;
+    public const double DefaultAutoNoiseFactor = NoiseEstimateParameter.DefaultNoiseFactor;
+    public const double DefaultManualNoiseThreshold = 0d;
+    public const int DefaultAveragePeakWidth = 20;
+    public const double DefaultAmplitudeNoiseFoldCriteria = 4d;
+    public const double DefaultSlopeNoiseFoldCriteria = 2d;
+
+    public static PeakDetectionOptions Default => new PeakDetectionOptions(
+        DefaultMinimumDatapointCriteria,
+        DefaultMinimumAmplitudeCriteria,
+        PeakDetectionNoiseThresholdMode.Automatic,
+        DefaultAutoNoiseFactor,
+        DefaultManualNoiseThreshold,
+        DefaultAveragePeakWidth,
+        DefaultAmplitudeNoiseFoldCriteria,
+        DefaultSlopeNoiseFoldCriteria);
+
+    public PeakDetectionOptions() : this(DefaultMinimumDatapointCriteria) {
+    }
+
+    public PeakDetectionOptions(
+        double minimumDatapointCriteria = DefaultMinimumDatapointCriteria,
+        double minimumAmplitudeCriteria = DefaultMinimumAmplitudeCriteria,
+        PeakDetectionNoiseThresholdMode noiseThresholdMode = PeakDetectionNoiseThresholdMode.Automatic,
+        double autoNoiseFactor = DefaultAutoNoiseFactor,
+        double manualNoiseThreshold = DefaultManualNoiseThreshold,
+        int averagePeakWidth = DefaultAveragePeakWidth,
+        double amplitudeNoiseFoldCriteria = DefaultAmplitudeNoiseFoldCriteria,
+        double slopeNoiseFoldCriteria = DefaultSlopeNoiseFoldCriteria) {
+        if (double.IsNaN(minimumDatapointCriteria) || double.IsInfinity(minimumDatapointCriteria) || minimumDatapointCriteria < 0d) {
+            throw new ArgumentOutOfRangeException(nameof(minimumDatapointCriteria), "Minimum scan points must be a nonnegative finite number.");
+        }
+        if (double.IsNaN(minimumAmplitudeCriteria) || double.IsInfinity(minimumAmplitudeCriteria) || minimumAmplitudeCriteria < 0d) {
+            throw new ArgumentOutOfRangeException(nameof(minimumAmplitudeCriteria), "Minimum amplitude must be a nonnegative finite number.");
+        }
+        if (noiseThresholdMode != PeakDetectionNoiseThresholdMode.Automatic && noiseThresholdMode != PeakDetectionNoiseThresholdMode.Manual) {
+            throw new ArgumentOutOfRangeException(nameof(noiseThresholdMode), "Unsupported noise threshold mode.");
+        }
+        if (double.IsNaN(autoNoiseFactor) || double.IsInfinity(autoNoiseFactor) || autoNoiseFactor <= 0d) {
+            throw new ArgumentOutOfRangeException(nameof(autoNoiseFactor), "Auto noise factor must be a positive finite number.");
+        }
+        if (double.IsNaN(manualNoiseThreshold) || double.IsInfinity(manualNoiseThreshold) || manualNoiseThreshold < 0d) {
+            throw new ArgumentOutOfRangeException(nameof(manualNoiseThreshold), "Manual noise threshold must be a nonnegative finite number.");
+        }
+        if (averagePeakWidth < 1) {
+            throw new ArgumentOutOfRangeException(nameof(averagePeakWidth), "Average peak width must be at least 1 scan.");
+        }
+        if (double.IsNaN(amplitudeNoiseFoldCriteria) || double.IsInfinity(amplitudeNoiseFoldCriteria) || amplitudeNoiseFoldCriteria < 0d) {
+            throw new ArgumentOutOfRangeException(nameof(amplitudeNoiseFoldCriteria), "Amplitude noise fold must be a nonnegative finite number.");
+        }
+        if (double.IsNaN(slopeNoiseFoldCriteria) || double.IsInfinity(slopeNoiseFoldCriteria) || slopeNoiseFoldCriteria < 0d) {
+            throw new ArgumentOutOfRangeException(nameof(slopeNoiseFoldCriteria), "Slope noise fold must be a nonnegative finite number.");
+        }
+
+        MinimumDatapointCriteria = minimumDatapointCriteria;
+        MinimumAmplitudeCriteria = minimumAmplitudeCriteria;
+        NoiseThresholdMode = noiseThresholdMode;
+        AutoNoiseFactor = autoNoiseFactor;
+        ManualNoiseThreshold = manualNoiseThreshold;
+        AveragePeakWidth = averagePeakWidth;
+        AmplitudeNoiseFoldCriteria = amplitudeNoiseFoldCriteria;
+        SlopeNoiseFoldCriteria = slopeNoiseFoldCriteria;
+    }
+
+    public double MinimumDatapointCriteria { get; }
+    public double MinimumAmplitudeCriteria { get; }
+    public PeakDetectionNoiseThresholdMode NoiseThresholdMode { get; }
+    public double AutoNoiseFactor { get; }
+    public double ManualNoiseThreshold { get; }
+    public int AveragePeakWidth { get; }
+    public double AmplitudeNoiseFoldCriteria { get; }
+    public double SlopeNoiseFoldCriteria { get; }
+}
+
 public sealed class PeakDetection {
 
-    private readonly double _minimumDatapointCriteria;
-    private readonly double _minimumAmplitudeCriteria;
+    private readonly PeakDetectionOptions _options;
 
-    public PeakDetection(double minimumDatapointCriteria, double minimumAmplitudeCriteria) {
-        _minimumDatapointCriteria = minimumDatapointCriteria;
-        _minimumAmplitudeCriteria = minimumAmplitudeCriteria;
+    public PeakDetection(double minimumDatapointCriteria, double minimumAmplitudeCriteria)
+        : this(new PeakDetectionOptions(minimumDatapointCriteria, minimumAmplitudeCriteria)) {
+    }
+
+    public PeakDetection(PeakDetectionOptions options) {
+        if (double.IsNaN(options.AutoNoiseFactor) || double.IsInfinity(options.AutoNoiseFactor) || options.AutoNoiseFactor <= 0d || options.AveragePeakWidth < 1) {
+            throw new ArgumentOutOfRangeException(nameof(options), "Use PeakDetectionOptions.Default or construct PeakDetectionOptions with valid parameters.");
+        }
+        _options = options;
+    }
+
+    public PeakDetectionOptions Options => _options;
+
+    public static PeakDetectionNoiseEstimate EstimateNoise(Chromatogram chromatogram, double noiseFactor = PeakDetectionOptions.DefaultAutoNoiseFactor) {
+        if (chromatogram is null) {
+            throw new ArgumentNullException(nameof(chromatogram));
+        }
+        if (double.IsNaN(noiseFactor) || double.IsInfinity(noiseFactor) || noiseFactor <= 0d) {
+            throw new ArgumentOutOfRangeException(nameof(noiseFactor), "Auto noise factor must be a positive finite number.");
+        }
+        if (chromatogram.IsEmpty) {
+            return new PeakDetectionNoiseEstimate(0d, noiseFactor, 0d);
+        }
+        var noiseParameter = NoiseEstimateParameter.CreateWithFactor(noiseFactor);
+        using var property = chromatogram.GetProperty(noiseParameter);
+        var threshold = property.Noise;
+        var estimatedNoise = Math.Max(1d, threshold / noiseFactor);
+        return new PeakDetectionNoiseEstimate(estimatedNoise, noiseFactor, threshold);
     }
 
     public List<PeakDetectionResult> PeakDetectionVS1(Chromatogram chromatogram) {
-        using var chroChroChromatogram = ChroChroChromatogram.CreateFromChromatogram(chromatogram, NoiseEstimateParameter.GlobalParameter);
-
-        var averagePeakWidth = 20;
-        var amplitudeNoiseFoldCriteria = 4d;
-        var slopeNoiseFoldCriteria = 2d;
-        return chroChroChromatogram.DetectPeaks(NoiseEstimateParameter.GlobalParameter.NoiseFactor, averagePeakWidth, amplitudeNoiseFoldCriteria, slopeNoiseFoldCriteria, _minimumDatapointCriteria, _minimumAmplitudeCriteria);
+        if (chromatogram is null) {
+            throw new ArgumentNullException(nameof(chromatogram));
+        }
+        if (chromatogram.IsEmpty) {
+            return new List<PeakDetectionResult>();
+        }
+        var noiseParameter = _options.NoiseThresholdMode == PeakDetectionNoiseThresholdMode.Automatic
+            ? NoiseEstimateParameter.CreateWithFactor(_options.AutoNoiseFactor)
+            : NoiseEstimateParameter.GlobalParameter;
+        using var chroChroChromatogram = ChroChroChromatogram.CreateFromChromatogram(chromatogram, noiseParameter);
+        double? manualNoiseThreshold = _options.NoiseThresholdMode == PeakDetectionNoiseThresholdMode.Manual
+            ? _options.ManualNoiseThreshold
+            : (double?)null;
+        return chroChroChromatogram.DetectPeaks(
+            noiseParameter.NoiseFactor,
+            _options.AveragePeakWidth,
+            _options.AmplitudeNoiseFoldCriteria,
+            _options.SlopeNoiseFoldCriteria,
+            _options.MinimumDatapointCriteria,
+            _options.MinimumAmplitudeCriteria,
+            manualNoiseThreshold);
     }
 
     // below is a global peak detection method for gcms/lcms data preprocessing

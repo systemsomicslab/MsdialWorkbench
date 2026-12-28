@@ -329,6 +329,16 @@ namespace CompMs.Graphics.Chart
             set => SetValue(LabelPlacementProperty, value);
         }
 
+        public static readonly DependencyProperty LabelSelectorProperty = DependencyProperty.Register(
+            nameof(LabelSelector), typeof(Func<object, string>), typeof(Annotator),
+            new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender,
+                (owner, e) => ((Annotator)owner)._lazyDatas.SetLabelSelector((Func<object, string?>?)e.NewValue)));
+
+        public Func<object, string?>? LabelSelector {
+            get => (Func<object, string?>?)GetValue(LabelSelectorProperty);
+            set => SetValue(LabelSelectorProperty, value);
+        }
+
         public static readonly DependencyProperty MinimumRelativeOrderProperty = DependencyProperty.Register(
             nameof(MinimumRelativeOrder), typeof(double), typeof(Annotator),
             new FrameworkPropertyMetadata(0d, FrameworkPropertyMetadataOptions.AffectsRender),
@@ -455,11 +465,31 @@ namespace CompMs.Graphics.Chart
             var leaderPen = placement?.LeaderLinePen;
             if (leaderPen is not null) {
                 foreach (var label in texts) {
-                    if (Math.Abs(label.Origin.X - label.Anchor.X) > 1d) {
-                        var bounds = label.Bounds;
-                        var end = new Point(label.Origin.X, flippedY ? bounds.Bottom + 1d : bounds.Top - 1d);
-                        drawingContext.DrawLine(leaderPen, label.Anchor, end);
+                    var bounds = label.Bounds;
+                    var dxLeader = Math.Abs(label.Origin.X - label.Anchor.X);
+                    var verticalGap = flippedY ? label.Anchor.Y - bounds.Bottom : bounds.Top - label.Anchor.Y;
+                    if (dxLeader <= 1d && (verticalGap <= 10d || Math.Abs(label.Origin.Y - (label.Anchor.Y + dy)) <= 1d)) {
+                        continue;
                     }
+                    Point end;
+                    var insetX = Math.Min(4d, bounds.Width / 2d);
+                    var insetY = Math.Min(4d, bounds.Height / 2d);
+                    if (verticalGap >= 0d) {
+                        var clampedX = Math.Max(bounds.Left + insetX, Math.Min(bounds.Right - insetX, label.Anchor.X));
+                        end = new Point(clampedX, flippedY ? bounds.Bottom + 1d : bounds.Top - 1d);
+                    }
+                    else if (label.Anchor.X < bounds.Left) {
+                        var clampedY = Math.Max(bounds.Top + insetY, Math.Min(bounds.Bottom - insetY, label.Anchor.Y));
+                        end = new Point(bounds.Left - 2d, clampedY);
+                    }
+                    else if (label.Anchor.X > bounds.Right) {
+                        var clampedY = Math.Max(bounds.Top + insetY, Math.Min(bounds.Bottom - insetY, label.Anchor.Y));
+                        end = new Point(bounds.Right + 2d, clampedY);
+                    }
+                    else {
+                        end = new Point(label.Origin.X, flippedY ? bounds.Top - 1d : bounds.Bottom + 1d);
+                    }
+                    drawingContext.DrawLine(leaderPen, label.Anchor, end);
                 }
             }
             foreach (var label in texts) {
@@ -523,6 +553,7 @@ namespace CompMs.Graphics.Chart
             private IPropertiesAccessor? _horizontalAccessor, _verticalAccessor, _orderValueAccessor, _labelValueAccessor;
             private ICollectionView? _collectionView;
             private string? _format;
+            private Func<object, string?>? _labelSelector;
 
             public LabelData[]? Datas {
                 get {
@@ -556,7 +587,7 @@ namespace CompMs.Graphics.Chart
                         data[i].order = 0;
                     }
 
-                    var label = _labelValueAccessor?.Apply(item);
+                    var label = _labelSelector is { } selector ? selector(item) : _labelValueAccessor?.Apply(item);
                     if (label == null) {
                         data[i].label = string.Empty;
                     }
@@ -578,6 +609,7 @@ namespace CompMs.Graphics.Chart
                 }
                 foreach (var data in _datas) {
                     data.PropertyChanged -= _attached;
+                    data.Dispose();
                 }
                 _attaching = _attached;
                 _attached = null;
@@ -586,6 +618,11 @@ namespace CompMs.Graphics.Chart
 
             public void SetSource(ICollectionView collectionView) {
                 _collectionView = collectionView;
+                ResetDatas();
+            }
+
+            public void SetLabelSelector(Func<object, string?>? selector) {
+                _labelSelector = selector;
                 ResetDatas();
             }
 

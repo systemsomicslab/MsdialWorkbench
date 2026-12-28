@@ -33,10 +33,17 @@ public sealed class NoiseEstimateParameter {
     /// </summary>
     public double NoiseFactor { get; set; }
 
-    internal readonly static NoiseEstimateParameter GlobalParameter = new() {
-        MinimumNoiseLevel = 0d,
-        MinimumNoiseWindowSize = 10,
-        NoiseEstimateBin = 50,
-        NoiseFactor = 3d,
+    public const int DefaultNoiseEstimateBin = 50;
+    public const int DefaultMinimumNoiseWindowSize = 10;
+    public const double DefaultMinimumNoiseLevel = 0d;
+    public const double DefaultNoiseFactor = 3d;
+
+    internal readonly static NoiseEstimateParameter GlobalParameter = CreateWithFactor(DefaultNoiseFactor);
+
+    internal static NoiseEstimateParameter CreateWithFactor(double noiseFactor) => new() {
+        MinimumNoiseLevel = DefaultMinimumNoiseLevel,
+        MinimumNoiseWindowSize = DefaultMinimumNoiseWindowSize,
+        NoiseEstimateBin = DefaultNoiseEstimateBin,
+        NoiseFactor = noiseFactor,
     };
 }
