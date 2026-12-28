@@ -6,7 +6,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows.Media.Imaging;
+using System.Windows.Media;
 
 namespace CompMs.App.Msdial.Model.Information;
 
@@ -46,7 +46,7 @@ internal sealed class MoleculeImage : DisposableModelBase {
     private CancellationTokenSource? _cts;
 
     private MoleculeImage() {
-        Image = Task.FromResult((BitmapSource?)null);
+        Image = Task.FromResult<ImageSource?>(null);
         IsFailed = true;
         _cts = null;
     }
@@ -54,7 +54,7 @@ internal sealed class MoleculeImage : DisposableModelBase {
     public MoleculeImage(IMoleculeProperty molecule) {
         _cts = new CancellationTokenSource();
         var token = _cts.Token;
-        Image = Task.Run(() =>
+        Image = Task.Run<ImageSource?>(() =>
         {
             IsLoading = true;
             try {
@@ -62,9 +62,17 @@ internal sealed class MoleculeImage : DisposableModelBase {
                 token.ThrowIfCancellationRequested();
                 var depiction = new DepictionGenerator().Depict(atomContainer);
                 token.ThrowIfCancellationRequested();
-                BitmapSource bitmapSource = depiction.ToBitmap();
-                bitmapSource.Freeze();
-                return bitmapSource;
+                var group = new DrawingGroup();
+                using (var context = group.Open()) {
+                    var size = depiction.Draw(context);
+                    if (size.Width <= 0 || size.Height <= 0
+                        || double.IsInfinity(size.Width) || double.IsInfinity(size.Height)) {
+                        throw new InvalidOperationException("The depiction has an invalid size.");
+                    }
+                }
+                var image = new DrawingImage(group);
+                image.Freeze();
+                return image;
             }
             catch (OperationCanceledException) {
                 IsFailed = false;
@@ -80,7 +88,7 @@ internal sealed class MoleculeImage : DisposableModelBase {
         }, token);
     }
 
-    public Task<BitmapSource?> Image { get; }
+    public Task<ImageSource?> Image { get; }
 
     public bool IsLoading {
         get => _isLoading;

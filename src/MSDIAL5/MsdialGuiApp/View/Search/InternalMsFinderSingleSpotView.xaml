@@ -272,7 +272,7 @@
                     <chart:MsSpectrumViewWithSubstructureImage DataContext="{Binding MsSpectrumViewModel}"/>
                 </TabItem>
                 <TabItem Header="Structure" Height="20" VerticalAlignment="Top">
-                    <infoview:MoleculeStructureView DataContext="{Binding MoleculeStructureViewModel}"/>
+                    <infoview:ZoomableMoleculeStructureView DataContext="{Binding MoleculeStructureViewModel}"/>
                 </TabItem>
                 <TabItem Header="Meta data">
                     <Grid HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
