@@ -99,8 +99,12 @@ public static class MovableItemsControlBehavior
     }
 
     private static void OnPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e) {
-        var itemsControl = sender as ItemsControl;
-        var sourceContainer = GetTemplatedRootElement(e.OriginalSource as FrameworkElement);
+        _draggingData = null;
+        if (sender is not ItemsControl itemsControl
+            || e.OriginalSource is not DependencyObject source
+            || ItemsControl.ContainerFromElement(itemsControl, source) is not FrameworkElement sourceContainer) {
+            return;
+        }
         var sourceCollection = GetCollection(itemsControl);
         var index = itemsControl.ItemContainerGenerator.IndexFromContainer(sourceContainer);
         if (index < 0 || sourceCollection is null) {
@@ -143,25 +147,20 @@ public static class MovableItemsControlBehavior
     }
 
     private static void OnDrop(object sender, DragEventArgs e) {
-        if (_draggingData.IsDroppable) {
-            var data = _draggingData;
-            var itemsControl = sender as ItemsControl;
-            var destinationContainer = GetTemplatedRootElement(e.OriginalSource as FrameworkElement);
+        if (_draggingData is { IsDroppable: true } data) {
+            if (sender is not ItemsControl itemsControl) {
+                return;
+            }
+            var destinationContainer = e.OriginalSource is DependencyObject source
+                ? ItemsControl.ContainerFromElement(itemsControl, source)
+                : null;
             var destinationCollection = GetCollection(itemsControl);
-            var index = itemsControl.ItemContainerGenerator.IndexFromContainer(destinationContainer);
+            var index = destinationContainer is null ? -1 : itemsControl.ItemContainerGenerator.IndexFromContainer(destinationContainer);
             if (destinationCollection is not null) {
                 GetCallback(itemsControl)?.Invoke(data.SourceCollection, data.SourceIndex, destinationCollection, index);
                 e.Handled = true;
             }
         }
-    }
-
-    private static FrameworkElement GetTemplatedRootElement(FrameworkElement element) {
-        var parent = element;
-        while (parent.TemplatedParent is not null) {
-            parent = parent.TemplatedParent as FrameworkElement;
-        }
-        return parent;
     }
 
     private static DragDropObject? _draggingData;

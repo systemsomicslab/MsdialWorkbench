@@ -18,6 +18,14 @@ namespace CompMs.Graphics.Behavior
         public static bool GetIsEnabled(DependencyObject d) => (bool)d.GetValue(IsEnabledProperty);
         public static void SetIsEnabled(DependencyObject d, bool value) => d.SetValue(IsEnabledProperty, BooleanBoxes.Box(value));
 
+        public static readonly DependencyProperty PreserveHorizontalRangeProperty =
+            DependencyProperty.RegisterAttached(
+                "PreserveHorizontalRange", typeof(bool), typeof(AxisRangeRecalculationBehavior),
+                new FrameworkPropertyMetadata(BooleanBoxes.FalseBox, FrameworkPropertyMetadataOptions.Inherits));
+
+        public static bool GetPreserveHorizontalRange(DependencyObject d) => (bool)d.GetValue(PreserveHorizontalRangeProperty);
+        public static void SetPreserveHorizontalRange(DependencyObject d, bool value) => d.SetValue(PreserveHorizontalRangeProperty, BooleanBoxes.Box(value));
+
         private static void OnIsEnabledChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) {
             if (!(d is FrameworkElement fe)) {
                 return;
@@ -75,7 +83,9 @@ namespace CompMs.Graphics.Behavior
             if (e.NewValue is IAxisManager newAxis && GetIsEnabled(fe)) {
                 fe.SizeChanged += OnSizeChangedRecalculateHorizontal;
                 newAxis.Recalculate(fe.ActualWidth);
-                newAxis.Reset();
+                if (!GetPreserveHorizontalRange(fe)) {
+                    newAxis.Reset();
+                }
                 EventHandler handler = (_s, _e) => { newAxis.Recalculate(fe.ActualWidth); newAxis.Reset(); };
                 newAxis.InitialRangeChanged += handler;
                 SetInitialRangeUpdatorOnHorizontal(fe, handler);
@@ -87,7 +97,7 @@ namespace CompMs.Graphics.Behavior
             if (e.WidthChanged) {
                 var hAxis = GetHorizontalAxis(fe);
                 hAxis.Recalculate(fe.ActualWidth);
-                if (e.PreviousSize.Width == 0) {
+                if (e.PreviousSize.Width == 0 && !GetPreserveHorizontalRange(fe)) {
                     hAxis.Reset();
                 }
             }

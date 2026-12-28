@@ -50,6 +50,7 @@ namespace CompMs.Graphics.Chart
 
             chart.cv = CollectionViewSource.GetDefaultView(e.NewValue);
             if (chart.cv == null) {
+                chart.SetDrawingVisuals();
                 return;
             }
             chart.cv.CurrentChanged += chart.OnCurrentChanged;
@@ -72,11 +73,17 @@ namespace CompMs.Graphics.Chart
 
             chart.ItemsSourceFirstItemAdded(cv.GetItemAt(0));
 
-            if (chart.SelectedItem != null)
-                chart.cv.MoveCurrentTo(chart.SelectedItem);
-
             chart.SetDrawingVisuals();
             chart.Update();
+
+            if (chart.SelectedItem != null) {
+                if (!chart.cv.MoveCurrentTo(chart.SelectedItem)) {
+                    chart.SetCurrentValue(SelectedItemProperty, null);
+                    chart.SyncSelectedVisual(null);
+                    return;
+                }
+                chart.SyncSelectedVisual(chart.SelectedItem);
+            }
         }
 
         private void ItemsSourceCollectionChanged(object sender, NotifyCollectionChangedEventArgs e) {
@@ -108,17 +115,24 @@ namespace CompMs.Graphics.Chart
         void OnCurrentChanged(object obj, EventArgs e) {
             if (cv == null) return;
             var item = cv.CurrentItem;
-            SelectedItem = item;
+            SetCurrentValue(SelectedItemProperty, item);
+            SyncSelectedVisual(item);
+        }
 
+        private void SyncSelectedVisual(object item) {
             if (item == null) {
+                select = null;
                 SelectedPoint = null;
                 return;
             }
-            double xx = HorizontalAxis.TranslateToRenderPoint(_hGetter.Value.Invoke(item, HorizontalAxis), FlippedX, ActualWidth);
-            double yy = VerticalAxis.TranslateToRenderPoint(_vGetter.Value.Invoke(item, VerticalAxis) , FlippedY, ActualHeight);
-            var pos = new Point(xx, yy);
-            select = visualChildren.OfType<AnnotatedDrawingVisual>().Argmin(dv => (dv.Center - pos).Length);
-            SelectedPoint = select.Center;
+            var exact = visualChildren.OfType<AnnotatedDrawingVisual>().FirstOrDefault(dv => Equals(dv.Annotation, item));
+            if (exact is not null) {
+                select = exact;
+                SelectedPoint = select.Center;
+                return;
+            }
+            select = null;
+            SelectedPoint = null;
         }
 
         public static readonly DependencyProperty HorizontalPropertyNameProperty =
@@ -287,8 +301,15 @@ namespace CompMs.Graphics.Chart
             var chart = d as ScatterControl;
             if (chart == null) return;
 
-            if (chart.cv != null)
-                chart.cv.MoveCurrentTo(e.NewValue);
+            if (chart.cv != null) {
+                var moved = chart.cv.MoveCurrentTo(e.NewValue);
+                if (e.NewValue is not null && !moved) {
+                    chart.SetCurrentValue(SelectedItemProperty, null);
+                    chart.SyncSelectedVisual(null);
+                    return;
+                }
+            }
+            chart.SyncSelectedVisual(chart.SelectedItem);
         }
 
         public Point? SelectedPoint {
@@ -331,7 +352,7 @@ namespace CompMs.Graphics.Chart
                 RaiseEvent(SelectChangedEventArgs);
             }
             if (select.Annotation != SelectedItem) {
-                SelectedItem = select.Annotation;
+                SetCurrentValue(SelectedItemProperty, select.Annotation);
             }
             if (select.Center != SelectedPoint) {
                 SelectedPoint = select.Center;
@@ -445,6 +466,10 @@ namespace CompMs.Graphics.Chart
                     dc.DrawRectangle(Generator.GetBrush(o), null, new Rect(xx - radius, yy - radius, radius * 2, radius * 2));
                 }
             }
+            if (select is null && SelectedItem is not null) {
+                select = visualChildren.OfType<AnnotatedDrawingVisual>().FirstOrDefault(dv => Equals(dv.Annotation, SelectedItem));
+            }
+            SelectedPoint = select?.Center;
         }
 
         protected override void OnRender(DrawingContext drawingContext) {
@@ -455,7 +480,14 @@ namespace CompMs.Graphics.Chart
 
         private void SetDrawingVisuals() {
             visualChildren.Clear();
-            if (cv == null) return;
+            select = null;
+            focus = null;
+            SelectedPoint = null;
+            FocusedPoint = null;
+            FocusedItem = null;
+            if (cv == null) {
+                return;
+            }
 
             foreach (var o in cv)
                 visualChildren.Add(new AnnotatedDrawingVisual(o));

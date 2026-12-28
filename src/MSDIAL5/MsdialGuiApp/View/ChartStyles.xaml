@@ -4,15 +4,53 @@
                     xmlns:core="clr-namespace:CompMs.Graphics.Core.Base;assembly=ChartDrawing"
                     xmlns:chart="clr-namespace:CompMs.Graphics.Chart;assembly=ChartDrawing"
                     xmlns:behavior="clr-namespace:CompMs.Graphics.Behavior;assembly=ChartDrawing"
-                    xmlns:chartView="clr-namespace:CompMs.App.Msdial.View.Chart">
+                    xmlns:chartView="clr-namespace:CompMs.App.Msdial.View.Chart"
+                    xmlns:vm="clr-namespace:CompMs.App.Msdial.ViewModel.Chart"
+                    xmlns:components="clr-namespace:CompMs.Common.Components;assembly=Common">
 
     <chartView:SpectrumLabelPlacement x:Key="SpectrumLabelPlacement"/>
+    <BooleanToVisibilityConverter x:Key="BooleanToVisibility"/>
+
+    <DataTemplate x:Key="SpectrumPeakLayer" DataType="{x:Type vm:SingleSpectrumViewModel}">
+        <Grid Visibility="{Binding IsVisible.Value, Converter={StaticResource BooleanToVisibility}}">
+            <StackPanel VerticalAlignment="Center">
+                <StackPanel.Style>
+                    <Style TargetType="StackPanel">
+                        <Setter Property="Visibility" Value="Visible"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding SpectrumLoaded.Value, Mode=OneWay}" Value="True">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </StackPanel.Style>
+                <TextBlock Text="Loading ..." HorizontalAlignment="Center" FontSize="16" Margin="16"/>
+                <ProgressBar IsIndeterminate="True" HorizontalAlignment="Center" Width="160" Height="16"/>
+            </StackPanel>
+            <chart:LineSpectrumControlSlim ItemsSource="{Binding MsSpectrum.Value.Spectrum}"
+                                           DataType="{x:Type components:SpectrumPeak}"
+                                           HorizontalProperty="{Binding HorizontalProperty}"
+                                           VerticalProperty="{Binding VerticalProperty}"
+                                           LineBrush="{Binding Brush.Value}"
+                                           LineThickness="{Binding LineThickness.Value}"
+                                           StrokeDashArray="{Binding StrokeDashArray.Value}"
+                                           HueProperty="SpectrumComment">
+                <chart:LineSpectrumControlSlim.ToolTip>
+                    <ToolTip DataContext="{Binding PlacementTarget, RelativeSource={RelativeSource Self}}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="m/z: "/>
+                            <TextBlock Text="{mass:MassBinding FocusedItem.Mass, Format=G}"/>
+                            <TextBlock Text=" Intensity: "/>
+                            <TextBlock Text="{Binding FocusedItem.Intensity}"/>
+                        </StackPanel>
+                    </ToolTip>
+                </chart:LineSpectrumControlSlim.ToolTip>
+            </chart:LineSpectrumControlSlim>
+        </Grid>
+    </DataTemplate>
 
     <!-- Select labels from the full spectrum while peak lines are drawn in separate layers. -->
     <ControlTemplate TargetType="ItemsControl" x:Key="SpectrumLayersWithAnnotations">
-        <ControlTemplate.Resources>
-            <BooleanToVisibilityConverter x:Key="BooleanToVisibility"/>
-        </ControlTemplate.Resources>
         <Grid>
             <ItemsPresenter/>
             <chart:Annotator DataContext="{Binding UpperSpectrumViewModel}"

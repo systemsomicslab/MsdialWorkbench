@@ -10,6 +10,8 @@ namespace CompMs.App.Msdial.Utility.Tests;
 /// </summary>
 internal static class TestApplication
 {
+    private static Thread? _thread;
+
     public static void Ensure() {
         if (Application.Current is not null) {
             return;
@@ -24,6 +26,7 @@ internal static class TestApplication
             IsBackground = true,
         };
         thread.SetApartmentState(ApartmentState.STA);
+        _thread = thread;
         thread.Start();
         ready.Wait();
     }
@@ -34,5 +37,16 @@ internal static class TestApplication
     /// </summary>
     public static void WaitForBackgroundWork() {
         Application.Current?.Dispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
+    }
+
+    public static bool Shutdown() {
+        if (_thread is not { } thread) {
+            return true;
+        }
+        var application = Application.Current;
+        if (application is not null && !application.Dispatcher.HasShutdownStarted) {
+            application.Dispatcher.BeginInvokeShutdown(DispatcherPriority.Send);
+        }
+        return thread.Join(10000);
     }
 }
