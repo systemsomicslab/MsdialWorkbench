@@ -3,6 +3,7 @@ using CompMs.Common.DataObj;
 using CompMs.Common.Enum;
 using CompMs.MsdialCore.DataObj;
 using CompMs.MsdialCore.Parameter;
+using CompMs.MsdialCore.Utility;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
@@ -19,6 +20,7 @@ public class PeakSpottingCoreTests
     // Nominal-mass MS1 data whose observed range is 100-600, with one chromatographic peak at
     // m/z 300 and one at m/z 600, the very end of the range.
     private const double LastSliceMz = 600d;
+    private static readonly TimeSpan DetectionTimeout = TimeSpan.FromSeconds(5);
 
     [TestMethod]
     public void GetMassSlices_NominalMass_IncludesBothEndsOfTheMs1Range() {
@@ -58,6 +60,108 @@ public class PeakSpottingCoreTests
             Assert.AreEqual(multi[i].MS1RawSpectrumIdTop, single[i].MS1RawSpectrumIdTop);
             Assert.AreEqual(multi[i].PeakID, single[i].PeakID);
         }
+    }
+
+    [DataTestMethod]
+    [DataRow(1)]
+    [DataRow(2)]
+    public async Task Execute3DFeatureDetection_CanceledDuringSpotting_ThrowsCallerCancellation(int numThreads) {
+        var core = new PeakSpottingCore(CreateNominalParameter());
+        var file = new AnalysisFileBean { AcquisitionType = AcquisitionType.DDA, };
+        var provider = new FakeProvider(CreateSpectra());
+        var range = new ChromatogramRange(0d, 100d, ChromXType.RT, ChromXUnit.Min);
+        using var cts = new CancellationTokenSource();
+        var token = cts.Token;
+        int reports = 0;
+        // Cancel after the first slice with 500 more slices and only eight queue slots in the two-thread case.
+        var reporter = new ReportProgress(new CallbackProgress(() => {
+            reports++;
+            cts.Cancel();
+        }), 0d, 100d);
+
+        var detection = Task.Run(() => core.Execute3DFeatureDetection(file, provider, numThreads, token, reporter, range));
+        var exception = await Assert.ThrowsExceptionAsync<OperationCanceledException>(() => detection.WaitAsync(DetectionTimeout));
+
+        Assert.AreEqual(token, exception.CancellationToken);
+        Assert.AreEqual(1, reports);
+    }
+
+    [TestMethod]
+    public async Task Execute3DFeatureDetection_ProducerFails_PropagatesFailure() {
+        var core = new PeakSpottingCore(CreateNominalParameter());
+        var file = new AnalysisFileBean { AcquisitionType = AcquisitionType.DDA, };
+        var provider = new FakeProvider(CreateSpectra());
+        // The producer rejects this axis when it tries to extract the chromatograms.
+        var range = new ChromatogramRange(0d, 100d, ChromXType.Mz, ChromXUnit.Mz);
+
+        var detection = Task.Run(() => core.Execute3DFeatureDetection(file, provider, 2, CancellationToken.None, null, range));
+        var exception = await Assert.ThrowsExceptionAsync<AggregateException>(() => detection.WaitAsync(DetectionTimeout));
+
+        Assert.IsTrue(exception.InnerExceptions.Any(error => error is ArgumentException));
+    }
+
+    [TestMethod]
+    public async Task Execute3DFeatureDetection_ConsumerFails_PropagatesFailure() {
+        var core = new PeakSpottingCore(CreateNominalParameter());
+        var file = new AnalysisFileBean { AcquisitionType = AcquisitionType.DDA, };
+        var provider = new FakeProvider(CreateSpectra());
+        var range = new ChromatogramRange(0d, 100d, ChromXType.RT, ChromXUnit.Min);
+        var failure = new InvalidOperationException("Progress reporting failed.");
+        var reporter = new ReportProgress(new CallbackProgress(() => throw failure), 0d, 100d);
+
+        var detection = Task.Run(() => core.Execute3DFeatureDetection(file, provider, 2, CancellationToken.None, reporter, range));
+        var exception = await Assert.ThrowsExceptionAsync<AggregateException>(() => detection.WaitAsync(DetectionTimeout));
+
+        CollectionAssert.Contains(exception.InnerExceptions, failure);
+    }
+
+    [DataTestMethod]
+    [DataRow(1)]
+    [DataRow(2)]
+    public void Execute3DFeatureDetectionTargetMode_Canceled_ThrowsCallerCancellation(int numThreads) {
+        var parameter = CreateNominalParameter();
+        parameter.CompoundListInTargetMode = [new MoleculeMsReference { PrecursorMz = 300d }];
+        var core = new PeakSpottingCore(parameter);
+        var file = new AnalysisFileBean { AcquisitionType = AcquisitionType.DDA, };
+        var provider = new FakeProvider(CreateSpectra());
+        var range = new ChromatogramRange(0d, 100d, ChromXType.RT, ChromXUnit.Min);
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        var exception = Assert.ThrowsException<OperationCanceledException>(
+            () => core.Execute3DFeatureDetectionTargetMode(file, provider, numThreads, cts.Token, range));
+
+        Assert.AreEqual(cts.Token, exception.CancellationToken);
+    }
+
+    [TestMethod]
+    public void FinalizeAndCleanupMethods_Canceled_ThrowsCallerCancellation() {
+        var core = new PeakSpottingCore(CreateNominalParameter());
+        var provider = new FakeProvider(CreateSpectra());
+        var feature = new ChromatogramPeakFeature(new BaseChromatogramPeakFeature
+        {
+            Mass = 300d,
+            ChromXsLeft = new ChromXs(2.9),
+            ChromXsTop = new ChromXs(3.0),
+            ChromXsRight = new ChromXs(3.1),
+        });
+        var featureList = new List<ChromatogramPeakFeature> { feature };
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        var finalizeEx = Assert.ThrowsException<OperationCanceledException>(
+            () => core.FinalizePeakSpottingResult([featureList], 1f, provider, AcquisitionType.DDA, token: cts.Token));
+        var combineEx = Assert.ThrowsException<OperationCanceledException>(
+            () => core.GetCombinedChromPeakFeatures([featureList], provider, AcquisitionType.DDA, token: cts.Token));
+        var recalcEx = Assert.ThrowsException<OperationCanceledException>(
+            () => core.GetRecalculatedChromPeakFeaturesByMs1MsTolerance(featureList, provider, AcquisitionType.DDA, cts.Token));
+        var cleanupEx = Assert.ThrowsException<OperationCanceledException>(
+            () => core.GetFurtherCleanupedChromPeakFeatures(featureList, cts.Token));
+
+        Assert.AreEqual(cts.Token, finalizeEx.CancellationToken);
+        Assert.AreEqual(cts.Token, combineEx.CancellationToken);
+        Assert.AreEqual(cts.Token, recalcEx.CancellationToken);
+        Assert.AreEqual(cts.Token, cleanupEx.CancellationToken);
     }
 
     [DataTestMethod]
@@ -139,6 +243,11 @@ public class PeakSpottingCoreTests
     private static double Gaussian(double rt, double center) {
         const double height = 1e6, sigma = .1d;
         return 10d + height * Math.Exp(-(rt - center) * (rt - center) / (2 * sigma * sigma));
+    }
+
+    private sealed class CallbackProgress(Action callback) : IProgress<int>
+    {
+        public void Report(int value) => callback();
     }
 
     private sealed class FakeProvider : IDataProvider
