@@ -123,6 +123,12 @@ namespace CompMs.MsdialGcMsApi.Algorithm
             }
             var rValue = RetentionType == RetentionType.RT ? msScan.ChromXs.RT.Value : msScan.ChromXs.RI.Value;
             var normMSScanProp = DataAccess.GetNormalizedMSScanProperty(msScan, _searchParameter);
+            var nominalQuery = _searchParameter.Ms1Tolerance == NominalEiQuery.BinWidth
+                && _searchParameter.MassRangeBegin <= _searchParameter.MassRangeEnd
+                && !float.IsInfinity(_searchParameter.MassRangeBegin)
+                && !float.IsInfinity(_searchParameter.MassRangeEnd)
+                ? NominalEiQuery.TryBin(normMSScanProp)
+                : null;
 
             var tolerance = Tolerance;
             var (startID, endID) = RetrieveMspBounds(rValue, tolerance);
@@ -132,7 +138,9 @@ namespace CompMs.MsdialGcMsApi.Algorithm
                 var refRetention = RetentionType == RetentionType.RT ? refQuery.ChromXs.RT.Value : refQuery.ChromXs.RI.Value;
                 System.Diagnostics.Debug.Assert(Math.Abs(rValue - refRetention) < tolerance);
                 if (!_searchParameter.IsUseTimeForAnnotationFiltering || Math.Abs(rValue - refRetention) < tolerance) {
-                    var result = MsScanMatching.CompareEIMSScanProperties(normMSScanProp, refQuery, _searchParameter, RetentionType == RetentionType.RI, RetentionMatchTolerance);
+                    var query = nominalQuery != null && NominalEiQuery.IsIntegerReference(refQuery)
+                        ? nominalQuery : normMSScanProp;
+                    var result = MsScanMatching.CompareEIMSScanProperties(query, refQuery, _searchParameter, RetentionType == RetentionType.RI, RetentionMatchTolerance);
                     result.LibraryIDWhenOrdered = i;
                     result.AnnotatorID = _annotatorID;
                     // Recorded here and not inside CompareEIMSScanProperties: that function is also
