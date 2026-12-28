@@ -44,7 +44,7 @@ namespace CompMs.MsdialGcMsApi.Algorithm
         public AnnotatedMSDecResult[] MainProcess(IReadOnlyList<MSDecResult> ms1DecResults, ReportProgress reporter) {
             Console.WriteLine("Annotation started");
             if (_parameter.IsIdentificationOnlyPerformedForAlignmentFile) {
-                return ms1DecResults.Select(r => new AnnotatedMSDecResult(r, new MsScanMatchResultContainer())).ToArray();
+                return ms1DecResults.Select(r => CreateUnknownResult(r, new MsScanMatchResultContainer())).ToArray();
             }
 
             if (_calculateMatchScore != null && !_calculateMatchScore.LibraryIsEmpty) {
@@ -83,6 +83,7 @@ namespace CompMs.MsdialGcMsApi.Algorithm
                     var used = new HashSet<MoleculeMsReference>(new MoleculeMsReferenceEqualityComparer());
                     foreach (var (container, i) in containers.WithIndex().OrderByDescending(p => p.Item1.Representative.TotalScore)) {
                         if (container.Representative is MsScanMatchResult topHit && !topHit.IsUnknown) {
+                            ms1DecResults[i].MspIDs.Clear();
                             ms1DecResults[i].MspIDs.AddRange(containers[i].MatchResults.OrderByDescending(r => r.TotalScore).Select(r => r.LibraryID));
                             var best = containers[i].Representative;
                             ms1DecResults[i].MspBasedMatchResult = best;
@@ -99,7 +100,7 @@ namespace CompMs.MsdialGcMsApi.Algorithm
                             }
                         }
                         else {
-                            features[i] = new AnnotatedMSDecResult(ms1DecResults[i], container);
+                            features[i] = CreateUnknownResult(ms1DecResults[i], container);
                         }
                     }
                 }
@@ -111,21 +112,30 @@ namespace CompMs.MsdialGcMsApi.Algorithm
                             features[i] = new AnnotatedMSDecResult(ms1DecResults[i], results, reference, QuantMassOf(reference, ms1DecResults[i]));
 
                             MsScanMatchResult[] msScanMatchResults = containers[i].MatchResults.OrderByDescending(r => r.TotalScore).ToArray();
+                            ms1DecResults[i].MspIDs.Clear();
                             ms1DecResults[i].MspIDs.AddRange(msScanMatchResults.Select(r => r.LibraryID));
-                            var best = msScanMatchResults.First();
+                            var best = topHit;
                             ms1DecResults[i].MspBasedMatchResult = best;
                             ms1DecResults[i].MspID = best.LibraryID;
                             ms1DecResults[i].MspIDWhenOrdered = best.LibraryIDWhenOrdered;
                         }
                         else {
-                            features[i] = new AnnotatedMSDecResult(ms1DecResults[i], results);
+                            features[i] = CreateUnknownResult(ms1DecResults[i], results);
                         }
                     }
                 }
                 return features;
             }
 
-            return ms1DecResults.Select(r => new AnnotatedMSDecResult(r, new MsScanMatchResultContainer())).ToArray();
+            return ms1DecResults.Select(r => CreateUnknownResult(r, new MsScanMatchResultContainer())).ToArray();
+        }
+
+        private static AnnotatedMSDecResult CreateUnknownResult(MSDecResult result, MsScanMatchResultContainer container) {
+            result.MspID = -1;
+            result.MspIDWhenOrdered = -1;
+            result.MspIDs.Clear();
+            result.MspBasedMatchResult = new MsScanMatchResult();
+            return new AnnotatedMSDecResult(result, container);
         }
 
         /// <summary>
