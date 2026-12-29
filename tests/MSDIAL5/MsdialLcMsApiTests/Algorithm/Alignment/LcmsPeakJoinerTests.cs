@@ -383,6 +383,22 @@ namespace CompMs.MsdialLcMsApi.Algorithm.Alignment.Tests
             CollectionAssert.AreEqual(new[] { -1, 1, 1, }, PeakIDs(actual[1]));
         }
 
+        // The files 0 and 1 open a row each, 0.16 min apart. File 2 shows both side peaks and the main peak between them.
+        // The row of the main peak takes both rows, because the other files show only the main peak.
+        [TestMethod()]
+        public void JoinTakesTheRowsOnBothSidesOfTheMainPeak() {
+            var actual = Join(
+                [BuildPeakFeature(0, 300.1000d, 5.000d, 1e4)],
+                [BuildPeakFeature(0, 300.1000d, 5.160d, 1e4)],
+                [BuildPeakFeature(0, 300.1000d, 5.000d, 1e4), BuildPeakFeature(1, 300.1000d, 5.085d, 3e4), BuildPeakFeature(2, 300.1000d, 5.160d, 1e4)],
+                [BuildPeakFeature(0, 300.1000d, 5.085d, 3e4)],
+                [BuildPeakFeature(0, 300.1000d, 5.085d, 3e4)],
+                [BuildPeakFeature(0, 300.1000d, 5.085d, 3e4)]);
+
+            Assert.AreEqual(1, actual.Count);
+            CollectionAssert.AreEqual(new[] { 0, 0, 1, 0, 0, 0, }, PeakIDs(actual[0]));
+        }
+
         // Two rows of the reference file are not touched, as before.
         [TestMethod()]
         public void JoinKeepsTheRowsOfTheReferenceFile() {

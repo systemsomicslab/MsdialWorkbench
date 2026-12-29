@@ -22,8 +22,8 @@ namespace CompMs.MsdialLcMsApi.Algorithm.Alignment;
 /// higher one. A row of isotopes and a row of monoisotopic ions are never joined.
 /// </para>
 /// <para>
-/// Rows that were not opened beside another one are never joined with each other here. <see cref="DividedRowJoiner"/>
-/// does that when it is switched on.
+/// Every join is between a side row and another row. A side row between two rows can take both of them, one after the
+/// other. Rows with no side row beside them are left to <see cref="DividedRowJoiner"/>, when it is switched on.
 /// </para>
 /// </remarks>
 public sealed class SideRowJoiner
