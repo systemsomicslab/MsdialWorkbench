@@ -81,7 +81,9 @@ internal sealed class LcmsAlignmentLightRunner {
         var counter = 0;
         var matchedSpotIdsByFileId = analysisFiles.ToDictionary(file => file.AnalysisFileId, _ => new HashSet<int>());
         var ladderNoiseRowMeter = LadderNoiseRowCleanup.IsEnabled(_parameter) ? new LadderNoiseRowMeter(_parameter) : null;
+        var isotopeRowFinder = new IsotopeRowFinder(_parameter.CentroidMs1Tolerance, _storage.IupacDatabase);
         foreach (var file in analysisFiles) {
+            var detectedPeaks = new List<(AlignmentSpotProperty Row, AlignmentChromPeakFeature Peak)>();
             var targets = accessor.GetMSScanProperties(file);
             foreach (var match in MatchTargetsToMaster(master, targets)) {
                 var peak = CreateAlignmentPeak(file, master[match.MasterIndex].IonMode);
@@ -91,8 +93,10 @@ internal sealed class LcmsAlignmentLightRunner {
                 _parameter.FileID_ClassName.TryGetValue(peak.FileID, out var className);
                 accumulators[match.MasterIndex].AddDetectedPeak(peak, fileType, className);
                 ladderNoiseRowMeter?.Add(spots[match.MasterIndex], peak);
+                detectedPeaks.Add((spots[match.MasterIndex], peak));
                 matchedSpotIdsByFileId[file.AnalysisFileId].Add(spots[match.MasterIndex].MasterAlignmentID);
             }
+            isotopeRowFinder.AddFile(detectedPeaks);
             reporter.Report(++counter, analysisFiles.Count - 1);
         }
 
@@ -115,7 +119,8 @@ internal sealed class LcmsAlignmentLightRunner {
         }
 
         var removedAsIsotopes = new List<LightSpotAccumulator>();
-        var beforeRefinement = kept;
+        var representativesBeforeRefinement = kept.Select(acc => acc.RepresentativePeak!).Where(peak => peak is not null).ToList();
+        kept = RemoveSpotsOfMostlyIsotopes(kept, isotopeRowFinder, removedAsIsotopes);
         kept = RefineLightSpots(kept, removedAsIsotopes);
         // Copied before the isotope labels of the kept spots are reset below. In light mode the aligned peaks are not
         // held, so a parent is found only when it is the representative peak of another spot.
@@ -123,7 +128,7 @@ internal sealed class LcmsAlignmentLightRunner {
         var removedIsotopeSpots = RemovedIsotopeSpot.Collect(
             removedAsIsotopes.Select(acc => acc.Spot),
             spot => representatives.TryGetValue(spot, out var peak) ? peak : null,
-            beforeRefinement.Select(acc => acc.RepresentativePeak!).Where(peak => peak is not null));
+            representativesBeforeRefinement);
         Console.WriteLine($"Alignment light mode: {removedIsotopeSpots.Count} alignment spots removed as isotopes (M + n) of another ion.");
         var removedLadderNoiseRows = ladderNoiseRowMeter is null ? null : RemoveLadderNoise(ref kept, analysisFiles.Count, ladderNoiseRowMeter);
         kept = AssignLightAlignmentIds(kept, peakStore);
@@ -256,6 +261,22 @@ internal sealed class LcmsAlignmentLightRunner {
         }
 
         return acc.IsDetectedEnoughInAnyClass(classFileCounts, _parameter.NPercentDetectedInOneGroup);
+    }
+
+    // As AlignmentRefiner.Refine does it before the rest of its cleanup.
+    private List<LightSpotAccumulator> RemoveSpotsOfMostlyIsotopes(List<LightSpotAccumulator> accumulators, IsotopeRowFinder finder, List<LightSpotAccumulator> removedAsIsotopes) {
+        var isotopes = finder.Find(accumulators.Select(acc => acc.Spot).ToList(), _evaluator);
+        var retained = new List<LightSpotAccumulator>(accumulators.Count);
+        foreach (var acc in accumulators) {
+            if (isotopes.TryGetValue(acc.Spot, out var isotope)) {
+                acc.SetIsotope(isotope);
+                removedAsIsotopes.Add(acc);
+            }
+            else {
+                retained.Add(acc);
+            }
+        }
+        return retained;
     }
 
     private List<LightSpotAccumulator> RefineLightSpots(IReadOnlyList<LightSpotAccumulator> accumulators, List<LightSpotAccumulator> removedAsIsotopes) {
@@ -499,6 +520,12 @@ internal sealed class LcmsAlignmentLightRunner {
             if (RepresentativePeak is null || IsBetterRepresentative(peak, RepresentativePeak)) {
                 RepresentativePeak = peak;
             }
+        }
+
+        /// <summary>Lets the isotope stand for the spot, which is removed. See <see cref="RemovedIsotopeSpot.SetIsotope"/>.</summary>
+        public void SetIsotope(AlignmentChromPeakFeature isotope) {
+            RepresentativePeak = isotope;
+            RemovedIsotopeSpot.SetIsotope(Spot, isotope);
         }
 
         public bool IsDetectedInEveryQc(int qcFileCount) {

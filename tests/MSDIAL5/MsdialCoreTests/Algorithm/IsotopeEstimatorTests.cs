@@ -1155,4 +1155,13 @@ public class IsotopeEstimatorTests
         Assert.AreEqual(expect.PeakCharacter.Charge, actual.PeakCharacter.Charge,
                         $"Error Charge | expect {expect.AlignmentID}, actual {actual.AlignmentID}");
     }
+
+    /// <summary>The binomial ratios of the 13C of an alkane. The hydrogens add about 2 % to M + 1 and 4 % to M + 2.</summary>
+    [DataTestMethod]
+    [DataRow(882d, 1, 63 * 0.010816)]
+    [DataRow(882d, 2, 63 * 62 / 2 * 0.010816 * 0.010816)]
+    [DataRow(310d, 1, 22 * 0.010816)]
+    public void GetExpectedIsotopeRatioTest(double mass, int number, double expected) {
+        Assert.AreEqual(expected, IsotopeEstimator.GetExpectedIsotopeRatio(mass, number, IupacResourceParser.GetIUPACDatabase()), expected * 0.05);
+    }
 }

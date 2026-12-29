@@ -11,7 +11,8 @@ namespace CompMs.MsdialCore.Algorithm.Alignment
 {
     /// <summary>
     /// An alignment spot that the refinement removed because its representative peak is labelled as an isotope
-    /// (M + n) of another peak in the same file and the spot is not reference-matched.
+    /// (M + n) of another peak in the same file and the spot is not reference-matched, or because most of its peaks are
+    /// isotopes of another spot (<see cref="IsotopeRowFinder"/>).
     /// The values are copied when the spot is removed, so later steps cannot change them.
     /// </summary>
     public sealed class RemovedIsotopeSpot
@@ -23,7 +24,7 @@ namespace CompMs.MsdialCore.Algorithm.Alignment
             Mz = spot.MassCenter;
             Time = spot.TimesCenter?.Value ?? double.NaN;
             TimeType = spot.TimesCenter?.MainType ?? ChromXType.RT;
-            // The library search skips isotope peaks, so these spots usually have no name.
+            // The library search skips isotope peaks, so these spots have no name, unless a file without the isotope named them.
             Name = string.IsNullOrEmpty(spot.Name) ? "Unknown" : spot.Name;
             HeightAverage = spot.HeightAverage;
             FillPercentage = spot.FillParcentage;
@@ -88,6 +89,15 @@ namespace CompMs.MsdialCore.Algorithm.Alignment
                 })
                 .OrderBy(spot => spot.Mz)
                 .ToList();
+        }
+
+        /// <summary>
+        /// Lets <paramref name="isotope"/> stand for a spot that <see cref="IsotopeRowFinder"/> found, in place of the peak that
+        /// gave the spot its name, so that the record says which isotope it is and of which peak.
+        /// </summary>
+        public static void SetIsotope(AlignmentSpotProperty spot, AlignmentChromPeakFeature isotope) {
+            spot.RepresentativeFileID = isotope.FileID;
+            spot.PeakCharacter = isotope.PeakCharacter;
         }
 
         /// <summary>The representative peak among the spot's aligned peaks, or null when they are not held.</summary>
