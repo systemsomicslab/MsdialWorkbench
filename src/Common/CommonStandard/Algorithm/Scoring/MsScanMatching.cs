@@ -4581,6 +4581,8 @@ namespace CompMs.Common.Algorithm.Scoring
         /// in the specified m/z range.
         /// </returns>
         /// <remarks>
+        /// This value represents the square of the score. Unlike the published score, it weights each intensity by its m/z
+        /// and lowers the score when fewer than five reference peaks exceed 10 % of the base peak, as <see cref="GetReverseDotProduct"/> does.
         /// This method is based on the enhanced dot product similarity approach described in:
         /// Xing, S., Charron-Lamoureux, V., Zhao, H. N., El Abiead, Y., Wang, M., & Dorrestein, P. C.
         /// "Reverse Spectral Search Reimagined: A Simple but Overlooked Solution for Chimeric Spectral Annotation."
@@ -4685,17 +4687,12 @@ namespace CompMs.Common.Algorithm.Scoring
             {
                 if (referenceMassBuffer[i].Intensity < cutoff)
                 {
+                    // A query peak without a partner in the reference stays in the query norm, reduced by the penalty.
+                    scalarM += measuredMassBuffer[i].Intensity * (1 - penalty) * measuredMassBuffer[i].FocusedMz;
                     continue;
                 }
 
-                if (measuredMassBuffer[i].Intensity == 0d)
-                {
-                    scalarM += measuredMassBuffer[i].Intensity * (1 - penalty) * measuredMassBuffer[i].FocusedMz;
-                }
-                else
-                {
-                    scalarM += measuredMassBuffer[i].Intensity * measuredMassBuffer[i].FocusedMz;
-                }
+                scalarM += measuredMassBuffer[i].Intensity * measuredMassBuffer[i].FocusedMz;
                 scalarR += referenceMassBuffer[i].Intensity * referenceMassBuffer[i].FocusedMz;
                 covariance += Math.Sqrt(measuredMassBuffer[i].Intensity * referenceMassBuffer[i].Intensity) * measuredMassBuffer[i].FocusedMz;
             }

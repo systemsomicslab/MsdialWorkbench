@@ -40,6 +40,27 @@ namespace CompMs.MsdialCore.Algorithm.Annotation.Tests
             }
         }
 
+        [TestMethod]
+        public void EnhancedDotProductCountsQueryPeaksWithoutAPartner() {
+            // The stored value is the plain score, not its square, with a penalty of 0.6.
+            var reference = new MoleculeMsReference {
+                Name = "Test", InChIKey = "Test", PrecursorMz = 300.1, ChromXs = new ChromXs(2),
+                Spectrum = new[] { 100d, 120d, 140d, 160d, 180d, 200d }.Select(mz => new SpectrumPeak(mz, 100d)).ToList(),
+            };
+            var alone = new MSScanProperty { PrecursorMz = 300.1, Spectrum = reference.Spectrum.Select(peak => new SpectrumPeak(peak.Mass, peak.Intensity)).ToList() };
+            var mixed = new MSScanProperty { PrecursorMz = 300.1, Spectrum = alone.Spectrum.Concat(new[] { new SpectrumPeak(210d, 100d), new SpectrumPeak(240d, 200d) }).ToList() };
+            var parameter = new MsRefSearchParameterBase { Ms1Tolerance = .01f, Ms2Tolerance = .025f };
+            var scorer = new MsReferenceScorer("Test", 0, TargetOmics.Metabolomics, SourceType.MspDB, CollisionType.CID, true, DataBaseSource.Msp);
+
+            var aloneResult = scorer.CalculateScore(reference, alone, null, reference, null, parameter);
+            var mixedResult = scorer.CalculateScore(reference, mixed, null, reference, null, parameter);
+
+            const double matched = 900d * 100d, unmatched = 210d * 100d + 240d * 200d;
+            Assert.AreEqual(1f, aloneResult.EnhancedDotProduct, 1e-6f);
+            Assert.AreEqual(Math.Sqrt(matched / (matched + .4 * unmatched)), mixedResult.EnhancedDotProduct, 1e-6);
+            Assert.AreEqual(1f, mixedResult.ReverseDotProduct, 1e-6f);
+        }
+
         [TestMethod()]
         public void CalculateScoreTest() {
             var reference = new MoleculeMsReference
