@@ -60,14 +60,15 @@ public class LcmsPeakJoiner : IPeakJoiner
     public List<AlignmentSpotProperty> Join(IReadOnlyList<AnalysisFileBean> analysisFiles, int referenceId, DataAccessor _) {
         // test process from 0 to 20
         List<ChromatogramPeakFeature> master;
+        ISet<ChromatogramPeakFeature> sideMasters;
         using (StageTiming.Measure(null, "alignment master list")) {
-            master = GetMasterList(analysisFiles, referenceId, _accessor);
+            master = GetMasterList(analysisFiles, referenceId, _accessor, out sideMasters);
         }
 
         // test process from 20 to 40
         List<AlignmentSpotProperty> spots;
         using (StageTiming.Measure(null, "alignment join all")) {
-            spots = JoinAll(master, analysisFiles, _accessor);
+            spots = JoinAll(master, sideMasters, analysisFiles, _accessor);
             if (_parameter.JoinDividedRows) {
                 using var log = DividedRowJoinLog.Open(Environment.GetEnvironmentVariable(DividedRowJoinLog.EnvironmentVariable), Console.Error);
                 var joiner = new DividedRowJoiner(_parameter, analysisFiles, _evaluator, log);
@@ -78,8 +79,10 @@ public class LcmsPeakJoiner : IPeakJoiner
         return spots;
     }
 
-    public List<ChromatogramPeakFeature> GetMasterList(IReadOnlyList<AnalysisFileBean> analysisFiles, int referenceId, IFeatureAccessor<ChromatogramPeakFeature> accessor) {
-
+    /// <summary>The peaks that open the rows.</summary>
+    /// <param name="sideMasters">Those that opened a row beside another one. <see cref="SideRowJoiner"/> decides which of these rows stay.</param>
+    public List<ChromatogramPeakFeature> GetMasterList(IReadOnlyList<AnalysisFileBean> analysisFiles, int referenceId, IFeatureAccessor<ChromatogramPeakFeature> accessor, out ISet<ChromatogramPeakFeature> sideMasters) {
+        sideMasters = new HashSet<ChromatogramPeakFeature>();
         var referenceFile = analysisFiles.FirstOrDefault(file => file.AnalysisFileId == referenceId);
         if (referenceFile is null) return [];
 
@@ -103,7 +106,7 @@ public class LcmsPeakJoiner : IPeakJoiner
             if (_parameter.UseRefMatchedPeaksOnly) {
                 target = target.Where(prop => prop.IsReferenceMatched(_evaluator));
             }
-            MergeChromatogramPeaks(master, target);
+            MergeChromatogramPeaks(master, target, sideMasters);
         }
 
         return master.Values.SelectMany(props => props).ToList();
@@ -118,7 +121,7 @@ public class LcmsPeakJoiner : IPeakJoiner
     /// took the places it fits: that is mostly a shoulder. So a small side peak that was listed first, from a file that
     /// shows little else such as a blank, never keeps the main peak beside it out of the alignment.
     /// </remarks>
-    private void MergeChromatogramPeaks(IDictionary<(int, int), List<ChromatogramPeakFeature>> master, IEnumerable<ChromatogramPeakFeature> targets) {
+    private void MergeChromatogramPeaks(IDictionary<(int, int), List<ChromatogramPeakFeature>> master, IEnumerable<ChromatogramPeakFeature> targets, ISet<ChromatogramPeakFeature> sideMasters) {
         var peaks = targets.ToList();
         var pairs = new List<(double Similarity, ChromatogramPeakFeature Master, int Peak)>();
         for (int i = 0; i < peaks.Count; i++) {
@@ -147,6 +150,9 @@ public class LcmsPeakJoiner : IPeakJoiner
 
         for (int i = 0; i < peaks.Count; i++) {
             if (!placed[i] && !isLowerThanOther[i]) {
+                if (FindSimilarMasters(master, peaks[i]).Any()) {
+                    sideMasters.Add(peaks[i]);
+                }
                 AddToMaster(master, peaks[i]);
             }
         }
@@ -179,7 +185,7 @@ public class LcmsPeakJoiner : IPeakJoiner
         return ((int)Math.Ceiling(scan.ChromXs.RT.Value / _rtbucket), (int)Math.Ceiling(scan.PrecursorMz / _mzbucket));
     }
 
-    public List<AlignmentSpotProperty> JoinAll(List<ChromatogramPeakFeature> master, IReadOnlyList<AnalysisFileBean> analysisFiles, IFeatureAccessor<ChromatogramPeakFeature> accessor) {
+    private List<AlignmentSpotProperty> JoinAll(List<ChromatogramPeakFeature> master, ISet<ChromatogramPeakFeature> sideMasters, IReadOnlyList<AnalysisFileBean> analysisFiles, IFeatureAccessor<ChromatogramPeakFeature> accessor) {
         master = master.OrderBy(prop => (prop.PrecursorMz, prop.ChromXs.RT.Value)).ToList();
         var result = GetSpots(master, analysisFiles);
         var counter = 0;
@@ -190,7 +196,40 @@ public class LcmsPeakJoiner : IPeakJoiner
             AlignPeaksToMaster(result, master, chromatogram, analysisFile.AnalysisFileId);
         }
 
-        return result;
+        return JoinSideRows(result, new SideRowJoiner(master, sideMasters, _parameter));
+    }
+
+    private static List<AlignmentSpotProperty> JoinSideRows(List<AlignmentSpotProperty> spots, SideRowJoiner sideRows) {
+        if (!sideRows.HasSideRows) {
+            return spots;
+        }
+        for (var i = 0; i < spots.Count; i++) {
+            if (!sideRows.IsNeeded(i)) {
+                continue;
+            }
+            var peaks = spots[i].AlignedPeakProperties;
+            for (var file = 0; file < peaks.Count; file++) {
+                if (peaks[file].PeakID >= 0) {
+                    sideRows.Add(i, file, peaks[file].Mass, peaks[file].ChromXsTop.RT.Value, peaks[file].PeakHeightTop, peaks[file].PeakCharacter.IsotopeWeightNumber > 0);
+                }
+            }
+        }
+
+        var rowOf = sideRows.Join();
+        for (var i = 0; i < spots.Count; i++) {
+            if (rowOf[i] == i) {
+                continue;
+            }
+            // Both rows list the same files in the same order.
+            var given = spots[i].AlignedPeakProperties;
+            var peaks = spots[rowOf[i]].AlignedPeakProperties;
+            for (var file = 0; file < peaks.Count; file++) {
+                if (given[file].PeakID >= 0 && (peaks[file].PeakID < 0 || given[file].PeakHeightTop > peaks[file].PeakHeightTop)) {
+                    peaks[file] = given[file];
+                }
+            }
+        }
+        return spots.Where((_, i) => rowOf[i] == i).ToList();
     }
 
     public void AlignPeaksToMaster(List<AlignmentSpotProperty> spots, List<ChromatogramPeakFeature> masters, List<ChromatogramPeakFeature> targets, int fileId) {
