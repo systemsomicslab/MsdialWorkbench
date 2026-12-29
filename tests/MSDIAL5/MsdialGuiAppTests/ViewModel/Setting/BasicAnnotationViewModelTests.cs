@@ -148,7 +148,8 @@ public class BasicAnnotationViewModelTests
         Assert.IsFalse(annotation.IsExpanded);
         libraries.RemoveAnnotator(libraries.AnnotatorModels.Single());
         Assert.IsTrue(SpinWait.SpinUntil(() => annotation.IsNotSearched!.Value, TimeSpan.FromSeconds(10)));
-        Assert.IsTrue(annotation.IsExpanded);
+        // The page opens the settings after it has changed the value, on another thread than the one of this test.
+        Assert.IsTrue(SpinWait.SpinUntil(() => annotation.IsExpanded, TimeSpan.FromSeconds(10)));
         libraries.AddAnnotator(libraries.DataBaseModels.Single());
         Assert.IsTrue(SpinWait.SpinUntil(() => !annotation.IsNotSearched!.Value, TimeSpan.FromSeconds(10)));
     });
