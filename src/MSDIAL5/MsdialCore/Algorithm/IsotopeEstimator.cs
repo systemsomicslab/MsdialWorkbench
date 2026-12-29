@@ -266,7 +266,7 @@ namespace CompMs.MsdialCore.Algorithm
                     var expRatio = isotopeTemps[i].Intensity / isotopeTemps[i - 1].Intensity;
                     var simRatio = simulatedIsotopicPeaks.IsotopeProfile[i].RelativeAbundance / simulatedIsotopicPeaks.IsotopeProfile[i - 1].RelativeAbundance;
 
-                    if (Math.Abs(expRatio - simRatio) < 5.0) {
+                    if (Math.Abs(expRatio - simRatio) < 5.0 && IsIntensityAcceptedAbove800Da(isotopeTemps, i, simulatedIsotopicPeaks, param.IsBrClConsideredForIsotopes)) {
                         peakFeatures[isotopeTemps[i].PeakID].PeakCharacter.IsotopeParentPeakID = monoIsoPeak.PeakID;
                         peakFeatures[isotopeTemps[i].PeakID].PeakCharacter.IsotopeWeightNumber = i;
                         peakFeatures[isotopeTemps[i].PeakID].PeakCharacter.Charge = monoIsoPeak.PeakCharacter.Charge;
@@ -710,13 +710,44 @@ namespace CompMs.MsdialCore.Algorithm
             return intensity <= MaxClBrIsotopeStepRatio * NearestDetectedIntensity(isotopeTemps, position - 2);
         }
 
+        /// <summary>
+        /// How many times higher than expected a 13C isotope above 800 Da may be, compared with the position below it.
+        /// </summary>
+        internal const double MaxExcessOverExpectedIsotopeRatio = 2.0;
+
+        /// <summary>
+        /// The upper limit of the intensity of isotope position <paramref name="position"/> of a cluster whose
+        /// monoisotopic mass is more than 800 Da. The position below it must have been detected.
+        /// Up to about 1300 Da every position is expected to be weaker than the one before it, as at 800 Da or less.
+        /// Above that M + 1 is expected to exceed M. So a position may be as strong as the one before it, or
+        /// <see cref="MaxExcessOverExpectedIsotopeRatio"/> times the expected ratio, whichever is more.
+        /// With Cl and Br, an even position may instead be up to <see cref="MaxClBrIsotopeStepRatio"/> times the nearest
+        /// detected position two or more below it, as in <see cref="IsIntensityAcceptedUpTo800Da"/>.
+        /// Without this limit an ion up to about five times as strong as a small ion 1 or 2 Da lower was taken as its
+        /// isotope, for example a triacylglycerol beside the one with a double bond more, and left the alignment.
+        /// </summary>
+        internal static bool IsIntensityAcceptedAbove800Da(IReadOnlyList<IsotopeTemp> isotopeTemps, int position, IsotopeProperty expected, bool isBrClConsidered) {
+            var below = position - 1;
+            var step = 1.0;
+            if (isBrClConsidered && position % 2 == 0) {
+                below = NearestDetectedPosition(isotopeTemps, position - 2);
+                step = MaxClBrIsotopeStepRatio;
+            }
+            var expectedRatio = expected.IsotopeProfile[position].RelativeAbundance / expected.IsotopeProfile[below].RelativeAbundance;
+            return isotopeTemps[position].Intensity <= Math.Max(step, MaxExcessOverExpectedIsotopeRatio * expectedRatio) * isotopeTemps[below].Intensity;
+        }
+
         private static double NearestDetectedIntensity(IReadOnlyList<IsotopeTemp> isotopeTemps, int from) {
+            return isotopeTemps[NearestDetectedPosition(isotopeTemps, from)].Intensity;
+        }
+
+        private static int NearestDetectedPosition(IReadOnlyList<IsotopeTemp> isotopeTemps, int from) {
             for (int k = from; k > 0; k--) {
                 if (isotopeTemps[k].PeakID != -1) {
-                    return isotopeTemps[k].Intensity;
+                    return k;
                 }
             }
-            return isotopeTemps[0].Intensity;
+            return 0;
         }
 
         private static string getSimulatedFormulaByAlkane(double mass) {

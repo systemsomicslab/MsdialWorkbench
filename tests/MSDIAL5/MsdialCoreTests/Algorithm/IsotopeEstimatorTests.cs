@@ -1094,6 +1094,35 @@ public class IsotopeEstimatorTests
         Assert.AreEqual(1, peaks[2].IsotopeParentPeakID);
     }
 
+    // The peaks of one file. Heights of M, M + 1, M + 2, ... and up to which M + n they are isotopes of the first.
+    // At 961 Da M + 1 is expected to be about 0.74 times M and M + 2 about 0.37 times M + 1; at 2002 Da 1.6 times M and
+    // 0.8 times M + 1.
+    [DataTestMethod()]
+    [DataRow(960.89, false, new[] { 100d, 74d, 27d, }, 2, DisplayName = "the expected pattern")]
+    [DataRow(960.89, false, new[] { 100d, 140d, 60d, }, 2, DisplayName = "M + 1 twice as high as expected")]
+    [DataRow(960.89, false, new[] { 100d, 480d, 300d, }, 0, DisplayName = "an ion 1 Da above, 4.8 times as high")]
+    [DataRow(960.89, false, new[] { 100d, 74d, 230d, 170d, }, 1, DisplayName = "an ion 2 Da above, 2.3 times as high")]
+    [DataRow(2002.0, false, new[] { 100d, 160d, 130d, }, 2, DisplayName = "a heavy ion with a higher M + 1")]
+    [DataRow(2002.0, false, new[] { 100d, 400d, 320d, }, 0, DisplayName = "a heavy ion, M + 1 far higher than expected")]
+    [DataRow(960.89, true, new[] { 100d, 74d, 230d, 150d, }, 3, DisplayName = "Cl and Br considered, M + 2 of two Br")]
+    [DataRow(960.89, true, new[] { 100d, 100d, 450d, }, 1, DisplayName = "Cl and Br considered, M + 2 too high for them")]
+    [DataRow(960.89, true, new[] { 100d, 480d, 300d, }, 0, DisplayName = "Cl and Br considered, an odd position is still 13C")]
+    public void Process_PeaksAbove800Da_HeightLimit(double mass, bool isBrClConsidered, double[] heights, int lastIsotope) {
+        var param = new ParameterBase() { IsBrClConsideredForIsotopes = isBrClConsidered };
+        var peaks = heights.Select((h, i) => new ChromatogramPeakFeature(new BaseChromatogramPeakFeature {
+            Mass = mass + MassDiffDictionary.C13_C12 * i, PeakHeightTop = h, ChromXsTop = new ChromXs(5d),
+        }) { PeakID = i, }).ToList();
+
+        IsotopeEstimator.Process(peaks, param, IupacResourceParser.GetIUPACDatabase());
+
+        for (int i = 0; i < heights.Length; i++) {
+            var isIsotope = i <= lastIsotope;
+            var parent = isIsotope ? 0 : lastIsotope + 1;
+            Assert.AreEqual(i - parent, peaks[i].PeakCharacter.IsotopeWeightNumber, $"IsotopeWeightNumber of peak {i}");
+            Assert.AreEqual(parent, peaks[i].PeakCharacter.IsotopeParentPeakID, $"IsotopeParentPeakID of peak {i}");
+        }
+    }
+
     static List<AlignmentSpotProperty> Spots(double mass, params (double Offset, double Height)[] spots) {
         return spots.Select((s, i) => new AlignmentSpotProperty {
             AlignmentID = i + 1, MassCenter = mass + s.Offset, HeightAverage = (float)s.Height,
