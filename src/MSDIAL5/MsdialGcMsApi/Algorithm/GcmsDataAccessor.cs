@@ -65,9 +65,10 @@ internal sealed class GcmsDataAccessor(MsdialGcmsParameter parameter) : DataAcce
                 rtRight = spot.TimesCenter.Value + 2.5;
             }
             var chromatogramRange = new ChromatogramRange(rtLeft, rtRight, ChromXType.RT, ChromXUnit.Min);
-            var chromatogram = ms1Spectra.GetMs1ExtractedChromatogram(spot.QuantMass, ms1MassTolerance, chromatogramRange);
-            return new ChromatogramPeakInfo(
-                peak.FileID, chromatogram.ChromatogramSmoothing(_parameter.PeakPickBaseParam.SmoothingMethod, _parameter.PeakPickBaseParam.SmoothingLevel).AsPeakArray(),
+            using var chromatogram = ms1Spectra.GetMs1ExtractedChromatogram(spot.QuantMass, ms1MassTolerance, chromatogramRange);
+            using var smoothed = chromatogram.ChromatogramSmoothing(_parameter.PeakPickBaseParam.SmoothingMethod, _parameter.PeakPickBaseParam.SmoothingLevel);
+            return ChromatogramPeakInfo.FromChromatogram(
+                peak.FileID, smoothed,
                 (float)peak.ChromXsTop.RT.Value, (float)peak.ChromXsLeft.RT.Value, (float)peak.ChromXsRight.RT.Value);
         }
     }

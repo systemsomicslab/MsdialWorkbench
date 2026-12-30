@@ -18,6 +18,7 @@ internal sealed class RetentionTimeTypedSpectra : IChromatogramTypedSpectra
     private readonly List<RawSpectrum> _spectra;
     private readonly RetentionTime[] _idToRetentionTime;
     private readonly ConcurrentDictionary<int, Spectrum> _lazySpectra;
+    private readonly Func<int, Spectrum> _createSpectrum; // made once, a lambda at the call would be a new object each time
     private readonly int[] _ms1Counts;
 
     public RetentionTimeTypedSpectra(IReadOnlyList<RawSpectrum> spectra, ChromXUnit unit, IonMode ionMode, AcquisitionType acquisitionType) {
@@ -33,6 +34,7 @@ internal sealed class RetentionTimeTypedSpectra : IChromatogramTypedSpectra
         _idToRetentionTime = new RetentionTime[_spectra.Count];
         _ms1Counts = new int[_spectra.Count + 1];
         _lazySpectra = new ConcurrentDictionary<int, Spectrum>();
+        _createSpectrum = index => new Spectrum(_spectra[index].Spectrum);
         for (int i = 0; i < _spectra.Count; i++) {
             _idToRetentionTime[i] = new RetentionTime(_spectra[i].ScanStartTime, unit);
             if (_spectra[i].MsLevel == 1 && _spectra[i].ScanPolarity == _polarity) {
@@ -85,7 +87,7 @@ internal sealed class RetentionTimeTypedSpectra : IChromatogramTypedSpectra
                 _spectra[i].ScanPolarity != _polarity) {
                 continue;
             }
-            var spectrum = _lazySpectra.GetOrAdd(i, index => new Spectrum(_spectra[index].Spectrum));
+            var spectrum = _lazySpectra.GetOrAdd(i, _createSpectrum);
             var (basePeakMz, _, summedIntensity) = spectrum.RetrieveBin(mz, tolerance);
             results[idc++] = new ValuePeak(_spectra[i].Index, _idToRetentionTime[i].Value, basePeakMz, summedIntensity);
         }
@@ -109,7 +111,7 @@ internal sealed class RetentionTimeTypedSpectra : IChromatogramTypedSpectra
                 _spectra[i].ScanPolarity != _polarity) {
                 continue;
             }
-            var spectrum = _lazySpectra.GetOrAdd(i, index => new Spectrum(_spectra[index].Spectrum));
+            var spectrum = _lazySpectra.GetOrAdd(i, _createSpectrum);
             enumerators[idc] = spectrum.RetrieveBins(mzs_, tolerance).GetEnumerator();
             indexs[idc] = _spectra[i].Index;
             times[idc] = _idToRetentionTime[i].Value;

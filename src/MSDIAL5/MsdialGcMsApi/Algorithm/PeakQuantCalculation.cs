@@ -103,9 +103,14 @@ public sealed class PeakQuantCalculation(GcmsGapFiller gapFiller, IFeatureAccess
 
                 // UNDONE: retrieve spectrum data
                 return _accessor.AccumulateChromatogram(peak, spot, ms1Spectra, _parameter.PeakPickBaseParam.CentroidMs1Tolerance);
-            }).ToList();
+            });
 
-        serializer?.SerializeAllToFile(tempFile, peakInfos);
+        if (serializer is null) {
+            peakInfos.ForAll(_ => { });
+        }
+        else {
+            serializer.SerializeNToFile(tempFile, peakInfos, peaks.Count);
+        }
     }
 
     private void SerializeSpotInfo(

@@ -242,12 +242,19 @@ public class PeakAligner {
 
                 // UNDONE: retrieve spectrum data
                 return Accessor.AccumulateChromatogram(peak, spot, ms1Spectra, Param.PeakPickBaseParam.CentroidMs1Tolerance);
-            }).ToList();
+            });
+
+        // Each chromatogram is written as soon as it is its turn. Kept until the file is done, those of every file would
+        // reach the oldest generation of the garbage collector and stay there as garbage for most of the alignment.
+        if (serializer is null) {
+            peakInfos.ForAll(_ => { });
+        }
+        else {
+            serializer.SerializeNToFile(tempFile, peakInfos, peaks.Count);
+        }
 
         // Every detected peak is read as it is, so it makes no difference that the gaps are filled by now.
         _ladderNoiseRowMeter?.Measure(analysisFile.AnalysisFileId, ms1Spectra, spectra, Param.NumThreads);
-
-        serializer?.SerializeAllToFile(tempFile, peakInfos);
         return tempFile;
     }
 
