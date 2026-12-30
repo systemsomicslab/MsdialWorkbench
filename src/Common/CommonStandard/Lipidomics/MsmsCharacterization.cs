@@ -101,6 +101,39 @@ namespace CompMs.Common.Lipidomics
                 && HighestPeak(spectrum, line.Mass + 2 * C13Shift, UnsaturatedIsotopeShift / 2)?.Intensity > line.Intensity;
         }
 
+        /// <summary>
+        /// Tells whether the highest of the lines that agree with one of the fragments is an isotope of another lipid. The
+        /// spectrum is then mainly that of the other lipid.
+        /// </summary>
+        internal static bool IsHighestFragmentIsotopeOfAnotherLipid(List<SpectrumPeak> spectrum, double ms2Tolerance, IEnumerable<double> fragmentMzs)
+        {
+            SpectrumPeak highest = null;
+            var highestMz = 0d;
+            foreach (var fragmentMz in fragmentMzs)
+            {
+                var line = HighestPeak(spectrum, fragmentMz, ms2Tolerance);
+                if (line != null && (highest is null || line.Intensity > highest.Intensity))
+                {
+                    highest = line;
+                    highestMz = fragmentMz;
+                }
+            }
+            return highest != null && IsIsotopeOfAnotherLipid(spectrum, highest, highestMz);
+        }
+
+        // The ions of a TG after the loss of any one chain, from 2 to 30 carbon atoms and with up to 6 double bonds, that its
+        // sum composition allows.
+        internal static IEnumerable<double> TriacylglycerolChainLosses(double protonatedMz, int totalCarbon, int totalDoubleBond)
+        {
+            for (int carbon = 2; carbon <= Math.Min(30, totalCarbon - 4); carbon++)
+            {
+                for (int doubleBond = 0; doubleBond <= Math.Min(6, totalDoubleBond) && 2 * doubleBond < carbon; doubleBond++)
+                {
+                    yield return protonatedMz - acylCainMass(carbon, doubleBond) - MassDiffDictionary.OxygenMass - MassDiffDictionary.HydrogenMass;
+                }
+            }
+        }
+
         private static SpectrumPeak HighestPeak(List<SpectrumPeak> spectrum, double mz, double tolerance)
         {
             SpectrumPeak highest = null;
@@ -4033,6 +4066,9 @@ namespace CompMs.Common.Lipidomics
                     //    candidates.Add(molecule0);
                     //}
                     if (candidates == null || candidates.Count == 0) return null;
+                    // Weak lines can still agree with some chains when the main ones are isotopes of another TG.
+                    var chainLosses = LipidMsmsCharacterizationUtility.TriacylglycerolChainLosses(diagnosticMz, totalCarbon, totalDoubleBond);
+                    if (LipidMsmsCharacterizationUtility.IsHighestFragmentIsotopeOfAnotherLipid(spectrum, ms2Tolerance, chainLosses)) return null;
                     return LipidMsmsCharacterizationUtility.returnAnnotationResult("TG", LbmClass.TG, string.Empty, theoreticalMz, adduct,
                         totalCarbon, totalDoubleBond, 0, candidates, 3);
                 }

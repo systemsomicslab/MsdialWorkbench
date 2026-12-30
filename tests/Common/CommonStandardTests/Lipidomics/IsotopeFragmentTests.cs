@@ -35,6 +35,21 @@ public class IsotopeFragmentTests
         Assert.IsNull(Annotate(name, isotope), "Isotopes of another lipid.");
     }
 
+    [DataTestMethod]
+    [DataRow(.1, false)]
+    [DataRow(.5, false)]
+    [DataRow(3d, true)]
+    public void WeakLinesOfOtherChainsDoNotNameASpectrumOfIsotopes(double height, bool named) {
+        // Lines that agree with some chains of the lipid decide only when they are the main lines of the spectrum.
+        const string name = "TG 16:0_17:0_21:2", source = "TG 18:0_18:1_18:2";
+        var own = Isolate(Fragments(name), Precursor(name), 0);
+        var isotope = Isolate(Fragments(source), Precursor(source), 2);
+        var weak = own.Select(peak => new SpectrumPeak { Mass = peak.Mass, Intensity = peak.Intensity / own.Max(p => p.Intensity) * isotope.Max(p => p.Intensity) * height });
+
+        Assert.AreEqual(name, Annotate(name, own)?.LipidName);
+        Assert.AreEqual(named ? name : null, Annotate(name, Centroid(isotope.Concat(weak)))?.LipidName);
+    }
+
     [TestMethod]
     public void TheUnlabelledFragmentsOfAnotherLipidDoNotNameOneOfItsChains() {
         // The only ion that the name of a cholesteryl ester needs is that of the sterol. It is there as well when the
