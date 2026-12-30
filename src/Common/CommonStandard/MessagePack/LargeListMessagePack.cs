@@ -108,7 +108,7 @@ namespace CompMs.Common.MessagePack {
         /// </summary>
         private static LargeListChunk CompressChunk(GrowableBuffer buffer, int count) {
             buffer.WriteArrayHeaderAtStart(count);
-            var compressed = MessagePackSerializer.Serialize(new RawPayload(buffer.Array, buffer.Length), CompressionOptions);
+            var compressed = MessagePackSerializer.Serialize(new RawPayload(buffer), CompressionOptions);
 
             // MessagePack 3 writes the smallest ext header; earlier releases read a fixed ext32 + int32 header.
             var reader = new MessagePackReader(compressed);
@@ -328,13 +328,11 @@ namespace CompMs.Common.MessagePack {
         }
 
         private readonly struct RawPayload {
-            public RawPayload(byte[] array, int length) {
-                Array = array;
-                Length = length;
+            public RawPayload(GrowableBuffer buffer) {
+                Buffer = buffer;
             }
 
-            public byte[] Array { get; }
-            public int Length { get; }
+            public GrowableBuffer Buffer { get; }
         }
 
         private sealed class RawPayloadFormatter : IMessagePackFormatter<RawPayload> {
@@ -343,7 +341,10 @@ namespace CompMs.Common.MessagePack {
             }
 
             public void Serialize(ref MessagePackWriter writer, RawPayload value, MessagePackSerializerOptions options) {
-                writer.WriteRaw(new ReadOnlySpan<byte>(value.Array, 0, value.Length));
+                // LZ4 needs the chunk in one piece. Given it in pieces, it would make that piece itself, as one more copy.
+                var length = value.Buffer.Length;
+                value.Buffer.CopyTo(writer.GetSpan(length));
+                writer.Advance(length);
             }
         }
 #pragma warning restore MsgPack009, MsgPack010
@@ -351,14 +352,36 @@ namespace CompMs.Common.MessagePack {
         /// <summary>
         /// Holds one chunk's uncompressed payload, with 5 bytes reserved at the start for the array header.
         /// </summary>
+        /// <remarks>
+        /// The payload is a row of segments. A single array would have to double, with a copy, up to the 2 GB of a chunk
+        /// that is a little over <see cref="OffsetCutoff"/>, and every array it left behind would stay in memory until
+        /// the garbage collector looks at the large object heap. The segments are kept and filled again after
+        /// <see cref="Reset"/>.
+        /// </remarks>
         internal sealed class GrowableBuffer : IBufferWriter<byte> {
-            private byte[] _array = new byte[65536];
+            private const int FirstSegmentSize = 1 << 16;
+            private const int LargestSegmentSize = 1 << 24;
 
-            public byte[] Array => _array;
+            private readonly List<byte[]> _segments = new List<byte[]> { new byte[FirstSegmentSize] };
+            private readonly List<int> _lengths = new List<int> { 0 };
+            private int _current;
+
             public int Length { get; private set; }
 
             public void Reset() {
-                Length = ArrayHeaderSize;
+                for (int i = 0; i <= _current; i++) {
+                    _lengths[i] = 0;
+                }
+                _current = 0;
+                Length = 0;
+                Advance(ArrayHeaderSize);
+            }
+
+            public void CopyTo(Span<byte> destination) {
+                for (int i = 0; i <= _current; i++) {
+                    new ReadOnlySpan<byte>(_segments[i], 0, _lengths[i]).CopyTo(destination);
+                    destination = destination.Slice(_lengths[i]);
+                }
             }
 
             public void WriteArrayHeaderAtStart(int count) {
@@ -366,36 +389,39 @@ namespace CompMs.Common.MessagePack {
                 var writer = new MessagePackWriter(header);
                 writer.WriteArrayHeader(count);
                 writer.Flush();
-                System.Array.Clear(_array, 0, ArrayHeaderSize);
-                Buffer.BlockCopy(header.Array, 0, _array, 0, header.Length);
+                Array.Clear(_segments[0], 0, ArrayHeaderSize);
+                Buffer.BlockCopy(header.Array, 0, _segments[0], 0, header.Length);
             }
 
             public void Advance(int count) {
-                Length += count;
+                _lengths[_current] += count;
+                Length = checked(Length + count);
             }
 
             public Memory<byte> GetMemory(int sizeHint = 0) {
                 Ensure(sizeHint);
-                return new Memory<byte>(_array, Length, _array.Length - Length);
+                return _segments[_current].AsMemory(_lengths[_current]);
             }
 
             public Span<byte> GetSpan(int sizeHint = 0) {
                 Ensure(sizeHint);
-                return new Span<byte>(_array, Length, _array.Length - Length);
+                return _segments[_current].AsSpan(_lengths[_current]);
             }
 
+            /// <summary>Goes on to the next segment when the current one has no room for <paramref name="sizeHint"/> bytes.</summary>
             private void Ensure(int sizeHint) {
                 if (sizeHint < 1) {
                     sizeHint = 1;
                 }
-                if (_array.Length - Length >= sizeHint) {
+                if (_segments[_current].Length - _lengths[_current] >= sizeHint) {
                     return;
                 }
-                var newSize = Math.Max((long)_array.Length * 2, (long)Length + sizeHint);
-                if (newSize > int.MaxValue) {
-                    newSize = Math.Max(int.MaxValue - 64, (long)Length + sizeHint);
+                _current++;
+                if (_current == _segments.Count || _segments[_current].Length < sizeHint) {
+                    var size = Math.Min(_segments[_current - 1].Length * 2L, LargestSegmentSize);
+                    _segments.Insert(_current, new byte[Math.Max(size, sizeHint)]);
+                    _lengths.Insert(_current, 0);
                 }
-                System.Array.Resize(ref _array, (int)newSize);
             }
         }
 

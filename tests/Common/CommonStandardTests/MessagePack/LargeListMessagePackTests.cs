@@ -180,6 +180,67 @@ namespace CompMs.Common.MessagePack.Tests
         }
 
         [TestMethod()]
+        public void TheBufferGivesBackWhatWasWrittenAcrossItsSegments() {
+            var random = new Random(1);
+            var buffer = new LargeListMessagePack.GrowableBuffer();
+            // Asked for more than it writes, as MessagePackWriter does; larger than the next segment; larger than any segment.
+            var requests = new (int Hint, int Written)[] { (9, 9), (65000, 60000), (70000, 1), (300000, 300000), (0, 17), (20000000, 20000000), (5, 5), (40000000, 3), (100, 100) };
+            foreach (var isLarge in new[] { true, false, true }) {
+                buffer.Reset();
+                var expected = new MemoryStream();
+                expected.Write(new byte[] { 0x92, 0, 0, 0, 0 }, 0, 5);
+                foreach (var (hint, written) in isLarge ? requests : new[] { (9, 9), (2, 2) }) {
+                    var bytes = new byte[written];
+                    random.NextBytes(bytes);
+                    expected.Write(bytes, 0, written);
+                    var span = buffer.GetSpan(hint);
+                    Assert.IsTrue(span.Length >= Math.Max(hint, 1));
+                    bytes.CopyTo(span);
+                    buffer.Advance(written);
+                }
+                buffer.WriteArrayHeaderAtStart(2);
+
+                Assert.AreEqual((int)expected.Length, buffer.Length);
+                var actual = new byte[buffer.Length];
+                buffer.CopyTo(actual);
+                Assert.IsTrue(expected.ToArray().AsSpan().SequenceEqual(actual));
+            }
+        }
+
+        [TestMethod()]
+        public void ChunksOfSeveralSegmentsAreWrittenAsTheirItemsAre() {
+            var cutoff = LargeListMessagePack.OffsetCutoff;
+            try {
+                LargeListMessagePack.OffsetCutoff = 500000;
+                var datas = new RandomSample[40];
+                for (int i = 0; i < datas.Length; i++) {
+                    datas[i] = new RandomSample(i % 7 == 3 ? 200000 : 1000 * i + 1);
+                }
+                var memory = new MemoryStream();
+                LargeListMessagePack.Serialize(memory, datas);
+
+                memory.Position = 0;
+                var chunks = new List<List<RandomSample>>(LargeListMessagePack.DeserializeIncremental<RandomSample>(memory));
+                Assert.IsTrue(chunks.Count > 2);
+                // Each chunk is the one that a list of its items alone gives, so nothing of an earlier chunk is left in it.
+                var alone = new MemoryStream();
+                foreach (var chunk in chunks) {
+                    LargeListMessagePack.Serialize(alone, chunk);
+                }
+                Assert.IsTrue(memory.ToArray().AsSpan().SequenceEqual(alone.ToArray()));
+                memory.Position = 0;
+                var actual = LargeListMessagePack.Deserialize<RandomSample>(memory);
+                Assert.AreEqual(datas.Length, actual.Count);
+                for (int i = 0; i < datas.Length; i++) {
+                    Assert.IsTrue(datas[i].Xs.AsSpan().SequenceEqual(actual[i].Xs));
+                }
+            }
+            finally {
+                LargeListMessagePack.OffsetCutoff = cutoff;
+            }
+        }
+
+        [TestMethod()]
         public void SerializeWithTimesWritesTheSameBytesAndCountsTheChunks() {
             var cutoff = LargeListMessagePack.OffsetCutoff;
             try {
