@@ -2492,7 +2492,9 @@ namespace CompMs.Common.Lipidomics
                     if (adduct.AdductIonName == "[M+CH3COO]-" || adduct.AdductIonName == "[M+Hac-H]-")
                     {
                         var diagnosticMz2 = theoreticalMz - CH3 - HCOOadduct + Electron; // in source check
-                        var isClassIonFound2 = LipidMsmsCharacterizationUtility.isDiagnosticFragmentExist(spectrum, ms2Tolerance, diagnosticMz2, threshold);
+                        // The formate adduct of the PC with one carbon more often elutes nearby and leaves a few percent of this ion, so it needs a higher limit than the class ion.
+                        var inSourceThreshold = 10.0;
+                        var isClassIonFound2 = LipidMsmsCharacterizationUtility.isDiagnosticFragmentExist(spectrum, ms2Tolerance, diagnosticMz2, inSourceThreshold);
                         if (isClassIonFound2) return null;
                     }
 
