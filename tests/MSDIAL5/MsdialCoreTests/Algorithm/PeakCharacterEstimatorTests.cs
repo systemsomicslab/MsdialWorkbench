@@ -96,6 +96,44 @@ public class PeakCharacterEstimatorTests
         Assert.IsFalse(peaks[5].PeakCharacter.IsLinked);
     }
 
+    [DataTestMethod()]
+    [DataRow(0.0177f)] [DataRow(0.01f)] [DataRow(0f)] [DataRow(1000f)]
+    public void CoelutingPeaksAreThoseThatACheckOfEveryPeakFinds(float margin) {
+        var random = new Random(3);
+        // Scan times repeat, and a peak without one is at 0.
+        var positions = Enumerable.Range(0, 400).Select(i => i % 50 == 0 ? 0 : Math.Round(random.NextDouble() * 60) * 0.00885).ToArray();
+        positions[7] = double.NaN;
+        positions[8] = positions[9] + margin;
+        var search = new PeakCharacterEstimator.CoelutingPeakSearch(positions);
+        for (int i = 0; i < positions.Length; i++) {
+            foreach (var start in new[] { 0, i / 2, i, positions.Length }) {
+                var expected = Enumerable.Range(0, positions.Length).Where(j => j >= start && Math.Abs(positions[j] - positions[i]) <= margin).ToArray();
+                CollectionAssert.AreEqual(expected, search.Find(i, start, margin));
+            }
+        }
+    }
+
+    [DataTestMethod()]
+    [DataRow(50d)] [DataRow(5d)] [DataRow(5000d)]
+    public void PeaksNearAnMzAreThoseThatACheckOfEveryPeakFinds(double ppm) {
+        var random = new Random(4);
+        var peaks = Enumerable.Range(0, 600).Select(i => new ChromatogramPeakFeature(new BaseChromatogramPeakFeature { Mass = Math.Round(100 + random.NextDouble() * 20, 3), }) { PeakID = i, }).ToArray();
+        var search = new PeakCharacterEstimator.PeakMassSearch(peaks);
+        for (int n = 0; n < 300; n++) {
+            var precursors = Enumerable.Range(0, n % 4).Select(_ => new SearchedPrecursor { PrecursorMz = 99 + random.NextDouble() * 22, }).ToList();
+            if (n % 10 == 9) {
+                precursors.Add(new SearchedPrecursor { PrecursorMz = precursors[0].PrecursorMz, });
+                precursors.Add(new SearchedPrecursor { PrecursorMz = -5, });
+                precursors.Add(new SearchedPrecursor { PrecursorMz = double.NaN, });
+            }
+            bool IsNear(ChromatogramPeakFeature peak) => precursors.Any(p => Math.Abs(peak.PeakFeature.Mass - p.PrecursorMz) < peak.PeakFeature.Mass * ppm / 1000000.0);
+            var near = search.FindNear(precursors, ppm).ToArray();
+            CollectionAssert.AreEqual(peaks.Where(IsNear).ToArray(), near.Where(IsNear).ToArray());
+            CollectionAssert.AreEqual(near.OrderBy(p => p.PeakID).Distinct().ToArray(), near);
+            Assert.IsTrue(near.Length <= near.Count(IsNear) + 1, "Only a peak at the very edge can be too much.");
+        }
+    }
+
     [TestMethod()]
     public void ResetAdductAndLinkTest() {
         var estimator = new PeakCharacterEstimator(0d, 100d);
