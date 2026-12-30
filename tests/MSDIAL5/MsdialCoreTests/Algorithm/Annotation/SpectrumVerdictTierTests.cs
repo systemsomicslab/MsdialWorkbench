@@ -49,6 +49,33 @@ namespace CompMs.MsdialCore.Algorithm.Annotation.Tests
                 $"matched {result.MatchedPeaksCount} peaks at {result.MatchedPeaksPercentage:F2}");
         }
 
+        [DataTestMethod()]
+        [DataRow(605.5503d, true)]
+        [DataRow(605.5414d, false)]
+        public void ALipidNamedByIsotopesOfAnotherOneIsASuggestion(double heaviest, bool isMatched) {
+            // Fragments of TG 18:0_18:1_18:1 (603.5347 and 605.5503), or those of the M+2 isotope of
+            // TG 18:1_18:1_18:1 with none, one and two 13C. All masses are calculated.
+            const double precursor = 904.8328;
+            var reference = new MoleculeMsReference {
+                Name = "TG 18:0_18:1_18:1", CompoundClass = "TG", InChIKey = "Test", PrecursorMz = precursor,
+                AdductType = AdductIon.GetAdductIon("[M+NH4]+"), IonMode = IonMode.Positive, ChromXs = new ChromXs(2),
+                Spectrum = new List<SpectrumPeak> { new SpectrumPeak(603.5347, 50d), new SpectrumPeak(605.5503, 100d) },
+            };
+            var scan = new ChromatogramPeakFeature {
+                PrecursorMz = precursor, IonMode = IonMode.Positive, ChromXs = new ChromXs(2),
+                Spectrum = new List<SpectrumPeak> { new SpectrumPeak(603.5347, 21d), new SpectrumPeak(604.5380, 95d), new SpectrumPeak(heaviest, 100d) },
+            };
+            var parameter = new MsRefSearchParameterBase { Ms1Tolerance = .01f, Ms2Tolerance = .025f };
+            var scorer = new MsReferenceScorer("Test", 0, TargetOmics.Lipidomics, SourceType.MspDB, CollisionType.CID, true, DataBaseSource.Msp);
+
+            var result = scorer.CalculateScore(scan, scan, null, reference, null, parameter);
+            scorer.Validate(result, scan, scan, reference, parameter);
+
+            Assert.AreEqual(isMatched, result.IsReferenceMatched);
+            Assert.AreEqual(!isMatched, result.IsAnnotationSuggested, "The mass still agrees, so the name stays a suggestion.");
+            Assert.AreEqual(isMatched ? AnnotationEvidenceSource.RuleBased : AnnotationEvidenceSource.UnmatchedSpectrum, result.EvidenceSource);
+        }
+
         [TestMethod()]
         public void ASpectrumThatExplainedNothingIsRecordedAsUnmatched() {
             var result = Score(matchedPeakCount: 1, referencePeakCount: 20);

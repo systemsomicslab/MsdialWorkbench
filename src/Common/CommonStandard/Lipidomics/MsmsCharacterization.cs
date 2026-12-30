@@ -45,12 +45,73 @@ namespace CompMs.Common.Lipidomics
                 var mz = spectrum[i].Mass;
                 var intensity = spectrum[i].Intensity; // should be normalized by max intensity to 100
 
-                if (intensity > threshold && Math.Abs(mz - diagnosticMz) < ms2Tolerance)
+                if (intensity > threshold && Math.Abs(mz - diagnosticMz) < ms2Tolerance
+                    && !IsIsotopeOfAnotherLipid(spectrum, spectrum[i], diagnosticMz))
                 {
                     return true;
                 }
             }
             return false;
+        }
+
+        // Mass of one 13C instead of 12C, and how far two of them are from two hydrogen atoms (8.94 mDa). The isotope with
+        // two 13C of the fragment that has one more double bond lies that far below the fragment itself.
+        private const double C13Shift = 1.0033548378;
+        private const double UnsaturatedIsotopeShift = 2 * 1.00782503207 - 2 * C13Shift;
+
+        /// <summary>
+        /// Tells whether a line in the tolerance window of a fragment is a member of the isotope pattern that a heavy
+        /// precursor ion of another lipid leaves in the spectrum, and so no proof of the fragment.
+        /// </summary>
+        /// <remarks>
+        /// When the selected precursor ion is the M+2 isotope of another lipid, each fragment of that lipid shows three
+        /// lines, with none, one and two 13C. If it keeps the share x of the carbon atoms, their heights are
+        /// (1 - x)^2 : 2x(1 - x) : x^2. The third line passes as the fragment of the lipid with one double bond less, and
+        /// the first one, which is the plain fragment of the other lipid, as a fragment of some of its chain combinations.
+        /// </remarks>
+        private static bool IsIsotopeOfAnotherLipid(List<SpectrumPeak> spectrum, SpectrumPeak line, double fragmentMz)
+        {
+            return IsHeaviestLine(spectrum, line, fragmentMz) || IsLightestLine(spectrum, line);
+        }
+
+        // The line with a single 13C is there as well, at least half as high up to x = 0.8, which holds for the loss of a
+        // chain. The spectrum itself has to prove the isotope: the distance of both lines is that of one 13C, measured to
+        // better than half of the 8.94 mDa in question, and both lines fit the isotope at least twice as well as the line
+        // fits the fragment. Spectra of low resolution or with a large mass error do not reach that, and their lines count
+        // as before.
+        private static bool IsHeaviestLine(List<SpectrumPeak> spectrum, SpectrumPeak line, double fragmentMz)
+        {
+            var error = fragmentMz - line.Mass;
+            if (error <= UnsaturatedIsotopeShift / 2)
+            {
+                return false; // nearer to the fragment than to the isotope
+            }
+            var single = HighestPeak(spectrum, fragmentMz - UnsaturatedIsotopeShift - C13Shift, error / 2);
+            return single != null
+                && single.Intensity >= line.Intensity / 2
+                && Math.Abs(line.Mass - single.Mass - C13Shift) < Math.Min(error, UnsaturatedIsotopeShift) / 2;
+        }
+
+        // The lines with one and two 13C are both higher than the line itself. A lipid that was selected with its
+        // monoisotopic ion cannot give that, however wide the isolation window is: the natural M+1 isotope of a fragment
+        // with fewer than 90 carbon atoms is lower than the fragment.
+        private static bool IsLightestLine(List<SpectrumPeak> spectrum, SpectrumPeak line)
+        {
+            return HighestPeak(spectrum, line.Mass + C13Shift, UnsaturatedIsotopeShift / 2)?.Intensity > line.Intensity
+                && HighestPeak(spectrum, line.Mass + 2 * C13Shift, UnsaturatedIsotopeShift / 2)?.Intensity > line.Intensity;
+        }
+
+        private static SpectrumPeak HighestPeak(List<SpectrumPeak> spectrum, double mz, double tolerance)
+        {
+            SpectrumPeak highest = null;
+            foreach (var peak in spectrum)
+            {
+                if (Math.Abs(peak.Mass - mz) < tolerance && (highest is null || peak.Intensity > highest.Intensity))
+                {
+                    highest = peak;
+                }
+            }
+            return highest;
         }
 
         public static bool isFragment1GreaterThanFragment2(List<SpectrumPeak> spectrum, double ms2Tolerance,
@@ -2091,7 +2152,8 @@ namespace CompMs.Common.Lipidomics
                 {
                     var mz = peak.Mass;
                     var intensity = peak.Intensity; // relative intensity
-                    if (query.Intensity < intensity && Math.Abs(query.Mass - mz) < ms2Tolerance)
+                    if (query.Intensity < intensity && Math.Abs(query.Mass - mz) < ms2Tolerance
+                        && !IsIsotopeOfAnotherLipid(spectrum, peak, query.Mass))
                     {
                         foundCount++;
                         averageIntensity += intensity;
@@ -2108,7 +2170,8 @@ namespace CompMs.Common.Lipidomics
             {
                 var mz = peak.Mass;
                 var intensity = peak.Intensity; // relative intensity
-                if (query.Intensity < intensity && Math.Abs(query.Mass - mz) < ms2Tolerance)
+                if (query.Intensity < intensity && Math.Abs(query.Mass - mz) < ms2Tolerance
+                    && !IsIsotopeOfAnotherLipid(spectrum, peak, query.Mass))
                 {
                     return true;
                 }
