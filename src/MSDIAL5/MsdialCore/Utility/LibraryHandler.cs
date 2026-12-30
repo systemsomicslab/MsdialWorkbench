@@ -60,7 +60,7 @@ namespace CompMs.MsdialCore.Utility {
                         var lipidQueries = param.LipidQueryContainer;
                         List<MoleculeMsReference> mspQueries;
                         using (StageTiming.Measure(timingLabel, extension == ".lbm2" ? "lbm2 read+filter" : "lbm read+filter")) {
-                            mspQueries = ReadLipidMsLibraryUncompacted(filepath, lipidQueries, param.IonMode);
+                            mspQueries = ReadLipidMsLibraryCore(filepath, lipidQueries, param.IonMode, param.ProcessBaseParam.UsableNumThreads);
                         }
                         using (StageTiming.Measure(timingLabel, "library compact")) {
                             CompactSpectra(mspQueries);
@@ -73,16 +73,17 @@ namespace CompMs.MsdialCore.Utility {
         }
 
         public static List<MoleculeMsReference> ReadLipidMsLibrary(string filepath, ParameterBase param) {
-            return ReadLipidMsLibrary(filepath, param.LipidQueryContainer, param.IonMode);
+            return ReadLipidMsLibrary(filepath, param.LipidQueryContainer, param.IonMode, param.ProcessBaseParam.UsableNumThreads);
         }
 
-        public static List<MoleculeMsReference> ReadLipidMsLibrary(string filepath, LipidQueryBean lipidQueries, IonMode ionMode) {
-            var mspQueries = ReadLipidMsLibraryUncompacted(filepath, lipidQueries, ionMode);
+        public static List<MoleculeMsReference> ReadLipidMsLibrary(string filepath, LipidQueryBean lipidQueries, IonMode ionMode, int numThreads = 1) {
+            var mspQueries = ReadLipidMsLibraryCore(filepath, lipidQueries, ionMode, numThreads);
             CompactSpectra(mspQueries);
             return mspQueries;
         }
 
-        private static List<MoleculeMsReference> ReadLipidMsLibraryUncompacted(string filepath, LipidQueryBean lipidQueries, IonMode ionMode) {
+        // The spectra of an LBM2 are compact already; those of the text form are not.
+        private static List<MoleculeMsReference> ReadLipidMsLibraryCore(string filepath, LipidQueryBean lipidQueries, IonMode ionMode, int numThreads) {
 
             var collosionType = lipidQueries.CollisionType;
             var solventType = lipidQueries.SolventType;
@@ -99,7 +100,7 @@ namespace CompMs.MsdialCore.Utility {
             if (extension == ".lbm")
                 mspQueries = MspFileParser.LbmFileReader(filepath, queries, ionMode, solventType, collosionType);
             else if (extension == ".lbm2")
-                mspQueries = MspFileParser.ReadSerializedLbmLibrary(filepath, queries, ionMode, solventType, collosionType);
+                mspQueries = MspFileParser.ReadSerializedLbmLibrary(filepath, queries, ionMode, solventType, collosionType, compactSpectra: true, numThreads);
 
             return mspQueries;
         }

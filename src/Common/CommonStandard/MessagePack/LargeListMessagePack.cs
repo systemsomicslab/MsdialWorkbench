@@ -6,7 +6,9 @@ using System.Buffers;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace CompMs.Common.MessagePack {
     /// <summary>
@@ -224,6 +226,28 @@ namespace CompMs.Common.MessagePack {
             }
         }
 
+        /// <summary>Decides from the members of a saved item whether it is needed.</summary>
+        internal delegate bool ItemFilter(ref SerializedItem item, MessagePackSerializerOptions options);
+
+        /// <summary>
+        /// The items that <paramref name="filter"/> keeps, in the order of the list and as <see cref="Deserialize{T}(Stream)"/>
+        /// reads them. The others are passed over in the bytes and never made into objects.
+        /// </summary>
+        /// <param name="afterRead">Called for each item as soon as it is read, on the thread that read it.</param>
+        /// <param name="numThreads">How many threads make the objects.</param>
+        internal static List<T> DeserializeSelected<T>(Stream stream, ItemFilter filter, Action<T>? afterRead, int numThreads) {
+            var options = MessagePackSerializerOptions.Standard
+                .WithResolver(CompositeResolver.Create(new IMessagePackFormatter[] { new SelectedChunkFormatter<T>(filter, afterRead, numThreads) }, new IFormatterResolver[] { StandardResolver.Instance }))
+                .WithCompression(MessagePackCompression.Lz4Block);
+            var res = new List<T>();
+            while (TryReadChunk(stream, out var chunk)) {
+                if (chunk is not null) {
+                    res.AddRange(MessagePackSerializer.Deserialize<Chunk<T>>(chunk, options).Items);
+                }
+            }
+            return res;
+        }
+
         public static T DeserializeAt<T>(Stream stream, int index) {
             while (TryReadChunk(stream, out var chunk)) {
                 if (chunk is null) {
@@ -320,6 +344,69 @@ namespace CompMs.Common.MessagePack {
                     items.Add(formatter.Deserialize(ref reader, options));
                 }
                 return new Chunk<T>(items, count);
+            }
+
+            public void Serialize(ref MessagePackWriter writer, Chunk<T>? value, MessagePackSerializerOptions options) {
+                throw new NotSupportedException();
+            }
+        }
+
+        private sealed class SelectedChunkFormatter<T> : IMessagePackFormatter<Chunk<T>?> {
+            private const int ItemsAtOnce = 2048;
+
+            private readonly ItemFilter _filter;
+            private readonly Action<T>? _afterRead;
+            private readonly int _numThreads;
+
+            public SelectedChunkFormatter(ItemFilter filter, Action<T>? afterRead, int numThreads) {
+                _filter = filter;
+                _afterRead = afterRead;
+                _numThreads = numThreads;
+            }
+
+            public Chunk<T> Deserialize(ref MessagePackReader reader, MessagePackSerializerOptions options) {
+                var peek = reader.CreatePeekReader();
+                var count = peek.ReadArrayHeader();
+                reader.ReadRaw(ArrayHeaderSize);
+
+                var rest = reader.ReadRaw(reader.Sequence.Length - reader.Consumed);
+                if (!rest.IsSingleSegment || !MemoryMarshal.TryGetArray(rest.First, out var data)) {
+                    data = new ArraySegment<byte>(rest.ToArray());
+                }
+                var bytes = data.Array;
+                var end = data.Offset + data.Count;
+
+                var places = new List<(int Start, int Length)>();
+                var position = data.Offset;
+                for (int i = 0; i < count; i++) {
+                    var item = new SerializedItem(bytes, position, end);
+                    var isSelected = _filter(ref item, options);
+                    var next = item.GetEnd();
+                    if (isSelected) {
+                        places.Add((position, next - position));
+                    }
+                    position = next;
+                }
+
+                var formatter = options.Resolver.GetFormatterWithVerify<T>();
+                var items = new T[places.Count];
+                void Read(int from, int to) {
+                    for (int i = from; i < to; i++) {
+                        var itemReader = new MessagePackReader(new ReadOnlyMemory<byte>(bytes, places[i].Start, places[i].Length));
+                        items[i] = formatter.Deserialize(ref itemReader, options);
+                        _afterRead?.Invoke(items[i]);
+                    }
+                }
+                if (_numThreads <= 1 || items.Length <= ItemsAtOnce) {
+                    Read(0, items.Length);
+                }
+                else {
+                    Parallel.ForEach(
+                        System.Collections.Concurrent.Partitioner.Create(0, items.Length, ItemsAtOnce),
+                        new ParallelOptions { MaxDegreeOfParallelism = _numThreads },
+                        range => Read(range.Item1, range.Item2));
+                }
+                return new Chunk<T>(new List<T>(items), count);
             }
 
             public void Serialize(ref MessagePackWriter writer, Chunk<T>? value, MessagePackSerializerOptions options) {

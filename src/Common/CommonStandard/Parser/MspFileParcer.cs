@@ -192,14 +192,23 @@ namespace CompMs.Common.Parser
             return mspDB;
         }
 
+        /// <param name="compactSpectra">
+        /// Stores the spectrum of each record in the compact form (<see cref="MoleculeMsReference.IsSpectrumCompact"/>) when it can
+        /// be. As it is done while the record is read, the peaks of all records are never in memory together.
+        /// </param>
+        /// <param name="numThreads">How many threads make the records. The records and their order do not depend on it.</param>
         public static List<MoleculeMsReference> ReadSerializedLbmLibrary(string file, List<LbmQuery> queries,
-            IonMode ionMode, SolventType solventType, CollisionType collisionType) {
+            IonMode ionMode, SolventType solventType, CollisionType collisionType, bool compactSpectra = false, int numThreads = 1) {
             var tQueries = new HashSet<string>(getTrueQueryStrings(queries));
             if (tQueries.Count == 0) return new List<MoleculeMsReference>();
 
             var usedMspDB = new List<MoleculeMsReference>();
-            var mspDB = ReadSerializedMspObject(file);
-        
+            // The records are checked before they are made, because many of them are not used.
+            var mspDB = MoleculeMsRefMethods.LoadMspFromFile(file,
+                (recordIonMode, adduct, compoundClass) => queryCheck(recordIonMode, adduct, compoundClass, tQueries, ionMode, solventType),
+                compactSpectra, numThreads);
+            LibraryIsotopicPeaks.CorrectStored(mspDB);
+
             var counter = 0;
             foreach (var mspRecord in mspDB) {
                 if (queryCheck(mspRecord, tQueries, ionMode, solventType, collisionType)) {
@@ -247,24 +256,28 @@ namespace CompMs.Common.Parser
         }
 
         public static bool queryCheck(MoleculeMsReference mspRecord, IReadOnlyCollection<string> queries, IonMode ionMode, SolventType solventType, CollisionType collisionType) {
+            return queryCheck(mspRecord.IonMode, mspRecord.AdductType, mspRecord.CompoundClass, queries, ionMode, solventType);
+        }
+
+        private static bool queryCheck(IonMode recordIonMode, AdductIon adduct, string compoundClass, IReadOnlyCollection<string> queries, IonMode ionMode, SolventType solventType) {
             //if (queries[0].IonMode != mspRecord.IonMode) return false;
-            if (mspRecord.IonMode != ionMode) {
+            if (recordIonMode != ionMode) {
                 return false;
             }
 
             if (ionMode == IonMode.Negative) {
                 switch (solventType)
                 {
-                    case SolventType.CH3COONH4 when mspRecord.AdductType.IsFA || mspRecord.AdductType.IsHco3:
-                    case SolventType.HCOONH4 when mspRecord.AdductType.IsHac || mspRecord.AdductType.IsHco3:
-                    case SolventType.NH4HCO3 when mspRecord.AdductType.IsFA || mspRecord.AdductType.IsHac:
+                    case SolventType.CH3COONH4 when adduct.IsFA || adduct.IsHco3:
+                    case SolventType.HCOONH4 when adduct.IsHac || adduct.IsHco3:
+                    case SolventType.NH4HCO3 when adduct.IsFA || adduct.IsHac:
                         return false;
                 }
             }
-            return mspRecord.CompoundClass == "Others"
-                || mspRecord.CompoundClass == "Unknown"
-                || mspRecord.CompoundClass == "SPLASH"
-                || queries.Contains(mspRecord.CompoundClass + "_" + mspRecord.AdductType.ToString());
+            return compoundClass == "Others"
+                || compoundClass == "Unknown"
+                || compoundClass == "SPLASH"
+                || queries.Contains(compoundClass + "_" + adduct.ToString());
         }
 
         private static bool queryCheck(MoleculeMsReference mspRecord, List<string> queries) {
