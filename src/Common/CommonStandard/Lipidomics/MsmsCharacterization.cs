@@ -105,17 +105,21 @@ namespace CompMs.Common.Lipidomics
         /// Tells whether the highest of the lines that agree with one of the fragments is an isotope of another lipid. The
         /// spectrum is then mainly that of the other lipid.
         /// </summary>
-        internal static bool IsHighestFragmentIsotopeOfAnotherLipid(List<SpectrumPeak> spectrum, double ms2Tolerance, IEnumerable<double> fragmentMzs)
+        internal static bool IsHighestFragmentIsotopeOfAnotherLipid(List<SpectrumPeak> spectrum, double ms2Tolerance, List<double> fragmentMzs)
         {
             SpectrumPeak highest = null;
             var highestMz = 0d;
-            foreach (var fragmentMz in fragmentMzs)
+            foreach (var peak in spectrum)
             {
-                var line = HighestPeak(spectrum, fragmentMz, ms2Tolerance);
-                if (line != null && (highest is null || line.Intensity > highest.Intensity))
+                if (highest != null && peak.Intensity <= highest.Intensity)
                 {
-                    highest = line;
-                    highestMz = fragmentMz;
+                    continue;
+                }
+                var index = fragmentMzs.FindIndex(mz => Math.Abs(peak.Mass - mz) < ms2Tolerance);
+                if (index >= 0)
+                {
+                    highest = peak;
+                    highestMz = fragmentMzs[index];
                 }
             }
             return highest != null && IsIsotopeOfAnotherLipid(spectrum, highest, highestMz);
@@ -123,15 +127,17 @@ namespace CompMs.Common.Lipidomics
 
         // The ions of a TG after the loss of any one chain, from 2 to 30 carbon atoms and with up to 6 double bonds, that its
         // sum composition allows.
-        internal static IEnumerable<double> TriacylglycerolChainLosses(double protonatedMz, int totalCarbon, int totalDoubleBond)
+        internal static List<double> TriacylglycerolChainLosses(double protonatedMz, int totalCarbon, int totalDoubleBond)
         {
+            var fragmentMzs = new List<double>();
             for (int carbon = 2; carbon <= Math.Min(30, totalCarbon - 4); carbon++)
             {
                 for (int doubleBond = 0; doubleBond <= Math.Min(6, totalDoubleBond) && 2 * doubleBond < carbon; doubleBond++)
                 {
-                    yield return protonatedMz - acylCainMass(carbon, doubleBond) - MassDiffDictionary.OxygenMass - MassDiffDictionary.HydrogenMass;
+                    fragmentMzs.Add(protonatedMz - acylCainMass(carbon, doubleBond) - MassDiffDictionary.OxygenMass - MassDiffDictionary.HydrogenMass);
                 }
             }
+            return fragmentMzs;
         }
 
         private static SpectrumPeak HighestPeak(List<SpectrumPeak> spectrum, double mz, double tolerance)
