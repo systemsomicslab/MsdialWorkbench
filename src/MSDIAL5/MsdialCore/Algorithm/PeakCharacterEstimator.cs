@@ -69,20 +69,18 @@ public class PeakCharacterEstimator {
             parameter.MachineCategory == MachineCategory.GCMS ? int.MaxValue : 10000;
         var doChromCorr = chromPeakFeatures.Count < 10000 ? true : false;
         if (chromPeakFeatures.Count < featurelimit) {
+            var region = new CoelutingPeakSearch(chromPeakFeatures.Select(
+                n => isDriftAxis ? n.ChromXs.Drift.Value : n.ChromXs.RT.Value > 0 ? n.ChromXs.RT.Value : 0).ToArray());
             for (int i = 0; i < chromPeakFeatures.Count; i++) {
                 var feature = chromPeakFeatures[i];
-                var peakRt = isDriftAxis ? feature.ChromXs.Drift.Value : feature.ChromXs.RT.Value > 0 ? feature.ChromXs.RT.Value : 0;
                 var peakMz = feature.PeakFeature.Mass;
                 var startScanIndex = SearchCollection.LowerBound(chromPeakFeatures, peakMz - parameter.CentroidMs1Tolerance, (a, b) => a.PeakFeature.Mass.CompareTo(b));
                 var searchedPeakSpots = new List<ChromatogramPeakFeature>() { feature };
 
-                for (int j = startScanIndex; j < chromPeakFeatures.Count; j++) {
+                foreach (var j in region.Find(i, startScanIndex, rtMargin)) {
                     var sPeakCandidate = chromPeakFeatures[j];
-                    var sPeakRt = isDriftAxis ? sPeakCandidate.ChromXs.Drift.Value : sPeakCandidate.ChromXs.RT.Value > 0 ? sPeakCandidate.ChromXs.RT.Value : 0;
                     if (feature.PeakID == sPeakCandidate.PeakID) continue;
-                    if (Math.Abs(sPeakRt - peakRt) <= rtMargin) {
-                        searchedPeakSpots.Add(sPeakCandidate);
-                    }
+                    searchedPeakSpots.Add(sPeakCandidate);
                 }
 
                 CharacterAssigner(searchedPeakSpots, msdecResults, evaluator, parameter, rawSpectra, doChromCorr); // TODO: temporarily comment out. fix algorithm. Don't delete!
@@ -286,17 +284,20 @@ public class PeakCharacterEstimator {
         // if the first inchikey is same, it's recognized as the same metabolite.
         assignLinksBasedOnInChIKeys(chromPeakFeatures, evaluator);
 
+        // No step changes a mass or the order of the list, so the steps share one index of the masses.
+        var masses = new PeakMassSearch(chromPeakFeatures);
+
         // The identified compound is used for searching.
-        assignLinksBasedOnIdentifiedCompound(chromPeakFeatures, evaluator, param);
+        assignLinksBasedOnIdentifiedCompound(chromPeakFeatures, masses, evaluator, param);
 
         if (param.IonMode == IonMode.Negative)
             assignAdductByMsMs(chromPeakFeatures, msdecResults, param);
 
         // The identified adduct is used for searching
-        assignLinksBasedOnDeterminedAdduct(chromPeakFeatures, evaluator, param);
+        assignLinksBasedOnDeterminedAdduct(chromPeakFeatures, masses, evaluator, param);
 
         // adduct pairing method
-        assignLinksBasedOnAdductPairingMethod(chromPeakFeatures, param);
+        assignLinksBasedOnAdductPairingMethod(chromPeakFeatures, masses, param);
 
         // linkage by chromatogram correlations
         if (doChromCorr)
@@ -496,7 +497,7 @@ public class PeakCharacterEstimator {
     }
 
     // just copied from the previous adduct estimator, should be checked for the improvement
-    private void assignLinksBasedOnAdductPairingMethod(List<ChromatogramPeakFeature> chromPeakFeatures, ParameterBase param) {
+    private void assignLinksBasedOnAdductPairingMethod(List<ChromatogramPeakFeature> chromPeakFeatures, PeakMassSearch masses, ParameterBase param) {
         foreach (var peak in chromPeakFeatures.Where(n => n.PeakCharacter.IsotopeWeightNumber == 0 && !n.PeakCharacter.IsLinked && !n.IsAdductTypeFormatted)) {
             var flg = false;
             var ppm = MolecularFormulaUtility.PpmCalculator(200.0, 200.0 + param.CentroidMs1Tolerance); //based on m/z 200
@@ -513,7 +514,7 @@ public class PeakCharacterEstimator {
                     searchedPrecursors.Add(new SearchedPrecursor() { PrecursorMz = searchedPrecursorMz, AdductIon = searchedAdduct });
                 }
 
-                foreach (var searchedPeak in chromPeakFeatures.Where(n => !n.PeakCharacter.IsLinked && peak.PeakID != n.PeakID && !n.IsAdductTypeFormatted)) {
+                foreach (var searchedPeak in masses.FindNear(searchedPrecursors, ppm).Where(n => !n.PeakCharacter.IsLinked && peak.PeakID != n.PeakID && !n.IsAdductTypeFormatted)) {
                     foreach (var searchedPrecursor in searchedPrecursors) {
 
                         var adductTol = MolecularFormulaUtility.ConvertPpmToMassAccuracy(searchedPeak.PeakFeature.Mass, ppm);
@@ -545,7 +546,7 @@ public class PeakCharacterEstimator {
         }
     }
 
-    private void assignLinksBasedOnDeterminedAdduct(List<ChromatogramPeakFeature> chromPeakFeatures, IMatchResultEvaluator<MsScanMatchResult> evaluator, ParameterBase param) {
+    private void assignLinksBasedOnDeterminedAdduct(List<ChromatogramPeakFeature> chromPeakFeatures, PeakMassSearch masses, IMatchResultEvaluator<MsScanMatchResult> evaluator, ParameterBase param) {
         foreach (var peak in chromPeakFeatures.Where(n => n.PeakCharacter.IsotopeWeightNumber == 0 && n.IsAdductTypeFormatted)) {
             var centralAdduct = peak.AdductType;
             var centralExactMass = centralAdduct.ConvertToExactMass(peak.PeakFeature.Mass);
@@ -558,7 +559,7 @@ public class PeakCharacterEstimator {
                 searchedPrecursors.Add(new SearchedPrecursor() { PrecursorMz = searchedPrecursorMz, AdductIon = searchedAdduct });
             }
 
-            foreach (var searchedPeak in chromPeakFeatures.Where(n => n.PeakCharacter.IsotopeWeightNumber == 0 && !n.PeakCharacter.IsLinked && n.PeakID != peak.PeakID)) {
+            foreach (var searchedPeak in masses.FindNear(searchedPrecursors, ppm).Where(n => n.PeakCharacter.IsotopeWeightNumber == 0 && !n.PeakCharacter.IsLinked && n.PeakID != peak.PeakID)) {
                 foreach (var searchedPrecursor in searchedPrecursors) {
                     var adductTol = MolecularFormulaUtility.ConvertPpmToMassAccuracy(searchedPeak.PeakFeature.Mass, ppm);
                     if (searchedPeak.IsReferenceMatched(evaluator)) {
@@ -581,7 +582,7 @@ public class PeakCharacterEstimator {
         }
     }
 
-    private void assignLinksBasedOnIdentifiedCompound(List<ChromatogramPeakFeature> chromPeakFeatures, IMatchResultEvaluator<MsScanMatchResult> evaluator, ParameterBase param) {
+    private void assignLinksBasedOnIdentifiedCompound(List<ChromatogramPeakFeature> chromPeakFeatures, PeakMassSearch masses, IMatchResultEvaluator<MsScanMatchResult> evaluator, ParameterBase param) {
         foreach (var peak in chromPeakFeatures.Where(n => n.PeakCharacter.IsotopeWeightNumber == 0)) {
             if (peak.IsUnknown || peak.IsAnnotationSuggested(evaluator)) continue;
 
@@ -599,7 +600,7 @@ public class PeakCharacterEstimator {
                 searchedPrecursors.Add(new SearchedPrecursor() { PrecursorMz = searchedPrecursorMz, AdductIon = searchedAdduct });
             }
 
-            foreach (var searchedPeak in chromPeakFeatures.Where(n => n.PeakCharacter.IsotopeWeightNumber == 0 && !n.PeakCharacter.IsLinked)) {
+            foreach (var searchedPeak in masses.FindNear(searchedPrecursors, ppm).Where(n => n.PeakCharacter.IsotopeWeightNumber == 0 && !n.PeakCharacter.IsLinked)) {
                 if (peak.PeakID == searchedPeak.PeakID) continue;
                 foreach (var searchedPrecursor in searchedPrecursors) {
 
@@ -630,8 +631,8 @@ public class PeakCharacterEstimator {
     private void assignLinksBasedOnInChIKeys(List<ChromatogramPeakFeature> chromPeakFeatures, IMatchResultEvaluator<MsScanMatchResult> evaluator) {
         var peaks = chromPeakFeatures.Where(
             p => p.PeakCharacter.IsotopeWeightNumber == 0 &&
-                !p.IsUnknown && !p.IsAnnotationSuggested(evaluator) &&
-                p.IsValidInChIKey()
+                p.IsValidInChIKey() &&
+                !p.IsUnknown && !p.IsAnnotationSuggested(evaluator)
             ).ToArray();
         var groups = peaks.ToLookup(p => p.InChIKey.Substring(0, 14));
         foreach (var group in groups) {
@@ -673,6 +674,95 @@ public class PeakCharacterEstimator {
                 Character = rLinkProp
             });
             rSpotCharacter.IsLinked = true;
+        }
+    }
+
+    /// <summary>
+    /// Finds the peaks that elute within a margin of one peak without comparing it with every peak of the file.
+    /// </summary>
+    internal sealed class CoelutingPeakSearch
+    {
+        private readonly double[] _positions;
+        private readonly double[] _sortedPositions;
+        private readonly int[] _order;
+
+        /// <param name="positions">The retention or drift time of each peak.</param>
+        public CoelutingPeakSearch(double[] positions) {
+            _positions = positions;
+            _sortedPositions = (double[])positions.Clone();
+            _order = new int[positions.Length];
+            for (int i = 0; i < _order.Length; i++) {
+                _order[i] = i;
+            }
+            Array.Sort(_sortedPositions, _order);
+        }
+
+        /// <summary>
+        /// The indices from <paramref name="start"/> of the peaks at most <paramref name="margin"/> away from the peak
+        /// <paramref name="index"/>, in ascending order; the peak itself is one of them when it is not before the start.
+        /// </summary>
+        public List<int> Find(int index, int start, double margin) {
+            var position = _positions[index];
+            var found = new List<int>();
+            // The bounds are rounded, so the search starts a little earlier and ends a little later than the margin.
+            const double rounding = 1e-6;
+            var i = SearchCollection.LowerBound(_sortedPositions, position - margin - rounding, (a, b) => a.CompareTo(b));
+            for (; i < _order.Length && _sortedPositions[i] <= position + margin + rounding; i++) {
+                if (_order[i] >= start && Math.Abs(_sortedPositions[i] - position) <= margin) {
+                    found.Add(_order[i]);
+                }
+            }
+            found.Sort();
+            return found;
+        }
+    }
+
+    /// <summary>
+    /// Finds the peaks of a list that can be near one of some m/z without comparing each m/z with every peak.
+    /// </summary>
+    internal sealed class PeakMassSearch
+    {
+        private readonly IReadOnlyList<ChromatogramPeakFeature> _peaks;
+        private readonly double[] _sortedMasses;
+        private readonly int[] _order;
+
+        public PeakMassSearch(IReadOnlyList<ChromatogramPeakFeature> peaks) {
+            _peaks = peaks;
+            _sortedMasses = new double[peaks.Count];
+            _order = new int[peaks.Count];
+            for (int i = 0; i < _order.Length; i++) {
+                _sortedMasses[i] = peaks[i].PeakFeature.Mass;
+                _order[i] = i;
+            }
+            Array.Sort(_sortedMasses, _order);
+        }
+
+        /// <summary>
+        /// Every peak whose mass differs by less than <paramref name="ppm"/> of it from an m/z of
+        /// <paramref name="precursors"/>, once, in the order of the list. A few peaks just outside the tolerance can be among
+        /// them: the caller compares each one with the tolerance, as it would compare every peak of the list.
+        /// </summary>
+        public IEnumerable<ChromatogramPeakFeature> FindNear(IReadOnlyList<SearchedPrecursor> precursors, double ppm) {
+            List<int>? found = null;
+            foreach (var precursor in precursors) {
+                // |mass - mz| < mass * ratio, solved for the mass; the bounds are rounded, so they are a little wider.
+                const double rounding = 1e-6;
+                var ratio = ppm / 1000000.0;
+                var lower = precursor.PrecursorMz / (1 + ratio) - rounding;
+                var upper = ratio < 1 ? precursor.PrecursorMz / (1 - ratio) + rounding : double.PositiveInfinity;
+                var i = SearchCollection.LowerBound(_sortedMasses, lower, (a, b) => a.CompareTo(b));
+                for (; i < _order.Length && _sortedMasses[i] <= upper; i++) {
+                    found ??= [];
+                    if (!found.Contains(_order[i])) {
+                        found.Add(_order[i]);
+                    }
+                }
+            }
+            if (found is null) {
+                return [];
+            }
+            found.Sort();
+            return found.Select(i => _peaks[i]);
         }
     }
 }
