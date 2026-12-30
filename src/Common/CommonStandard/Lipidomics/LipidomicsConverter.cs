@@ -14,6 +14,9 @@ namespace CompMs.Common.Lipidomics
 {
     public static class LipidomicsConverter
     {
+        // Every candidate of a lipid search is read by name, so these are made once. Both need a parenthesis to match.
+        private static readonly Regex DoubleBondPositions = new Regex(@"\([\d+?(E|Z)*,*]+\)");
+        private static readonly Regex DeuteriumLabel = new Regex(@"\(d([0-9]*)\)");
 
         //public static LipidMolecule ConvertMsdialLipidnameToLipidMoleculeObject(MoleculeMsReference query) {
         //    var molecule = new LipidMolecule();
@@ -3306,7 +3309,9 @@ namespace CompMs.Common.Lipidomics
             chainString = chainString.Replace("O-", "").Replace("P-", "").Replace("N-", "").Replace("e", "").Replace("p", "").Replace("m", "").Replace("n-", "").Replace("d", "").Replace("t", "");
 
             //remove double bond position  add 2023/06/02
-            chainString = Regex.Replace(chainString, @"\([\d+?(E|Z)*,*]+\)", string.Empty);
+            if (chainString.IndexOf('(') >= 0) {
+                chainString = DoubleBondPositions.Replace(chainString, string.Empty);
+            }
 
             // for oxidized moiety parser
             if (chainString.Contains(";"))
@@ -3578,8 +3583,9 @@ namespace CompMs.Common.Lipidomics
 
             // d-substituted compound support 20220920
             if (chainString.Contains('|')) return null;
-            Regex reg = new Regex(@"\(d([0-9]*)\)");
-            chainString = reg.Replace(chainString, "");
+            if (chainString.IndexOf('(') >= 0) {
+                chainString = DeuteriumLabel.Replace(chainString, "");
+            }
 
             var pattern2 = @"(\()(?<chain1>.+?)(\))(?<chain2>.+?)([/_])(?<chain3>.+?$)";
             var pattern2_1 = @"(\()(?<chain1>.+?)(\))(?<chain2>.+?$)";

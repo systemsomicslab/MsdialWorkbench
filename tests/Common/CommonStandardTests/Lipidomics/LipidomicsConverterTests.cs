@@ -31,6 +31,19 @@ public class LipidomicsConverterTests
     }
 
     [DataTestMethod()]
+    [DataRow("PC 16:0_18:2(9Z,12Z)", "PC", 34, 2)]
+    [DataRow("PC 16:0(d7)/18:2", "PC", 34, 2)]
+    [DataRow("PC 16:0(d)/18:2(d31)", "PC", 34, 2)]
+    [DataRow("PC 16:0(d7)/18:2(9E,12Z)", "PC", 34, 2)]
+    [DataRow("CE 18:1(d7)", "CE", 18, 1)]
+    public void LabelsAndDoubleBondPositionsAreNotPartOfTheChains(string lipidname, string ontology, int carbons, int doubleBonds) {
+        var molecule = LipidomicsConverter.ConvertMsdialLipidnameToLipidMoleculeObjectVS2(lipidname, ontology);
+        Assert.AreEqual(carbons, molecule.TotalCarbonCount);
+        Assert.AreEqual(doubleBonds, molecule.TotalDoubleBondCount);
+        Assert.AreEqual(0, molecule.TotalOxidizedCount);
+    }
+
+    [DataTestMethod()]
     [DataRow("FA 18:1", "FA", 0)]
     [DataRow("FA 18:1;O", "FA", 1)]
     [DataRow("FA 18:1;O2", "FA", 2)]
