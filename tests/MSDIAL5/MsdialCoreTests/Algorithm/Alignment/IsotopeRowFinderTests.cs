@@ -16,6 +16,7 @@ public class IsotopeRowFinderTests
     private const double MonoisotopicMz = 874.79; // A triacylglycerol with 52 carbons has an M + 2 of about 0.24 times M.
     private const double M2 = 2 * 1.003354838;
     private const double TwoHydrogens = 2.01565;
+    private const double Time = 5.26;
 
     [TestMethod]
     public void ARowOfIsotopesThatOneFileNamesIsFound() {
@@ -48,16 +49,32 @@ public class IsotopeRowFinderTests
 
     [DataTestMethod]
     [DataRow(M2, 8e7, true, DisplayName = "an isotope")]
-    [DataRow(M2 + 0.009, 8e7, true, DisplayName = "within the m/z tolerance")]
-    [DataRow(M2 + 0.011, 8e7, false, DisplayName = "outside of the m/z tolerance")]
-    [DataRow(M2 - 0.011, 8e7, false, DisplayName = "outside of the m/z tolerance, below")]
+    [DataRow(TwoHydrogens, 8e7, false, DisplayName = "an ion with two hydrogens more, within the m/z tolerance")]
+    [DataRow(M2 + 0.004, 8e7, true, DisplayName = "nearer to the isotope than to the ion with two hydrogens more")]
+    [DataRow(M2 + 0.005, 8e7, false, DisplayName = "nearer to the ion with two hydrogens more")]
+    [DataRow(M2 - 0.005, 8e7, false, DisplayName = "too far below the isotope")]
     [DataRow(M2, 1.35e8, true, DisplayName = "less than 1.5 times as high as expected")]
     [DataRow(M2, 1.55e8, false, DisplayName = "more than 1.5 times as high as expected")]
-    public void TheLabelsAloneDoNotRemoveARow(double distance, double height, bool expected) {
+    [DataRow(M2, 8e7, true, 0.02, DisplayName = "about the time of M")]
+    [DataRow(M2, 8e7, false, 0.05, DisplayName = "another time than M, later")]
+    [DataRow(M2, 8e7, false, -0.05, DisplayName = "another time than M, earlier")]
+    public void TheLabelsAloneDoNotRemoveARow(double distance, double height, bool expected, double later = 0d) {
         var ion = Row(File(0, 1, MonoisotopicMz, 4e8), File(1, 1, MonoisotopicMz, 4e8), File(2, 1, MonoisotopicMz, 4e8));
         var labelled = Row(File(0, 2, MonoisotopicMz + distance, 1e6), Isotope(1, 2, height, distance), Isotope(2, 2, height, distance));
+        foreach (var peak in labelled.AlignedPeakProperties) {
+            peak.ChromXsTop = new ChromXs(Time + later);
+        }
 
         Assert.AreEqual(expected ? 1 : 0, Find(ion, labelled).Count);
+    }
+
+    [TestMethod]
+    public void ASmallerToleranceOfTheMethodIsKept() {
+        var ion = Row(File(0, 1, MonoisotopicMz, 4e8), File(1, 1, MonoisotopicMz, 4e8), File(2, 1, MonoisotopicMz, 4e8));
+        var isotopes = Row(File(0, 2, MonoisotopicMz + M2, 1e6), Isotope(1, 2, 8e7, M2 + 0.003), Isotope(2, 2, 8e7, M2 + 0.003));
+
+        Assert.AreEqual(1, Finder(ion, isotopes).Find([ion, isotopes], Evaluator).Count);
+        Assert.AreEqual(0, Finder(0.002, ion, isotopes).Find([ion, isotopes], Evaluator).Count);
     }
 
     [TestMethod]
@@ -126,8 +143,10 @@ public class IsotopeRowFinderTests
 
     private static IReadOnlyDictionary<AlignmentSpotProperty, AlignmentChromPeakFeature> Find(params AlignmentSpotProperty[] rows) => Finder(rows).Find(rows, Evaluator);
 
-    private static IsotopeRowFinder Finder(params AlignmentSpotProperty[] rows) {
-        var finder = new IsotopeRowFinder(0.01, IupacResourceParser.GetIUPACDatabase());
+    private static IsotopeRowFinder Finder(params AlignmentSpotProperty[] rows) => Finder(0.01, rows);
+
+    private static IsotopeRowFinder Finder(double mzTolerance, params AlignmentSpotProperty[] rows) {
+        var finder = new IsotopeRowFinder(mzTolerance, IupacResourceParser.GetIUPACDatabase());
         foreach (var file in rows.SelectMany(row => row.AlignedPeakProperties.Select(peak => (row, peak))).GroupBy(pair => pair.peak.FileID)) {
             finder.AddFile(file.ToList());
         }
@@ -144,7 +163,7 @@ public class IsotopeRowFinderTests
         File(file, peakId, parentMz + distance, height, number, 1, charge);
 
     private static AlignmentChromPeakFeature File(int file, int peakId, double mz, double height, int number = 0, int? parentId = null, int charge = 1) => new() {
-        FileID = file, PeakID = peakId, Mass = mz, PeakHeightTop = height,
+        FileID = file, PeakID = peakId, Mass = mz, PeakHeightTop = height, ChromXsTop = new ChromXs(Time),
         PeakCharacter = new IonFeatureCharacter { IsotopeWeightNumber = number, IsotopeParentPeakID = parentId ?? peakId, Charge = charge },
     };
 }

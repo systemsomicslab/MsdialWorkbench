@@ -20,10 +20,12 @@ namespace CompMs.MsdialCore.Algorithm.Alignment;
 /// stayed in the alignment with the heights of the isotopes of all other files.
 /// </para>
 /// <para>
-/// The labels of the peaks alone are not enough to remove a row. They allow a wide m/z error and a high isotope, so an ion that
-/// is not an isotope can have the label in most of the files. An example is a lipid beside the one with a double bond more:
-/// its m/z is 9 mDa above the M + 2 of the other lipid. So here a peak counts as an isotope only when its distance from M
-/// agrees with 13C within the MS1 tolerance, and when its height is mostly that of the isotope (<see cref="MaximumExcess"/>).
+/// The labels of the peaks alone are not enough to remove a row. They allow a wide m/z error, a time difference of 0.06 min and
+/// a high isotope, so an ion that is not an isotope can have the label in most of the files. An example is a lipid beside the
+/// one with a double bond more: its m/z is 9 mDa above the M + 2 of the other lipid. So here a peak counts as an isotope only
+/// when its distance from M agrees with 13C (<see cref="MaximumMassError"/>, or the MS1 tolerance when that is smaller), when
+/// it has the retention time of M (<see cref="MaximumTimeDifference"/>), and when its height is mostly that of the isotope
+/// (<see cref="MaximumExcess"/>).
 /// </para>
 /// <para>
 /// A row is found when more than half of its detected peaks, the highest one included, are such isotopes of one other row, and
@@ -39,6 +41,19 @@ public sealed class IsotopeRowFinder
     /// about half of the height comes from another ion at the same place.
     /// </summary>
     internal const double MaximumExcess = 1.5;
+
+    /// <summary>
+    /// The largest accepted error of the distance from M in Da: half of the 8.9 mDa between M + 2 and an ion with two hydrogens
+    /// more. Beyond it, the peak is nearer to that ion than to the isotope. The error of the mass itself matters little here,
+    /// because M and the isotope are measured in the same spectra.
+    /// </summary>
+    internal static readonly double MaximumMassError = MassDiffDictionary.HydrogenMass - MassDiffDictionary.C13_C12;
+
+    /// <summary>
+    /// The largest accepted difference of the retention times of the isotope and M in minutes. An isotope elutes together with
+    /// its M. Half of what the labels allow is enough for the error of the peak tops.
+    /// </summary>
+    internal const double MaximumTimeDifference = 0.03;
 
     private readonly double _mzTolerance;
     private readonly IupacDatabase _iupac;
@@ -90,7 +105,8 @@ public sealed class IsotopeRowFinder
             return false;
         }
         var charge = Math.Max(1, Math.Abs(peak.PeakCharacter.Charge));
-        return Math.Abs(peak.Mass - parent.Mass - number * MassDiffDictionary.C13_C12 / charge) <= _mzTolerance
+        return Math.Abs(peak.Mass - parent.Mass - number * MassDiffDictionary.C13_C12 / charge) <= Math.Min(_mzTolerance, MaximumMassError / charge)
+            && Math.Abs(peak.ChromXsTop.RT.Value - parent.ChromXsTop.RT.Value) <= MaximumTimeDifference
             && peak.PeakHeightTop <= MaximumExcess * ExpectedRatio((int)(parent.Mass * charge), number) * parent.PeakHeightTop;
     }
 
