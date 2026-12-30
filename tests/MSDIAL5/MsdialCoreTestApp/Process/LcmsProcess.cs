@@ -1106,35 +1106,25 @@ public sealed class LcmsProcess
         var fileWorkers = LcmsThreadBudget.FileWorkers(processBase);
         var threadsPerFile = LcmsThreadBudget.ThreadsPerFile(processBase, fileWorkers, files.Count);
         Console.WriteLine($"File processing: {Math.Min(fileWorkers, Math.Max(1, files.Count))} of {files.Count} files at once, {threadsPerFile} threads each ({(processBase.NumThreads > 1 && processBase.ThreadsPerFile > 0 ? "Threads per file" : "automatic")}).");
-        var process = new FileProcess(providerFactory, storage, annotationProcess, evaluator, threadsPerFile, recalibrationProcess) {
+        var processedSpectra = new LastProviderFactory(providerFactory);
+        var process = new FileProcess(processedSpectra, storage, annotationProcess, evaluator, threadsPerFile, recalibrationProcess) {
             Ms1ScanTimes = ms1ScanTimes,
             RemovedPeaksFolder = outputFolder,
         };
-        var runner = new ProcessRunner(process, fileWorkers);
+        var peak_accessor = new LcmsAnalysisMetadataAccessor(storage.DataBaseMapper, storage.Parameter, ExportspectraType.deconvoluted);
+        var peakExporterFactory = new AnalysisCSVExporterFactory("\t");
+        var exportingProcess = new ExportingFileProcessor(process, processedSpectra, CommonProcess.PeakExportWorkers(Environment.ProcessorCount), async (file, spectra) => {
+            using var timing = StageTiming.Measure(file.AnalysisFileName, "console peak export");
+            var peak_container = await file.LoadChromatogramPeakFeatureCollectionAsync().ConfigureAwait(false);
+            ExportPeakFile(file, peak_container, outputFolder, peakExporterFactory, spectra, peak_accessor, storage.DataBaseMapper, storage.Parameter);
+        });
+        var runner = new ProcessRunner(exportingProcess, fileWorkers);
         await runner.RunAllAsync(files, ProcessOption.All, Enumerable.Repeat(default(IProgress<int>?), files.Count), null, default).ConfigureAwait(false);
         if (recalibrationProcess is not null) {
             WriteRecalibrationAudit(outputFolder, files, recalibrationProcess);
         }
 
-        var peak_accessor = new LcmsAnalysisMetadataAccessor(storage.DataBaseMapper, storage.Parameter, ExportspectraType.deconvoluted);
-        var peakExporterFactory = new AnalysisCSVExporterFactory("\t");
-        var sem = new SemaphoreSlim(CommonProcess.PeakExportWorkers(Environment.ProcessorCount));
-        var tasks = new Task[files.Count];
-        for (int i = 0; i < files.Count; i++) {
-            var file = files[i];
-            tasks[i] = Task.Run(async () => {
-                await sem.WaitAsync();
-                try {
-                    using var timing = StageTiming.Measure(file.AnalysisFileName, "console peak export");
-                    var peak_container = await file.LoadChromatogramPeakFeatureCollectionAsync().ConfigureAwait(false);
-                    ExportPeakFile(file, peak_container, outputFolder, peakExporterFactory, providerFactory, peak_accessor, storage.DataBaseMapper, storage.Parameter);
-                }
-                finally {
-                    sem.Release();
-                }
-            });
-        }
-        await Task.WhenAll(tasks);
+        await exportingProcess.WaitForExportsAsync().ConfigureAwait(false);
 
         AutomaticAlignmentRetentionTimeCorrectionResult? automaticRtCorrectionResult = null;
         if (storage.Parameter.TogetherWithAlignment && storage.Parameter.AlignmentBaseParam.AutomaticRtCorrection.Execute) {
