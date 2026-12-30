@@ -2019,6 +2019,36 @@ namespace CompMs.Common.Lipidomics.Tests
             Console.WriteLine($"AnnotationLevel:{result.AnnotationLevel}");
 
         }
+        [DataTestMethod]
+        [DataRow(100d, 0d, true)]
+        [DataRow(100d, 9d, true)]
+        [DataRow(100d, 11d, false)]
+        [DataRow(6d, 0d, true)]
+        [DataRow(4d, 0d, false)]
+        public void PCAcetateAdductToleratesLittleOfTheFormateAdductOfTheNextHomologue(
+            double classIonIntensity, double formateIonIntensity, bool isNamed)
+        {
+            // PC 15:0_18:1 as [M+CH3COO]-. The formate adduct of PC 34:1 has the same precursor m/z.
+            const double precursorMz = 804.576009;
+            var target = new MSScanProperty
+            {
+                IonMode = IonMode.Negative,
+                PrecursorMz = precursorMz,
+                Spectrum = new List<SpectrumPeak>
+                {
+                    new SpectrumPeak { Mass = 241.217304, Intensity = 40, },
+                    new SpectrumPeak { Mass = 281.248604, Intensity = 100, },
+                    new SpectrumPeak { Mass = 730.539230, Intensity = classIonIntensity, },
+                    new SpectrumPeak { Mass = 744.554880, Intensity = formateIonIntensity, },
+                }
+            };
+
+            var result = LipidMsmsCharacterization.JudgeIfPhosphatidylcholine(target, 0.025,
+                precursorMz, 33, 1, 6, 22, 0, 1, AdductIon.GetAdductIon("[M+CH3COO]-"));
+
+            Assert.AreEqual(isNamed ? "PC 15:0_18:1" : null, result?.LipidName);
+        }
+
         [TestMethod()]
         public void EtherPCadductHCO3Test()
         {
