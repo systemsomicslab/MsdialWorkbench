@@ -10,11 +10,19 @@
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <!-- Peak spotting, deconvolution and annotation allocate heavily on all cores. The workstation collector
-         collects often and on one thread while every other thread waits; the server collector keeps a heap and
-         a collection thread per core, so it collects less often and in parallel. Results are unaffected.
+         collects often and on one thread while every other thread waits; the server collector collects less often
+         and in parallel. Results are unaffected.
          App.config sets gcServer for the .NET Framework builds. -->
     <ServerGarbageCollection>true</ServerGarbageCollection>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- By itself the server collector keeps a heap and a collection thread for every processor. The Console works
+         with a few threads, so on a computer with many processors most of these threads only wait for each other in
+         every collection, and each heap keeps memory of its own. At most eight heaps, on any processor: without NoAffinitize
+         the threads would be tied to the first eight processors. App.config says the same for .NET Framework. -->
+    <RuntimeHostConfigurationOption Include="System.GC.HeapCount" Value="8" />
+    <RuntimeHostConfigurationOption Include="System.GC.NoAffinitize" Value="true" />
+  </ItemGroup>
   <PropertyGroup>
     <HighEntropyVA>false</HighEntropyVA>
     <Product>MsdialConsoleApp</Product>
