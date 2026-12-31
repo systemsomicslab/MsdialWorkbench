@@ -37,10 +37,17 @@ namespace CompMs.App.Msdial.ViewModel.Search
 
             PeakSpotsView = CollectionViewSource.GetDefaultView(model.PeakSpots);
 
-            var needRefresh = new[]
+            // A click on a check box or a tag condition is a single change and refreshes at once.
+            var singleChanges = new[]
             {
                 PeakFilterViewModel.CheckedFilter.ToUnit(),
                 TagFilter.ObserveProperty(builder => builder.Query, isPushCurrentValueAtFirst: false).ToUnit(),
+            }.Merge().Publish();
+            // Typing in a filter box and dragging a slider change a filter many times a second, and each refresh
+            // re-filters every spot and rebuilds the table rows: these refresh at once after a pause, and the changes
+            // that follow quickly are gathered into one refresh.
+            var continuousChanges = new[]
+            {
                 AmplitudeLowerValue.ToUnit(),
                 AmplitudeUpperValue.ToUnit(),
                 ValueFilterViewModels.ObserveElementObservableProperty(vm => vm.ObserveChanged).ToUnit(),
@@ -48,13 +55,22 @@ namespace CompMs.App.Msdial.ViewModel.Search
             }.Merge().Publish();
 
             // The navigator model holds back the refresh of a view in an edit transaction until that edit ends,
-            // and reports a failed refresh without throwing, so this subscription keeps going.
-            needRefresh
+            // and reports a failed refresh without throwing, so these subscriptions keep going.
+            var refreshLimiter = new RefreshRateLimiter(model.RefreshCollectionViews, MinimumRefreshInterval).AddTo(Disposables);
+            singleChanges
                 .ObserveOnUIDispatcher()
-                .Subscribe(_ => model.RefreshCollectionViews())
+                .Subscribe(_ => refreshLimiter.RequestNow())
                 .AddTo(Disposables);
-            Disposables.Add(needRefresh.Connect());
+            continuousChanges
+                .ObserveOnUIDispatcher()
+                .Subscribe(_ => refreshLimiter.Request())
+                .AddTo(Disposables);
+            Disposables.Add(singleChanges.Connect());
+            Disposables.Add(continuousChanges.Connect());
         }
+
+        // At most five refreshes a second while typing or dragging; short enough not to be noticed after the last change.
+        private static readonly TimeSpan MinimumRefreshInterval = TimeSpan.FromMilliseconds(200);
 
         public ReactivePropertySlim<string?> SelectedAnnotationLabel { get; }
 

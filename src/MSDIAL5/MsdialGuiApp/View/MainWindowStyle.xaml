@@ -422,7 +422,8 @@
     <!-- RangeSlider -->
     <Style TargetType="{x:Type rs:RangeSlider}"
            x:Key="EditableRangeSlider"
-           xmlns:rs="clr-namespace:CompMs.Graphics.UI.RangeSlider;assembly=ChartDrawing">
+           xmlns:rs="clr-namespace:CompMs.Graphics.UI.RangeSlider;assembly=ChartDrawing"
+           xmlns:behavior="clr-namespace:CompMs.Graphics.Behavior;assembly=ChartDrawing">
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type rs:RangeSlider}">
@@ -470,13 +471,16 @@
                             <ColumnDefinition/>
                         </Grid.ColumnDefinitions>
 
+                        <!-- Enter applies a typed value, as leaving the box does. -->
                         <TextBox Text="{Binding LowerValue, RelativeSource={RelativeSource Mode=TemplatedParent}, StringFormat=F4}"
+                                 behavior:TextBoxCommitOnEnterBehavior.IsEnabled="True"
                                  TextAlignment="Center"
                                  Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2"/>
                         <TextBlock Text="{TemplateBinding Tag}"
                                    Margin="10,0"
                                    Grid.Row="0" Grid.Column="2"/>
                         <TextBox Text="{Binding UpperValue, RelativeSource={RelativeSource Mode=TemplatedParent}, StringFormat=F4}"
+                                 behavior:TextBoxCommitOnEnterBehavior.IsEnabled="True"
                                  TextAlignment="Center"
                                  Grid.Row="0" Grid.Column="3" Grid.ColumnSpan="2"/>
 

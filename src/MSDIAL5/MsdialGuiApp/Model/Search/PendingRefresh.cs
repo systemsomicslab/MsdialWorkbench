@@ -30,11 +30,18 @@ namespace CompMs.App.Msdial.Model.Search
         }
 
         private readonly ICollectionView _view;
+        private readonly Action<ICollectionView>? _beforeRefresh;
         private readonly Dispatcher _dispatcher;
         private State _state = State.Idle;
 
-        public PendingRefresh(ICollectionView view) {
+        /// <param name="view">The view to refresh.</param>
+        /// <param name="beforeRefresh">
+        /// Run right before each refresh, when the view is not in an edit transaction,
+        /// for a change to the view that rebuilds it and so is not allowed during one.
+        /// </param>
+        public PendingRefresh(ICollectionView view, Action<ICollectionView>? beforeRefresh = null) {
             _view = view ?? throw new ArgumentNullException(nameof(view));
+            _beforeRefresh = beforeRefresh;
             // Collection views from WPF are DispatcherObjects; another ICollectionView is used on the thread that creates this.
             _dispatcher = (view as DispatcherObject)?.Dispatcher ?? Dispatcher.CurrentDispatcher;
             if (_view is INotifyPropertyChanged notifier) {
@@ -97,6 +104,7 @@ namespace CompMs.App.Msdial.Model.Search
 
         private void Refresh() {
             try {
+                _beforeRefresh?.Invoke(_view);
                 _view.Refresh();
             }
             catch (Exception ex) {
