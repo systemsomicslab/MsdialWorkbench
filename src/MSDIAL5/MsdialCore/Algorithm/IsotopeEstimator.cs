@@ -737,6 +737,12 @@ namespace CompMs.MsdialCore.Algorithm
             return isotopeTemps[position].Intensity <= Math.Max(step, MaxExcessOverExpectedIsotopeRatio * expectedRatio) * isotopeTemps[below].Intensity;
         }
 
+        /// <summary>The height of M + <paramref name="number"/> relative to M that is expected of an alkane with this mass.</summary>
+        internal static double GetExpectedIsotopeRatio(double monoisotopicMass, int number, IupacDatabase iupac) {
+            var expected = IsotopeCalculator.GetNominalIsotopeProperty(getSimulatedFormulaByAlkane(monoisotopicMass), number + 1, iupac);
+            return expected is null ? 0d : expected.IsotopeProfile[number].RelativeAbundance / expected.IsotopeProfile[0].RelativeAbundance;
+        }
+
         private static double NearestDetectedIntensity(IReadOnlyList<IsotopeTemp> isotopeTemps, int from) {
             return isotopeTemps[NearestDetectedPosition(isotopeTemps, from)].Intensity;
         }

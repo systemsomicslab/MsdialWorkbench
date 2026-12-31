@@ -66,6 +66,8 @@ namespace CompMs.MsdialLcMsApi.Algorithm.Alignment
 
         protected override bool RemovesIsotopeSpots => true;
 
+        protected override bool RemovesSpotsOfMostlyIsotopes => true;
+
         protected override List<int> SetAlignmentID(List<AlignmentSpotProperty> alignments) {
             alignments.Sort((x, y) => x.MassCenter.CompareTo(y.MassCenter));
 

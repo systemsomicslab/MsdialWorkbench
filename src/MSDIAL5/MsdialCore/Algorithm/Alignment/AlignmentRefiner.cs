@@ -44,6 +44,12 @@ namespace CompMs.MsdialCore.Algorithm.Alignment
         protected virtual bool RemovesIsotopeSpots => false;
 
         /// <summary>
+        /// Whether <see cref="Refine"/> also removes the spots that <see cref="IsotopeRowFinder"/> finds: most of their peaks
+        /// are isotopes, but not the peak of the file that gives the spot its name.
+        /// </summary>
+        protected virtual bool RemovesSpotsOfMostlyIsotopes => false;
+
+        /// <summary>
         /// Whether the alignment tracks isotope labels. The form with one label more is often the lower peak, so the peak
         /// detection takes it as an isotope (M + n), and the tracking needs its row.
         /// </summary>
@@ -67,10 +73,16 @@ namespace CompMs.MsdialCore.Algorithm.Alignment
             using var timing = StageTiming.Measure(null, "alignment refine");
             var spots = alignments.ToList();
 
+            _removedAsIsotopes.Clear();
+            if (RemovesSpotsOfMostlyIsotopes && !TracksIsotopeLabels) {
+                // Before the deduplication, so that no name goes to such a spot instead of the spot of the ion.
+                using (StageTiming.Measure(null, "alignment isotope spots")) {
+                    RemoveSpotsOfMostlyIsotopes(spots);
+                }
+            }
             using (StageTiming.Measure(null, "alignment deduplicate")) {
                 Deduplicate(spots);
             }
-            _removedAsIsotopes.Clear();
             List<AlignmentSpotProperty> cleaned;
             using (StageTiming.Measure(null, "alignment cleanup")) {
                 cleaned = GetCleanedSpots(spots);
@@ -79,7 +91,7 @@ namespace CompMs.MsdialCore.Algorithm.Alignment
                 ? RemovedIsotopeSpot.Collect(
                     _removedAsIsotopes,
                     RemovedIsotopeSpot.RepresentativeAmongAlignedPeaks,
-                    spots.SelectMany(spot => spot.AlignedPeakProperties ?? Enumerable.Empty<AlignmentChromPeakFeature>()))
+                    alignments.SelectMany(spot => spot.AlignedPeakProperties ?? Enumerable.Empty<AlignmentChromPeakFeature>()))
                 : null;
             _removedAsIsotopes.Clear();
             RemovedLadderNoiseRows = null;
@@ -111,6 +123,23 @@ namespace CompMs.MsdialCore.Algorithm.Alignment
             }
 
             return (filtered, ids);
+        }
+
+        private void RemoveSpotsOfMostlyIsotopes(List<AlignmentSpotProperty> spots) {
+            var finder = new IsotopeRowFinder(_param.CentroidMs1Tolerance, _iupac);
+            var fileCount = spots.Select(spot => spot.AlignedPeakProperties?.Count ?? 0).DefaultIfEmpty(0).Max();
+            for (int file = 0; file < fileCount; file++) {
+                finder.AddFile(spots
+                    .Where(spot => file < spot.AlignedPeakProperties?.Count && spot.AlignedPeakProperties[file].PeakID >= 0)
+                    .Select(spot => (spot, spot.AlignedPeakProperties[file]))
+                    .ToList());
+            }
+            var isotopes = finder.Find(spots, evaluator);
+            foreach (var pair in isotopes) {
+                RemovedIsotopeSpot.SetIsotope(pair.Key, pair.Value);
+                RecordRemovedAsIsotope(pair.Key);
+            }
+            spots.RemoveAll(isotopes.ContainsKey);
         }
 
         private List<AlignmentSpotProperty> RemoveLadderNoise(List<AlignmentSpotProperty> spots) {

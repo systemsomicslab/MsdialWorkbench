@@ -1647,6 +1647,72 @@ namespace CompMs.MsdialLcMsApi.Algorithm.Alignment.Tests
             Assert.AreEqual(3000d, removed.RepresentativeHeight.Value);
         }
 
+        [DataTestMethod()]
+        [DataRow(false, false, 2)]
+        [DataRow(false, true, 2)]
+        [DataRow(true, false, 3)]
+        public void RefineRemovesTheRowOfIsotopesThatOneFileNamedTest(bool tracksLabels, bool onlyTopHit, int expected) {
+            const int files = 4;
+            const double mz = 874.79, m2 = 2.00671;
+            var param = new MsdialLcmsParameter
+            {
+                FileID_AnalysisFileType = Enumerable.Range(0, files).ToDictionary(i => i, _ => AnalysisFileType.Sample),
+                FileID_ClassName = Enumerable.Range(0, files).ToDictionary(i => i, i => i < 2 ? "A" : "B"),
+                RetentionTimeAlignmentTolerance = 0.05f, Ms1AlignmentTolerance = 0.015f, CentroidMs1Tolerance = 0.01f,
+                OnlyReportTopHitInMspSearch = onlyTopHit, TrackingIsotopeLabels = tracksLabels, MachineCategory = MachineCategory.LCMS,
+            };
+            var evaluator = new FacadeMatchResultEvaluator();
+            evaluator.Add("library", new MsScanMatchResultEvaluator(new Common.Parameter.MsRefSearchParameterBase()));
+            var refiner = new LcmsAlignmentRefiner(param, IupacResourceParser.GetIUPACDatabase(), evaluator, null);
+            var ion = Row(0, mz, 5.26, null, 0f, Enumerable.Repeat((0, 4e8), files).ToArray());
+            // File 0 has a small ion of its own there. It names the row, although the row holds the M + 2 of the ion.
+            var isotopes = Row(1, mz + m2, 5.26, "TG 52:1", 1.9f, (0, 1e6), (2, 8e7), (2, 9e7), (2, 8e7));
+            var named = Row(2, mz + m2, 5.64, "TG 52:1", 1.5f, Enumerable.Repeat((0, 2e7), files).ToArray());
+
+            (var actuals, var ids) = refiner.Refine(new List<AlignmentSpotProperty> { ion, isotopes, named });
+
+            Assert.AreEqual(expected, actuals.Count);
+            Assert.AreEqual(expected, ids.Count);
+            CollectionAssert.Contains(actuals, ion);
+            CollectionAssert.Contains(actuals, named);
+            if (tracksLabels) {
+                Assert.AreEqual(0, refiner.RemovedIsotopeSpots.Count);
+                return;
+            }
+            Assert.AreEqual("TG 52:1", named.Name, "the isotopes do not take the name from the ion");
+            Assert.IsTrue(named.IsReferenceMatched(evaluator));
+            var removed = refiner.RemovedIsotopeSpots.Single();
+            Assert.AreEqual("TG 52:1", removed.Name);
+            Assert.AreEqual(2, removed.IsotopeWeightNumber);
+            Assert.AreEqual("file2", removed.RepresentativeFileName, "the file with the highest isotope");
+            Assert.AreEqual(9e7, removed.RepresentativeHeight.Value);
+            Assert.AreEqual(mz, removed.ParentMz.Value, 1e-6);
+            Assert.AreEqual(4e8, removed.ParentHeight.Value);
+
+            AlignmentSpotProperty Row(int id, double rowMz, double rt, string name, float score, params (int Number, double Height)[] peaks) {
+                var row = BuildUnannotatedSpot(id, rowMz, id, 0, id, peaks.Average(peak => peak.Height));
+                row.TimesCenter = new ChromXs(rt);
+                row.AlignedPeakProperties = peaks.Select((peak, file) => new AlignmentChromPeakFeature
+                {
+                    PeakID = id, MasterPeakID = id, FileID = file, FileName = $"file{file}",
+                    Mass = rowMz, ChromXsTop = new ChromXs(rt), PeakHeightTop = peak.Height,
+                    PeakCharacter = BuildIonFeatureCharacter(peak.Number),
+                }).ToList();
+                foreach (var peak in row.AlignedPeakProperties) {
+                    peak.PeakCharacter.IsotopeParentPeakID = peak.PeakCharacter.IsotopeWeightNumber > 0 ? 0 : id;
+                }
+                if (name != null) {
+                    row.Name = name;
+                    row.MatchResults.AddResult(new MsScanMatchResult
+                    {
+                        Name = name, InChIKey = "KEY", LibraryID = 7, TotalScore = score, Source = SourceType.MspDB, AnnotatorID = "library",
+                        IsPrecursorMzMatch = true, IsSpectrumMatch = true, IsReferenceMatched = true,
+                    });
+                }
+                return row;
+            }
+        }
+
         [TestMethod()]
         public void RefineRecordsNoSpotWhenNoneIsAnIsotopeTest() {
             var param = new MsdialLcmsParameter
