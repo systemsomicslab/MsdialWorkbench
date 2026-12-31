@@ -18,6 +18,7 @@ namespace CompMs.App.Msdial.ViewModel.Chart
             _model = model;
             FocusAction = focusAction;
             IsFocused = isFocused.ToReadOnlyReactivePropertySlim().AddTo(Disposables);
+            Acquisition = Ms2SpectrumList.ObserveAcquisition(Observable.Return(model.File)).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
 
             if (model.RawLoader is null) {
                 Ms2IdList = Observable.Return(new List<MsSelectionItem>(0)).ToReadOnlyReactivePropertySlim().AddTo(Disposables);
@@ -42,6 +43,9 @@ namespace CompMs.App.Msdial.ViewModel.Chart
                     .AddTo(Disposables);
             }
         }
+
+        /// <summary>How the analysis file shown was acquired (DDA, SWATH or AIF); null when not known.</summary>
+        public ReadOnlyReactivePropertySlim<string?> Acquisition { get; }
 
         public MsSpectrumViewModel RawRefSpectrumViewModels { get; }
         public MsSpectrumViewModel DecRefSpectrumViewModels { get; }

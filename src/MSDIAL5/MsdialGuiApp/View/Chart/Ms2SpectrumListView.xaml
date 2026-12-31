@@ -11,6 +11,7 @@
              xmlns:io="clr-namespace:CompMs.Graphics.IO;assembly=ChartDrawing"
              xmlns:core="clr-namespace:CompMs.Graphics.Core.Base;assembly=ChartDrawing"
              xmlns:vm="clr-namespace:CompMs.App.Msdial.ViewModel.Chart"
+             xmlns:local="clr-namespace:CompMs.App.Msdial.View.Chart"
              mc:Ignorable="d"
              mass:MassPresentation.IsNominal="{Binding IsNominalMass}"
              d:DataContext="{d:DesignInstance Type={x:Type vm:Ms2SpectrumListViewModel}}"
@@ -23,7 +24,25 @@
                 <ResourceDictionary Source="pack://application:,,,/Msdial;component/View/ChartStyles.xaml"/>
             </ResourceDictionary.MergedDictionaries>
 
+            <local:Ms2SpectrumTileSizeConverter x:Key="TileSize"/>
+
             <ContextMenu x:Key="Ms2SpectrumChartMenu" x:Shared="False">
+                <!-- Makes the sample of the spectrum right-clicked the spot's representative, where the method offers it (LC-MS).
+                     The menu does not take the chart's data, so it is read through the chart. -->
+                <MenuItem AutomationProperties.AutomationId="MenuItem_SetSampleAsRepresentative"
+                          Header="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                          Command="{Binding PlacementTarget.DataContext.SetAsRepresentativeCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                          Visibility="{Binding PlacementTarget.DataContext.CanSetRepresentative, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BooleanToVisibility}, FallbackValue=Collapsed}"
+                          ToolTipService.ShowOnDisabled="True"
+                          ToolTip="This sample's MS2 becomes the spot's spectrum for display, MS/MS search and export, and the result is saved. The annotation is kept; undo with Ctrl+Z in the main window. Not for the representative itself, nor for a sample without MS2.">
+                    <MenuItem.HeaderTemplate>
+                        <!-- Runs, not a header string, which would take the first underscore of a file name for an access key. -->
+                        <DataTemplate>
+                            <TextBlock><Run Text="Set "/><Run Text="{Binding Title, Mode=OneWay}" FontWeight="SemiBold"/><Run Text=" as representative"/></TextBlock>
+                        </DataTemplate>
+                    </MenuItem.HeaderTemplate>
+                </MenuItem>
+                <Separator Visibility="{Binding PlacementTarget.DataContext.CanSetRepresentative, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BooleanToVisibility}, FallbackValue=Collapsed}"/>
                 <MenuItem Header="Copy image as png"
                           Command="{x:Static io:CopyImageAsCommand.BitmapInstance}"
                           CommandParameter="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
@@ -39,14 +58,30 @@
             </ContextMenu>
 
             <!--
-            The spectrum of one tile. The ContentControl showing it gives the number of labelled peaks as its Tag.
-            With the reference shown, the spectrum and the reference get an upper and a lower pane that meet at the m/z axis,
-            as in the main MS/MS view; otherwise a single chart.
+            The m/z labels of every spectrum of the list, set here for all of them.
+            As in the main MS/MS view, there is no intensity cutoff: the strongest peaks shown are labeled, so zooming in labels weak peaks too.
+            How many are labeled is the Tag of the ContentControl showing the spectrum.
             -->
-            <DataTemplate x:Key="Ms2SpectrumChart" DataType="{x:Type vm:Ms2SpectrumListTileViewModel}">
+            <Style TargetType="chart:Annotator" x:Key="Ms2SpectrumLabels">
+                <Setter Property="HorizontalPropertyName" Value="Mass"/>
+                <Setter Property="VerticalPropertyName" Value="Intensity"/>
+                <Setter Property="OrderingPropertyName" Value="Intensity"/>
+                <Setter Property="LabelPropertyName" Value="Mass"/>
+                <Setter Property="Format" Value="{mass:MassLabelFormat Accurate=F4}"/>
+                <Setter Property="Brush" Value="Black"/>
+                <Setter Property="LabelPlacement" Value="{StaticResource SpectrumLabelPlacement}"/>
+                <Setter Property="ClipToBounds" Value="True"/>
+            </Style>
+
+            <!--
+            The spectrum of one tile, alone or with the reference mirrored under it; only the one shown is built,
+            as a tile is built again whenever the list is laid out. The ContentControl showing it gives the number
+            of labelled peaks as its Tag. With the reference shown, the spectrum and the reference get an upper and
+            a lower pane that meet at the m/z axis, as in the main MS/MS view.
+            -->
+            <DataTemplate x:Key="Ms2SpectrumSingleChart" DataType="{x:Type vm:Ms2SpectrumListTileViewModel}">
                 <Grid x:Name="ChartRoot" Tag="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContentControl}}">
-                    <chart:SimpleChartControl x:Name="SingleChart"
-                                              HorizontalAxis="{Binding HorizontalAxis}"
+                    <chart:SimpleChartControl HorizontalAxis="{Binding HorizontalAxis}"
                                               VerticalAxis="{Binding VerticalAxis}"
                                               HorizontalTitle="m/z"
                                               VerticalTitle="{Binding VerticalTitle}"
@@ -57,10 +92,8 @@
                                                        DataType="{x:Type components:SpectrumPeak}"
                                                        HorizontalProperty="Mass"
                                                        VerticalProperty="Intensity"
+                                                       LineBrush="{Binding LineBrush}"
                                                        LineThickness="1.5">
-                            <chart:LineSpectrumControlSlim.LineBrush>
-                                <design:ConstantBrushMapper Brush="Blue"/>
-                            </chart:LineSpectrumControlSlim.LineBrush>
                             <chart:LineSpectrumControlSlim.ToolTip>
                                 <ToolTip DataContext="{Binding PlacementTarget, RelativeSource={RelativeSource Self}}"
                                          d:DataContext="{d:DesignInstance Type={x:Type chart:LineSpectrumControlSlim}}">
@@ -72,16 +105,8 @@
                             </chart:LineSpectrumControlSlim.ToolTip>
                         </chart:LineSpectrumControlSlim>
                         <chart:Annotator ItemsSource="{Binding Peaks}"
-                                         HorizontalPropertyName="Mass"
-                                         VerticalPropertyName="Intensity"
-                                         OrderingPropertyName="Intensity"
-                                         LabelPropertyName="Mass"
-                                         TopN="{Binding Tag, ElementName=ChartRoot, FallbackValue=5}"
-                                         MinimumRelativeOrder="0.05"
-                                         Format="{mass:MassLabelFormat Accurate=F4}"
-                                         Brush="Black"
-                                         LabelPlacement="{StaticResource SpectrumLabelPlacement}"
-                                         ClipToBounds="True"/>
+                                         Style="{StaticResource Ms2SpectrumLabels}"
+                                         TopN="{Binding Tag, ElementName=ChartRoot, FallbackValue=5}"/>
                         <TextBlock Text="No MS2" FontSize="20" Foreground="Gray"
                                    HorizontalAlignment="Center" VerticalAlignment="Center">
                             <TextBlock.Style>
@@ -97,9 +122,12 @@
                         </TextBlock>
                         </Grid>
                     </chart:SimpleChartControl>
-                    <chart:MultiChart x:Name="MirrorChart"
-                                      Visibility="Collapsed"
-                                      HorizontalAxis="{Binding HorizontalAxis}"
+                </Grid>
+            </DataTemplate>
+
+            <DataTemplate x:Key="Ms2SpectrumMirrorChart" DataType="{x:Type vm:Ms2SpectrumListTileViewModel}">
+                <Grid x:Name="ChartRoot" Tag="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContentControl}}">
+                    <chart:MultiChart HorizontalAxis="{Binding HorizontalAxis}"
                                       HorizontalTitle="m/z"
                                       VerticalTitle="{Binding VerticalTitle}"
                                       ContextMenu="{StaticResource Ms2SpectrumChartMenu}"
@@ -124,16 +152,8 @@
                             </chart:LineSpectrumControlSlim.ToolTip>
                         </chart:LineSpectrumControlSlim>
                         <chart:Annotator ItemsSource="{Binding Peaks}"
-                                         HorizontalPropertyName="Mass"
-                                         VerticalPropertyName="Intensity"
-                                         OrderingPropertyName="Intensity"
-                                         LabelPropertyName="Mass"
-                                         TopN="{Binding Tag, ElementName=ChartRoot, FallbackValue=5}"
-                                         MinimumRelativeOrder="0.05"
-                                         Format="{mass:MassLabelFormat Accurate=F4}"
-                                         Brush="Black"
-                                         LabelPlacement="{StaticResource SpectrumLabelPlacement}"
-                                         ClipToBounds="True"/>
+                                         Style="{StaticResource Ms2SpectrumLabels}"
+                                         TopN="{Binding Tag, ElementName=ChartRoot, FallbackValue=5}"/>
                         <TextBlock Text="No MS2" FontSize="20" Foreground="Gray"
                                    HorizontalAlignment="Center" VerticalAlignment="Center">
                             <TextBlock.Style>
@@ -168,13 +188,23 @@
                                     </ToolTip>
                                 </chart:LineSpectrumControlSlim.ToolTip>
                             </chart:LineSpectrumControlSlim>
+                            <!-- The reference peaks are labeled like the measured ones, under the peaks as the main window does. -->
+                            <chart:Annotator ItemsSource="{Binding ReferencePeaks}"
+                                             Style="{StaticResource Ms2SpectrumLabels}"
+                                             TopN="{Binding Tag, ElementName=ChartRoot, FallbackValue=5}"
+                                             ContentAlignment="BottomCenter"/>
                         </Grid>
                     </chart:MultiChart>
                 </Grid>
+            </DataTemplate>
+
+            <DataTemplate x:Key="Ms2SpectrumChart" DataType="{x:Type vm:Ms2SpectrumListTileViewModel}">
+                <ContentControl x:Name="Chart" Content="{Binding}" Focusable="False"
+                                ContentTemplate="{StaticResource Ms2SpectrumSingleChart}"
+                                Tag="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContentControl}}"/>
                 <DataTemplate.Triggers>
                     <DataTrigger Binding="{Binding IsMirrored}" Value="True">
-                        <Setter TargetName="SingleChart" Property="Visibility" Value="Collapsed"/>
-                        <Setter TargetName="MirrorChart" Property="Visibility" Value="Visible"/>
+                        <Setter TargetName="Chart" Property="ContentTemplate" Value="{StaticResource Ms2SpectrumMirrorChart}"/>
                     </DataTrigger>
                 </DataTemplate.Triggers>
             </DataTemplate>
@@ -187,6 +217,10 @@
                         <Setter Property="BorderBrush" Value="DarkOrange"/>
                         <Setter Property="BorderThickness" Value="2"/>
                     </DataTrigger>
+                    <DataTrigger Binding="{Binding IsReference}" Value="True">
+                        <Setter Property="BorderBrush" Value="IndianRed"/>
+                        <Setter Property="BorderThickness" Value="2"/>
+                    </DataTrigger>
                 </Style.Triggers>
             </Style>
 
@@ -197,6 +231,10 @@
                         <Border DockPanel.Dock="Right" Background="DarkOrange" CornerRadius="3" Padding="4,0" VerticalAlignment="Center"
                                 Visibility="{Binding IsRepresentative, Converter={StaticResource BooleanToVisibility}}">
                             <TextBlock Text="Representative" Foreground="White" FontSize="11"/>
+                        </Border>
+                        <Border DockPanel.Dock="Right" Background="IndianRed" CornerRadius="3" Padding="4,0" VerticalAlignment="Center"
+                                Visibility="{Binding IsReference, Converter={StaticResource BooleanToVisibility}}">
+                            <TextBlock Text="Reference" Foreground="White" FontSize="11"/>
                         </Border>
                         <!-- The collision energy on its own, so spectra taken at different energies are told apart at a glance. -->
                         <Border DockPanel.Dock="Right" CornerRadius="3" Padding="5,0" Margin="0,0,4,0" VerticalAlignment="Center"
@@ -227,10 +265,85 @@
                                 </TextBlock.Style>
                             </TextBlock>
                         </Border>
+                        <!-- How the sample's file was acquired, left of the collision energy. -->
+                        <ContentControl DockPanel.Dock="Right" Content="{Binding Acquisition}" Style="{StaticResource AcquisitionBadge}" Margin="0,0,4,0"
+                                        ToolTip="Acquisition type of the sample's file, as set in the analysis file properties"/>
                         <TextBlock Text="{Binding Title}" FontWeight="Bold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/>
                     </DockPanel>
                     <TextBlock Text="{Binding Detail}" Foreground="DimGray" FontSize="11" TextTrimming="CharacterEllipsis" ToolTip="{Binding Detail}"/>
+                    <!-- The scores against the reference, as for an annotation; colored by the dot product. -->
+                    <Border CornerRadius="3" Padding="4,0" Margin="0,1,0,0" HorizontalAlignment="Left"
+                            ToolTip="Similarity to the reference, scored as an annotation is: weighted dot product and reverse dot product (x1000), and the share of the reference peaks found. Green: dot 800 or more; amber: 600 or more; red: below.">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="#FCEBEB"/>
+                                <Setter Property="TextElement.Foreground" Value="#A32D2D"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ScoreText}" Value="{x:Null}">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding ScoreLevel}" Value="High">
+                                        <Setter Property="Background" Value="#EAF3DE"/>
+                                        <Setter Property="TextElement.Foreground" Value="#27500A"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding ScoreLevel}" Value="Medium">
+                                        <Setter Property="Background" Value="#FAEEDA"/>
+                                        <Setter Property="TextElement.Foreground" Value="#854F0B"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <TextBlock Text="{Binding ScoreText}" FontSize="11"/>
+                    </Border>
                 </StackPanel>
+            </DataTemplate>
+
+            <!-- One spectrum of the list; the tiles of a row fill the width of the list. -->
+            <DataTemplate x:Key="Ms2SpectrumTile" DataType="{x:Type vm:Ms2SpectrumListTileViewModel}">
+                <Border Margin="4" Padding="4" Background="White"
+                        Style="{StaticResource RepresentativeFrame}">
+                    <Border.Width>
+                        <MultiBinding Converter="{StaticResource TileSize}">
+                            <Binding Path="ActualWidth" RelativeSource="{RelativeSource AncestorType=ScrollViewer}"/>
+                            <Binding Path="IsMirrored"/>
+                            <Binding Path="DataContext.TileColumns.Value" RelativeSource="{RelativeSource AncestorType=UserControl}"/>
+                        </MultiBinding>
+                    </Border.Width>
+                    <Border.Height>
+                        <MultiBinding Converter="{StaticResource TileSize}" ConverterParameter="Height">
+                            <Binding Path="ActualWidth" RelativeSource="{RelativeSource AncestorType=ScrollViewer}"/>
+                            <Binding Path="IsMirrored"/>
+                            <Binding Path="DataContext.TileColumns.Value" RelativeSource="{RelativeSource AncestorType=UserControl}"/>
+                        </MultiBinding>
+                    </Border.Height>
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <!-- Clicking the header shows the spectrum large; the chart below keeps drag-to-zoom. -->
+                        <Button Command="{Binding DataContext.EnlargeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                CommandParameter="{Binding}"
+                                Cursor="Hand"
+                                ToolTip="Click to enlarge"
+                                HorizontalContentAlignment="Stretch"
+                                Background="Transparent" BorderThickness="0" Padding="2,0"
+                                Grid.Row="0">
+                            <DockPanel>
+                                <TextBlock Text="&#xE740;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="DimGray"
+                                           DockPanel.Dock="Right" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource Ms2SpectrumHeader}"/>
+                            </DockPanel>
+                        </Button>
+                        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource Ms2SpectrumChart}"
+                                        MouseWheel="Chart_MouseWheel"
+                                        Focusable="False" Grid.Row="1">
+                            <ContentControl.Tag>
+                                <sys:Int32>5</sys:Int32>
+                            </ContentControl.Tag>
+                        </ContentControl>
+                    </Grid>
+                </Border>
             </DataTemplate>
         </ResourceDictionary>
     </UserControl.Resources>
@@ -247,27 +360,63 @@
 
         <Border BorderBrush="LightGray" BorderThickness="0,0,0,1" Padding="8,6" Grid.Row="0">
             <DockPanel LastChildFill="True">
-                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
-                    <TextBlock Text="Tile size:" VerticalAlignment="Center"/>
-                    <Slider Value="{Binding TileWidth.Value}"
-                            Minimum="360"
-                            Maximum="1200"
-                            SmallChange="20" LargeChange="100"
-                            ToolTip="How large each spectrum is drawn"
-                            Width="140" Margin="4,0,16,0" VerticalAlignment="Center"/>
-                    <TextBlock Text="Y axis:" VerticalAlignment="Center"/>
-                    <ComboBox ItemsSource="{Binding AxisTypes, Mode=OneTime}"
-                              SelectedItem="{Binding AxisType.Value}"
-                              ToolTip="How the abundance axis is drawn. It follows the main MS/MS view, and can be changed here for this window."
-                              Width="90" Margin="4,0,0,0" VerticalAlignment="Center"/>
-                    <CheckBox Content="{Binding ShowEmptyLabel, Mode=OneTime}"
-                              IsChecked="{Binding ShowEmpty.Value}"
-                              VerticalAlignment="Center" Margin="12,0,0,0"/>
-                    <CheckBox Content="Show reference (mirror)"
-                              IsChecked="{Binding ShowReference.Value}"
-                              IsEnabled="{Binding HasReference.Value}"
-                              ToolTip="Draw the reference spectrum of the current annotation under every spectrum."
-                              VerticalAlignment="Center" Margin="12,0,0,0"/>
+                <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <!-- Right makes the tiles larger: fewer of them share a row. -->
+                        <TextBlock Text="Tile size:" VerticalAlignment="Center"/>
+                        <Slider Value="{Binding TileColumns.Value}"
+                                Minimum="1" Maximum="5"
+                                IsDirectionReversed="True" IsSnapToTickEnabled="True" TickFrequency="1" TickPlacement="BottomRight"
+                                SmallChange="1" LargeChange="1"
+                                ToolTip="Drag right for larger tiles: fewer tiles share a row. A narrow window holds fewer tiles than set."
+                                Width="110" Margin="4,0,0,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding TileColumns.Value, StringFormat={}{0} per row}" Foreground="DimGray"
+                                   MinWidth="56" Margin="4,0,12,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="Y axis:" VerticalAlignment="Center"/>
+                        <ComboBox ItemsSource="{Binding AxisTypes, Mode=OneTime}"
+                                  SelectedItem="{Binding AxisType.Value}"
+                                  ToolTip="How the abundance axis is drawn. It follows the main MS/MS view, and can be changed here for this window."
+                                  Width="90" Margin="4,0,0,0" VerticalAlignment="Center"/>
+                        <CheckBox Content="{Binding ShowEmptyLabel, Mode=OneTime}"
+                                  IsChecked="{Binding ShowEmpty.Value}"
+                                  VerticalAlignment="Center" Margin="12,0,0,0"/>
+                        <CheckBox Content="Group by class"
+                                  IsChecked="{Binding GroupByClass.Value}"
+                                  Visibility="{Binding CanGroupByClass.Value, Converter={StaticResource BooleanToVisibility}}"
+                                  ToolTip="Draw the samples of each class together, under the name of the class."
+                                  VerticalAlignment="Center" Margin="12,0,0,0"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,4,0,0">
+                        <TextBlock Text="Reference:" VerticalAlignment="Center"/>
+                        <ComboBox ItemsSource="{Binding ReferenceModes, Mode=OneTime}"
+                                  SelectedItem="{Binding ReferenceMode.Value}"
+                                  IsEnabled="{Binding HasReference.Value}"
+                                  ToolTip="Panel: the reference once, ahead of the spectra. Mirror: under every spectrum."
+                                  Width="72" Margin="4,0,0,0" VerticalAlignment="Center"/>
+                        <StackPanel Orientation="Horizontal"
+                                    Visibility="{Binding HasCandidates.Value, Converter={StaticResource BooleanToVisibility}}">
+                            <TextBlock Text="Candidate:" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                            <ComboBox x:Name="CandidatePicker"
+                                      ItemsSource="{Binding Candidates.Value}"
+                                      SelectedItem="{Binding SelectedCandidate.Value, Mode=TwoWay}"
+                                      ToolTip="The reference candidate drawn. The main window shows the same one; the annotation is not changed."
+                                      Width="320" Margin="4,0,0,0" VerticalAlignment="Center">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock TextTrimming="CharacterEllipsis">
+                                            <TextBlock.Text>
+                                                <MultiBinding StringFormat="{}{0} (score={1:F3}, {2})">
+                                                    <Binding Path="MatchResult.Name" Mode="OneTime" TargetNullValue="Unknown"/>
+                                                    <Binding Path="MatchResult.TotalScore" Mode="OneTime"/>
+                                                    <Binding Path="MatchResult.AnnotatorID" Mode="OneTime" TargetNullValue="-"/>
+                                                </MultiBinding>
+                                            </TextBlock.Text>
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                        </StackPanel>
+                    </StackPanel>
                 </StackPanel>
                 <StackPanel>
                     <TextBlock Text="{Binding Header.Value}" FontWeight="Bold" FontSize="14" TextTrimming="CharacterEllipsis"/>
@@ -277,51 +426,79 @@
             </DockPanel>
         </Border>
 
-        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Grid.Row="1">
-            <ItemsControl ItemsSource="{Binding Tiles.Value}" Margin="4">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <WrapPanel Orientation="Horizontal"/>
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate DataType="{x:Type vm:Ms2SpectrumListTileViewModel}">
-                        <Border Width="{Binding DataContext.TileWidth.Value, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                Height="{Binding DataContext.TileHeight.Value, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                Margin="4" Padding="4" Background="White"
-                                Style="{StaticResource RepresentativeFrame}">
-                            <Grid>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="*"/>
-                                </Grid.RowDefinitions>
-                                <!-- Clicking the header shows the spectrum large; the chart below keeps drag-to-zoom. -->
-                                <Button Command="{Binding DataContext.EnlargeCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                        CommandParameter="{Binding}"
-                                        Cursor="Hand"
-                                        ToolTip="Click to enlarge"
-                                        HorizontalContentAlignment="Stretch"
-                                        Background="Transparent" BorderThickness="0" Padding="2,0"
-                                        Grid.Row="0">
-                                    <DockPanel>
-                                        <TextBlock Text="&#xE740;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="DimGray"
-                                                   DockPanel.Dock="Right" VerticalAlignment="Center" Margin="6,0,0,0"/>
-                                        <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource Ms2SpectrumHeader}"/>
-                                    </DockPanel>
-                                </Button>
-                                <ContentControl Content="{Binding}" ContentTemplate="{StaticResource Ms2SpectrumChart}"
-                                                MouseWheel="Chart_MouseWheel"
-                                                Focusable="False" Grid.Row="1">
-                                    <ContentControl.Tag>
-                                        <sys:Int32>5</sys:Int32>
-                                    </ContentControl.Tag>
-                                </ContentControl>
-                            </Grid>
-                        </Border>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-        </ScrollViewer>
+        <!--
+        The tiles share the width of the window, so they follow it as the window is resized.
+        The list is drawn in rows, and only the rows scrolled into sight are built, so a long list stays quick.
+        -->
+        <ItemsControl x:Name="TileList" ItemsSource="{Binding Rows.Value}" Padding="4" Grid.Row="1"
+                      SizeChanged="TileList_SizeChanged"
+                      VirtualizingPanel.IsVirtualizing="True"
+                      VirtualizingPanel.ScrollUnit="Pixel"
+                      ScrollViewer.CanContentScroll="True">
+            <ItemsControl.Template>
+                <ControlTemplate TargetType="ItemsControl">
+                    <ScrollViewer x:Name="TileScroller" Focusable="False" Padding="{TemplateBinding Padding}"
+                                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                  CanContentScroll="True">
+                        <ItemsPresenter/>
+                    </ScrollViewer>
+                </ControlTemplate>
+            </ItemsControl.Template>
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <VirtualizingStackPanel/>
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="{x:Type vm:Ms2SpectrumListRowViewModel}">
+                    <!-- When grouped by class, each class is a panel of its own under a heading band, framed across its rows.
+                         Its frame and margins stay within the room the tile size keeps beside the tiles. -->
+                    <Border x:Name="Frame">
+                        <Grid>
+                            <Border x:Name="Heading" Background="#E3EAF2" BorderBrush="#C9D3DE" BorderThickness="0,0,0,1" CornerRadius="4,4,0,0"
+                                    Visibility="Collapsed">
+                                <StackPanel Orientation="Horizontal" Margin="0,4,8,4">
+                                    <Rectangle Width="4" Fill="#3B6EA8" Margin="0,0,8,0"/>
+                                    <TextBlock Text="{Binding Group.Name}" FontWeight="Bold" FontSize="14" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding Group.CountText}" Foreground="#5F6B7A" FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Border>
+                            <ItemsControl x:Name="Tiles" ItemsSource="{Binding Tiles}" ItemTemplate="{StaticResource Ms2SpectrumTile}" Margin="1,0">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal"/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                        </Grid>
+                    </Border>
+                    <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding IsFramed}" Value="True">
+                            <Setter TargetName="Frame" Property="Background" Value="#F6F8FA"/>
+                            <Setter TargetName="Frame" Property="BorderBrush" Value="#C9D3DE"/>
+                            <Setter TargetName="Frame" Property="BorderThickness" Value="1,0,1,0"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsHeading}" Value="True">
+                            <Setter TargetName="Heading" Property="Visibility" Value="Visible"/>
+                            <Setter TargetName="Tiles" Property="Visibility" Value="Collapsed"/>
+                            <Setter TargetName="Frame" Property="BorderThickness" Value="1,1,1,0"/>
+                            <Setter TargetName="Frame" Property="CornerRadius" Value="4,4,0,0"/>
+                            <Setter TargetName="Frame" Property="Margin" Value="0,4,0,0"/>
+                        </DataTrigger>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsFramed}" Value="True"/>
+                                <Condition Binding="{Binding IsLast}" Value="True"/>
+                                <Condition Binding="{Binding IsHeading}" Value="False"/>
+                            </MultiDataTrigger.Conditions>
+                            <Setter TargetName="Frame" Property="BorderThickness" Value="1,0,1,1"/>
+                            <Setter TargetName="Frame" Property="CornerRadius" Value="0,0,4,4"/>
+                            <Setter TargetName="Frame" Property="Margin" Value="0,0,0,8"/>
+                        </MultiDataTrigger>
+                    </DataTemplate.Triggers>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
 
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Grid.Row="1"
                     Visibility="{Binding IsLoading.Value, Converter={StaticResource BooleanToVisibility}}">

@@ -1,6 +1,7 @@
 ﻿using CompMs.App.Msdial.Model.DataObj;
 using CompMs.App.Msdial.Model.Service;
 using CompMs.Common.Components;
+using CompMs.Common.DataObj;
 using CompMs.Common.Enum;
 using CompMs.MsdialCore.Algorithm;
 using CompMs.MsdialCore.DataObj;
@@ -33,6 +34,15 @@ namespace CompMs.App.Msdial.Model.Loader.Tests
             Assert.IsNull(scan);
             Assert.IsNull(error);
             Assert.AreEqual(2, lists.Single().Count);
+        }
+
+        [TestMethod()]
+        public void AScanStoredWithoutACollisionEnergyTakesTheOneTheRawDataRecords() {
+            var onPrecursor = new RawSpectrum { MsLevel = 2, CollisionEnergy = 0d, Precursor = new RawPrecursorIon { CollisionEnergy = -42d } };
+            Assert.AreEqual(42d, MultiMsmsRawSpectrumLoader.GetCollisionEnergy(0d, onPrecursor), "SCIEX records the energy on the precursor, below zero in negative ion mode; the sign is the voltage's.");
+            Assert.AreEqual(35d, MultiMsmsRawSpectrumLoader.GetCollisionEnergy(0d, new RawSpectrum { MsLevel = 2, CollisionEnergy = 35d }));
+            Assert.AreEqual(40d, MultiMsmsRawSpectrumLoader.GetCollisionEnergy(40d, onPrecursor), "An energy stored at peak picking is kept.");
+            Assert.AreEqual(0d, MultiMsmsRawSpectrumLoader.GetCollisionEnergy(0d, new RawSpectrum { MsLevel = 2 }), "Neither records one.");
         }
 
         [TestMethod()]

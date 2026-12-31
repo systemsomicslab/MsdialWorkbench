@@ -23,5 +23,14 @@ namespace CompMs.App.Msdial.View.Chart
         public MsSpectrumView() {
             InitializeComponent();
         }
+
+        public static readonly DependencyProperty AcquisitionProperty =
+            DependencyProperty.Register(nameof(Acquisition), typeof(string), typeof(MsSpectrumView), new PropertyMetadata(null));
+
+        /// <summary>How the measured file was acquired (DDA, SWATH or AIF), labeled beside "Measurement"; no label when null.</summary>
+        public string? Acquisition {
+            get => (string?)GetValue(AcquisitionProperty);
+            set => SetValue(AcquisitionProperty, value);
+        }
     }
 }

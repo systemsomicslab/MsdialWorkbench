@@ -65,7 +65,7 @@ namespace CompMs.App.Msdial.Model.Loader
                 .ToDictionary(group => group.Key, group => group.First());
             var samples = files.Select((file, i) => {
                 var ce = peaks.TryGetValue(file.AnalysisFileId, out var peak) ? Ms2SpectrumList.GetCollisionEnergy(peak.MS2RawSpectrumID, peak.MS2RawSpectrumID2CE) : null;
-                return new AlignedSampleMs2(file.AnalysisFileId, file.AnalysisFileName, file.AnalysisFileClass, scans[i]?.Spectrum, ce);
+                return new AlignedSampleMs2(file.AnalysisFileId, file.AnalysisFileName, file.AnalysisFileClass, scans[i]?.Spectrum, ce, file.AcquisitionType);
             });
             return Ms2SpectrumList.FromAlignedSamples(samples, target.RepresentativeFileID);
         }

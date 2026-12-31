@@ -143,10 +143,12 @@
              behavior:ObserveKeyboardFocusBehavior.ObserveAction="{Binding FocusAction, Mode=OneWay}">
 
             <local:MsSpectrumView DataContext="{Binding RawRefSpectrumViewModels}"
+                                  Acquisition="{Binding DataContext.Acquisition.Value, RelativeSource={RelativeSource AncestorType=Grid}}"
                                   Visibility="{Binding IsChecked,
                                                        ElementName=Button_ShowCentroid,
                                                        Converter={StaticResource BooleanToVisibility}}"/>
             <local:MsSpectrumView DataContext="{Binding DecRefSpectrumViewModels}"
+                                  Acquisition="{Binding DataContext.Acquisition.Value, RelativeSource={RelativeSource AncestorType=Grid}}"
                                   Visibility="{Binding IsChecked,
                                                        ElementName=Button_ShowDeconvolution,
                                                        Converter={StaticResource BooleanToVisibility}}"/>

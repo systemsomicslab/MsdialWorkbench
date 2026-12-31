@@ -207,6 +207,27 @@ namespace CompMs.App.Msdial.Model.DataObj
             }
         }
 
+        /// <summary>Replaces the deconvoluted spectrum at <paramref name="index"/> (a spot's master alignment ID) and writes the file again.</summary>
+        /// <remarks>The read and the write hold the file together, so two replacements in a row do not lose either.</remarks>
+        public async Task ReplaceMSDecResultAsync(int index, MSDecResult result, CancellationToken token = default) {
+            if (result is null) {
+                throw new ArgumentNullException(nameof(result));
+            }
+            await _alignmentMsdecSem.WaitAsync(token).ConfigureAwait(false);
+            try {
+                var results = MsdecResultsReader.ReadMSDecResults(_alignmentFile.SpectraFilePath, out _, out _);
+                if (index < 0 || index >= results.Count) {
+                    throw new ArgumentOutOfRangeException(nameof(index), index, $"The alignment result's spectra file has {results.Count} spectra.");
+                }
+                results[index] = result;
+                MSDecLoader.Result?.Dispose();
+                MsdecResultsWriter.Write(_alignmentFile.SpectraFilePath, results);
+            }
+            finally {
+                _alignmentMsdecSem.Release();
+            }
+        }
+
         public async Task AppendMSDecResultAsync(MSDecResult result, CancellationToken token = default) {
             var results = await LoadMSDecResultsAsync(token).ConfigureAwait(false);
             await SaveMSDecResultsAsync(results.Append(result), token).ConfigureAwait(false);

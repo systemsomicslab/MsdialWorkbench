@@ -23,7 +23,17 @@ namespace CompMs.App.Msdial.Model.DataObj
     {
         public int AlignmentID => innerModel.AlignmentID;
         public int MasterAlignmentID => innerModel.MasterAlignmentID;
-        public int RepresentativeFileID => innerModel.RepresentativeFileID;
+        /// <summary>The sample whose deconvoluted MS2 stands for the spot in the alignment result's spectra file.</summary>
+        /// <remarks>Set it only together with that file's entry for the spot; see <c>LcmsAlignmentModel.SetRepresentativeFileAsync</c>.</remarks>
+        public int RepresentativeFileID {
+            get => innerModel.RepresentativeFileID;
+            internal set {
+                if (innerModel.RepresentativeFileID != value) {
+                    innerModel.RepresentativeFileID = value;
+                    OnPropertyChanged(nameof(RepresentativeFileID));
+                }
+            }
+        }
         public ChromXType ChromXType => innerModel.TimesCenter.MainType;
         public ChromXUnit ChromXUnit => innerModel.TimesCenter.Unit;
         public double MassCenter => innerModel.MassCenter;

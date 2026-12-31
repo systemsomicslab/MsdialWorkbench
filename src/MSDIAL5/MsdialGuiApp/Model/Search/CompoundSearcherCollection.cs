@@ -1,5 +1,6 @@
 ﻿using CompMs.Common.Algorithm.Scoring;
 using CompMs.Common.DataObj.Result;
+using CompMs.Common.Parameter;
 using CompMs.MsdialCore.DataObj;
 using System;
 using System.Collections.Generic;
@@ -22,11 +23,16 @@ namespace CompMs.App.Msdial.Model.Search
         public IReadOnlyList<CompoundSearcher> Items => _items;
 
         public Ms2ScanMatching? GetMs2ScanMatching(MsScanMatchResult? result) {
-            var searcher = _items.FirstOrDefault(item => item.Id == result?.AnnotatorID);
-            if (searcher is null) {
+            var parameter = GetSearchParameter(result);
+            if (parameter is null) {
                 return null;
             }
-            return new Ms2ScanMatching(searcher.MsRefSearchParameter);
+            return new Ms2ScanMatching(parameter);
+        }
+
+        /// <summary>The search parameter of the annotator that gave <paramref name="result"/>; null when none of these annotators gave it.</summary>
+        public MsRefSearchParameterBase? GetSearchParameter(MsScanMatchResult? result) {
+            return _items.FirstOrDefault(item => item.Id == result?.AnnotatorID)?.MsRefSearchParameter;
         }
 
         public static CompoundSearcherCollection BuildSearchers(DataBaseStorage databases, DataBaseMapper mapper) {
