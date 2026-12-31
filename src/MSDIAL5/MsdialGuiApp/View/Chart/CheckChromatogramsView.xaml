@@ -110,8 +110,56 @@
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="160" />
                                     </Grid.ColumnDefinitions>
+                                    <!--
+                                        The axis of the LC gradient (%B), right of the chart. Its rows follow SimpleChartControl's template
+                                        (title, plot area, horizontal axis, horizontal title), so it lines up with the plot area.
+                                    -->
+                                    <Grid Grid.Column="1"
+                                          DataContext="{Binding Gradient}"
+                                          Visibility="{Binding IsShown.Value, Converter={StaticResource BooleanToVisibility}, FallbackValue=Collapsed}"
+                                          IsHitTestVisible="False">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition/>
+                                            <RowDefinition Height="45"/>
+                                        </Grid.RowDefinitions>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="30"/>
+                                            <ColumnDefinition Width="15"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding DataContext.ChromatogramsViewModel.Value.GraphTitle, RelativeSource={RelativeSource AncestorType=ContentControl}, TargetNullValue=''}"
+                                                   Height="30" Grid.ColumnSpan="2">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Visibility" Value="Hidden"/>
+                                                    <Style.Triggers>
+                                                        <Trigger Property="Text" Value="">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                        </Trigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <chart:VerticalAxisControl Grid.Row="1"
+                                                                   VerticalAxis="{Binding VerticalAxis, Mode=OneTime}"
+                                                                   HorizontalAxis="{x:Null}"
+                                                                   IsRightSide="True"
+                                                                   LabelBrush="{Binding Brush, Mode=OneTime}"
+                                                                   TickPen="{Binding AxisPen, Mode=OneTime}"
+                                                                   Margin="0,0,0,1"/>
+                                        <TextBlock Grid.Row="1" Grid.Column="1"
+                                                   Text="Solvent B (%)"
+                                                   Foreground="{Binding Brush, Mode=OneTime}"
+                                                   FontFamily="Calibri" FontStyle="Italic" FontSize="13"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <TextBlock.LayoutTransform>
+                                                <RotateTransform Angle="90"/>
+                                            </TextBlock.LayoutTransform>
+                                        </TextBlock>
+                                    </Grid>
                                     <chart:SimpleChartControl HorizontalAxis="{Binding ChromatogramsViewModel.Value.HorizontalSelector.SelectedAxisItem.AxisManager}"
                                                               VerticalAxis="{Binding ChromatogramsViewModel.Value.VerticalSelector.SelectedAxisItem.AxisManager}"
                                                               HorizontalTitle="{Binding ChromatogramsViewModel.Value.HorizontalSelector.SelectedAxisItem.GraphLabel}"
@@ -178,6 +226,15 @@
                                                     </DataTemplate>
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>
+                                            <!-- The LC gradient (%B) on its own 0-100 % scale, over the same time axis. -->
+                                            <chart:LineChartControl DataContext="{Binding Gradient}"
+                                                                    ItemsSource="{Binding Points.Value}"
+                                                                    VerticalAxis="{Binding VerticalAxis, Mode=OneTime}"
+                                                                    LinePen="{Binding LinePen, Mode=OneTime}"
+                                                                    HorizontalPropertyName="TimeMinutes"
+                                                                    VerticalPropertyName="Value"
+                                                                    IsHitTestVisible="False"
+                                                                    Visibility="{Binding IsVisible.Value, Converter={StaticResource BooleanToVisibility}, FallbackValue=Collapsed}"/>
                                             <AdornerDecorator>
                                                 <chart:RangeSelector Background="Transparent"
                                                                      SelectedRange="{Binding RangeSelectableChromatogramViewModel.Value.SelectedRange.Value, Mode=TwoWay}"
@@ -252,7 +309,7 @@
                                             </ContextMenu>
                                         </chart:SimpleChartControl.ContextMenu>
                                     </chart:SimpleChartControl>
-                                    <DockPanel Grid.Column="1">
+                                    <DockPanel Grid.Column="2">
                                         <StackPanel DataContext="{Binding RangeSelectableChromatogramViewModel.Value}"
                                                     Orientation="Horizontal"
                                                     HorizontalAlignment="Left"
@@ -331,6 +388,10 @@
                                         <StackPanel Orientation="Horizontal"
                                                     Margin="4">
                                             <CheckBox Content="MS2TIC" IsChecked="{Binding InsertMS2Tic.Value}"/>
+                                            <CheckBox Content="Gradient Solvent B"
+                                                      DataContext="{Binding Gradient}"
+                                                      IsChecked="{Binding IsChecked.Value}"
+                                                      Visibility="{Binding HasGradient.Value, Converter={StaticResource BooleanToVisibility}, FallbackValue=Collapsed}"/>
                                         </StackPanel>
                                     </StackPanel>
 

@@ -39,4 +39,14 @@
                       IsEnabled="false"
                       KeyTip="R"/>
     </RibbonGroup>
+    <RibbonGroup Header="Acquisition conditions">
+        <RibbonButton Label="LC conditions" LargeImageSource="{StaticResource LC_conditions_is}"
+                      Command="{Binding ShowLcConditionsCommand, FallbackValue={x:Static common:NeverCommand.Instance}}"
+                      ToolTip="LC method of the selected analysis file"
+                      KeyTip="L"/>
+        <RibbonButton Label="MS conditions" LargeImageSource="{StaticResource MS_conditions_is}"
+                      Command="{Binding ShowMsConditionsCommand, FallbackValue={x:Static common:NeverCommand.Instance}}"
+                      ToolTip="MS method and scan cycle of the selected analysis file"
+                      KeyTip="M"/>
+    </RibbonGroup>
 </RibbonTab>
