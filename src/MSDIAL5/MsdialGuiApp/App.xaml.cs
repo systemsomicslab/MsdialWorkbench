@@ -43,6 +43,8 @@ namespace CompMs.App.Msdial
                 e.SetObserved();
             };
 
+            ReturnActivationOnClose.Register();
+
             var window = new MainWindow();
             var tableService = new DialogService<AlignmentSpotTable, PeakSpotTableViewModelBase>(window);
             var viewModel = new MainWindowVM(tableService, e.Args.Length > 0 ? e.Args[0] : null);
