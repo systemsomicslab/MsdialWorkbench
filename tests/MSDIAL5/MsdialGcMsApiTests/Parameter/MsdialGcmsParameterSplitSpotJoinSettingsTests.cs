@@ -41,7 +41,7 @@ namespace CompMs.MsdialGcMsApi.Parameter.Tests
         [TestMethod]
         public void AParameterFileSavedBeforeTheSplitSpotJoinSettingsJoinsWithTheDefaults() {
             var saved = MessagePackSerializer.Serialize(new MsdialGcmsParameter { JoinSpotsSplitByRetentionDrift = false, SplitSpotJoinWindow = 3f, }, Options);
-            Assert.AreEqual(FirstSplitSpotJoinKey + 2, new MessagePackReader(saved).ReadArrayHeader(), "the join settings must be the last keys for the fixture to predate them");
+            Assert.IsTrue(new MessagePackReader(saved).ReadArrayHeader() >= FirstSplitSpotJoinKey + 2, "the file must hold the join settings for the fixture to predate them");
 
             var actual = new MsdialGcmsDataStorage().LoadParameter(new MemoryStream(Truncate(saved, FirstSplitSpotJoinKey)));
 
@@ -57,13 +57,22 @@ namespace CompMs.MsdialGcMsApi.Parameter.Tests
 
             var reader = new MessagePackReader(saved);
             var count = reader.ReadArrayHeader();
-            Assert.AreEqual(FirstSplitSpotJoinKey + 2, count);
+            Assert.IsTrue(count >= FirstSplitSpotJoinKey + 2);
             for (var i = 0; i < count; i++) {
                 if (i >= 150) {
                     Assert.IsFalse(reader.TryReadNil(), $"key {i} is empty");
                 }
                 reader.Skip();
             }
+        }
+
+        [TestMethod]
+        public void TheEiCosineToleranceIsSavedAndLoadedAndOffInAnOlderFile() {
+            Assert.AreEqual(0f, new MsdialGcmsParameter().EiCosineAlignmentTolerance);
+            var saved = MessagePackSerializer.Serialize(new MsdialGcmsParameter { EiCosineAlignmentTolerance = .4f, }, Options);
+
+            Assert.AreEqual(.4f, new MsdialGcmsDataStorage().LoadParameter(new MemoryStream(saved)).EiCosineAlignmentTolerance);
+            Assert.AreEqual(0f, new MsdialGcmsDataStorage().LoadParameter(new MemoryStream(Truncate(saved, FirstSplitSpotJoinKey + 2))).EiCosineAlignmentTolerance);
         }
 
         /// <summary>The first <paramref name="length"/> elements of an int-keyed object, as an older version wrote it.</summary>

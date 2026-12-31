@@ -424,6 +424,42 @@ namespace CompMs.MsdialGcMsApi.Algorithm.Alignment.Tests {
         }
 
         [TestMethod]
+        [DataRow(AlignmentIndexType.RI, 0f, 1)]
+        [DataRow(AlignmentIndexType.RT, 0f, 1)]
+        [DataRow(AlignmentIndexType.RI, .3f, 2)]
+        [DataRow(AlignmentIndexType.RT, .3f, 2)]
+        public void TheEiCosineToleranceKeepsSpectraWithFewCommonIonsApart(AlignmentIndexType indexType, float cosine, int expected) {
+            // The master has one ion, and the peak has it as a small one among others. Seen from the master alone the ion
+            // is there, so the integrated EI similarity passes 0.5; the cosine over the ions of both is low.
+            var few = new[] { (73d, 1000d), };
+            var many = new[] { (73d, 60d), (217d, 1000d), (307d, 900d), (319d, 800d), };
+            var data = new List<List<SpectrumFeature>>
+            {
+                new List<SpectrumFeature> { CreateFeature(scanId: 0, ri: 1000d, height: 1000d, few), },
+                new List<SpectrumFeature> { CreateFeature(scanId: 0, ri: 1002d, height: 1000d, many), },
+            };
+
+            var spots = Join(data, indexType, p => p.EiCosineAlignmentTolerance = cosine);
+
+            Assert.AreEqual(expected, spots.Count);
+        }
+
+        [TestMethod]
+        [DataRow(AlignmentIndexType.RI)]
+        [DataRow(AlignmentIndexType.RT)]
+        public void TheEiCosineToleranceLeavesTheSpectraOfOneCompoundTogether(AlignmentIndexType indexType) {
+            var data = new List<List<SpectrumFeature>>
+            {
+                new List<SpectrumFeature> { CreateFeature(scanId: 0, ri: 1000d, height: 1000d, SpectrumA), },
+                new List<SpectrumFeature> { CreateFeature(scanId: 0, ri: 1002d, height: 1000d, SpectrumAReweighed), },
+            };
+
+            var spots = Join(data, indexType, p => p.EiCosineAlignmentTolerance = .4f);
+
+            Assert.AreEqual(1, spots.Count);
+        }
+
+        [TestMethod]
         [DataRow(AlignmentIndexType.RI)]
         [DataRow(AlignmentIndexType.RT)]
         public void TheToleranceAppliesToTheEISimilarityNotToTheTotalScore(AlignmentIndexType indexType) {
@@ -725,6 +761,25 @@ namespace CompMs.MsdialGcMsApi.Algorithm.Alignment.Tests {
 
             Assert.AreEqual(2, strict.Count);
             Assert.AreEqual(1, gcmsDefault.Count, "at the GC-MS default of 0.5 the same pair is joined");
+        }
+
+        [TestMethod]
+        [DataRow(AlignmentIndexType.RI, .97f, 2)]
+        [DataRow(AlignmentIndexType.RT, .97f, 2)]
+        [DataRow(AlignmentIndexType.RI, .9f, 1)]
+        [DataRow(AlignmentIndexType.RT, .9f, 1)]
+        public void SpotsBelowTheEiCosineToleranceAreNotJoined(AlignmentIndexType indexType, float cosine, int expected) {
+            // The same pair, 12 RI units apart; the cosine of the two spectra is about 0.95. Joining their spots must not
+            // undo what the joiner would refuse within the retention tolerance.
+            var data = new List<List<SpectrumFeature>>
+            {
+                new List<SpectrumFeature> { CreateFeature(scanId: 0, ri: 1000d, height: 1000d, SpectrumA), },
+                new List<SpectrumFeature> { CreateFeature(scanId: 0, ri: 1012d, height: 1000d, SpectrumAReweighed), },
+            };
+
+            var spots = Join(data, indexType, p => p.EiCosineAlignmentTolerance = cosine);
+
+            Assert.AreEqual(expected, spots.Count);
         }
 
         [TestMethod]
