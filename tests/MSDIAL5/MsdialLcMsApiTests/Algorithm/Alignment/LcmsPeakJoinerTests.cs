@@ -9,6 +9,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 
 namespace CompMs.MsdialLcMsApi.Algorithm.Alignment.Tests
 {
@@ -295,6 +296,129 @@ namespace CompMs.MsdialLcMsApi.Algorithm.Alignment.Tests
             Assert.AreEqual(1, spots[1].AlignedPeakProperties[0].PeakID);
         }
 
+        // The reference file (0) shows only a small peak beside the main peak of the others, as a blank with a little
+        // carry-over does. In file 1 that small peak is there too and fits the reference peak best.
+        [TestMethod()]
+        public void JoinKeepsTheMainPeakBesideASidePeakOfTheReferenceFile() {
+            var actual = Join(
+                [BuildPeakFeature(0, 806.558d, 2.693d, 2e4)],
+                [BuildPeakFeature(0, 806.558d, 2.690d, 3e6), BuildPeakFeature(1, 806.569d, 2.612d, 1e8)],
+                [BuildPeakFeature(0, 806.557d, 2.694d, 4e6), BuildPeakFeature(1, 806.569d, 2.615d, 2e8)]);
+
+            Assert.AreEqual(2, actual.Count);
+            CollectionAssert.AreEqual(new[] { 0, 0, 0, }, PeakIDs(actual[0]));
+            CollectionAssert.AreEqual(new[] { -1, 1, 1, }, PeakIDs(actual[1]));
+        }
+
+        [TestMethod()]
+        public void JoinDoesNotOpenARowForALowerPeakBesideTheOneThatTookItsPlace() {
+            var actual = Join(
+                [BuildPeakFeature(0, 806.569d, 2.612d, 1e8)],
+                [BuildPeakFeature(0, 806.569d, 2.610d, 1e8), BuildPeakFeature(1, 806.558d, 2.690d, 3e6)]);
+
+            Assert.AreEqual(1, actual.Count);
+            CollectionAssert.AreEqual(new[] { 0, 0, }, PeakIDs(actual[0]));
+        }
+
+        [TestMethod()]
+        public void JoinPutsAPeakThatFitsAFreeRowIntoThatRowHoweverHighItIs() {
+            var actual = Join(
+                [BuildPeakFeature(0, 806.558d, 2.693d, 2e4)],
+                [BuildPeakFeature(0, 806.569d, 2.612d, 1e8)]);
+
+            Assert.AreEqual(1, actual.Count);
+            CollectionAssert.AreEqual(new[] { 0, 0, }, PeakIDs(actual[0]));
+        }
+
+        // Two peaks of the reference file always had a row each. The peaks of another file are treated the same way.
+        [TestMethod()]
+        public void JoinGivesTwoNewPeaksOfOneFileARowEach() {
+            var actual = Join(
+                [BuildPeakFeature(0, 500d, 5d, 1e6)],
+                [BuildPeakFeature(0, 806.558d, 2.690d, 3e6), BuildPeakFeature(1, 806.569d, 2.612d, 1e8)]);
+
+            Assert.AreEqual(3, actual.Count);
+            CollectionAssert.AreEqual(new[] { 0, -1, }, PeakIDs(actual[0]));
+            CollectionAssert.AreEqual(new[] { -1, 0, }, PeakIDs(actual[1]));
+            CollectionAssert.AreEqual(new[] { -1, 1, }, PeakIDs(actual[2]));
+        }
+
+        // File 1 has a split peak, which opens a second row. The other files show one peak each, at a time that moves.
+        [TestMethod()]
+        public void JoinDoesNotDivideAnIonBecauseOneFileHasASplitPeak() {
+            var actual = Join(
+                [BuildPeakFeature(0, 300.1000d, 4.21d, 1e4)],
+                [BuildPeakFeature(0, 300.1000d, 4.20d, 6e3), BuildPeakFeature(1, 300.1000d, 4.13d, 8e3)],
+                [BuildPeakFeature(0, 300.1000d, 4.15d, 1e4)],
+                [BuildPeakFeature(0, 300.1000d, 4.16d, 1e4)],
+                [BuildPeakFeature(0, 300.1000d, 4.21d, 1e4)],
+                [BuildPeakFeature(0, 300.1000d, 4.22d, 1e4)]);
+
+            Assert.AreEqual(1, actual.Count);
+            CollectionAssert.AreEqual(new[] { 0, 1, 0, 0, 0, 0, }, PeakIDs(actual[0]));
+        }
+
+        // The refiner would keep one of two rows that are 0.04 min apart, and it does not look for the higher one.
+        [TestMethod()]
+        public void JoinKeepsTheHigherOfTwoPeaksThatAreTooCloseForTwoRows() {
+            var actual = Join(
+                [BuildPeakFeature(0, 500d, 5d, 1e6)],
+                [BuildPeakFeature(0, 784.583d, 2.772d, 1.1e8), BuildPeakFeature(1, 784.583d, 2.812d, 1.5e8)],
+                [BuildPeakFeature(0, 784.583d, 2.771d, 1.1e8), BuildPeakFeature(1, 784.583d, 2.811d, 1.5e8)]);
+
+            Assert.AreEqual(2, actual.Count);
+            CollectionAssert.AreEqual(new[] { -1, 1, 1, }, PeakIDs(actual[1]));
+        }
+
+        // An ion beside the isotope of another one. The refiner drops the row of the isotope, so the two must stay apart.
+        [TestMethod()]
+        public void JoinKeepsAnIonApartFromTheIsotopeBesideIt() {
+            var actual = Join(
+                [BuildPeakFeature(0, 784.574d, 2.70d, 5e7, isotope: 2)],
+                [BuildPeakFeature(0, 784.574d, 2.70d, 5e7, isotope: 2), BuildPeakFeature(1, 784.583d, 2.74d, 6e7)],
+                [BuildPeakFeature(0, 784.574d, 2.70d, 5e7, isotope: 2), BuildPeakFeature(1, 784.583d, 2.74d, 4e7)]);
+
+            Assert.AreEqual(2, actual.Count);
+            CollectionAssert.AreEqual(new[] { 0, 0, 0, }, PeakIDs(actual[0]));
+            CollectionAssert.AreEqual(new[] { -1, 1, 1, }, PeakIDs(actual[1]));
+        }
+
+        // The files 0 and 1 open a row each, 0.16 min apart. File 2 shows both side peaks and the main peak between them.
+        // The row of the main peak takes both rows, because the other files show only the main peak.
+        [TestMethod()]
+        public void JoinTakesTheRowsOnBothSidesOfTheMainPeak() {
+            var actual = Join(
+                [BuildPeakFeature(0, 300.1000d, 5.000d, 1e4)],
+                [BuildPeakFeature(0, 300.1000d, 5.160d, 1e4)],
+                [BuildPeakFeature(0, 300.1000d, 5.000d, 1e4), BuildPeakFeature(1, 300.1000d, 5.085d, 3e4), BuildPeakFeature(2, 300.1000d, 5.160d, 1e4)],
+                [BuildPeakFeature(0, 300.1000d, 5.085d, 3e4)],
+                [BuildPeakFeature(0, 300.1000d, 5.085d, 3e4)],
+                [BuildPeakFeature(0, 300.1000d, 5.085d, 3e4)]);
+
+            Assert.AreEqual(1, actual.Count);
+            CollectionAssert.AreEqual(new[] { 0, 0, 1, 0, 0, 0, }, PeakIDs(actual[0]));
+        }
+
+        // Two rows of the reference file are not touched, as before.
+        [TestMethod()]
+        public void JoinKeepsTheRowsOfTheReferenceFile() {
+            var actual = Join(
+                [BuildPeakFeature(0, 300.1000d, 4.21d, 1e4), BuildPeakFeature(1, 300.1000d, 4.13d, 1e4)],
+                [BuildPeakFeature(0, 300.1000d, 4.21d, 1e4)],
+                [BuildPeakFeature(0, 300.1000d, 4.13d, 1e4)],
+                [BuildPeakFeature(0, 300.1000d, 4.13d, 1e4)]);
+
+            Assert.AreEqual(2, actual.Count);
+        }
+
+        private static List<AlignmentSpotProperty> Join(params List<ChromatogramPeakFeature>[] files) {
+            var accessor = new StubAccessor([.. files]);
+            var joiner = new LcmsPeakJoiner(new() { RetentionTimeAlignmentTolerance = 0.1f, Ms1AlignmentTolerance = 0.015f }, accessor, new FakeEvaluator());
+            return joiner.Join([.. files.Select((_, i) => new AnalysisFileBean { AnalysisFileId = i })], 0, accessor);
+        }
+
+        private static int[] PeakIDs(AlignmentSpotProperty spot) => spot.AlignedPeakProperties.Select(peak => peak.PeakID).ToArray();
+
         AlignmentSpotProperty BuildSpotProperty(double mass, double rt) {
             return new AlignmentSpotProperty
             {
@@ -307,12 +431,14 @@ namespace CompMs.MsdialLcMsApi.Algorithm.Alignment.Tests
             };
         }
 
-        ChromatogramPeakFeature BuildPeakFeature(int id, double mass, double rt) {
+        static ChromatogramPeakFeature BuildPeakFeature(int id, double mass, double rt, double height = 0d, int isotope = 0) {
             var peak = new ChromatogramPeakFeature
             {
                 PeakID = id,
                 PrecursorMz = mass,
-                ChromXs = new ChromXs(rt, ChromXType.RT, ChromXUnit.Min), };
+                ChromXs = new ChromXs(rt, ChromXType.RT, ChromXUnit.Min),
+                PeakHeightTop = height, };
+            peak.PeakCharacter.IsotopeWeightNumber = isotope;
             peak.MatchResults.AddMspResult(100, MsScanMatchResultContainer.UnknownResult);
             return peak;
         }

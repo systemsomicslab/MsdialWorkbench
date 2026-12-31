@@ -65,9 +65,10 @@ internal sealed class LcmsAlignmentLightRunner {
         };
         var joiner = (LcmsPeakJoiner)factory.CreatePeakJoiner();
         var accessor = (IFeatureAccessor<ChromatogramPeakFeature>)factory.CreateDataAccessor();
-        var master = joiner.GetMasterList(analysisFiles, _parameter.AlignmentReferenceFileID, accessor)
+        var master = joiner.GetMasterList(analysisFiles, _parameter.AlignmentReferenceFileID, accessor, out var sideMasters)
             .OrderBy(prop => (prop.PrecursorMz, prop.ChromXs.RT.Value))
             .ToList();
+        var rowOf = JoinSideRows(master, new SideRowJoiner(master, sideMasters, _parameter.AlignmentBaseParam), analysisFiles, accessor);
         peakStore.Initialize(master.Count, analysisFiles);
         var spots = InitializeSpots(master);
         var accumulators = spots.Select(spot => new LightSpotAccumulator(spot, analysisFiles.Count)).ToList();
@@ -83,7 +84,7 @@ internal sealed class LcmsAlignmentLightRunner {
         var ladderNoiseRowMeter = LadderNoiseRowCleanup.IsEnabled(_parameter) ? new LadderNoiseRowMeter(_parameter) : null;
         foreach (var file in analysisFiles) {
             var targets = accessor.GetMSScanProperties(file);
-            foreach (var match in MatchTargetsToMaster(master, targets)) {
+            foreach (var match in MatchTargetsToRows(master, targets, rowOf)) {
                 var peak = CreateAlignmentPeak(file, master[match.MasterIndex].IonMode);
                 DataObjConverter.SetAlignmentChromPeakFeatureFromChromatogramPeakFeature(peak, match.Target);
                 peakStore.WriteSpotPeak(spots[match.MasterIndex].MasterAlignmentID, peak);
@@ -176,6 +177,33 @@ internal sealed class LcmsAlignmentLightRunner {
             });
         }
         return spots;
+    }
+
+    /// <summary>
+    /// For every master the one whose row has its peaks in the end, as LcmsPeakJoiner joins the rows that were opened
+    /// beside another one. The files are read once more for it, because the peaks are not held in light mode.
+    /// </summary>
+    private int[] JoinSideRows(IReadOnlyList<ChromatogramPeakFeature> masters, SideRowJoiner sideRows, IReadOnlyList<AnalysisFileBean> analysisFiles, IFeatureAccessor<ChromatogramPeakFeature> accessor) {
+        if (sideRows.HasSideRows) {
+            for (var file = 0; file < analysisFiles.Count; file++) {
+                foreach (var (row, peak) in MatchTargetsToMaster(masters, accessor.GetMSScanProperties(analysisFiles[file]))) {
+                    if (sideRows.IsNeeded(row)) {
+                        sideRows.Add(row, file, peak.Mass, peak.ChromXsTop.RT.Value, peak.PeakHeightTop, peak.PeakCharacter.IsotopeWeightNumber > 0);
+                    }
+                }
+            }
+        }
+        return sideRows.Join();
+    }
+
+    /// <summary>The matches of one file, with the higher peak where two of them come into one row.</summary>
+    private IEnumerable<(int MasterIndex, ChromatogramPeakFeature Target)> MatchTargetsToRows(
+        IReadOnlyList<ChromatogramPeakFeature> masters,
+        IReadOnlyList<ChromatogramPeakFeature> targets,
+        int[] rowOf) {
+        return MatchTargetsToMaster(masters, targets)
+            .GroupBy(match => rowOf[match.MasterIndex])
+            .Select(group => (group.Key, group.OrderByDescending(match => match.Target.PeakHeightTop).ThenBy(match => match.MasterIndex != group.Key).First().Target));
     }
 
     private IEnumerable<(int MasterIndex, ChromatogramPeakFeature Target)> MatchTargetsToMaster(
