@@ -87,6 +87,20 @@ namespace CompMs.Common.Components
         }
 
         /// <summary>
+        /// Copies the peaks of the chromatogram as values.
+        /// </summary>
+        /// <returns>A new array, which does not change when the chromatogram is disposed.</returns>
+        /// <exception cref="ObjectDisposedException">Thrown if the chromatogram has been disposed.</exception>
+        public ValuePeak[] AsValuePeakArray() {
+            if (_peaks is null) {
+                throw new ObjectDisposedException(nameof(_peaks));
+            }
+            var result = new ValuePeak[_size];
+            Array.Copy(_peaks, result, _size);
+            return result;
+        }
+
+        /// <summary>
         /// Generates a <see cref="ChromXs"/> object representing the chromatographic position and mass (m/z) for a given chromatographic value.
         /// </summary>
         /// <param name="chromValue">The chromatographic value (e.g., retention time, retention index, drift time).</param>
@@ -132,6 +146,12 @@ namespace CompMs.Common.Components
         public bool IsEmpty => _size == 0;
 
         public int Length => _size;
+
+        /// <summary>The axis of <see cref="Time(int)"/>.</summary>
+        public ChromXType Type => _type;
+
+        /// <summary>The unit of <see cref="Time(int)"/>.</summary>
+        public ChromXUnit Unit => _unit;
 
         /// <exception cref="ObjectDisposedException">Thrown if the chromatogram has been disposed.</exception>
         public Chromatogram ChromatogramSmoothing(SmoothingMethod method, int level) {

@@ -43,13 +43,12 @@ class LcmsDataAccessor : DataAccessor, IFeatureAccessor<ChromatogramPeakFeature>
         }
         
         var chromatogramRange = new ChromatogramRange(tLeftRt, tRightRt, ChromXType.RT, ChromXUnit.Min);
-        var peaklist = ms1Spectra.GetMs1ExtractedChromatogram(peak.Mass, ms1MassTolerance, chromatogramRange);
+        using var peaklist = ms1Spectra.GetMs1ExtractedChromatogram(peak.Mass, ms1MassTolerance, chromatogramRange);
+        using var smoothed = peaklist.ChromatogramSmoothing(this.lcmsParameter.SmoothingMethod, this.lcmsParameter.SmoothingLevel);
         var top = alignmentRtCorrection?.Restore(peak.FileID, peak.ChromXsTop.RT.Value) ?? peak.ChromXsTop.RT.Value;
         var left = alignmentRtCorrection?.Restore(peak.FileID, peak.ChromXsLeft.RT.Value) ?? peak.ChromXsLeft.RT.Value;
         var right = alignmentRtCorrection?.Restore(peak.FileID, peak.ChromXsRight.RT.Value) ?? peak.ChromXsRight.RT.Value;
-        return new ChromatogramPeakInfo(
-            peak.FileID, peaklist.ChromatogramSmoothing(this.lcmsParameter.SmoothingMethod, this.lcmsParameter.SmoothingLevel).AsPeakArray(),
-            (float)top, (float)left, (float)right);
+        return ChromatogramPeakInfo.FromChromatogram(peak.FileID, smoothed, (float)top, (float)left, (float)right);
     }
 
     List<ChromatogramPeakFeature> IFeatureAccessor<ChromatogramPeakFeature>.GetMSScanProperties(AnalysisFileBean analysisFile) {
