@@ -82,7 +82,7 @@ namespace CompMs.App.Msdial.Model.Chart
 
         public void RemoveRanges() {
             _selectedRanges.Clear();
-            _mainRange = null;
+            MainRange = null;
             _subtractRanges.Clear();
         }
 

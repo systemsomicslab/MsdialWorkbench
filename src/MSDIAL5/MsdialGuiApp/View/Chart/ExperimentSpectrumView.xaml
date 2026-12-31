@@ -50,6 +50,27 @@
                     </Setter.Value>
                 </Setter>
             </Style>
+            <BooleanToVisibilityConverter x:Key="BooleanToVisibility"/>
+            <!-- Text over a chart that has nothing to draw; hidden when the text bound to Tag is null. -->
+            <Style TargetType="Border" x:Key="PlaceholderStyle">
+                <Setter Property="Background" Value="#CCFFFFFF"/>
+                <Setter Property="IsHitTestVisible" Value="False"/>
+                <Setter Property="Visibility" Value="Visible"/>
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="{x:Null}">
+                        <Setter Property="Visibility" Value="Collapsed"/>
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+            <Style TargetType="TextBlock" x:Key="PlaceholderTextStyle">
+                <Setter Property="HorizontalAlignment" Value="Center"/>
+                <Setter Property="VerticalAlignment" Value="Center"/>
+                <Setter Property="TextWrapping" Value="Wrap"/>
+                <Setter Property="TextAlignment" Value="Center"/>
+                <Setter Property="Foreground" Value="DimGray"/>
+                <Setter Property="FontSize" Value="14"/>
+                <Setter Property="Margin" Value="16"/>
+            </Style>
         </ResourceDictionary>
     </Window.Resources>
     <Grid>
@@ -59,10 +80,30 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
-        <StackPanel Orientation="Horizontal">
-            <Button Content="Accumulate" Command="{Binding AccumulateSpectrumCommand, Mode=OneTime}" Margin="8"/>
-            <Button Content="Save MS/MS spectrum" Command="{Binding SaveSpectraAsNistCommand, Mode=OneTime}" Margin="8"/>
-        </StackPanel>
+        <DockPanel>
+            <Button Content="Accumulate"
+                    Command="{Binding AccumulateSpectrumCommand, Mode=OneTime}"
+                    ToolTipService.ShowOnDisabled="True"
+                    ToolTip="Average the MS1 and MS/MS scans in the blue range (Ctrl+A). If red ranges are set, their average is subtracted. Needs a blue range: drag across the chromatogram and press &quot;+&quot;."
+                    DockPanel.Dock="Left"
+                    Margin="8"/>
+            <Button Content="Save MS/MS spectrum"
+                    Command="{Binding SaveSpectraAsNistCommand, Mode=OneTime}"
+                    ToolTipService.ShowOnDisabled="True"
+                    ToolTip="Save the accumulated MS/MS spectra, one per experiment, in NIST (.msp) format (Ctrl+S). Available after Accumulate finds MS/MS peaks."
+                    DockPanel.Dock="Left"
+                    Margin="8"/>
+            <ProgressBar IsIndeterminate="{Binding IsAccumulating.Value}"
+                         Visibility="{Binding IsAccumulating.Value, Converter={StaticResource BooleanToVisibility}}"
+                         Width="80" Height="12"
+                         DockPanel.Dock="Left"
+                         Margin="0,0,8,0"/>
+            <TextBlock Text="{Binding StatusMessage.Value}"
+                       ToolTip="{Binding StatusMessage.Value}"
+                       TextWrapping="Wrap"
+                       VerticalAlignment="Center"
+                       Margin="0,0,8,0"/>
+        </DockPanel>
         
         <chart:RangeSelectableChromatogramView DataContext="{Binding RangeSelectableChromatogramViewModel}"
                                                Grid.Row="1"/>
@@ -70,68 +111,78 @@
         <GroupBox Header="MS spectrum"
                   BorderThickness="0"
                   Grid.Row="2">
-            <resvw:SummarizedSpectrumView DataContext="{Binding Ms1Spectrum.Value}" Height="200">
-                <resvw:SummarizedSpectrumView.ContextMenu>
-                    <ContextMenu>
-                        <MenuItem Header="Save image as...">
-                            <MenuItem Header="Save as emf"
-                                      Command="{x:Static io:SaveImageAsCommand.EmfInstance}"
-                                      CommandParameter="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
-                            <MenuItem Header="Save as png"
-                                      Command="{x:Static io:SaveImageAsCommand.PngInstance}"
-                                      CommandParameter="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
-                        </MenuItem>
-                        <MenuItem Header="Copy image as...">
-                            <MenuItem Header="Copy as emf"
-                                      Command="{x:Static io:CopyImageAsCommand.EmfInstance}"
-                                      CommandParameter="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
-                            <MenuItem Header="Copy as png"
-                                      Command="{x:Static io:CopyImageAsCommand.BitmapInstance}"
-                                      CommandParameter="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
-                        </MenuItem>
-                    </ContextMenu>
-                </resvw:SummarizedSpectrumView.ContextMenu>
-            </resvw:SummarizedSpectrumView>
+            <Grid Height="200">
+                <resvw:SummarizedSpectrumView DataContext="{Binding Ms1Spectrum.Value}" Height="200">
+                    <resvw:SummarizedSpectrumView.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="Save image as...">
+                                <MenuItem Header="Save as emf"
+                                          Command="{x:Static io:SaveImageAsCommand.EmfInstance}"
+                                          CommandParameter="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                <MenuItem Header="Save as png"
+                                          Command="{x:Static io:SaveImageAsCommand.PngInstance}"
+                                          CommandParameter="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                            </MenuItem>
+                            <MenuItem Header="Copy image as...">
+                                <MenuItem Header="Copy as emf"
+                                          Command="{x:Static io:CopyImageAsCommand.EmfInstance}"
+                                          CommandParameter="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                <MenuItem Header="Copy as png"
+                                          Command="{x:Static io:CopyImageAsCommand.BitmapInstance}"
+                                          CommandParameter="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                            </MenuItem>
+                        </ContextMenu>
+                    </resvw:SummarizedSpectrumView.ContextMenu>
+                </resvw:SummarizedSpectrumView>
+                <Border Style="{StaticResource PlaceholderStyle}" Tag="{Binding Ms1Placeholder.Value}">
+                    <TextBlock Text="{Binding Ms1Placeholder.Value}" Style="{StaticResource PlaceholderTextStyle}"/>
+                </Border>
+            </Grid>
         </GroupBox>
         <GroupBox Header="MS/MS spectrum"
                   BorderThickness="0"
                   Grid.Row="3">
             <GroupBox.Resources>
-                <ResourceDictionary Source="/View/ChartStyles.xaml"/>
+                <ResourceDictionary Source="pack://application:,,,/Msdial;component/View/ChartStyles.xaml"/>
             </GroupBox.Resources>
-            <gchart:MultiChart ItemsSource="{Binding Ms2Spectrums}"
-                               Style="{StaticResource SpectrumStyle}"
-                               Background="WhiteSmoke"
-                               BorderBrush="Black">
-                <gchart:MultiChart.Resources>
-                    <DataTemplate DataType="{x:Type resvm:SummarizedSpectrumViewModel}">
-                        <resvw:SummarizedSpectrumView Height="200"/>
-                    </DataTemplate>
-                </gchart:MultiChart.Resources>
-                <gchart:MultiChart.ContextMenu>
-                    <ContextMenu>
-                        <MenuItem Header="Save spectra as nist format"
-                                  Command="{Binding SaveSpectraAsNistCommand, Mode=OneTime}"
-                                  InputGestureText="Ctrl+S"/>
-                        <MenuItem Header="Save image as...">
-                            <MenuItem Header="Save as emf"
-                                      Command="{x:Static io:SaveImageAsCommand.EmfInstance}"
-                                      CommandParameter="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
-                            <MenuItem Header="Save as png"
-                                      Command="{x:Static io:SaveImageAsCommand.PngInstance}"
-                                      CommandParameter="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
-                        </MenuItem>
-                        <MenuItem Header="Copy image as...">
-                            <MenuItem Header="Copy as emf"
-                                      Command="{x:Static io:CopyImageAsCommand.EmfInstance}"
-                                      CommandParameter="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
-                            <MenuItem Header="Copy as png"
-                                      Command="{x:Static io:CopyImageAsCommand.BitmapInstance}"
-                                      CommandParameter="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
-                        </MenuItem>
-                    </ContextMenu>
-                </gchart:MultiChart.ContextMenu>
-            </gchart:MultiChart>
+            <Grid>
+                <gchart:MultiChart ItemsSource="{Binding Ms2Spectrums}"
+                                   Style="{StaticResource SpectrumStyle}"
+                                   Background="WhiteSmoke"
+                                   BorderBrush="Black">
+                    <gchart:MultiChart.Resources>
+                        <DataTemplate DataType="{x:Type resvm:SummarizedSpectrumViewModel}">
+                            <resvw:SummarizedSpectrumView Height="200"/>
+                        </DataTemplate>
+                    </gchart:MultiChart.Resources>
+                    <gchart:MultiChart.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="Save spectra as nist format"
+                                      Command="{Binding SaveSpectraAsNistCommand, Mode=OneTime}"
+                                      InputGestureText="Ctrl+S"/>
+                            <MenuItem Header="Save image as...">
+                                <MenuItem Header="Save as emf"
+                                          Command="{x:Static io:SaveImageAsCommand.EmfInstance}"
+                                          CommandParameter="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                <MenuItem Header="Save as png"
+                                          Command="{x:Static io:SaveImageAsCommand.PngInstance}"
+                                          CommandParameter="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                            </MenuItem>
+                            <MenuItem Header="Copy image as...">
+                                <MenuItem Header="Copy as emf"
+                                          Command="{x:Static io:CopyImageAsCommand.EmfInstance}"
+                                          CommandParameter="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                <MenuItem Header="Copy as png"
+                                          Command="{x:Static io:CopyImageAsCommand.BitmapInstance}"
+                                          CommandParameter="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                            </MenuItem>
+                        </ContextMenu>
+                    </gchart:MultiChart.ContextMenu>
+                </gchart:MultiChart>
+                <Border Style="{StaticResource PlaceholderStyle}" Tag="{Binding Ms2Placeholder.Value}">
+                    <TextBlock Text="{Binding Ms2Placeholder.Value}" Style="{StaticResource PlaceholderTextStyle}"/>
+                </Border>
+            </Grid>
         </GroupBox>
     </Grid>
 </Window>
