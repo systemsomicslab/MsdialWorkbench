@@ -171,5 +171,36 @@ namespace CompMs.Common.Tests
             Assert.IsFalse(MsdialBuildIdentity.IsNewerThan("   "));
             Assert.IsFalse(MsdialBuildIdentity.IsNewerThan("whenever"));
         }
+
+        /// <summary>A release is named by its release tag, and only a clean build of the tagged commit is one.</summary>
+        [TestMethod()]
+        public void OnlyAReleaseTagMakesARelease() {
+            Assert.AreEqual("5.5.261105", MsdialBuildIdentity.ReleaseVersionOf("MSDIAL-v5.5.261105"));
+            Assert.AreEqual("5.5.261105", MsdialBuildIdentity.ReleaseVersionOf(" MSDIAL-v5.5.261105\r\n"));
+            Assert.IsNull(MsdialBuildIdentity.ReleaseVersionOf("MSDIAL-v5.5.261105-dirty"), "local changes to a release commit");
+            Assert.IsNull(MsdialBuildIdentity.ReleaseVersionOf("MSFINDER-v3.74"));
+            Assert.IsNull(MsdialBuildIdentity.ReleaseVersionOf("MSDIAL-v"));
+            Assert.IsNull(MsdialBuildIdentity.ReleaseVersionOf(""));
+            Assert.IsNull(MsdialBuildIdentity.ReleaseVersionOf(null));
+        }
+
+        /// <summary>
+        /// What a methods section names: the release when there is one, otherwise the GitHub commit, never the build date
+        /// that reads like a release which was never published.
+        /// </summary>
+        [TestMethod()]
+        public void APaperNamesTheReleaseOrTheCommit() {
+            Assert.AreEqual("MS-DIAL ver. 5.5.261105", MsdialBuildIdentity.ComposePaperIdentity("5.5.261105", "04d5d529", "5.5"));
+            Assert.AreEqual("MS-DIAL (GitHub commit 04d5d529)", MsdialBuildIdentity.ComposePaperIdentity(null, "04d5d529", "5.5"));
+            Assert.AreEqual("MS-DIAL 5.5 (built from source, commit unknown)", MsdialBuildIdentity.ComposePaperIdentity(null, MsdialBuildIdentity.Unknown, "5.5"));
+        }
+
+        [TestMethod()]
+        public void ThisBuildNamesItselfForAPaper() {
+            var expected = MsdialBuildIdentity.IsRelease
+                ? $"MS-DIAL ver. {MsdialBuildIdentity.ReleaseVersion}"
+                : $"MS-DIAL (GitHub commit {MsdialBuildIdentity.CommitId})";
+            Assert.AreEqual(expected, MsdialBuildIdentity.PaperIdentity);
+        }
     }
 }

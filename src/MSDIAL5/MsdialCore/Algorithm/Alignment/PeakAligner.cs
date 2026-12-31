@@ -135,6 +135,12 @@ public class PeakAligner {
                     spotSerializer,
                     chromPeakInfoSerializer);
 
+            // Which build made this result, in the result, in the project's entry for it and in a log beside it, so a
+            // paper can name the version after the project has been saved by newer builds. See AlignmentVersionLog.
+            var alignedAt = DateTime.Now;
+            AlignmentVersionLog.Stamp(container, alignmentFile, alignedAt);
+            AlignmentVersionLog.Append(alignmentFile, Param.MachineCategory.ToString(), analysisFiles.Count, alignedAt);
+
             return container;
         }
         finally {

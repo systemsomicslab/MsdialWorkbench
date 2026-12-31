@@ -18,10 +18,34 @@
     the date is what a person reads and what the update check orders against a release's
     published_at.
   -->
+  <!--
+    Whether this build is a published release: the commit carries a release tag (MSDIAL-v5.5.261105) and
+    the working tree has no change to it. A methods section can then name the release instead of a commit.
+    Anything else, including a release commit built with local changes, is not a release and is named by
+    its commit. The tag can also be given as MsdialReleaseTag, for a build made where git is not on the
+    PATH. A build without git, or from a source zip, simply is not a release: nothing fails.
+  -->
+  <Target Name="MsdialFindReleaseTag"
+          Condition="'$(MsdialEmitBuildIdentity)' == 'true' And '$(MsdialReleaseTag)' == ''">
+    <Exec Command="git describe --exact-match --tags --match &quot;MSDIAL-v*&quot; --dirty"
+          WorkingDirectory="$(MSBuildThisFileDirectory)"
+          ConsoleToMSBuild="true" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true"
+          StandardOutputImportance="low" StandardErrorImportance="low" EchoOff="true"
+          ContinueOnError="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_MsdialDescribedTag" />
+      <Output TaskParameter="ExitCode" PropertyName="_MsdialDescribeExitCode" />
+    </Exec>
+    <PropertyGroup>
+      <MsdialReleaseTag Condition="'$(_MsdialDescribeExitCode)' == '0' And !$(_MsdialDescribedTag.EndsWith('-dirty'))">$(_MsdialDescribedTag.Trim())</MsdialReleaseTag>
+    </PropertyGroup>
+  </Target>
+
   <Target Name="MsdialStampBuildIdentity"
           BeforeTargets="GetAssemblyAttributes"
+          DependsOnTargets="MsdialFindReleaseTag"
           Condition="'$(MsdialEmitBuildIdentity)' == 'true'">
     <ItemGroup>
+      <AssemblyMetadata Include="MsdialReleaseTag" Value="$(MsdialReleaseTag)" Condition="'$(MsdialReleaseTag)' != ''" />
       <AssemblyMetadata Include="MsdialMainVersion" Value="$(MsdialMainVersion)" />
       <AssemblyMetadata Include="MsdialBuildDate" Value="$([System.DateTime]::Now.ToString('yyyy-MM-dd'))" />
       <AssemblyMetadata Include="MsdialVersionSuffix" Value="$(MsdialVersionSuffix)" Condition="'$(MsdialVersionSuffix)' != ''" />

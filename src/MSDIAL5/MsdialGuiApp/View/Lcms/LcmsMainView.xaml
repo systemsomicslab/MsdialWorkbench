@@ -16,7 +16,7 @@
              xmlns:infoview="clr-namespace:CompMs.App.Msdial.View.Information"
              xmlns:behavior="clr-namespace:CompMs.CommonMVVM.Behaviors;assembly=CommonMVVM"
              Name="MainControl"
-             MouseRightButtonDown="MainControl_MouseRightButtonDown"
+             PreviewMouseRightButtonDown="MainControl_MouseRightButtonDown"
              ContextMenuOpening="MainControl_ContextMenuOpening"
              d:DataContext="{d:DesignInstance Type={x:Type vm:LcmsMethodViewModel}}"
              d:DesignHeight="775" d:DesignWidth="1280">
