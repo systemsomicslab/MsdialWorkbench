@@ -18,6 +18,18 @@ beside them. Use a place you can write to, not Program Files, because MSFINDER.e
 (MSFINDER.INI, LipidQueries.INI) in this folder.
 
 
+Databases
+---------
+
+Both programs search the structures in MsfinderStructureDB-VS16.esd and the formulas in MsfinderFormulaDB-VS14.efd.
+Resources\sources.md names the sources of both, their terms of use, and what to cite.
+
+v3.61 to v3.74 used MsfinderStructureDB-VS15.esd and MsfinderFormulaDB-VS13.efd. To go on with these two, copy
+MsfinderStructureDB-VS15.esd from the Resources folder of the old version into the new one, and choose both files:
+in the parameter window of MSFINDER.exe, or with StructureDbFileName and FormulaDbFileName in the method file.
+The compound classes of the structures come from InchikeyClassyfireDB-VS6.icd in either case.
+
+
 Command line
 ------------
 

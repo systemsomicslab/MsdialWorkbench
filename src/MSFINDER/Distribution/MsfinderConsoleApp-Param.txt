@@ -46,7 +46,9 @@ StructureScoreCutOff=0
 
 # ---- Structure databases (predict) ----
 # The files of the Resources folder to search: name one there, with or without its extension. Without these two
-# keys MS-FINDER takes the files it is shipped with. The result folder gets their names and SHA-256.
+# keys MS-FINDER takes MsfinderStructureDB-VS16.esd and MsfinderFormulaDB-VS14.efd. The result folder gets the
+# names and the SHA-256. The two lines below, without the #, are for the databases of v3.61 to v3.74; copy
+# MsfinderStructureDB-VS15.esd into Resources first (see README.txt).
 #StructureDbFileName=MsfinderStructureDB-VS15.esd
 #FormulaDbFileName=MsfinderFormulaDB-VS13.efd
 HMDB=True

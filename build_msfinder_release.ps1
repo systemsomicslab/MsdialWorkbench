@@ -9,13 +9,14 @@
 # The console project is not referenced by the GUI project, so building the GUI does not build it. The archives
 # of v3.72 to v3.74 were made from the GUI output alone and had no console. This script builds both, and it
 # fails, naming everything that is wrong, when the package lacks the console, a database or the README, when a
-# database is not the published file, when there is a file that does not belong in a package, when
+# database is not the file with the checksum below, when there is a file that does not belong in a package, when
 # RawDataHandler.dll is not the one of the given feed, or when a file holds a readable vendor license key.
 # The same checks run on any unpacked package, except the one against the feed, with
 #   ./build_msfinder_release.ps1 -VerifyPackage <folder> -ForbiddenStringsFile <file>
 #
-# Four databases are too large for git. LibraryPath is a folder that has them; they are published at
-# https://zenodo.org/records/12618137 and are recognized by checksum.
+# Five databases and the list of their sources are not in git. LibraryPath is a folder that has them; they are
+# recognized by checksum. Those named in $unpublished below are not published yet. The others are at
+# https://zenodo.org/records/12618137 .
 #
 # "Release" takes RawDataHandler, which carries the vendors' readers, from a private feed.
 # Restore uses only nuget.org and that feed, whatever else the user's own NuGet.Config lists. The file
@@ -74,18 +75,23 @@ $resources = [ordered]@{
     'EIMS-DBs-vs1.egm'                   = ''
     'EiFragmentDB_vs1.eif'               = ''
     'LipidQueryMaster.txt'               = ''
-    'MsfinderFormulaDB-VS13.efd'         = ''
+    'MsfinderFormulaDB-VS13.efd'         = '' # not the default; for settings that name it
     'NeutralLossDB_vs2.ndb'              = ''
     'ProductIonLib_vs1.pid'              = ''
     'UniqueFragmentLib_vs1.ufd'          = ''
-    'InchikeyClassyfireDB-VS5.icd'       = '85022cd1f08ce84de8676ad9aa7a9a639fe25d71b888048018839a4125062747'
+    'InchikeyClassyfireDB-VS6.icd'       = 'a4e5e874ca89c8968d2ab5eb52f640709edc5054937c666ff8e8e2d595304c7c'
     'MINEs-StructureDB-vs1.msd'          = 'a204280326e7e5ca8b94d123bf7b35e028d0e54fc2ca97ef054513ecaf41b940'
-    'MsfinderStructureDB-VS15.esd'       = '2255e022b5b34937d361b23f722b09f7a5bc600654521c2e253d780484c68e7e'
+    'MsfinderFormulaDB-VS14.efd'         = '212517c3972e14db35de321d5a8203947a98481f1c15beb8bba39ec79e34bb1b'
+    'MsfinderStructureDB-VS16.esd'       = 'bf622fbf7702c843f369bece5d68cf71d1e9864b52013dacfc5deda5bfa1b634'
     'MSMS-DBs-vs1.etm'                   = '49890ea124fe681f7f4751d23425f7fd1ff68887c4c463d3620248cce7dbca44'
+    'sources.md'                         = '4164f7f67428c4262a13cd53547accdd768252d0a2ab5b20e29c9ee2493b43d2'
 }
+# Not published yet: a package with them is not to be passed on, and its BUILD-INFO.txt says so. When they are,
+# empty this list and give the new address here and in MsfinderCommonStandard.csproj.
+$unpublished = @('InchikeyClassyfireDB-VS6.icd', 'MsfinderFormulaDB-VS14.efd', 'MsfinderStructureDB-VS16.esd', 'sources.md')
 # Written by the first run of either program into Resources. They are shipped so that the first run does not
 # have to write there: two consoles started together on a fresh folder would both try to.
-$caches = @('MsfinderFormulaDB-VS13_bin.efd', 'MsfinderStructureDB-VS15_bin.esd', 'MINEs-StructureDB-vs1_bin.msd')
+$caches = @('MsfinderFormulaDB-VS14_bin.efd', 'MsfinderStructureDB-VS16_bin.esd', 'MINEs-StructureDB-vs1_bin.msd')
 
 # What else may be in a package, outside Resources. Any other file is refused: somebody's spectral or structure
 # library, debugging symbols, a developer's settings or NuGet configuration, version control data.
@@ -151,7 +157,7 @@ function Get-PackageProblems([string]$Folder, [string]$ForbiddenStrings) {
     foreach ($name in $resources.Keys) {
         if ($resources[$name] -and $files -contains "Resources/$name" -and
             (Get-Sha256 (Join-Path $Folder "Resources/$name")) -ne $resources[$name]) {
-            "not the published file (checksum): Resources/$name"
+            "not the expected file (checksum): Resources/$name"
         }
     }
     $allowed = "^($($otherFiles -join '|'))$"
@@ -289,7 +295,10 @@ if ($consoleVersion -notlike "*$commit*") { throw "MsfinderConsoleApp.exe was no
 foreach ($name in $resources.Keys) {
     if (-not $resources[$name]) { continue }
     $source = Join-Path $LibraryPath $name
-    if (-not (Test-Path -LiteralPath $source)) { throw "$name is not in $LibraryPath. It is published at https://zenodo.org/records/12618137 ." }
+    if (-not (Test-Path -LiteralPath $source)) {
+        $where = if ($unpublished -contains $name) { 'It is not published yet.' } else { 'It is published at https://zenodo.org/records/12618137 .' }
+        throw "$name is not in $LibraryPath. $where"
+    }
     Copy-Item -LiteralPath $source -Destination (Join-Path $stage "Resources/$name") -Force
 }
 New-Item -ItemType Directory -Force -Path (Join-Path $stage 'Example') | Out-Null
@@ -339,9 +348,12 @@ $info = @(
     "Built:          $(Get-Date -Format 'yyyy-MM-dd'), configuration $Configuration, $framework"
     "Programs:       MSFINDER.exe (GUI), MsfinderConsoleApp.exe (console)"
     "$handlerId $handlerVersion, SHA-256 $handlerHash"
-    'Databases not in the repository (https://zenodo.org/records/12618137), SHA-256:'
+    'Databases not in the repository (https://zenodo.org/records/12618137 unless noted), SHA-256:'
 )
-$info += $resources.Keys | Where-Object { $resources[$_] } | ForEach-Object { "  $($resources[$_])  $_" }
+$info += $resources.Keys | Where-Object { $resources[$_] } | ForEach-Object {
+    "  $($resources[$_])  $_$(if ($unpublished -contains $_) { ' (not published yet)' })"
+}
+if ($unpublished) { $info += 'This package has databases that are not published yet. Do not pass it on.' }
 [IO.File]::WriteAllLines((Join-Path $stage 'BUILD-INFO.txt'), [string[]]$info)
 
 $sums = Get-RelativeFiles $stage | Where-Object { $_ -ne 'SHA256SUMS.txt' } | Sort-Object | ForEach-Object { "$(Get-Sha256 (Join-Path $stage $_)) *$_" }

@@ -60,10 +60,10 @@ public class ReleasePackageTests
     public void Package_FailsForWhatIsWrongInIt() {
         FillPackage();
 
-        // The databases are placeholders here, so the complete package has these four problems and no other.
+        // The databases are placeholders here, so the complete package has these six problems and no other.
         var placeholders = Verify();
-        Assert.AreEqual(4, placeholders.Count, string.Join("\n", placeholders));
-        Assert.IsTrue(placeholders.All(p => p.StartsWith("not the published file (checksum): Resources/")), string.Join("\n", placeholders));
+        Assert.AreEqual(6, placeholders.Count, string.Join("\n", placeholders));
+        Assert.IsTrue(placeholders.All(p => p.StartsWith("not the expected file (checksum): Resources/")), string.Join("\n", placeholders));
 
         CollectionAssert.AreEqual(
             new[] { "license keys not checked: a package with the vendor readers needs -ForbiddenStringsFile" },
