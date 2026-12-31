@@ -24,6 +24,23 @@ public class StandardDataProviderCollisionEnergyTests
         CollectionAssert.AreEqual(new[] { 35d }, provider.LoadCollisionEnergyTargets().ToArray());
     }
 
+    // SCIEX records the energy on the precursor, below zero in negative ion mode.
+    [TestMethod()]
+    public void ANegativePrecursorEnergyIsTakenWithoutItsSign() {
+        var provider = new StandardDataProvider(new[]
+        {
+            new RawSpectrum { Index = 0, MsLevel = 1, ScanStartTime = 1d, },
+            new RawSpectrum { Index = 1, MsLevel = 2, ScanStartTime = 1d, CollisionEnergy = 0d, Precursor = new RawPrecursorIon { SelectedIonMz = 335d, CollisionEnergy = -42d, }, },
+            new RawSpectrum { Index = 2, MsLevel = 2, ScanStartTime = 1d, CollisionEnergy = 20d, Precursor = new RawPrecursorIon { SelectedIonMz = 335d, CollisionEnergy = -42d, }, },
+        });
+
+        var spectra = provider.LoadMsSpectrums();
+
+        Assert.AreEqual(42d, spectra[1].CollisionEnergy);
+        Assert.AreEqual(20d, spectra[2].CollisionEnergy, "An energy the scan records itself is kept.");
+        CollectionAssert.AreEquivalent(new[] { 20d, 42d }, provider.LoadCollisionEnergyTargets().ToArray());
+    }
+
     [TestMethod()]
     public void SpectrumLevelEnergyIsKept() {
         var provider = new StandardDataProvider(new[]
