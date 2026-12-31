@@ -20,6 +20,7 @@ public sealed class FileProcess : IFileProcessor
     private readonly DeconvolutionProcess _deconvolutionProcess;
     private readonly PeakAnnotationProcess _peakAnnotationProcess;
     private readonly IDataProviderFactory<AnalysisFileBean> _dataProviderFactory;
+    private readonly IonMode _ionMode;
 
     public FileProcess(
         IMsdialDataStorage<MsdialImmsParameter> storage,
@@ -38,6 +39,7 @@ public sealed class FileProcess : IFileProcessor
         _deconvolutionProcess = new DeconvolutionProcess(storage);
         _peakAnnotationProcess = new PeakAnnotationProcess(storage, evaluator, mspAnnotator, textDBAnnotator);
         _dataProviderFactory = dataProviderFactory;
+        _ionMode = storage.Parameter.IonMode;
     }
 
     public async Task RunAsync(AnalysisFileBean file, ProcessOption option, IProgress<int>? reporter, CancellationToken token = default) {
@@ -75,6 +77,7 @@ public sealed class FileProcess : IFileProcessor
     }
 
     private (ChromatogramPeakFeatureCollection, MSDecResultCollection[]) GetPeakAndScans(AnalysisFileBean file, Lazy<IDataProvider> provider, IProgress<int>? progress, CancellationToken token) {
+        IonModeCheck.ThrowIfMismatch(file.AnalysisFileName, provider.Value.LoadMsSpectrums(), _ionMode);
         Console.WriteLine("Peak picking started");
         var chromPeakFeatures = _peakPickProcess.Pick(file, provider.Value, progress);
 
@@ -88,6 +91,7 @@ public sealed class FileProcess : IFileProcessor
     }
 
     public async Task RunAsync(AnalysisFileBean file, IDataProvider provider, IProgress<int>? progress, CancellationToken token = default) {
+        IonModeCheck.ThrowIfMismatch(file.AnalysisFileName, provider.LoadMsSpectrums(), _ionMode);
         Console.WriteLine("Peak picking started");
         var chromPeakFeatures = _peakPickProcess.Pick(file, provider, progress);
 

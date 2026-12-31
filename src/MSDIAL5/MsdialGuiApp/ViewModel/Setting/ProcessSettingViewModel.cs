@@ -457,6 +457,26 @@ namespace CompMs.App.Msdial.ViewModel.Setting
             }
         }
 
+        /// <summary>
+        /// Whether the dataset's ion mode can still be changed here: true for a new dataset, false for one that exists.
+        /// </summary>
+        public bool CanChangeIonMode => DatasetSettingViewModel.Value is { IsReadOnly: false };
+
+        /// <summary>
+        /// Prepares the dialog to be shown again after a run that did not start, such as one refused for a wrong ion mode:
+        /// on the page with the ion mode when it can be changed, and with no decision taken yet.
+        /// </summary>
+        public void ReturnToDatasetParameterSetting() {
+            DialogResult.Value = false;
+            if (!CanChangeIonMode) {
+                return;
+            }
+            var page = DatasetSettingViewModel.Value?.SettingViewModels.OfType<DatasetParameterSettingViewModel>().FirstOrDefault();
+            if (page is not null) {
+                SelectedSettingViewModel.Value = page;
+            }
+        }
+
         private Task RunProcessAsync() {
             DialogResult.Value = true;
             return Task.CompletedTask;

@@ -34,6 +34,7 @@ namespace CompMs.MsdialGcMsApi.Process
         private readonly PeakSpotting _peakSpotting;
         private readonly Ms1Dec _ms1Deconvolution;
         private readonly Annotation _annotation;
+        private readonly IonMode _ionMode;
 
         /// <param name="numParallel">How many files the runner processes at once (its numParallel), at least 1.</param>
         /// <param name="fileCount">How many files the runner is given.</param>
@@ -54,6 +55,7 @@ namespace CompMs.MsdialGcMsApi.Process
             _peakSpotting = new PeakSpotting(storage.IupacDatabase, storage.Parameter, PeakSpottingThreadsPerFile(storage.Parameter.ProcessBaseParam, numParallel, fileCount));
             _ms1Deconvolution = new Ms1Dec(storage.Parameter);
             _annotation = new Annotation(calculateMatchScore, storage.Parameter, AnnotationThreadsPerFile(numParallel, fileCount));
+            _ionMode = storage.Parameter.IonMode;
         }
 
         /// <summary>
@@ -157,6 +159,7 @@ namespace CompMs.MsdialGcMsApi.Process
 
         private async Task<(ChromatogramPeakFeatureCollection, List<MSDecResult>, ReadOnlyCollection<RawSpectrum>)> DetectScans(AnalysisFileBean analysisFile, RetentionIndexHandler riHandler, IDataProvider provider, IProgress<int>? progress, CancellationToken token) {
             // feature detections
+            IonModeCheck.ThrowIfMismatch(analysisFile.AnalysisFileName, await provider.LoadMsSpectrumsAsync(token).ConfigureAwait(false), _ionMode);
             Console.WriteLine("Peak picking started");
             var reportSpotting = ReportProgress.FromRange(progress, PEAKSPOTTING_START, PEAKSPOTTING_END);
             List<ChromatogramPeakFeature> chromPeakFeatures_;

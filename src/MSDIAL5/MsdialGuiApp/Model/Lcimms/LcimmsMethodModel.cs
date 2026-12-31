@@ -258,6 +258,7 @@ namespace CompMs.App.Msdial.Model.Lcimms
                 vm => runner.RunAllAsync(analysisFiles, processOption, vm.ProgressBarVMs.Select(vm_ => new Progress<int>(v => vm_.CurrentValue = v)), vm.Increment, default),
                 analysisFiles.Select(file => file.AnalysisFileName).ToArray());
             _broker.Publish(request);
+            Service.IonModeMismatchReport.ThrowIfFailedBy(request);
             return request.Result ?? false;
         }
 

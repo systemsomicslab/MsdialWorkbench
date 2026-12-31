@@ -50,10 +50,20 @@ namespace CompMs.MsdialCore.Algorithm
             private readonly Action? _afterEachRun = afterEachRun;
             private readonly int _numParallel = numParallel;
 
+            // Set when a file fails, so that the other workers start no further file: the run fails anyway, and a cause
+            // such as a wrong ion mode would fail every file after reading it in full.
+            private volatile bool _failed;
+
             private async Task ConsumeAsync(ProcessOption option, CancellationToken token) {
-                while (_queue.TryDequeue(out var pair)) {
+                while (!_failed && _queue.TryDequeue(out var pair)) {
                     token.ThrowIfCancellationRequested();
-                    await _processor.RunAsync(pair.File, option, pair.Progress, token).ConfigureAwait(false);
+                    try {
+                        await _processor.RunAsync(pair.File, option, pair.Progress, token).ConfigureAwait(false);
+                    }
+                    catch {
+                        _failed = true;
+                        throw;
+                    }
                     _afterEachRun?.Invoke();
                 }
             }
