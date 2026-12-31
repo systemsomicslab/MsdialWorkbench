@@ -2436,6 +2436,20 @@
             </GeometryDrawing>
         </DrawingImage.Drawing>
     </DrawingImage>
+    <!-- Upload to a repository (MB-POST): a cloud with an arrow going up into it. -->
+    <DrawingImage x:Key="Repository_upload_is">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="Transparent" Geometry="M 0,0 H 24 V 24 H 0 Z"/>
+                <GeometryDrawing Brush="#FFFFFFFF" Geometry="M 6,19 H 18 A 4,4 0 0 0 18.6,11.05 A 6.5,6.5 0 0 0 6.2,10.2 A 4.4,4.4 0 0 0 6,19 Z">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#FF255C60" Thickness="1.4" LineJoin="Round"/>
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#FF00B0F0" Geometry="M 8.4,14 L 12,10.4 L 15.6,14 Z M 10.85,13.8 H 13.15 V 21.5 H 10.85 Z"/>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
     <DrawingImage x:Key="Pathway_is">
         <DrawingImage.Drawing>
             <GeometryDrawing>

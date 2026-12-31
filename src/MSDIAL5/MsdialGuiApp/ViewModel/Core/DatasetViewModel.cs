@@ -56,6 +56,9 @@ namespace CompMs.App.Msdial.ViewModel.Core
             SaveParameterAsCommand = new ReactiveCommand()
                 .WithSubscribe(() => model.SaveParameterAsAsync())
                 .AddTo(Disposables);
+            ExportMbPostSubmissionCommand = new AsyncReactiveCommand()
+                .WithSubscribe(((DatasetModel)model).MbPostSubmissionExportModel.ExportAsync)
+                .AddTo(Disposables);
         }
 
         public IDatasetModel Model { get; }
@@ -79,6 +82,9 @@ namespace CompMs.App.Msdial.ViewModel.Core
         public ReactiveCommand FileClassSettingCommand { get; }
         public ReactiveCommand ProjectSettingCommand { get; }
         public ReactiveCommand SaveParameterAsCommand { get; }
+
+        /// <summary>Export &gt; MB-POST submission sheet: what registering the raw data in MB-POST needs, filled from the project.</summary>
+        public AsyncReactiveCommand ExportMbPostSubmissionCommand { get; }
 
         private MethodViewModel? ConvertToViewModel(IMethodModel? model) {
             return model switch

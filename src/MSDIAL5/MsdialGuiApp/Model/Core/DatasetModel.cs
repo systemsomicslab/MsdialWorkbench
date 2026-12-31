@@ -1,5 +1,6 @@
 ﻿using CompMs.Common;
 using CompMs.App.Msdial.Model.DataObj;
+using CompMs.App.Msdial.Model.Export;
 using CompMs.App.Msdial.Model.Service;
 using CompMs.App.Msdial.Model.Setting;
 using CompMs.App.Msdial.ViewModel.Service;
@@ -42,6 +43,7 @@ namespace CompMs.App.Msdial.Model.Core
             _alignmentFileBeanModelCollection = new AlignmentFileBeanModelCollection(storage.AlignmentFiles, storage.AnalysisFiles).AddTo(Disposables);
             AnalysisFilePropertyResetModel = new AnalysisFilePropertyResetModel(files, _projectBaseParameter);
             FileClassSetModel = new FileClassSetModel(_projectBaseParameter);
+            MbPostSubmissionExportModel = new MbPostSubmissionExportModel(storage, broker);
 
             allProcessMethodSettingModel = new MethodSettingModel(ProcessOption.All, files, _alignmentFileBeanModelCollection, storage, HandlerAsync, _projectBaseParameter, StudyContext, broker);
             identificationProcessMethodSettingModel = new MethodSettingModel(ProcessOption.IdentificationPlusAlignment, files, _alignmentFileBeanModelCollection, storage, HandlerAsync, _projectBaseParameter, StudyContext, broker);
@@ -94,6 +96,9 @@ namespace CompMs.App.Msdial.Model.Core
         public AnalysisFilePropertyResetModel AnalysisFilePropertyResetModel { get; }
         public FileClassSetModel FileClassSetModel { get; }
         public StudyContextModel StudyContext { get; }
+
+        /// <summary>Writes what an MB-POST submission of the raw data needs, filled from this project.</summary>
+        public MbPostSubmissionExportModel MbPostSubmissionExportModel { get; }
 
         public async Task SaveAsync() {
             // TODO: implement process when project save failed.
